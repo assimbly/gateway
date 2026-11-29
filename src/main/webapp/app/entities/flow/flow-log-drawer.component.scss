@@ -5,9 +5,44 @@
 }
 
 .flow-log-drawer__toolbar {
+  container-type: inline-size;
   flex-shrink: 0;
   padding: 0 1rem 0.75rem;
   border-bottom: 1px solid var(--app-border);
+}
+
+.flow-log-drawer__controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.flow-log-drawer__entries {
+  flex: 0 1 12rem;
+  min-width: 0;
+}
+
+.flow-log-drawer__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+// Too narrow to sit beside the filter: a row of its own at the filter's width, Entries at the left and the buttons at
+// the right, rather than a short row pushed to the right.
+@container (max-width: 35rem) {
+  .flow-log-drawer__controls {
+    width: 100cqi;
+  }
+}
+
+// In a side panel Refresh shows its icon only, so Entries and the buttons stay on one row.
+@container (max-width: 28rem) {
+  .flow-log-drawer__label {
+    display: none;
+  }
 }
 
 .flow-log-drawer__body {
