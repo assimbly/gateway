@@ -78,10 +78,9 @@ The Handler Flow already has two Steps. The **Operation** receives the request a
    {"message": "Hello, ${header.name}!"}
    ```
 
-6. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:sayHello -->
-7. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:sayHello:test -->
+6. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] @ flow:sayHello -->
 
-The Flow now has three Steps, and it is running.
+The Flow now has three Steps, and it is running. **Run** also sent one test message through it.
 
 ![Configure the Set body Action](05-set-body.png)
 

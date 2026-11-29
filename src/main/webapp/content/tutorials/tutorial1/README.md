@@ -5,7 +5,7 @@
 **What you'll learn**
 
 - Build a Flow on the canvas
-- Start the Flow and send a message to it
+- Run the Flow with a test message
 - See the message arrive
 
 **What you build**
@@ -50,19 +50,18 @@ The Source now reads files from the `in` folder. The Sink writes them to the `ou
 
 > **What is `@{messages}`?** A **Variable**. It points to the folder `messages` in your home folder. You find it under **Flows → Variables**. You do not need to create the folders. The File component creates them when the Flow starts.
 
-## Step 3: Start and test the Flow
+## Step 3: Run the Flow
 
 <!-- step: {"check":"flowCompleted:TestFlow"} -->
 
-You start the Flow. Then you send one test message through it.
+You send one test message through the Flow. **Run** starts the Flow first.
 
 1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:TestFlow -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:TestFlow:test -->
-3. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:TestFlow:test -->
-4. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:TestFlow:test -->
-5. Click the **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:TestFlow:test -->
+2. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:TestFlow:test -->
+3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:TestFlow:test -->
+4. Click the **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:TestFlow:test -->
 
-The Tester shows **Passed**, and the Sink shows a **1**. The Tester also shows what the Sink received, under **In**, and what it sent, under **Out**. Your message is now a file in the folder `@{messages}/out`.
+The Flow is now running. The Tester shows **Passed**, and the Sink shows a **1**. The Tester also shows what the Sink received, under **In**, and what it sent, under **Out**. Your message is now a file in the folder `@{messages}/out`.
 
 > **When is the Flow saved?** When you click **Test** at the top of the editor. The Gateway saves the Flow and opens the **Test** panel next to the canvas.
 

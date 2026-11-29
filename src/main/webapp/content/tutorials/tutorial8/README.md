@@ -94,7 +94,7 @@ The Flow now has two routes.
 
 <!-- step: {"check":"flowStatus:SplitNames:started"} -->
 
-The third route sends each name to the queue _NamesOut_. Then you start the Flow.
+The third route sends each name to the queue _NamesOut_. Then you run the Flow with an empty list of names.
 
 1. Click **Add route** under _SplitXML_.
 2. In **Route name** of the new route, type `OutboundXML`.
@@ -111,9 +111,10 @@ The third route sends each name to the queue _NamesOut_. Then you start the Flow
 4. Click **+ Connection** under _OutboundXML_.
 5. In **Connection**, choose _Gateway broker_.
 6. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-7. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:SplitNames:test -->
+7. Under **In**, in **Body**, type `<names/>`. <!-- show: [data-cy="test-in"] @ flow:SplitNames:test -->
+8. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:SplitNames:test -->
 
-The Flow has three routes, and it is running.
+The Flow has three routes, and it is running. The Tester shows **Passed**. The test message is a list without names, so no name goes to _NamesOut_ yet.
 
 ![The split and outbound routes](03-split-outbound.png)
 

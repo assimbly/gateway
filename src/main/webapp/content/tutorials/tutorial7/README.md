@@ -78,14 +78,13 @@ The field now holds your route.
 
 <!-- step: {"check":"flowCompleted:SimpleRoute"} -->
 
-You start the Flow. Then you send one test message through the route.
+You send one test message through the route. **Run** starts the Flow first.
 
 1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:SimpleRoute -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:SimpleRoute:test -->
-3. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:SimpleRoute:test -->
-4. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:SimpleRoute:test -->
+2. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:SimpleRoute:test -->
+3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:SimpleRoute:test -->
 
-The Tester shows **Passed** under **Out**. Your message is now a file in the folder `@{messages}/out`.
+The Flow is now running. The Tester shows **Passed** under **Out**. Your message is now a file in the folder `@{messages}/out`.
 
 ![The route is running](03-route-running.png)
 

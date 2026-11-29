@@ -98,19 +98,18 @@ The Flow now has two Scripts. The new Script has the language **Groovy**.
 
 > **What does this script do?** In a script, `body` is the message. Here it is the greeting that the Simple script made. The first line writes the greeting to the file `clock.txt` in `@{messages}/out`. The second line, `body`, is the result of the script. So the message stays the same.
 
-## Step 5: Start the Flow and read the result
+## Step 5: Run the Flow and read the result
 
 <!-- step: {"check":"flowCompleted:Clock"} -->
 
-You start the Flow. Then you look at what the two scripts made.
+You run the Flow. Then you look at what the two scripts made.
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:Clock -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Clock:test -->
-3. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ flow:Clock:test -->
-4. Open the file `clock.txt` in the folder `@{messages}/out`.
-5. Click the **Log** tab. <!-- show: [data-cy="test-view-log"] @ flow:Clock:test -->
+1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] @ flow:Clock -->
+2. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ flow:Clock:test -->
+3. Open the file `clock.txt` in the folder `@{messages}/out`.
+4. Click the **Log** tab. <!-- show: [data-cy="test-view-log"] @ flow:Clock:test -->
 
-The scripts run every 10 seconds. The **Stats** tab counts each run under **Completed**. The file `clock.txt` holds the greeting. When you open it again a little later, the time is different. The log shows each greeting after `Body:`.
+The Flow starts, and **Run** sends one test message through the scripts. After that the scripts run every 10 seconds. The **Stats** tab counts each run under **Completed**. The file `clock.txt` holds the greeting. When you open it again a little later, the time is different. The log shows each greeting after `Body:`.
 
 ![The Flow is running](04-flow-running.png)
 

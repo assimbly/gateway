@@ -59,21 +59,20 @@ The Sink now sends its messages to the queue _OrdersQueue_.
 
 > **What is the Connection for?** It tells the Artemis component which broker to use. The Gateway has a Connection to its built-in broker, with the name _Gateway broker_. When it is the only Connection, the Gateway chooses it for you.
 
-## Step 3: Start the Flow and send three messages
+## Step 3: Send three messages
 
 <!-- step: {"check":"queueMessages:OrdersQueue"} -->
 
-You start _FileToQueue_ and send three test messages through it.
+You send three test messages through _FileToQueue_. **Run** starts the Flow first.
 
 1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:FileToQueue:test -->
-3. Under **In**, in **Body**, type `Order 1`. <!-- show: [data-cy="test-in"] @ flow:FileToQueue:test -->
-4. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:FileToQueue:test -->
-5. Change **Body** to `Order 2`.
-6. Click **Run again**.
-7. Change **Body** to `Order 3`.
-8. Click **Run again**.
-9. Click the **Visual flow** tab. <!-- show: [data-cy="test-view-flow"] @ flow:FileToQueue:test -->
+2. Under **In**, in **Body**, type `Order 1`. <!-- show: [data-cy="test-in"] @ flow:FileToQueue:test -->
+3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:FileToQueue:test -->
+4. Change **Body** to `Order 2`.
+5. Click **Run again**.
+6. Change **Body** to `Order 3`.
+7. Click **Run again**.
+8. Click the **Visual flow** tab. <!-- show: [data-cy="test-view-flow"] @ flow:FileToQueue:test -->
 
 The Sink shows a **3**. Three messages are now on the queue.
 
@@ -111,17 +110,16 @@ The Source now reads messages from _OrdersQueue_. The Sink still writes files to
 
 ![The Source takes messages off OrdersQueue](03-source-queue.png)
 
-## Step 6: Start the Flow and see the queue empty
+## Step 6: Run the Flow and see the queue empty
 
 <!-- step: {"check":"flowCompleted:QueueToFile"} -->
 
-You start _QueueToFile_. It reads the messages that wait on the queue.
+You run _QueueToFile_. It reads the messages that wait on the queue.
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:QueueToFile:test -->
-3. Go to **Broker → Queues & Topics**.
+1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] -->
+2. Go to **Broker → Queues & Topics**.
 
-The Steps on the canvas show a **3**. _QueueToFile_ read the three waiting messages from the queue. The folder `@{messages}/out` now has three files, one for each order. On **Broker → Queues & Topics**, _OrdersQueue_ is empty and has 1 consumer: _QueueToFile_.
+The Source on the canvas shows a **3** and the Sink a **4**. _QueueToFile_ read the three waiting messages from the queue, and **Run** sent one test message of its own through the Flow. The folder `@{messages}/out` now has a file for each order, and one empty file from the test message. On **Broker → Queues & Topics**, _OrdersQueue_ is empty and has 1 consumer: _QueueToFile_.
 
 ![The queue is empty](07-queue-empty.png)
 

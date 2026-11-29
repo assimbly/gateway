@@ -85,17 +85,16 @@ The Sink now saves every answer in the file `weather.json`.
 
 > **Why a fixed name?** Without it, the Sink saves each answer as a new file with a generated name.
 
-## Step 5: Start the Flow and read the weather
+## Step 5: Run the Flow and read the weather
 
 <!-- step: {"check":"flowCompleted:Weather"} -->
 
-You start the Flow. Then you look at the file that it writes.
+You run the Flow. Then you look at the file that it writes.
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Weather:test -->
-3. Open the file `weather.json` in the folder `@{messages}/out`.
+1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] -->
+2. Open the file `weather.json` in the folder `@{messages}/out`.
 
-After about one second, each Step on the canvas shows a **1**. Every 30 seconds the numbers go up. The file holds the current weather, for example:
+The Flow starts, and **Run** sends one test message through it. The Steps on the canvas count their messages. Every 30 seconds the numbers go up. The file holds the current weather, for example:
 
 ```json
 {

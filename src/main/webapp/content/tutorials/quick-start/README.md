@@ -5,7 +5,7 @@
 **What you'll learn**
 
 - Open a Flow
-- Start and stop the Flow
+- Run and stop the Flow
 - See its message in the log
 
 It takes about 5 minutes. You do not need to write code.
@@ -38,14 +38,13 @@ You see the Flow on the canvas. It has two Steps, and a line connects them.
 
 > Don't see _ExampleFlow_? Click **Import** on **Flows → Manage** and select [ExampleFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/quick-start/ExampleFlow.xml).
 
-## Start the Flow
+## Run the Flow
 
 <!-- step: {"check":"flowStatus:ExampleFlow:started"} -->
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:ExampleFlow -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:ExampleFlow:test -->
+1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] @ flow:ExampleFlow -->
 
-After about one second, both Steps show a **1**. The Flow made one message and sent it from the Source to the Sink.
+The Gateway opens **Test** and starts the Flow. After about one second, the Source shows a **1** and the Sink a **2**. The Flow made one message and sent it from the Source to the Sink. **Run** also sent one test message to the Sink.
 
 ## See the message
 
@@ -68,11 +67,11 @@ The Flow is stopped.
 
 **Done!** You ran your first Flow.
 
-| What                  | Where                                      |
-| --------------------- | ------------------------------------------ |
-| Open a Flow           | **Flows → Manage**                         |
-| Start and stop a Flow | **▶** (Start) and **■** (Stop) in **Test** |
-| Read the log          | The **Log** tab in **Test**                |
+| What                | Where                                                      |
+| ------------------- | ---------------------------------------------------------- |
+| Open a Flow         | **Flows → Manage**                                         |
+| Run and stop a Flow | **Run** at the top of the editor, **■** (Stop) in **Test** |
+| Read the log        | The **Log** tab in **Test**                                |
 
 **Clean up:** Nothing. You stopped _ExampleFlow_ in the last step.
 

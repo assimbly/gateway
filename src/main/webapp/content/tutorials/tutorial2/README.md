@@ -59,11 +59,10 @@ The Sink now writes to the folder `out2`. That folder does not exist.
 
 <!-- step: {"check":"flowExists:DebugFlow"} -->
 
-You try to start _DebugFlow_. It does not start, and you look up the reason.
+You run _DebugFlow_. It does not start, and you look up the reason.
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
-3. Click the red **Error** badge at the top of the editor. <!-- show: [data-tour="flow-error-badge"] @ flow:DebugFlow -->
+1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] -->
+2. Click the red **Error** badge at the top of the editor. <!-- show: [data-tour="flow-error-badge"] @ flow:DebugFlow -->
 
 _DebugFlow_ does not start. The _Alerts_ panel shows the alert **Failed to start**.
 
@@ -71,32 +70,31 @@ _DebugFlow_ does not start. The _Alerts_ panel shows the alert **Failed to start
 
 > **Why does it not start?** _TestFlow_ already reads from the folder `@{messages}/in`. Only one Flow at a time can read from a folder. The error says this in technical words: _Multiple consumers for the same endpoint is not allowed_.
 
-## Step 4: Start DebugFlow
+## Step 4: Stop TestFlow
 
-<!-- step: {"check":"flowStatus:DebugFlow:started"} -->
+<!-- step: {"check":"flowStatus:TestFlow:stopped"} -->
 
-_DebugFlow_ cannot start while _TestFlow_ reads from the same folder. You stop _TestFlow_ and start _DebugFlow_ again.
+_DebugFlow_ cannot start while _TestFlow_ reads from the same folder. You stop _TestFlow_ and open _DebugFlow_ again.
 
 1. Go to **Flows → Manage**.
 2. In the row of _TestFlow_, click **■** (Stop). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Stop"] @ / -->
 3. Click _DebugFlow_ to open it. <!-- show: tr[data-flow-name="DebugFlow"] td a @ / -->
-4. Click **Test** at the top of the editor, if it is not selected yet. <!-- show: [data-cy="mode-toggle"] @ flow:DebugFlow -->
-5. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
 
-This time _DebugFlow_ starts.
+_TestFlow_ is stopped. The editor shows _DebugFlow_.
 
-## Step 5: Send a message and see it fail
+## Step 5: Run DebugFlow and see the message fail
 
 <!-- step: {"check":"flowFailed:DebugFlow"} -->
 
-You send one test message. The Sink cannot write it, and you look up the error.
+You send one test message. **Run** starts _DebugFlow_ first. The Sink cannot write the message, and you look up the error.
 
-1. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:DebugFlow:test -->
-2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:DebugFlow:test -->
-3. Click the red **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:DebugFlow:test -->
-4. Click the **Alerts** badge at the top of the editor. <!-- show: [data-tour="flow-alert-badge"] @ flow:DebugFlow -->
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:DebugFlow -->
+2. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:DebugFlow:test -->
+3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:DebugFlow:test -->
+4. Click the red **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:DebugFlow:test -->
+5. Click the **Alerts** badge at the top of the editor. <!-- show: [data-tour="flow-alert-badge"] @ flow:DebugFlow -->
 
-The Tester shows **Failed**, with the error under **Out**. The newest alert is at the top: `Cannot store file: ...messages\out2\...`. The Sink cannot write to the folder `out2`.
+This time _DebugFlow_ starts. The Tester shows **Failed**, with the error under **Out**. The newest alert is at the top: `Cannot store file: ...messages\out2\...`. The Sink cannot write to the folder `out2`.
 
 ![The Flow fails](03-flow-failed.png)
 
