@@ -46,12 +46,34 @@ def macLauncherCommandContent = { String jarFileName ->
 DIR="\$( cd "\$( dirname "\${BASH_SOURCE[0]}" )" && pwd )"
 cd "\$DIR"
 
-# Remove macOS Gatekeeper quarantine attribute from bundled runtime if present
+# The bundled Java runtime is built for Apple Silicon; an Intel Mac cannot run it, not even with Rosetta
+if [ "\$(sysctl -n hw.optional.arm64 2>/dev/null)" != "1" ]; then
+    echo "This Assimbly bundle needs a Mac with Apple Silicon (M1 or newer)."
+    echo "On an Intel Mac, run Assimbly with Java 25 or Docker instead:"
+    echo "https://github.com/assimbly/gateway/wiki/quick-start"
+    exit 1
+fi
+
+# Remove macOS Gatekeeper quarantine attribute from bundled runtime if present, so allowing this script once is enough
 xattr -cr "\$DIR/runtime" 2>/dev/null || true
 chmod +x "\$DIR/runtime/bin/java" "\$DIR/runtime/lib/jspawnhelper" 2>/dev/null || true
 
 # nohup: closing this Terminal window does not stop Assimbly; its menu-bar icon does
 nohup "\$DIR/runtime/bin/java" ${desktopJavaOptions.join(' ')} -Dapple.awt.UIElement=true -jar "\$DIR/app/${jarFileName}" "\$@" >/dev/null 2>&1 &
+JAVA_PID=\$!
+
+# Assimbly reports its own start problems in a window; this catches a Java runtime that macOS refused to run.
+# A second start exits 0 after opening the running Assimbly.
+sleep 2
+if ! kill -0 "\$JAVA_PID" 2>/dev/null; then
+    wait "\$JAVA_PID"
+    EXIT_CODE=\$?
+    if [ "\$EXIT_CODE" != "0" ]; then
+        echo "Assimbly stopped right after it started (exit code \$EXIT_CODE)."
+        echo "See Troubleshooting on https://github.com/assimbly/gateway/wiki/quick-start"
+        exit 1
+    fi
+fi
 
 echo "Assimbly Gateway ${project.version} is starting."
 echo "Your browser opens once it is ready. To stop Assimbly, use its icon in the menu bar."
@@ -250,8 +272,23 @@ tasks.register('preparePackageMac') {
 
         new File(appImageDir, 'Start Assimbly.command').setText(macLauncherCommandContent('gateway.jar'), 'UTF-8')
         new File(appImageDir, 'README.txt').setText(bundleReadmeContent('''Double-click "Start Assimbly.command"
-   (If macOS says the file is from an unidentified developer,
-   right-click "Start Assimbly.command" and click "Open".)'''), 'UTF-8')
+   (Finder may show it as "Start Assimbly".)
+
+   The first time, macOS blocks it, because Assimbly is not
+   notarized by Apple. To allow it once:
+   - Click "Done" in the message that says it was not opened.
+   - Open System Settings > Privacy & Security and scroll down to
+     "Start Assimbly.command" was blocked...
+   - Click "Open Anyway", confirm with your password or Touch ID,
+     and click "Open Anyway" again if asked.
+   On macOS 14 (Sonoma) and older, right-click "Start Assimbly.command"
+   and click "Open" instead.
+
+   If macOS asks whether Terminal may access files in your Downloads
+   folder, click "Allow", or first move the Assimbly folder to your
+   Applications folder.
+
+   This bundle needs a Mac with Apple Silicon (M1 or newer).'''), 'UTF-8')
     }
 }
 
