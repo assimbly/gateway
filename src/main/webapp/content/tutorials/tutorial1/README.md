@@ -59,7 +59,7 @@ You start the Flow. Then you send one test message through it.
 1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:TestFlow -->
 2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:TestFlow:test -->
 3. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:TestFlow:test -->
-4. Click **Test** in the Tester. <!-- show: [data-cy="test-run"] @ flow:TestFlow:test -->
+4. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:TestFlow:test -->
 5. Click the **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:TestFlow:test -->
 
 The Tester shows **Passed**, and the Sink shows a **1**. The Tester also shows what the Sink received, under **In**, and what it sent, under **Out**. Your message is now a file in the folder `@{messages}/out`.
@@ -70,11 +70,12 @@ The Tester shows **Passed**, and the Sink shows a **1**. The Tester also shows w
 
 **Done!** You built your first Flow and tested it.
 
-| What       | Where                        | What it does                                      |
-| ---------- | ---------------------------- | ------------------------------------------------- |
-| **Source** | The first Step on the canvas | Reads files from the `in` folder.                 |
-| **Sink**   | The last Step on the canvas  | Writes each file to the `out` folder.             |
-| **Test**   | At the top of the editor     | Saves the Flow. Here you start, stop and test it. |
+| What       | Where                                       | What it does                                                       |
+| ---------- | ------------------------------------------- | ------------------------------------------------------------------ |
+| **Source** | The first Step on the canvas                | Reads files from the `in` folder.                                  |
+| **Sink**   | The last Step on the canvas                 | Writes each file to the `out` folder.                              |
+| **Test**   | At the top of the editor                    | Saves the Flow. Here you start, stop and test it.                  |
+| **Run**    | In the Tester, and at the top of the editor | Saves the Flow, starts it when needed, and sends the test message. |
 
 **Clean up:** Nothing. Keep _TestFlow_ running. Tutorial 2 uses it.
 

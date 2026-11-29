@@ -1,9 +1,9 @@
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormControl } from '@angular/forms';
 import { provideRouter } from '@angular/router';
-import { throwError } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
@@ -416,6 +416,115 @@ describe('Flow editor header', () => {
       toggle.click();
 
       expect(modeChange).toHaveBeenCalledWith('test');
+    });
+
+    it('runs the Flow with the Run button and with Ctrl+Enter, in Design and in Test, but not a Draft', () => {
+      fixture.detectChanges();
+      const runRequested = jest.fn();
+      const saveAndStart = jest.fn();
+      fixture.componentInstance.runRequested.subscribe(runRequested);
+      fixture.componentInstance.saveAndStart.subscribe(saveAndStart);
+
+      buttonNamed('Run').click();
+      document.dispatchEvent(ctrlEnter());
+      fixture.componentRef.setInput('mode', 'test');
+      fixture.detectChanges();
+      buttonNamed('Run').click();
+
+      expect(runRequested).toHaveBeenCalledTimes(3);
+      expect(saveAndStart).not.toHaveBeenCalled();
+
+      fixture.componentRef.setInput('draftReason', 'The Sink has no Component yet.');
+      fixture.detectChanges();
+      document.dispatchEvent(ctrlEnter());
+
+      expect(buttonNamed('Run').disabled).toBe(true);
+      expect(runRequested).toHaveBeenCalledTimes(3);
+    });
+
+    describe('making the runtime run the saved Flow before a test', () => {
+      const answer = (event: string) => of(new HttpResponse({ body: JSON.stringify({ flow: { event } }) }));
+      let flows: FlowService;
+      let ready: jest.Mock;
+
+      beforeEach(() => {
+        flows = TestBed.inject(FlowService);
+        ready = jest.fn();
+        fixture.detectChanges();
+      });
+
+      it('starts a stopped Flow, then goes on', () => {
+        const start = jest.spyOn(flows, 'configureAndStart').mockReturnValue(answer('started'));
+
+        fixture.componentInstance.ensureCurrent(7, ready);
+
+        expect(start).toHaveBeenCalledWith(7);
+        expect(fixture.componentInstance.status()).toBe('active');
+        expect(ready).toHaveBeenCalledTimes(1);
+      });
+
+      it("doesn't go on when the Flow fails to start", () => {
+        jest.spyOn(flows, 'configureAndStart').mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+
+        fixture.componentInstance.ensureCurrent(7, ready);
+
+        expect(fixture.componentInstance.status()).toBe('inactiveError');
+        expect(ready).not.toHaveBeenCalled();
+      });
+
+      it('goes straight on when the Flow runs what was saved', () => {
+        const start = jest.spyOn(flows, 'configureAndStart');
+        const restart = jest.spyOn(flows, 'configureAndRestart');
+        fixture.componentInstance.status.set('active');
+
+        fixture.componentInstance.ensureCurrent(7, ready);
+
+        expect(start).not.toHaveBeenCalled();
+        expect(restart).not.toHaveBeenCalled();
+        expect(ready).toHaveBeenCalledTimes(1);
+      });
+
+      it('restarts a running Flow that was saved since it started, once', () => {
+        const restart = jest.spyOn(flows, 'configureAndRestart').mockReturnValue(answer('started'));
+        fixture.componentInstance.status.set('active');
+        expect(fixture.componentInstance.outdated()).toBe(false);
+
+        fixture.componentInstance.markSaved();
+        expect(fixture.componentInstance.outdated()).toBe(true);
+        fixture.componentInstance.ensureCurrent(7, ready);
+        fixture.componentInstance.ensureCurrent(7, ready);
+
+        expect(restart).toHaveBeenCalledTimes(1);
+        expect(fixture.componentInstance.outdated()).toBe(false);
+        expect(ready).toHaveBeenCalledTimes(2);
+      });
+
+      it('asks before it restarts a Flow on a Gateway on stage Production', () => {
+        const restart = jest.spyOn(flows, 'configureAndRestart');
+        const open = jest
+          .spyOn(TestBed.inject(NgbModal), 'open')
+          .mockReturnValue({ componentInstance: {}, result: new Promise(() => undefined) } as NgbModalRef);
+        TestBed.inject(GatewayStageService).stage.set(EnvironmentType.PRODUCTION);
+        fixture.componentInstance.status.set('active');
+        fixture.componentInstance.markSaved();
+
+        fixture.componentInstance.ensureCurrent(7, ready);
+
+        expect(open).toHaveBeenCalled();
+        expect(restart).not.toHaveBeenCalled();
+        expect(ready).not.toHaveBeenCalled();
+      });
+
+      it('resumes a paused Flow', () => {
+        const resume = jest.spyOn(flows, 'resume').mockReturnValue(answer('resumed'));
+        fixture.componentInstance.status.set('paused');
+
+        fixture.componentInstance.ensureCurrent(7, ready);
+
+        expect(resume).toHaveBeenCalledWith(7);
+        expect(fixture.componentInstance.status()).toBe('active');
+        expect(ready).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

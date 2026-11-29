@@ -144,7 +144,22 @@
 
   <!-- Right: what the current mode does. -->
   <div class="flow-editor-header__actions">
-    @if (!modes()) {
+    @if (modes()) {
+      <!-- Run, in Design and in Test: saves the Flow, starts or restarts it when needed, and sends the Tester's message. -->
+      <span [ngbTooltip]="draftBlocked() ?? 'Save, start and test the Flow (Ctrl+Enter)'">
+        <button
+          type="button"
+          class="btn btn-fx btn-fx-primary"
+          data-tour="flow-run"
+          data-cy="flow-run"
+          [disabled]="saving() || busy() || draftBlocked() !== null"
+          (click)="runRequested.emit()"
+          aria-keyshortcuts="Control+Enter"
+        >
+          <fa-icon icon="play" /><span>Run</span>
+        </button>
+      </span>
+    } @else {
       @if (flowId()) {
         <button type="button" class="btn btn-fx btn-fx-ghost" data-tour="flow-log" (click)="openLog()" ngbTooltip="What this Flow logged">
           <fa-icon icon="file-alt" /><span>Log</span>

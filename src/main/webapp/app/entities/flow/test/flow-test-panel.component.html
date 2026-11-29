@@ -28,10 +28,9 @@
     <div class="alert alert-secondary py-2 mb-0 small flow-test__notice" data-cy="test-blocked">
       <span>{{ reason.text }}</span>
     </div>
-  } @else if (unsaved()) {
-    <div class="alert alert-warning py-2 mb-0 small flow-test__notice" data-cy="test-unsaved">
-      <span>A test runs the saved Flow, without your unsaved changes.</span>
-      <button type="button" class="btn btn-fx btn-fx-sm btn-fx-secondary" (click)="saveAndRun.emit()">Save &amp; restart</button>
+  } @else if (outdated()) {
+    <div class="alert alert-secondary py-2 mb-0 small flow-test__notice" data-cy="test-outdated">
+      <span>The running Flow is older than the saved one. Run restarts it.</span>
     </div>
   }
 
@@ -225,11 +224,14 @@
     class="btn btn-fx btn-fx-primary"
     [class.btn-fx-sm]="small"
     data-cy="test-run"
-    [disabled]="!!blocked() || pending()"
-    (click)="runTest()"
+    [disabled]="!!blocked() || pending() || busy()"
+    (click)="runRequested.emit()"
   >
-    <fa-icon [icon]="pending() ? 'sync' : run() ? 'redo' : 'play'" [animation]="pending() ? 'spin' : undefined"></fa-icon
-    ><span>{{ pending() ? 'Testing…' : run() ? 'Test again' : 'Test' }}</span>
+    <fa-icon
+      [icon]="pending() || busy() ? 'sync' : run() ? 'redo' : 'play'"
+      [animation]="pending() || busy() ? 'spin' : undefined"
+    ></fa-icon
+    ><span>{{ pending() ? 'Running…' : run() ? 'Run again' : 'Run' }}</span>
   </button>
 </ng-template>
 

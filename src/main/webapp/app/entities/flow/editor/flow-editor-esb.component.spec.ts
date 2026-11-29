@@ -7,6 +7,7 @@ import { IStep, Step, StepType } from 'app/shared/model/step.model';
 
 import { EditResult, loadFlowGraph } from '../designer/flow-graph';
 import { FlowGraphHistory } from '../designer/flow-graph-history';
+import { StepRun } from '../test/flow-test-run';
 import { FlowEditorEsbComponent } from './flow-editor-esb.component';
 
 describe('Flow editor Connection of a Step', () => {
@@ -519,7 +520,12 @@ describe('Flow editor modes', () => {
   it('switches to Test once Save & Test saved the Flow', () => {
     const { component, url } = editor();
     const start = jest.fn();
-    Object.assign(component, { afterSaveAction: 'start', designer: {}, header: { start }, refreshCanvas: jest.fn() });
+    Object.assign(component, {
+      afterSaveAction: 'start',
+      designer: {},
+      header: { start, markSaved: jest.fn() },
+      refreshCanvas: jest.fn(),
+    });
 
     (component as any).afterSave();
 
@@ -527,6 +533,100 @@ describe('Flow editor modes', () => {
     expect(component.viewMode).toBe('test');
     expect(component.testView).toBe('flow');
     expect(url()).toContain('view=test');
+  });
+
+  describe('Run', () => {
+    /** A header that finds the Flow running what was saved, and a Tester to send with. */
+    function running(component: FlowEditorEsbComponent) {
+      const header = { ensureCurrent: jest.fn((_id: number, ready: () => void) => ready()), markSaved: jest.fn() };
+      const testPanel = { send: jest.fn() };
+      Object.assign(component, { header, testPanel, designer: {}, refreshCanvas: jest.fn() });
+      (component as any).cdr.detectChanges = jest.fn();
+      return { header, testPanel };
+    }
+
+    it('opens Test and sends the message once the runtime runs the saved Flow', () => {
+      const { component } = editor();
+      const { header, testPanel } = running(component);
+      const save = jest.spyOn(component, 'save');
+
+      component.runFlow();
+
+      expect(save).not.toHaveBeenCalled();
+      expect(component.viewMode).toBe('test');
+      expect(header.ensureCurrent).toHaveBeenCalledWith(7, expect.any(Function));
+      expect(testPanel.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves a changed Flow first, and tells the header it was saved', () => {
+      const { component } = editor();
+      const { header, testPanel } = running(component);
+      Object.assign(component, { designer: { hasUnsavedChanges: true } });
+      const save = jest.spyOn(component, 'save').mockImplementation(then => {
+        Object.assign(component, { afterSaveAction: then, designer: {} });
+        (component as any).afterSave();
+      });
+
+      component.runFlow();
+
+      expect(save).toHaveBeenCalledWith('run');
+      expect(header.markSaved).toHaveBeenCalled();
+      expect(component.viewMode).toBe('test');
+      expect(testPanel.send).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't send when the Flow fails to start", () => {
+      const { component } = editor();
+      const { header, testPanel } = running(component);
+      header.ensureCurrent.mockImplementation(() => undefined);
+
+      component.runFlow();
+
+      expect(testPanel.send).not.toHaveBeenCalled();
+    });
+
+    it('selects the Step a failed run failed in, and leaves the selection alone after a run that passed', () => {
+      const { component } = editor();
+      const reveal = jest.fn();
+      const step = (stepId: string, status: 'completed' | 'failed') => ({ stepId, status }) as StepRun;
+      Object.assign(component, {
+        flowCanvas: { reveal, keepInView: jest.fn() },
+        canvasGraph: {
+          steps: [
+            { key: 's1', kind: 'SOURCE', id: 10 },
+            { key: 's2', kind: 'ACTION', id: 11 },
+            { key: 'new-1', kind: 'SINK', id: 12 },
+          ],
+          links: [],
+        },
+      });
+      component.setMode('test');
+
+      component.onTestRan({ runId: 'r1', status: 'completed', durationMillis: 3, response: null, steps: [step('11', 'completed')] });
+      expect(component.selection).toEqual({ type: 'flow' });
+
+      // The Step that failed also fails the Step before it, which was waiting for it.
+      component.onTestRan({
+        runId: 'r2',
+        status: 'failed',
+        durationMillis: 3,
+        response: null,
+        steps: [step('11', 'failed'), step('12', 'failed')],
+      });
+      expect(component.selection).toEqual({ type: 'step', key: 'new-1' });
+      expect(reveal).toHaveBeenCalledWith('new-1');
+    });
+
+    it("doesn't run a Draft", () => {
+      const { component } = editor();
+      const { header } = running(component);
+      component.canvasProblems = [{ stepKey: 's2', message: 'Choose a component for this Step.' }];
+
+      component.runFlow();
+
+      expect(component.viewMode).toBe('design');
+      expect(header.ensureCurrent).not.toHaveBeenCalled();
+    });
   });
 
   it('keeps the page it was opened from through a save and a switch of mode, and Save & close returns there', () => {
@@ -835,7 +935,7 @@ describe('Script editor', () => {
     const restart = jest.fn();
     Object.assign(component, {
       afterSaveAction: 'restart',
-      header: { restart },
+      header: { restart, markSaved: jest.fn() },
       load: jest.fn(),
       router: {
         ...(component as any).router,

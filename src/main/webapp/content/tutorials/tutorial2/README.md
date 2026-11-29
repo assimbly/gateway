@@ -92,7 +92,7 @@ This time _DebugFlow_ starts.
 You send one test message. The Sink cannot write it, and you look up the error.
 
 1. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:DebugFlow:test -->
-2. Click **Test** in the Tester. <!-- show: [data-cy="test-run"] @ flow:DebugFlow:test -->
+2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:DebugFlow:test -->
 3. Click the red **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:DebugFlow:test -->
 4. Click the **Alerts** badge at the top of the editor. <!-- show: [data-tour="flow-alert-badge"] @ flow:DebugFlow -->
 

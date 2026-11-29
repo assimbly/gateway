@@ -118,6 +118,8 @@ export class FlowEditorHeaderComponent {
   readonly saveAndReturn = output<void>();
   /** Send a message to this Flow was clicked in the visual editor, which opens its Test panel. */
   readonly testRequested = output<void>();
+  /** Run was clicked, or Ctrl+Enter pressed, in an editor with modes: save, start and test the Flow. */
+  readonly runRequested = output<void>();
   /** The toggle, or its T key, asks for the other mode. */
   readonly modeChange = output<EditorMode>();
   /** A problem in the Draft list was clicked: the editor selects its Step or Branch. */
@@ -131,10 +133,14 @@ export class FlowEditorHeaderComponent {
   readonly busy = signal(false);
   /** Why the Flow last failed to start or stop, shown behind the Error badge; null when it didn't. */
   readonly failure = signal<FlowFailure | null>(null);
+  /** The Flow was saved since this editor last started it. */
+  private readonly savedSinceStart = signal(false);
 
   readonly state = computed(() => flowStatusView(this.status(), this.draftReason() !== null));
   readonly toneClass = computed(() => (this.flowId() ? TONE_CLASS[this.state().tone] : 'btn-fx-secondary'));
   readonly running = computed(() => this.status() === 'active' || this.status() === 'paused');
+  /** The running Flow is older than the saved one: it keeps its previous configuration until it is restarted. */
+  readonly outdated = computed(() => this.running() && this.savedSinceStart());
   readonly completedLabel = computed(() => countLabel(this.completed(), this.ran()));
   readonly failedLabel = computed(() => countLabel(this.failed(), this.ran()));
   readonly issueCount = computed(() => {
@@ -182,12 +188,17 @@ export class FlowEditorHeaderComponent {
     if (this.saving()) {
       return 'Saving…';
     }
-    if (this.mode() === 'design' && this.draftReason() !== null) {
-      return this.draftProblems().length
-        ? `Finish the Draft to test it: ${this.issueCount()}. Click Draft to see them.`
-        : `This Flow is a Draft: ${this.draftReason()}`;
+    return this.mode() === 'design' ? this.draftBlocked() : null;
+  });
+
+  /** Why a Draft can't be tested or run, or null when the Flow isn't one. */
+  readonly draftBlocked = computed(() => {
+    if (this.draftReason() === null) {
+      return null;
     }
-    return null;
+    return this.draftProblems().length
+      ? `Finish the Draft to test it: ${this.issueCount()}. Click Draft to see them.`
+      : `This Flow is a Draft: ${this.draftReason()}`;
   });
 
   /** A saved Flow switches between Design and Test, unless it is a Draft. */
@@ -226,10 +237,10 @@ export class FlowEditorHeaderComponent {
   }
 
   /**
-   * Ctrl+Enter (Cmd+Enter) does what the Save & start button does, or Save & restart while the Flow runs;
-   * Ctrl+Shift+Enter stops the Flow. Like Ctrl+S they also work while typing in a field or code editor, and only when
-   * their button is enabled. In the visual editor T switches between Design and Test, but not while typing. A dialog or
-   * drawer on top of the editor keeps the keys.
+   * Ctrl+Enter (Cmd+Enter) does what the Run button does in an editor with modes; elsewhere what Save & start does, or
+   * Save & restart while the Flow runs. Ctrl+Shift+Enter stops the Flow. Like Ctrl+S they also work while typing in a
+   * field or code editor, and only when their button is enabled. In an editor with modes T switches between Design and
+   * Test, but not while typing. A dialog or drawer on top of the editor keeps the keys.
    */
   onKeydown(event: KeyboardEvent): void {
     const covered = this.modals.hasOpenModals() || this.offcanvas.hasOpenOffcanvas();
@@ -250,6 +261,10 @@ export class FlowEditorHeaderComponent {
       if (this.running()) {
         this.stop();
       }
+    } else if (this.modes()) {
+      if (this.draftReason() === null) {
+        this.runRequested.emit();
+      }
     } else if (this.running()) {
       this.saveAndRestart.emit();
     } else if (this.draftReason() === null) {
@@ -257,19 +272,49 @@ export class FlowEditorHeaderComponent {
     }
   }
 
-  /** Starts the saved Flow. When the start fails the Flow shows the Error status. */
-  start(id = this.flowId()): void {
+  /** Starts the saved Flow, then calls `then`. When the start fails the Flow shows the Error status. */
+  start(id = this.flowId(), then?: () => void): void {
     if (!id) {
       return;
     }
-    this.run(this.flowService.configureAndStart(id));
+    this.run(this.flowService.configureAndStart(id), () => this.started(then));
   }
 
-  /** Restarts the saved Flow with its saved configuration. */
-  restart(id = this.flowId()): void {
+  /** Restarts the saved Flow with its saved configuration, then calls `then`. */
+  restart(id = this.flowId(), then?: () => void): void {
     if (id) {
-      this.run(this.flowService.configureAndRestart(id));
+      this.run(this.flowService.configureAndRestart(id), () => this.started(then));
     }
+  }
+
+  /** The editor saved the Flow: one that runs keeps its previous configuration until it is restarted. */
+  markSaved(): void {
+    this.savedSinceStart.set(true);
+  }
+
+  /**
+   * Makes the runtime run the saved Flow, then calls `ready`: starts a stopped Flow, restarts one that was saved since
+   * it started (on stage Production after the user confirms it) and resumes a paused one. A start that fails doesn't
+   * get to `ready`.
+   */
+  ensureCurrent(id: number | null | undefined, ready: () => void): void {
+    if (!id || this.busy()) {
+      return;
+    }
+    if (!this.running()) {
+      this.start(id, ready);
+    } else if (this.outdated()) {
+      confirmOnProduction(this.modals, this.gatewayStage.production(), 'restart', this.nameControl().value, () => this.restart(id, ready));
+    } else if (this.status() === 'paused') {
+      this.run(this.flowService.resume(id), ready);
+    } else {
+      ready();
+    }
+  }
+
+  private started(then?: () => void): void {
+    this.savedSinceStart.set(false);
+    then?.();
   }
 
   /** Stops the Flow; on stage Production after the user confirms it. */
@@ -338,7 +383,8 @@ export class FlowEditorHeaderComponent {
     this.router.navigate(['/flow/message-sender'], { queryParams: { flowId: this.flowId() } });
   }
 
-  private run(action: Observable<HttpResponse<string>>): void {
+  /** Does a start, stop, pause or resume and shows what the runtime answered; `then` is called when it didn't fail. */
+  private run(action: Observable<HttpResponse<string>>, then?: () => void): void {
     this.busy.set(true);
     action.subscribe({
       next: response => {
@@ -348,6 +394,9 @@ export class FlowEditorHeaderComponent {
         this.status.set(failure ? 'inactiveError' : runtimeStatusOf(flowEventOf(response.body)));
         this.ran.set(true);
         this.refresh.next();
+        if (!failure) {
+          then?.();
+        }
       },
       error: (error: HttpErrorResponse) => {
         this.busy.set(false);

@@ -2604,9 +2604,32 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** Save & start, or Save & restart while the Flow runs: Test runs the saved Flow. */
-  saveAndTest(): void {
-    this.save(this.header?.running() ? 'restart' : 'start');
+  @ViewChild(FlowTestPanelComponent) testPanel?: FlowTestPanelComponent;
+
+  /**
+   * Run, in the header or the Tester, or Ctrl+Enter: saves the Flow when it is new or changed, then tests it. A Draft
+   * can't run.
+   */
+  runFlow(): void {
+    if (this.draftReason !== null || this.isSaving) {
+      return;
+    }
+    if (!this.flow?.id || this.hasUnsavedChanges) {
+      this.save('run');
+      return;
+    }
+    this.runSaved();
+  }
+
+  /**
+   * Opens Test, makes the runtime run the saved Flow (it starts a stopped Flow and restarts one saved since it started)
+   * and then sends the Tester's message through it.
+   */
+  private runSaved(): void {
+    this.openTest();
+    // The Tester only exists in Test: draw it before it is asked to send.
+    this.cdr.detectChanges();
+    this.header?.ensureCurrent(this.flow.id, () => this.testPanel?.send());
   }
 
   // Test panel
@@ -2639,7 +2662,21 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     }
     this.testMarks = runResultsByStepKey(this.canvasGraph, run);
     this.testedShape = graphShape(this.canvasGraph);
+    this.showFailedStep(run);
     this.cdr.markForCheck();
+  }
+
+  /**
+   * A failed run selects the Step the failure came from, so the Tester shows its In and its error. A Step that fails
+   * also fails the Steps before it that were waiting for it, so it is the failed Step that started last.
+   */
+  private showFailedStep(run: FlowTestRun): void {
+    const failed = run.steps.filter(step => step.status === 'failed').at(-1);
+    const key = failed && this.canvasGraph?.steps.find(step => step.id != null && String(step.id) === failed.stepId)?.key;
+    if (key) {
+      this.onSelectionChange({ type: 'step', key });
+      this.flowCanvas?.reveal(key);
+    }
   }
 
   /** Edit Step in the Test panel goes back to Design with the Step's settings, beside the Visual flow. */
@@ -2884,8 +2921,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   /**
    * Save & close goes back to Manage. Otherwise the editor stays: the URL gets the Flow's id (a new Flow only has
    * one now). A Visual Flow keeps its Steps and undo history (they already have their saved ids); other Flows are
-   * loaded again so every Step has its saved id. Save & start then starts it, and Save & restart restarts the running
-   * Flow; a failed start shows as Error.
+   * loaded again so every Step has its saved id. Save & start then starts it, Save & restart restarts the running
+   * Flow, and Run goes on to test it; a failed start shows as Error.
    */
   private afterSave(): void {
     this.savingFlowSuccess = true;
@@ -2907,6 +2944,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       },
     });
     this.location.replaceState(this.router.serializeUrl(url));
+    this.header?.markSaved();
     // Switching to Test when unsaved, or Save & start / restart: go on to Test once saved.
     if (this.hasModes && (then === 'test' || then === 'start' || then === 'restart')) {
       this.openTest();
@@ -2924,6 +2962,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.header?.start(this.flow.id);
     } else if (then === 'restart') {
       this.header?.restart(this.flow.id);
+    } else if (then === 'run') {
+      this.runSaved();
     }
   }
 
@@ -3081,7 +3121,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 }
 
-type AfterSave = 'stay' | 'test' | 'start' | 'restart' | 'return';
+type AfterSave = 'stay' | 'test' | 'start' | 'restart' | 'run' | 'return';
 
 /** What a failed save shows when no check gave a reason of its own. */
 const SAVING_FAILED = 'The Flow could not be saved. Try again. If it keeps failing, look for the cause under Administration → Log viewer.';

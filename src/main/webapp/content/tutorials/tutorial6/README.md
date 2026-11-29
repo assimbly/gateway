@@ -68,11 +68,11 @@ You start _FileToQueue_ and send three test messages through it.
 1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
 2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:FileToQueue:test -->
 3. Under **In**, in **Body**, type `Order 1`. <!-- show: [data-cy="test-in"] @ flow:FileToQueue:test -->
-4. Click **Test** in the Tester. <!-- show: [data-cy="test-run"] @ flow:FileToQueue:test -->
+4. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:FileToQueue:test -->
 5. Change **Body** to `Order 2`.
-6. Click **Test again**.
+6. Click **Run again**.
 7. Change **Body** to `Order 3`.
-8. Click **Test again**.
+8. Click **Run again**.
 9. Click the **Visual flow** tab. <!-- show: [data-cy="test-view-flow"] @ flow:FileToQueue:test -->
 
 The Sink shows a **3**. Three messages are now on the queue.

@@ -83,7 +83,7 @@ You start the Flow. Then you send one test message through the route.
 1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:SimpleRoute -->
 2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:SimpleRoute:test -->
 3. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:SimpleRoute:test -->
-4. Click **Test** in the Tester. <!-- show: [data-cy="test-run"] @ flow:SimpleRoute:test -->
+4. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:SimpleRoute:test -->
 
 The Tester shows **Passed** under **Out**. Your message is now a file in the folder `@{messages}/out`.
 
@@ -108,11 +108,12 @@ The log shows the line `Received: Hello, Assimbly!`. The `<log>` line of your ro
 
 **Done!** You wrote your first Camel route and ran it.
 
-| What             | Where                                  | What it does                                      |
-| ---------------- | -------------------------------------- | ------------------------------------------------- |
-| Camel route Flow | **Flows → Manage → Add → Camel route** | A Flow that you write as a Camel route in XML.    |
-| **Test**         | At the top of the editor               | Saves the Flow. Here you start, stop and test it. |
-| **Log** tab      | In **Test**                            | Shows what the `<log>` lines of your route wrote. |
+| What             | Where                                       | What it does                                                       |
+| ---------------- | ------------------------------------------- | ------------------------------------------------------------------ |
+| Camel route Flow | **Flows → Manage → Add → Camel route**      | A Flow that you write as a Camel route in XML.                     |
+| **Test**         | At the top of the editor                    | Saves the Flow. Here you start, stop and test it.                  |
+| **Run**          | In the Tester, and at the top of the editor | Saves the Flow, starts it when needed, and sends the test message. |
+| **Log** tab      | In **Test**                                 | Shows what the `<log>` lines of your route wrote.                  |
 
 **Clean up:**
 

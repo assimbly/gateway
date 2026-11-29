@@ -4,11 +4,13 @@ import {
   ElementRef,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -18,7 +20,7 @@ import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 
 import { Components } from 'app/shared/camel/component-type';
 import SendMessageEditor from 'app/shared/send/send-message-editor';
-import { SendHeader } from 'app/shared/send/send-headers';
+import { SendHeader, filledHeaders } from 'app/shared/send/send-headers';
 import { sendErrorText } from 'app/shared/send/send-state';
 import { BodyMode } from 'app/shared/send/send-upload';
 import { StatusControls } from 'app/shared/table';
@@ -40,7 +42,7 @@ export type TestLevel = 'flow' | 'step';
 
 /**
  * The Test panel of the visual editor: sends one message through the running Flow, from the Step after the Source,
- * and shows what came back. Flow shows the In (the message to send) and Out (what came back) of the whole Flow; Step
+ * and shows what came back. Run asks the editor to save the Flow and start or restart it first, when needed. Flow shows the In (the message to send) and Out (what came back) of the whole Flow; Step
  * shows the In and Out of the Step selected on the canvas, in the same layout. Selecting a Step switches to Step.
  * The Route and Script editors use it too, without a graph and so without Step. In a Route Flow the message goes into
  * its first Route, as a Route has no Steps inside. In a Script Flow it goes into its first Script, and the editor shows
@@ -68,7 +70,8 @@ export class FlowTestPanelComponent {
   readonly status = input<RuntimeStatus>();
   readonly busy = input(false);
   readonly draftReason = input<string | null>(null);
-  readonly unsaved = input(false);
+  /** The running Flow is older than the saved one; Run restarts it. */
+  readonly outdated = input(false);
   /** The last run; the editor keeps it, and drops it once the Flow changes. */
   readonly run = input<FlowTestRun | undefined>();
   /** Whether the Tester is full page, hiding the canvas the Steps are selected on. */
@@ -80,7 +83,8 @@ export class FlowTestPanelComponent {
   readonly resume = output<void>();
   readonly stop = output<void>();
   readonly restart = output<void>();
-  readonly saveAndRun = output<void>();
+  /** Run was clicked: the editor saves the Flow and starts or restarts it when needed, then calls `send`. */
+  readonly runRequested = output<void>();
   readonly editStep = output<string>();
   /** Visual flow, full page: show the canvas beside the Tester, so a Step can be selected. */
   readonly showCanvas = output<void>();
@@ -105,6 +109,18 @@ export class FlowTestPanelComponent {
   private revealResult = false;
 
   constructor() {
+    // The message last sent to this Flow is there again when the Tester opens, unless one is being typed.
+    effect(() => {
+      const flowId = this.flowId();
+      const stored = flowId ? readMessage(flowId) : undefined;
+      untracked(() => {
+        if (stored && !this.body() && !filledHeaders(this.headers()).length) {
+          this.body.set(stored.body);
+          this.headers.set(stored.headers);
+          this.bodyMode.set(stored.bodyMode);
+        }
+      });
+    });
     afterRenderEffect(() => {
       const result = this.result()?.nativeElement;
       // Test again draws its result in the same place: the new run and failure are what move it into view.
@@ -147,7 +163,6 @@ export class FlowTestPanelComponent {
   });
 
   readonly effectiveStatus = computed<RuntimeStatus>(() => this.status() ?? (this.running() ? 'active' : 'inactive'));
-  readonly isRunning = computed(() => this.running() || this.effectiveStatus() === 'active' || this.effectiveStatus() === 'paused');
   readonly state = computed(() => flowStatusView(this.effectiveStatus(), this.draftReason() !== null));
 
   shows(action: FlowAction): boolean {
@@ -158,6 +173,7 @@ export class FlowTestPanelComponent {
     return this.state().disabled.includes(action);
   }
 
+  /** Why Run can't be used now. A stopped Flow doesn't block it: Run starts the Flow. */
   readonly blocked = computed<Blocked | null>(() => {
     if (!this.flowId()) {
       return { text: 'Save the Flow first.' };
@@ -168,7 +184,7 @@ export class FlowTestPanelComponent {
     if (!this.entryStep()) {
       return { text: this.graph() ? 'Link a Step after the Source and save the Flow first.' : 'Save the Flow first.' };
     }
-    return this.isRunning() ? null : { text: 'Start the Flow to test it.' };
+    return null;
   });
 
   readonly marks = computed(() => {
@@ -197,7 +213,8 @@ export class FlowTestPanelComponent {
 
   readonly passedSteps = computed(() => this.run()?.steps.filter(step => step.status === 'completed').length ?? 0);
 
-  runTest(): void {
+  /** Sends the message through the running Flow. The editor calls it once the runtime runs the saved Flow. */
+  send(): void {
     const flowId = this.flowId();
     const entryStepId = this.entryStep();
     if (!flowId || !entryStepId || this.blocked() || this.pending()) {
@@ -206,6 +223,7 @@ export class FlowTestPanelComponent {
     this.pending.set(true);
     this.failure.set(null);
     this.revealResult = true;
+    writeMessage(flowId, { body: this.body(), headers: filledHeaders(this.headers()), bodyMode: this.bodyMode() });
     this.flowService.testRun(flowId, { entryStepId, body: this.body(), headers: headersOf(this.headers()) }).subscribe({
       next: run => {
         this.pending.set(false);
@@ -233,5 +251,40 @@ export class FlowTestPanelComponent {
       return 'This Step failed, so it passed nothing on.';
     }
     return step.status === 'running' ? 'This Step was still running when the test ended.' : 'This Step passed nothing on.';
+  }
+}
+
+/** The message last sent to a Flow, kept per browser like a run configuration, so it is there again after a reload. */
+interface StoredMessage {
+  body: string;
+  headers: SendHeader[];
+  bodyMode: BodyMode;
+}
+
+const MESSAGE_KEY = 'flowTestMessage.';
+/** A longer body isn't kept: browser storage is small. */
+const MAX_STORED_BODY = 100_000;
+const BODY_MODES: readonly BodyMode[] = ['json', 'xml', 'text'];
+
+function readMessage(flowId: number): StoredMessage | undefined {
+  try {
+    const value = JSON.parse(localStorage.getItem(MESSAGE_KEY + flowId) ?? 'null');
+    return typeof value?.body === 'string' && Array.isArray(value.headers)
+      ? { body: value.body, headers: value.headers, bodyMode: BODY_MODES.includes(value.bodyMode) ? value.bodyMode : 'text' }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function writeMessage(flowId: number, message: StoredMessage): void {
+  try {
+    if (message.body.length > MAX_STORED_BODY) {
+      localStorage.removeItem(MESSAGE_KEY + flowId);
+    } else {
+      localStorage.setItem(MESSAGE_KEY + flowId, JSON.stringify(message));
+    }
+  } catch {
+    // Storage is unavailable or full; the remembered message is a convenience.
   }
 }

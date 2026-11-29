@@ -66,6 +66,7 @@ describe('Flow test panel', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    localStorage.clear();
     TestBed.configureTestingModule({
       imports: [FlowTestPanelComponent],
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -76,9 +77,28 @@ describe('Flow test panel', () => {
     fixture.componentRef.setInput('flowId', 7);
     fixture.componentRef.setInput('graph', loadFlowGraph(flow));
     fixture.componentRef.setInput('running', true);
+    // The editor answers Run by sending, once the runtime runs the saved Flow.
+    fixture.componentInstance.runRequested.subscribe(() => fixture.componentInstance.send());
   });
 
   afterEach(() => http.verify());
+
+  it('leaves saving and starting the Flow to the editor: Run only asks for a run', () => {
+    const lone = TestBed.createComponent(FlowTestPanelComponent);
+    lone.componentRef.setInput('flowId', 7);
+    lone.componentRef.setInput('graph', loadFlowGraph(flow));
+    lone.detectChanges();
+    const runRequested = jest.fn();
+    lone.componentInstance.runRequested.subscribe(runRequested);
+    const run: HTMLButtonElement = lone.nativeElement.querySelector('[data-cy="test-run"]');
+
+    expect(run.textContent?.trim()).toBe('Run');
+    expect(run.disabled).toBe(false);
+    run.click();
+
+    expect(runRequested).toHaveBeenCalled();
+    http.expectNone('api/flows/7/test-runs');
+  });
 
   it('runs the message from the Step after the Source and hands the run to the editor', () => {
     fixture.detectChanges();
@@ -142,7 +162,7 @@ describe('Flow test panel', () => {
     expect(text('[data-cy="test-error"]')).toContain('Multiple consumers for the same endpoint is not allowed');
     expect(fixture.nativeElement.querySelector('.flow-test__io [data-cy="test-error"]')).toBeNull();
     expect(fixture.nativeElement.textContent.replace(/\s+/g, ' ')).toContain('Click a Step on the Visual flow to see its In and Out.');
-    expect(runButton().textContent).toContain('Test again');
+    expect(runButton().textContent).toContain('Run again');
   });
 
   it('puts Run under the message to send', () => {
@@ -292,9 +312,9 @@ describe('Flow test panel', () => {
     fixture.componentInstance.resume.subscribe(resume);
     fixture.componentInstance.stop.subscribe(stop);
 
-    expect(runButton().disabled).toBe(true);
-    expect(text('[data-cy="test-blocked"]')).toBe('Start the Flow to test it.');
-    expect(fixture.nativeElement.querySelector('[data-cy="test-blocked"] button')).toBeNull();
+    // Run starts a stopped Flow, so nothing keeps it from being clicked.
+    expect(runButton().disabled).toBe(false);
+    expect(fixture.nativeElement.querySelector('[data-cy="test-blocked"]')).toBeNull();
 
     controlNamed('Start').click();
     expect(start).toHaveBeenCalled();
@@ -320,15 +340,53 @@ describe('Flow test panel', () => {
     expect(text('[data-cy="test-blocked"]')).toContain('This Flow is a Draft: The Sink has no Component yet.');
   });
 
-  it('warns that unsaved changes are not tested, and offers to save them first', () => {
-    fixture.componentRef.setInput('unsaved', true);
+  it('tells that Run restarts a Flow that runs an older version than the saved one', () => {
     fixture.detectChanges();
-    const saveAndRun = jest.fn();
-    fixture.componentInstance.saveAndRun.subscribe(saveAndRun);
+    expect(fixture.nativeElement.querySelector('[data-cy="test-outdated"]')).toBeNull();
 
+    fixture.componentRef.setInput('outdated', true);
+    fixture.detectChanges();
+
+    expect(text('[data-cy="test-outdated"]')).toBe('The running Flow is older than the saved one. Run restarts it.');
     expect(runButton().disabled).toBe(false);
-    buttonNamed('Save & restart').click();
-    expect(saveAndRun).toHaveBeenCalled();
+  });
+
+  it('remembers the message last sent to the Flow, for the next time the Tester opens', () => {
+    fixture.detectChanges();
+    fixture.componentInstance.body.set('<order/>');
+    fixture.componentInstance.bodyMode.set('xml');
+    fixture.componentInstance.headers.set([
+      { key: 'Id', value: '7' },
+      { key: '', value: '' },
+    ]);
+    runButton().click();
+    http.expectOne('api/flows/7/test-runs').flush(FAILED_RUN);
+
+    const reopened = TestBed.createComponent(FlowTestPanelComponent);
+    reopened.componentRef.setInput('flowId', 7);
+    reopened.detectChanges();
+    expect(reopened.componentInstance.body()).toBe('<order/>');
+    expect(reopened.componentInstance.bodyMode()).toBe('xml');
+    expect(reopened.componentInstance.headers()).toEqual([{ key: 'Id', value: '7' }]);
+
+    const other = TestBed.createComponent(FlowTestPanelComponent);
+    other.componentRef.setInput('flowId', 8);
+    other.detectChanges();
+    expect(other.componentInstance.body()).toBe('');
+  });
+
+  it('starts with an empty message when what was stored is not a message', () => {
+    localStorage.setItem('flowTestMessage.7', '{"body": 5}');
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.body()).toBe('');
+  });
+
+  it('waits with Run while the Flow starts or stops', () => {
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+
+    expect(runButton().disabled).toBe(true);
   });
 
   it('shows why a run could not be made', () => {

@@ -143,6 +143,7 @@
           (saveAndRestart)="save('restart')"
           (saveAndReturn)="save('return')"
           (testRequested)="openTest()"
+          (runRequested)="runFlow()"
           (modeChange)="setMode($event)"
           (problemSelected)="onProblemSelected($event)"
         />
@@ -240,24 +241,10 @@
           ></jhi-flow-editor-step>
         </ng-template>
 
-        <!-- In Test, while the editor has changes Test doesn't run yet. -->
+        <!-- In Test, while the editor has changes the running Flow doesn't have yet. -->
         <ng-template #testUnsaved>
           <div class="alert alert-warning py-2 mb-0 flow-designer-unsaved" data-cy="test-unsaved-changes">
-            <span>Test runs the saved Flow, without your unsaved changes.</span>
-            <span [ngbTooltip]="draftReason ? 'This Flow is a Draft: ' + draftReason : ''">
-              <button
-                type="button"
-                class="btn btn-fx btn-fx-sm btn-fx-secondary"
-                [disabled]="isSaving || draftReason !== null"
-                (click)="saveAndTest()"
-              >
-                @if (editorHeader.running()) {
-                  Save &amp; restart
-                } @else {
-                  Save &amp; start
-                }
-              </button>
-            </span>
+            <span>The Flow has unsaved changes. Run saves them first.</span>
           </div>
         </ng-template>
 
@@ -311,15 +298,15 @@
               [status]="editorHeader.status()"
               [busy]="editorHeader.busy()"
               [draftReason]="draftReason"
-              [unsaved]="hasUnsavedChanges"
+              [outdated]="editorHeader.outdated()"
               [run]="testRun"
               (ran)="onTestRan($event)"
+              (runRequested)="runFlow()"
               (start)="editorHeader.start()"
               (pause)="editorHeader.pause()"
               (resume)="editorHeader.resume()"
               (stop)="editorHeader.stop()"
               (restart)="editorHeader.confirmRestart()"
-              (saveAndRun)="saveAndTest()"
               (editStep)="editStepFromTest($event)"
               [canvasHidden]="tabLayout === 'full'"
               (showCanvas)="setTabLayout('panel')"
