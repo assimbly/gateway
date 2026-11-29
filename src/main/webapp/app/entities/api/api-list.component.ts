@@ -8,15 +8,7 @@ import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component
 import { EmptyState } from 'app/shared/empty-state';
 import { SearchToolbar } from 'app/shared/filter';
 import { SortState } from 'app/shared/sort';
-import {
-  DataTable,
-  DataTableColumn,
-  RowActions,
-  OverflowActionDirective,
-  PrimaryActionDirective,
-  Truncate,
-  sortRows,
-} from 'app/shared/table';
+import { DataTable, DataTableColumn, RowActions, OverflowActionDirective, Truncate, sortRows } from 'app/shared/table';
 import { IApi } from './api.model';
 import { ApiService, errorMessage } from './api.service';
 import { ApiStatus, apiStatus } from './api-status';
@@ -41,7 +33,6 @@ const STATUS_RANK: Record<string, number> = { started: 0, default: 1, failed: 2 
     SearchToolbar,
     DataTable,
     RowActions,
-    PrimaryActionDirective,
     OverflowActionDirective,
     Truncate,
   ],

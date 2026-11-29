@@ -91,8 +91,9 @@ The Sink now saves every answer in the file `weather.json`.
 
 You run the Flow. Then you look at the file that it writes.
 
-1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] -->
-2. Open the file `weather.json` in the folder `@{messages}/out`.
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:Weather:test -->
+3. Open the file `weather.json` in the folder `@{messages}/out`.
 
 The Flow starts, and **Run** sends one test message through it. The Steps on the canvas count their messages. Every 30 seconds the numbers go up. The file holds the current weather, for example:
 

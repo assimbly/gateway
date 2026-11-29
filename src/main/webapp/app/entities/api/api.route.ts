@@ -21,6 +21,13 @@ export const apiRoute: Routes = [
     canActivate: [userRouteAccessService],
   },
   {
+    path: 'rest-apis/send',
+    title: 'Send to an API',
+    loadComponent: () => import('./api-send.component').then(m => m.ApiSendComponent),
+    data: { authorities: ['ROLE_ADMIN'] },
+    canActivate: [userRouteAccessService],
+  },
+  {
     path: 'rest-apis/:id',
     title: 'API',
     loadComponent: () => import('./api-detail.component').then(m => m.ApiDetailComponent),

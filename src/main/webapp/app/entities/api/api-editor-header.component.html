@@ -1,0 +1,52 @@
+<header class="flow-editor-header flow-editor-header--modes">
+  <!-- Left: which API this is and how it stands. -->
+  <div class="flow-editor-header__left">
+    <div class="flow-editor-header__title">
+      <jhi-editor-name
+        [control]="nameControl()"
+        inputId="api-name"
+        label="API name"
+        placeholder="API name, e.g. Customers"
+        [invalid]="nameInvalid()"
+      />
+      <button
+        type="button"
+        class="btn btn-fx btn-fx-icon flow-editor-header__save"
+        [ngClass]="unsaved() ? 'btn-fx-primary' : 'btn-fx-secondary'"
+        data-tour="api-save"
+        data-cy="api-save"
+        [disabled]="saving()"
+        (click)="save.emit()"
+        aria-label="Save"
+        aria-keyshortcuts="Control+S"
+        ngbTooltip="Save (Ctrl+S)"
+      >
+        <fa-icon icon="save" />
+      </button>
+      @if (nameInvalid()) {
+        <small id="api-name_hint" class="flow-editor-header__hint text-danger">Name the API to save it.</small>
+      }
+    </div>
+
+    <div class="flow-editor-header__status">
+      @if (status(); as s) {
+        <span class="flow-editor-header__state" data-cy="api-state">
+          <span class="flow-editor-header__state-dot" [attr.data-tone]="s.tone" aria-hidden="true"></span>{{ s.label }}
+        </span>
+      }
+      <span class="flow-editor-header__save-state" role="status" data-cy="save-state">
+        @if (saving()) {
+          Saving…
+        } @else if (unsaved()) {
+          <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+        }
+      </span>
+    </div>
+  </div>
+
+  <!-- Centre: where the user is, always in the same place. -->
+  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
+
+  <!-- Right: empty, as in the Flow editor; each mode's actions are with what they act on. -->
+  <div class="flow-editor-header__actions"></div>
+</header>

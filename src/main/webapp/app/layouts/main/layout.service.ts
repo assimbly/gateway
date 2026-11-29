@@ -4,8 +4,8 @@ import { NavigationEnd, Router } from '@angular/router';
 
 import { filter } from 'rxjs';
 
-export type MenuGroup = 'flows' | 'broker' | 'api' | 'admin' | 'account';
-const MENU_GROUPS: readonly MenuGroup[] = ['flows', 'broker', 'api', 'admin', 'account'];
+export type MenuGroup = 'flows' | 'apis' | 'broker' | 'api' | 'admin' | 'account';
+const MENU_GROUPS: readonly MenuGroup[] = ['flows', 'apis', 'broker', 'api', 'admin', 'account'];
 
 @Service()
 export class LayoutService {
@@ -25,6 +25,8 @@ export class LayoutService {
   readonly hamburgerFocusRequested = this.hamburgerFocusRequestedState.asReadonly();
   readonly iconOnly = computed(() => this.isDesktop() && this.collapsed());
   readonly flowsExpanded = signal(false);
+  /** The APIs group; the Gateway REST API group is `api`. */
+  readonly apisExpanded = signal(false);
   readonly brokerExpanded = signal(false);
   readonly apiExpanded = signal(false);
   readonly adminExpanded = signal(false);
@@ -90,6 +92,7 @@ export class LayoutService {
   syncMenuExpansion(active: Record<MenuGroup, boolean>): void {
     if (!this.menuExpansionInitialized) {
       this.flowsExpanded.set(active.flows);
+      this.apisExpanded.set(active.apis);
       this.brokerExpanded.set(active.broker);
       this.apiExpanded.set(active.api);
       this.adminExpanded.set(active.admin);
@@ -125,6 +128,8 @@ export class LayoutService {
     switch (group) {
       case 'flows':
         return this.flowsExpanded;
+      case 'apis':
+        return this.apisExpanded;
       case 'broker':
         return this.brokerExpanded;
       case 'api':

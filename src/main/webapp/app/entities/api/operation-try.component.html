@@ -1,0 +1,62 @@
+<p class="api-tab-lead">Sends a request to the Operation's real path on the runtime. Send starts its Handler Flow when it is stopped.</p>
+@if (state()?.draft) {
+  <div class="alert alert-secondary py-2 small" data-cy="try-draft">
+    The Handler Flow is a Draft, so it can't be started yet.
+    <a [routerLink]="['/flow/editor', operation().handlerFlowId]" [queryParams]="handlerFlowQueryParams(operation(), api().id)"
+      >Finish {{ operation().handlerFlowName }}</a
+    >
+    to call this Operation.
+  </div>
+}
+@for (parameter of operation().parameters; track key(parameter)) {
+  <div class="mb-1">
+    <label class="form-label small mb-0" [for]="'try-' + key(parameter)"
+      >{{ parameter.name }} <span class="text-muted">({{ parameter.in }})</span></label
+    >
+    <input class="form-control form-control-sm" [id]="'try-' + key(parameter)" [(ngModel)]="values[key(parameter)]" />
+  </div>
+}
+@if (extraHeaders()) {
+  <div class="mt-2">
+    <span class="form-label small mb-0">Headers</span>
+    <jhi-send-headers-editor [(headers)]="headers" />
+  </div>
+}
+@if (hasBody) {
+  <label class="form-label small mb-0" for="try-body">Body</label>
+  <textarea id="try-body" class="form-control form-control-sm font-monospace" rows="5" [(ngModel)]="body"></textarea>
+}
+@if (sendButton()) {
+  <button
+    type="button"
+    class="btn btn-fx btn-fx-primary mt-2"
+    data-tour="api-try-send"
+    data-cy="try-send"
+    title="Send (Ctrl+Enter)"
+    aria-keyshortcuts="Control+Enter"
+    (click)="send()"
+    [disabled]="sending"
+  >
+    <fa-icon [icon]="sending ? 'sync' : 'paper-plane'" [animation]="sending ? 'spin' : undefined"></fa-icon>
+    {{ sending ? 'Sending…' : 'Send' }}
+  </button>
+}
+@if (error) {
+  <div class="alert alert-danger py-2 mt-2 api-message" role="alert" data-cy="try-error">{{ error }}</div>
+}
+@if (result; as result) {
+  <div class="api-try-result mt-2" aria-live="polite" data-cy="try-result">
+    <div>
+      <strong>{{ result.status }}</strong> <span class="text-muted small">in {{ result.durationMillis }} ms · {{ result.url }}</span>
+    </div>
+    <table class="api-rows my-1">
+      @for (header of responseHeaders(result); track header.name) {
+        <tr>
+          <td class="text-muted">{{ header.name }}</td>
+          <td>{{ header.value }}</td>
+        </tr>
+      }
+    </table>
+    <pre>{{ result.body }}</pre>
+  </div>
+}

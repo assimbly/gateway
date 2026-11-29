@@ -110,37 +110,49 @@
   min-width: 0;
 }
 
-// The open Operation is a drawer over the page, which is dimmed until it is closed: beside the page it left the API's
-// form and Operations too little room. The layers are Bootstrap's offcanvas ones, so its confirm dialogs show on top.
-.api-panel-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1040;
-  background: rgb(0 0 0 / 50%);
+// The status of an Operation's Handler Flow, with its Draft badge and, in Test, its start and stop buttons.
+.api-operation__state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
+// The open Operation is a column beside the Operations, in the page: nothing lies over the page, so the Tutorials panel
+// beside it stays in view and in reach. It stays in the window while the list scrolls, and scrolls itself when it is
+// taller. Its enlarge button gives it the room of the list too.
 .api-panel {
-  position: fixed;
+  flex: 0 0 min(36rem, 50%);
+  position: sticky;
   top: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 1045;
-  // Room for the tabs, at the Flow editor's size, on one row.
-  width: min(44rem, 100%);
+  max-height: 100vh;
+  min-width: 0;
   overflow-y: auto;
   padding: 1rem;
-  border-left: 1px solid var(--app-border);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
   background: var(--app-bg);
-  box-shadow: -0.5rem 0 1.5rem rgb(0 0 0 / 25%);
 }
 
-.api-panel:focus {
-  outline: none;
+.api-panel--full {
+  flex: 1 1 auto;
 }
 
-@media (max-width: 991.98px) {
+// The editor's own width decides, not the window's: the sidebar and the Tutorials panel take a varying share. When it
+// is narrow the Operation goes under the list, at the full width.
+.api-editor {
+  container-type: inline-size;
+}
+
+@container (max-width: 52rem) {
   .api-layout {
     flex-direction: column;
+  }
+
+  .api-panel {
+    position: static;
+    flex: 1 1 auto;
+    align-self: stretch;
+    max-height: none;
   }
 }
 

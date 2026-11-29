@@ -1,7 +1,7 @@
-import { Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
-import { FormControl, ReactiveFormsModule } from '@angular/forms';
+import { FormControl } from '@angular/forms';
 import { NgClass } from '@angular/common';
 import { Router } from '@angular/router';
 
@@ -11,7 +11,8 @@ import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-boots
 import { EMPTY, Observable, Subject, catchError, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
 
 import { Components } from 'app/shared/camel/component-type';
-import { isPlainKey, isRunShortcut, isStopShortcut, isTypingTarget } from 'app/shared/keyboard';
+import { EditorMode, EditorName, ModeToggle } from 'app/shared/editor';
+import { isRunShortcut, isStopShortcut } from 'app/shared/keyboard';
 import { StatusControlsTone } from 'app/shared/table';
 
 import { DesignerSelection } from '../designer/flow-canvas.component';
@@ -38,8 +39,7 @@ import { confirmOnProduction } from './confirm-dialog.component';
 
 const POLL_INTERVAL = 10000;
 
-/** The visual editor designs a Flow, or runs and tests the saved Flow. */
-export type EditorMode = 'design' | 'test';
+export type { EditorMode };
 
 /** Something in the Draft list: which Step or Branch it is on, what to do, and what to select to do it. */
 export interface DraftProblem {
@@ -73,8 +73,7 @@ export function returnPath(param: string | null | undefined): string {
 @Component({
   selector: 'jhi-flow-editor-header',
   templateUrl: './flow-editor-header.component.html',
-  styleUrl: './flow-editor-header.component.scss',
-  imports: [NgClass, ReactiveFormsModule, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts],
+  imports: [NgClass, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts, EditorName, ModeToggle],
   host: {
     '(document:keydown)': 'onKeydown($event)',
   },
@@ -118,7 +117,7 @@ export class FlowEditorHeaderComponent {
   readonly saveAndReturn = output<void>();
   /** Send a message to this Flow was clicked in the visual editor, which opens its Test panel. */
   readonly testRequested = output<void>();
-  /** Run was clicked, or Ctrl+Enter pressed, in an editor with modes: save, start and test the Flow. */
+  /** Ctrl+Enter was pressed in an editor with modes: save, start and test the Flow, as Run in the Tester does. */
   readonly runRequested = output<void>();
   /** The toggle, or its T key, asks for the other mode. */
   readonly modeChange = output<EditorMode>();
@@ -201,13 +200,6 @@ export class FlowEditorHeaderComponent {
       : `This Flow is a Draft: ${this.draftReason()}`;
   });
 
-  /** A saved Flow switches between Design and Test, unless it is a Draft. */
-  toggleMode(): void {
-    if (this.toggleBlocked() === null) {
-      this.modeChange.emit(this.mode() === 'design' ? 'test' : 'design');
-    }
-  }
-
   /** The name is required: once the user empties it, or tries to save without one, the field says so. */
   nameInvalid(): boolean {
     const name = this.nameControl();
@@ -220,7 +212,7 @@ export class FlowEditorHeaderComponent {
   private readonly offcanvas = inject(NgbOffcanvas);
   private readonly modals = inject(NgbModal);
   private readonly gatewayStage = inject(GatewayStageService);
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  private readonly nameField = viewChild(EditorName);
   private readonly refresh = new Subject<void>();
 
   constructor() {
@@ -233,22 +225,17 @@ export class FlowEditorHeaderComponent {
   }
 
   focusName(): void {
-    this.nameInput()?.nativeElement.focus();
+    this.nameField()?.focus();
   }
 
   /**
-   * Ctrl+Enter (Cmd+Enter) does what the Run button does in an editor with modes; elsewhere what Save & start does, or
+   * Ctrl+Enter (Cmd+Enter) does what Run in the Tester does in an editor with modes; elsewhere what Save & start does, or
    * Save & restart while the Flow runs. Ctrl+Shift+Enter stops the Flow. Like Ctrl+S they also work while typing in a
-   * field or code editor, and only when their button is enabled. In an editor with modes T switches between Design and
-   * Test, but not while typing. A dialog or drawer on top of the editor keeps the keys.
+   * field or code editor, and only when their button is enabled. A dialog or drawer on top of the editor keeps the keys.
+   * The T key belongs to the mode toggle.
    */
   onKeydown(event: KeyboardEvent): void {
     const covered = this.modals.hasOpenModals() || this.offcanvas.hasOpenOffcanvas();
-    if (this.modes() && !covered && (isPlainKey(event, 't') || isPlainKey(event, 'T')) && !isTypingTarget(event.target)) {
-      event.preventDefault();
-      this.toggleMode();
-      return;
-    }
     const run = isRunShortcut(event);
     if ((!run && !isStopShortcut(event)) || covered) {
       return;

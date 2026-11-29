@@ -22,18 +22,18 @@ It takes about 10 minutes.
 
 <!-- step: {"check":"apiExists:Greetings"} -->
 
-You create the API. You give it a name and a base path.
+You create the API and give it a name.
 
-1. Click **APIs** in the menu on the left. <!-- show: .app-sidebar__link[href="/rest-apis"] -->
+1. Go to **APIs → Manage**.
 2. Click **Add**. <!-- show: a[href="/rest-apis/new"] @ /rest-apis -->
-3. In **Name**, type `Greetings`. <!-- show: #api-name @ /rest-apis/new -->
-4. In **Base path**, type `/greetings`. <!-- show: #api-base-path @ /rest-apis/new -->
-5. In **Description**, type `Says hello to everyone who calls it.`
-6. Click **Add API**. <!-- show: [data-tour="api-save"] @ /rest-apis/new -->
+3. In _API name_, at the top left, type `Greetings`. <!-- show: #api-name @ /rest-apis/new -->
+4. Click **Save** next to the name. <!-- show: [data-tour="api-save"] @ /rest-apis/new -->
 
-The Gateway creates the API _Greetings_.
+The Gateway creates the API _Greetings_. Its base path is `/greetings`.
 
 ![Create the API](01-new-api.png)
+
+> **Where does the base path come from?** The Gateway makes it from the name. You change it on the **Settings** tab.
 
 > **What are APIs, Operations and Handler Flows?**
 >
@@ -54,9 +54,9 @@ You add one Operation to the API. It answers a `GET` request that has a name in 
 3. In **Path**, type `{name}` after the `/`. The path is now `/{name}`. <!-- show: #operation-path -->
 4. In **operationId**, type `sayHello`. <!-- show: #operation-id -->
 5. In **Summary**, type `Say hello`.
-6. Click **Add Operation** in the panel. <!-- show: [data-tour="operation-save"] -->
+6. Click **Save** next to the name of the API. <!-- show: [data-tour="api-save"] @ api:Greetings -->
 
-The Operation is in the list. Next to it you see its Handler Flow, _sayHello_.
+The Operation is in the list, and it stays open next to the list. In the list you see its Handler Flow, _sayHello_.
 
 ![The API with its Operation](03-api-operation.png)
 
@@ -78,7 +78,8 @@ The Handler Flow already has two Steps. The **Operation** receives the request a
    {"message": "Hello, ${header.name}!"}
    ```
 
-6. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] @ flow:sayHello -->
+6. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:sayHello -->
+7. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:sayHello:test -->
 
 The Flow now has three Steps, and it is running. **Run** also sent one test message through it.
 
@@ -92,14 +93,13 @@ The Flow now has three Steps, and it is running. **Run** also sent one test mess
 
 You call the API from the Gateway and look at the answer.
 
-1. Click **APIs** in the menu on the left. <!-- show: .app-sidebar__link[href="/rest-apis"] -->
-2. Click **Greetings**. The page says **1 of 1 Operation running**.
-3. Click **GET** in the row of the Operation. <!-- show: [data-tour="operation-edit"] @ api:Greetings -->
-4. Click the **Try it** tab. <!-- show: [data-cy="operation-tab-try"] -->
-5. In **name**, type `Assimbly`.
-6. Click **Send**. <!-- show: [data-tour="api-try-send"] -->
+1. Go to **APIs → Manage**.
+2. Click **Greetings**. Next to its name you read **1 of 1 Operation running**.
+3. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Greetings -->
+4. Under **Try it**, in **name**, type `Assimbly`.
+5. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Greetings:test -->
 
-The answer has status `200` and this text:
+**Test** shows the Operation with **Try it** next to it. The answer has status `200` and this text:
 
 ```json
 { "message": "Hello, Assimbly!" }
@@ -107,12 +107,17 @@ The answer has status `200` and this text:
 
 ![The API is running](06-api-running.png)
 
+> **Is the Handler Flow stopped?** Then **Send** starts it first. You also start and stop it in the list, in **Test**.
+
+> **Tip: call any API** **APIs → Send** calls an Operation of any of your APIs, with headers of your own.
+
 ## Step 5: Export the API as an OpenAPI file
 
 An OpenAPI file describes your API. You give it to the people who call your API.
 
-1. Click **Export OpenAPI** on the page of the API. <!-- show: #export-openapi @ api:Greetings -->
-2. Choose **Export as YAML**.
+1. Click **Design** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Greetings:test -->
+2. Click **Export OpenAPI** above the list of Operations. <!-- show: #export-openapi @ api:Greetings -->
+3. Choose **Export as YAML**.
 
 Your browser downloads the file `Greetings-openapi.yaml`.
 
@@ -120,11 +125,12 @@ Your browser downloads the file `Greetings-openapi.yaml`.
 
 **Done!** You created a REST API, answered it with a Flow and called it.
 
-| What                    | Where             | What it does                                                                                    |
-| ----------------------- | ----------------- | ----------------------------------------------------------------------------------------------- |
-| API _Greetings_         | **APIs → Add**    | Groups the Operations under the base path `/greetings`.                                         |
-| Operation `GET /{name}` | **Add Operation** | Defines what others can call, and creates the Handler Flow.                                     |
-| Handler Flow _sayHello_ | Flow editor       | **Operation** receives the request, **Set body** writes the answer, **Response** sends it back. |
+| What                    | Where                        | What it does                                                                                    |
+| ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
+| API _Greetings_         | **APIs → Manage → Add**      | Groups the Operations under the base path `/greetings`.                                         |
+| Operation `GET /{name}` | **Add Operation**            | Defines what others can call, and creates the Handler Flow.                                     |
+| Handler Flow _sayHello_ | Flow editor                  | **Operation** receives the request, **Set body** writes the answer, **Response** sends it back. |
+| **Test**                | At the top of the API editor | Calls an Operation with **Try it**. **Send** starts its Handler Flow when it is stopped.        |
 
 **Clean up:**
 

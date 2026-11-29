@@ -61,8 +61,9 @@ The Sink now writes to the folder `out2`. That folder does not exist.
 
 You run _DebugFlow_. It does not start, and you look up the reason.
 
-1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] -->
-2. Click the red **Error** badge at the top of the editor. <!-- show: [data-tour="flow-error-badge"] @ flow:DebugFlow -->
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:DebugFlow:test -->
+3. Click the red **Error** badge at the top of the editor. <!-- show: [data-tour="flow-error-badge"] @ flow:DebugFlow -->
 
 _DebugFlow_ does not start. The _Alerts_ panel shows the alert **Failed to start**.
 

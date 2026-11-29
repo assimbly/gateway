@@ -42,9 +42,10 @@ You see the Flow on the canvas. It has two Steps, and a line connects them.
 
 <!-- step: {"check":"flowStatus:ExampleFlow:started"} -->
 
-1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] @ flow:ExampleFlow -->
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:ExampleFlow -->
+2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:ExampleFlow:test -->
 
-The Gateway opens **Test** and starts the Flow. After about one second, the Source shows a **1** and the Sink a **2**. The Flow made one message and sent it from the Source to the Sink. **Run** also sent one test message to the Sink.
+**Run** starts the Flow. After about one second, the Source shows a **1** and the Sink a **2**. The Flow made one message and sent it from the Source to the Sink. **Run** also sent one test message to the Sink.
 
 ## See the message
 
@@ -67,11 +68,11 @@ The Flow is stopped.
 
 **Done!** You ran your first Flow.
 
-| What                | Where                                                      |
-| ------------------- | ---------------------------------------------------------- |
-| Open a Flow         | **Flows → Manage**                                         |
-| Run and stop a Flow | **Run** at the top of the editor, **■** (Stop) in **Test** |
-| Read the log        | The **Log** tab in **Test**                                |
+| What                | Where                                |
+| ------------------- | ------------------------------------ |
+| Open a Flow         | **Flows → Manage**                   |
+| Run and stop a Flow | **Run** and **■** (Stop) in **Test** |
+| Read the log        | The **Log** tab in **Test**          |
 
 **Clean up:** Nothing. You stopped _ExampleFlow_ in the last step.
 

@@ -17,7 +17,7 @@ const QUIET = new HttpContext().set(HANDLES_OWN_ERRORS, true);
  *
  * - `/queue`: a route, as it is
  * - `flow:<name>`: the editor of the Flow with this name; `flow:<name>:test` opens it in Test
- * - `api:<name>`: the page of the API with this name
+ * - `api:<name>`: the editor of the API with this name; `api:<name>:test` opens it in Test
  */
 @Service()
 export class TutorialPages {
@@ -47,7 +47,11 @@ export class TutorialPages {
     if (kind === 'api') {
       return this.apiService.query(QUIET).pipe(
         map(apis => apis.find(api => api.name?.toLowerCase() === name.toLowerCase())),
-        map(api => (api?.id === undefined ? undefined : this.router.createUrlTree(['/rest-apis', api.id]))),
+        map(api =>
+          api?.id === undefined
+            ? undefined
+            : this.router.createUrlTree(['/rest-apis', api.id], { queryParams: view === 'test' ? { view } : {} }),
+        ),
         catchError(() => of(undefined)),
       );
     }

@@ -116,8 +116,9 @@ The Source now reads messages from _OrdersQueue_. The Sink still writes files to
 
 You run _QueueToFile_. It reads the messages that wait on the queue.
 
-1. Click **Run** at the top of the editor. <!-- show: [data-cy="flow-run"] -->
-2. Go to **Broker → Queues & Topics**.
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:QueueToFile:test -->
+3. Go to **Broker → Queues & Topics**.
 
 The Source on the canvas shows a **3** and the Sink a **4**. _QueueToFile_ read the three waiting messages from the queue, and **Run** sent one test message of its own through the Flow. The folder `@{messages}/out` now has a file for each order, and one empty file from the test message. On **Broker → Queues & Topics**, _OrdersQueue_ is empty and has 1 consumer: _QueueToFile_.
 

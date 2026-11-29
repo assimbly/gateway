@@ -6,11 +6,17 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { of } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { FlowService } from 'app/entities/flow/flow.service';
+import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
 
-import { ApiDetailComponent } from './api-detail.component';
-import { IApi } from './api.model';
+import { ApiDetailComponent, basePathOf } from './api-detail.component';
+import { IApi, IApiOperation } from './api.model';
 import { ApiService } from './api.service';
 import { HandlerFlowsService } from './handler-flows.service';
+import { OperationPanelComponent } from './operation-panel.component';
+
+// jsdom has no structuredClone, which the Operation panel copies its Operation with.
+globalThis.structuredClone ??= <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 describe('ApiDetailComponent', () => {
   it('puts the cursor in the name of a new API', async () => {
@@ -20,6 +26,8 @@ describe('ApiDetailComponent', () => {
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'new' })) } },
         { provide: ApiService, useValue: {} },
         { provide: HandlerFlowsService, useValue: {} },
+        { provide: FlowService, useValue: {} },
+        { provide: GatewayStageService, useValue: { production: () => false } },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -30,7 +38,24 @@ describe('ApiDetailComponent', () => {
     await fixture.whenStable();
 
     expect(document.activeElement?.id).toBe('api-name');
+
+    // Its base path follows the name until the user types one; it can't be tested before it is saved.
+    const { form } = fixture.componentInstance;
+    form.controls.name.setValue('Customer orders');
+    expect(form.controls.basePath.value).toBe('/customer-orders');
+    form.controls.basePath.setValue('/orders');
+    form.controls.basePath.markAsDirty();
+    form.controls.name.setValue('Orders of customers');
+    expect(form.controls.basePath.value).toBe('/orders');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[role="switch"]').disabled).toBe(true);
     fixture.nativeElement.remove();
+  });
+
+  it('makes a base path of a name', () => {
+    expect(basePathOf('Greetings')).toBe('/greetings');
+    expect(basePathOf('  Customer  orders (v2) ')).toBe('/customer-orders-v2');
+    expect(basePathOf('')).toBe('/');
   });
 
   describe('a saved API', () => {
@@ -53,23 +78,29 @@ describe('ApiDetailComponent', () => {
     };
     let fixture: ComponentFixture<ApiDetailComponent>;
     let apiService: Record<string, jest.Mock>;
+    let flowService: Record<string, jest.Mock>;
     let answer: string | undefined;
     let open: jest.SpyInstance;
 
     beforeEach(() => {
       apiService = {
         find: jest.fn(() => of(api)),
-        update: jest.fn((saved: IApi) => of(saved)),
+        // The Gateway answers with the whole API, its Operations too.
+        update: jest.fn((saved: IApi) => of({ ...saved, operations: api.operations })),
         delete: jest.fn(() => of({})),
         handlers: jest.fn(() => of({})),
         listenerUrl: jest.fn(() => of('http://localhost:9000')),
+        updateOperation: jest.fn((_apiId: number, operation: IApiOperation) => of(operation)),
       };
+      flowService = { configureAndStart: jest.fn(() => of({ body: '{"flow": {"event": "started"}}' })) };
       TestBed.configureTestingModule({
         providers: [
           provideRouter([]),
           { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '5' })) } },
           { provide: ApiService, useValue: apiService },
-          { provide: HandlerFlowsService, useValue: { states: () => of(new Map()) } },
+          { provide: HandlerFlowsService, useValue: { states: () => of(new Map([[40, { status: 'inactive', draft: false }]])) } },
+          { provide: FlowService, useValue: flowService },
+          { provide: GatewayStageService, useValue: { production: () => false } },
         ],
       });
       TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -132,6 +163,87 @@ describe('ApiDetailComponent', () => {
       const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-tour="operation-handler-flow"]');
 
       expect(new URL(link.href).searchParams.get('returnTo')).toBe('/rest-apis/5');
+    });
+
+    const operationRow = (): HTMLElement => fixture.nativeElement.querySelector('.api-operations tbody tr');
+    const panel = (): OperationPanelComponent | undefined =>
+      fixture.debugElement.query(node => node.componentInstance instanceof OperationPanelComponent)?.componentInstance;
+
+    it('shows how many Operations run beside the name', () => {
+      expect(fixture.nativeElement.querySelector('[data-cy="api-state"]').textContent.trim()).toBe('0 of 1 Operation running');
+    });
+
+    it('edits an Operation beside the list, in the page, so nothing lies over the Tutorials panel', () => {
+      operationRow().click();
+      fixture.detectChanges();
+
+      expect(panel()).toBeDefined();
+      expect(fixture.nativeElement.querySelector('.api-layout > .api-panel')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('.api-panel-backdrop')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.api-panel [data-tour="operation-save"]')).toBeNull();
+    });
+
+    it('saves the Operation being edited with the one Save, and keeps it open', async () => {
+      operationRow().click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const summary: HTMLInputElement = fixture.nativeElement.querySelector('#operation-summary');
+      summary.value = 'All customers';
+      summary.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('[data-cy="save-state"]').textContent).toContain('Unsaved changes');
+
+      fixture.nativeElement.querySelector('[data-cy="api-save"]').click();
+      fixture.detectChanges();
+
+      expect(apiService.updateOperation).toHaveBeenCalledWith(5, expect.objectContaining({ id: 8, summary: 'All customers' }));
+      expect(apiService.update).not.toHaveBeenCalled();
+      expect(panel()).toBeDefined();
+    });
+
+    it('keeps what was typed in the Operation while Settings shows', () => {
+      operationRow().click();
+      fixture.detectChanges();
+      panel()!.draft.summary = 'All customers';
+
+      fixture.nativeElement.querySelector('[data-cy="api-tab-settings"]').click();
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-cy="api-tab-operations"]').click();
+      fixture.detectChanges();
+
+      expect(panel()!.draft.summary).toBe('All customers');
+    });
+
+    it('saves before it switches to Test, where the first Operation is ready to try and its Handler Flow can be started', () => {
+      const component = fixture.componentInstance;
+      component.form.controls.description.setValue('Our customers');
+      component.form.markAsDirty();
+
+      component.setMode('test');
+      fixture.detectChanges();
+
+      expect(apiService.update).toHaveBeenCalledWith(expect.objectContaining({ description: 'Our customers' }));
+      expect(component.mode()).toBe('test');
+      expect(fixture.nativeElement.querySelector('jhi-operation-try')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-tour="api-new-operation"]')).toBeNull();
+
+      component.startHandler(api.operations![0]);
+      expect(flowService.configureAndStart).toHaveBeenCalledWith(40);
+
+      component.setMode('design');
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('jhi-operation-try')).toBeNull();
+    });
+
+    it('stays in Design when the API cannot be saved', () => {
+      const component = fixture.componentInstance;
+      component.form.controls.name.setValue('');
+      component.form.markAsDirty();
+
+      component.setMode('test');
+
+      expect(component.mode()).toBe('design');
+      expect(apiService.update).not.toHaveBeenCalled();
     });
   });
 });

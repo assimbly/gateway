@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnChanges, inject, output, input } from '@angular/core';
+import { ChangeDetectorRef, Component, OnChanges, SimpleChanges, inject, output, input } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
@@ -9,14 +9,12 @@ import { Observable, tap } from 'rxjs';
 
 import { ThemeService } from 'app/core/theme';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
-import { SaveShortcutDirective } from 'app/shared/keyboard';
 import {
   DEFAULT_MEDIA_TYPE,
   IApi,
   IApiDeclaredResponse,
   IApiOperation,
   IApiParameter,
-  ITryResponse,
   METHODS,
   PARAMETER_TYPES,
   handlerFlowQueryParams,
@@ -24,23 +22,23 @@ import {
 import { ApiService, errorMessage } from './api.service';
 import { HandlerFlowState } from './handler-flows.service';
 import { withPathParameters } from './path-parameters';
-import { exampleFromSchema, schemaFromExampleText } from './schema-from-example';
+import { schemaFromExampleText } from './schema-from-example';
 
 /** Where a schema is edited: the request, or the Declared response at this index. */
 type SchemaTarget = 'request' | number;
 
 /** The parts of the panel, one shown at a time so the form stays short. */
-type OperationTab = 'general' | 'parameters' | 'request' | 'responses' | 'try';
+type OperationTab = 'general' | 'parameters' | 'request' | 'responses';
 
 /**
- * An Operation in the API page's side panel: its contract (method, path, parameters, media types, request schema and
- * Declared responses), Open Handler Flow, and Try it, each on a tab of its own. Save stays in view on every tab of the
- * contract. Path parameters follow the path as it is typed.
+ * An Operation beside the API editor's list of Operations, in Design: its contract (method, path, parameters, media
+ * types, request schema and Declared responses), each on a tab of its own, and Open Handler Flow. The editor's Save
+ * saves it, with `saveRequest`; Try it is in the editor's Test mode. Path parameters follow the path as it is typed.
  */
 @Component({
   selector: 'jhi-operation-panel',
   templateUrl: './operation-panel.component.html',
-  imports: [NgTemplateOutlet, FormsModule, RouterModule, FontAwesomeModule, CodemirrorModule, SaveShortcutDirective],
+  imports: [NgTemplateOutlet, FormsModule, RouterModule, FontAwesomeModule, CodemirrorModule],
 })
 export class OperationPanelComponent implements OnChanges {
   readonly api = input.required<IApi>();
@@ -50,7 +48,6 @@ export class OperationPanelComponent implements OnChanges {
   /** The full URL the Operation is served on, once known; its path links to it. */
   readonly url = input<string>();
 
-  readonly saved = output<IApiOperation>();
   readonly deleted = output<void>();
   readonly closed = output<void>();
 
@@ -68,7 +65,6 @@ export class OperationPanelComponent implements OnChanges {
     { id: 'parameters', label: 'Parameters', icon: 'list' },
     { id: 'request', label: 'Request', icon: 'arrow-right' },
     { id: 'responses', label: 'Responses', icon: 'arrow-left' },
-    { id: 'try', label: 'Try it', icon: 'paper-plane' },
   ];
 
   activeTab: OperationTab = 'general';
@@ -84,12 +80,6 @@ export class OperationPanelComponent implements OnChanges {
   /** The Declared responses whose schema editor is open, by index. */
   openSchemas = new Set<number>();
 
-  tryValues: Record<string, string> = {};
-  tryBody = '';
-  trying = false;
-  tryResult?: ITryResponse;
-  tryError?: string;
-
   /** The Operation shown last; another one starts on General again, a save of the same one keeps the tab. */
   private shownId?: number;
   private optionsTheme = '';
@@ -99,7 +89,11 @@ export class OperationPanelComponent implements OnChanges {
     return !this.operation()?.id;
   }
 
-  ngOnChanges(): void {
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['operation'] && this.draft) {
+      // The same Operation with, say, its Handler Flow's status read again: what is being typed stays.
+      return;
+    }
     const operation = this.operation();
     if (operation?.id === undefined || operation.id !== this.shownId) {
       this.activeTab = 'general';
@@ -118,10 +112,6 @@ export class OperationPanelComponent implements OnChanges {
     this.message = undefined;
     this.exampleFor = undefined;
     this.openSchemas = new Set();
-    this.tryResult = undefined;
-    this.tryError = undefined;
-    this.tryValues = {};
-    this.tryBody = this.exampleBody();
   }
 
   /** The open tab's name over its card, in capitals like the cards of the Flow editor. */
@@ -184,7 +174,6 @@ export class OperationPanelComponent implements OnChanges {
     }
     if (this.exampleFor === 'request') {
       this.draft.requestSchema = result.schema;
-      this.tryBody = this.exampleBody();
     } else if (typeof this.exampleFor === 'number') {
       this.draft.declaredResponses[this.exampleFor].schema = result.schema;
       this.openSchemas = new Set([...this.openSchemas, this.exampleFor]);
@@ -192,16 +181,7 @@ export class OperationPanelComponent implements OnChanges {
     this.exampleFor = undefined;
   }
 
-  save(): void {
-    this.saveRequest().subscribe({
-      error: error => {
-        this.message = errorMessage(error);
-        this.cdr.markForCheck();
-      },
-    });
-  }
-
-  /** Saves the Operation; the API page shows it as saved once it answers. */
+  /** Saves the Operation, for the editor's Save; a failure is for the editor to show. */
   saveRequest(): Observable<IApiOperation> {
     this.saving = true;
     this.message = undefined;
@@ -210,9 +190,8 @@ export class OperationPanelComponent implements OnChanges {
       : this.apiService.updateOperation(this.api().id!, this.draft);
     return request.pipe(
       tap({
-        next: saved => {
+        next: () => {
           this.saving = false;
-          this.saved.emit(saved);
           this.cdr.markForCheck();
         },
         error: () => {
@@ -245,64 +224,9 @@ export class OperationPanelComponent implements OnChanges {
 
   readonly handlerFlowQueryParams = handlerFlowQueryParams;
 
-  /** Whether the contract differs from the saved Operation, which is what Try it calls. */
+  /** Whether there is something to save: a new Operation, or a contract that differs from the saved one. */
   hasUnsavedChanges(): boolean {
     const operation = this.operation();
-    return !!operation && JSON.stringify(this.draft) !== JSON.stringify(operation);
-  }
-
-  parametersIn(where: IApiParameter['in']): IApiParameter[] {
-    return (this.operation()?.parameters ?? []).filter(p => p.in === where);
-  }
-
-  tryKey(parameter: IApiParameter): string {
-    return `${parameter.in}:${parameter.name}`;
-  }
-
-  sendTry(): void {
-    const operation = this.operation()!;
-    const values = (where: IApiParameter['in']): Record<string, string> =>
-      Object.fromEntries(this.parametersIn(where).map(p => [p.name, this.tryValues[this.tryKey(p)] ?? '']));
-    this.trying = true;
-    this.tryResult = undefined;
-    this.tryError = undefined;
-    this.apiService
-      .tryOperation(this.api().id!, operation.id!, {
-        pathParameters: values('path'),
-        query: values('query'),
-        headers: values('header'),
-        body: this.tryBody || undefined,
-      })
-      .subscribe({
-        next: result => {
-          this.trying = false;
-          this.tryResult = result;
-          this.cdr.markForCheck();
-        },
-        error: error => {
-          this.trying = false;
-          this.tryError = errorMessage(error);
-          this.cdr.markForCheck();
-        },
-      });
-  }
-
-  tryHeaders(result: ITryResponse): { name: string; value: string }[] {
-    return Object.entries(result.headers)
-      .filter(([name]) => name !== ':status')
-      .map(([name, value]) => ({ name, value }));
-  }
-
-  /** The request schema's example, as a body to start Try it from. */
-  private exampleBody(): string {
-    const schemaText = this.draft?.requestSchema;
-    if (!schemaText) {
-      return '';
-    }
-    try {
-      return JSON.stringify(exampleFromSchema(JSON.parse(schemaText)), null, 2);
-    } catch {
-      return '';
-    }
+    return !operation || JSON.stringify(this.draft) !== JSON.stringify(operation);
   }
 }

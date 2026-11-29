@@ -1,0 +1,22 @@
+<span class="flow-editor-header__mode" [ngbTooltip]="blocked() ?? 'Switch between ' + designLabel() + ' and Test (T)'">
+  <button
+    type="button"
+    role="switch"
+    class="flow-mode-toggle"
+    data-cy="mode-toggle"
+    [class.flow-mode-toggle--test]="mode() === 'test'"
+    [attr.aria-checked]="mode() === 'test'"
+    aria-label="Test mode"
+    aria-keyshortcuts="T"
+    [disabled]="blocked() !== null"
+    (click)="toggle()"
+  >
+    <span class="flow-mode-toggle__thumb" aria-hidden="true"></span>
+    <span class="flow-mode-toggle__option" [class.is-active]="mode() === 'design'"
+      ><fa-icon [icon]="designIcon()" /><span>{{ designLabel() }}</span></span
+    >
+    <span class="flow-mode-toggle__option" [class.is-active]="mode() === 'test'" data-tour="flow-save-test"
+      ><fa-icon icon="flask" /><span>Test</span></span
+    >
+  </button>
+</span>

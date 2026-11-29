@@ -377,14 +377,22 @@ describe('Navbar Component', () => {
     expect(accountMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
   });
 
-  it('should not have an Import entry in the sidebar', () => {
+  it('should have an APIs group with Manage and Send, like Flows and Broker, and no Import entry in the sidebar', () => {
     accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
     fixture.detectChanges();
 
-    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav > a.app-sidebar__link')).map(link =>
+    expect(fixture.nativeElement.querySelector('#apis-menu').textContent.trim()).toBe('APIs');
+    const apiLinks = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('#apis-menu-items a')).map(link => [
+      link.textContent?.trim(),
+      link.getAttribute('href'),
+    ]);
+    expect(apiLinks).toEqual([
+      ['Manage', '/rest-apis'],
+      ['Send', '/rest-apis/send'],
+    ]);
+    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
       link.textContent?.trim(),
     );
-    expect(labels).toContain('APIs');
     expect(labels).not.toContain('Import');
   });
 

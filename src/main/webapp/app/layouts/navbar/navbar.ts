@@ -76,6 +76,7 @@ export default class Navbar implements OnInit {
     { initialValue: this.router.url },
   );
   readonly flowsExpanded = computed(() => this.layout.flowsExpanded());
+  readonly apisExpanded = computed(() => this.layout.apisExpanded());
   readonly brokerExpanded = computed(() => this.layout.brokerExpanded());
   readonly apiExpanded = computed(() => this.layout.apiExpanded());
   readonly apiDefinitions = API_DEFINITIONS;
@@ -115,6 +116,15 @@ export default class Navbar implements OnInit {
   isFlowListActive(): boolean {
     const path = this.currentPath();
     return path === '/' || (path.startsWith('/flow') && !this.isActivePath('/flow/message-sender'));
+  }
+
+  isApisActive(): boolean {
+    return this.isApisPath(this.currentUrl());
+  }
+
+  /** The APIs list, and every page of a single API, but not APIs → Send. */
+  isApiListActive(): boolean {
+    return this.isActivePath('/rest-apis') && !this.isActivePath('/rest-apis/send');
   }
 
   isActivePath(path: string, exact = false): boolean {
@@ -159,6 +169,10 @@ export default class Navbar implements OnInit {
     this.layout.toggleMenu('flows');
   }
 
+  toggleApis(): void {
+    this.layout.toggleMenu('apis');
+  }
+
   toggleBroker(): void {
     this.layout.toggleMenu('broker');
   }
@@ -192,6 +206,7 @@ export default class Navbar implements OnInit {
   private syncMenuExpansion(url: string): void {
     this.layout.syncMenuExpansion({
       flows: this.isFlowsPath(url),
+      apis: this.isApisPath(url),
       broker: this.isBrokerPath(url),
       api: this.isApiPath(url),
       admin: this.isAdminPath(url),
@@ -206,6 +221,11 @@ export default class Navbar implements OnInit {
   private isFlowsPath(url: string): boolean {
     const path = url.split('?')[0];
     return path === '/' || path.startsWith('/flow') || path.startsWith('/environment-variables');
+  }
+
+  private isApisPath(url: string): boolean {
+    const path = url.split('?')[0];
+    return path === '/rest-apis' || path.startsWith('/rest-apis/');
   }
 
   private isBrokerPath(url: string): boolean {

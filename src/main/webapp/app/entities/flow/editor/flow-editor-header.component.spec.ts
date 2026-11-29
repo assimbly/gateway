@@ -418,28 +418,27 @@ describe('Flow editor header', () => {
       expect(modeChange).toHaveBeenCalledWith('test');
     });
 
-    it('runs the Flow with the Run button and with Ctrl+Enter, in Design and in Test, but not a Draft', () => {
+    it('runs the Flow with Ctrl+Enter, in Design and in Test, but not a Draft, and leaves the Run button to the Tester', () => {
       fixture.detectChanges();
       const runRequested = jest.fn();
       const saveAndStart = jest.fn();
       fixture.componentInstance.runRequested.subscribe(runRequested);
       fixture.componentInstance.saveAndStart.subscribe(saveAndStart);
 
-      buttonNamed('Run').click();
       document.dispatchEvent(ctrlEnter());
       fixture.componentRef.setInput('mode', 'test');
       fixture.detectChanges();
-      buttonNamed('Run').click();
+      document.dispatchEvent(ctrlEnter());
 
-      expect(runRequested).toHaveBeenCalledTimes(3);
+      expect(runRequested).toHaveBeenCalledTimes(2);
       expect(saveAndStart).not.toHaveBeenCalled();
+      expect(() => buttonNamed('Run')).toThrow();
 
       fixture.componentRef.setInput('draftReason', 'The Sink has no Component yet.');
       fixture.detectChanges();
       document.dispatchEvent(ctrlEnter());
 
-      expect(buttonNamed('Run').disabled).toBe(true);
-      expect(runRequested).toHaveBeenCalledTimes(3);
+      expect(runRequested).toHaveBeenCalledTimes(2);
     });
 
     describe('making the runtime run the saved Flow before a test', () => {

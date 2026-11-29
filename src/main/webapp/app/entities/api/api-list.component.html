@@ -54,7 +54,9 @@
           <td class="table-fx-identity">
             <a [routerLink]="['/rest-apis', api.id]"><jhi-truncate [text]="api.name" /></a>
           </td>
-          <td><code>{{ api.basePath }}</code></td>
+          <td>
+            <code>{{ api.basePath }}</code>
+          </td>
           @if (showVersion()) {
             <td class="text-muted">{{ api.versionLabel || '—' }}</td>
           }
@@ -68,9 +70,30 @@
           <td class="text-end table-fx-numeric">{{ api.operationCount ?? 0 }}</td>
           <td class="text-end">
             <jhi-row-actions>
-              <a jhiPrimaryAction class="btn btn-fx btn-fx-sm btn-fx-ghost" [routerLink]="['/rest-apis', api.id]" aria-label="Edit">
+              <!-- The actions of a Flow's row: Edit, Test and Send, then what only an API has. -->
+              <a jhiOverflowAction ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="['/rest-apis', api.id]">
                 <fa-icon icon="pencil-alt"></fa-icon>
-                <span class="d-none d-md-inline">Edit</span>
+                <span>Edit</span>
+              </a>
+              <a
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/rest-apis', api.id]"
+                [queryParams]="{ view: 'test' }"
+              >
+                <fa-icon icon="flask"></fa-icon>
+                <span>Test</span>
+              </a>
+              <a
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                routerLink="/rest-apis/send"
+                [queryParams]="{ apiId: api.id }"
+              >
+                <fa-icon icon="paper-plane"></fa-icon>
+                <span>Send</span>
               </a>
               <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi(api, 'yaml')">
                 <fa-icon icon="file-export"></fa-icon>
@@ -80,7 +103,13 @@
                 <fa-icon icon="file-export"></fa-icon>
                 <span>Export OpenAPI (JSON)</span>
               </button>
-              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item btn-fx-dropdown-danger" (click)="deleteApi(api)">
+              <button
+                jhiOverflowAction
+                type="button"
+                ngbDropdownItem
+                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                (click)="deleteApi(api)"
+              >
                 <fa-icon icon="trash"></fa-icon>
                 <span>Delete</span>
               </button>

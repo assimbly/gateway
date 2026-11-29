@@ -1,29 +1,94 @@
 @if (api(); as api) {
-  <div class="api-layout">
-    <div class="api-layout__main">
-      <nav aria-label="breadcrumb" class="mb-2">
-        <a routerLink="/rest-apis"><fa-icon icon="arrow-left"></fa-icon> APIs</a>
-      </nav>
+  <div class="api-editor" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="saving()">
+    <jhi-api-editor-header
+      [nameControl]="form.controls.name"
+      [status]="isNew ? undefined : status()"
+      [isNew]="isNew"
+      [mode]="mode()"
+      [saving]="saving()"
+      [unsaved]="hasUnsavedChanges"
+      [submitted]="submitted()"
+      (save)="save()"
+      (modeChange)="setMode($event)"
+    />
 
-      <form
-        [formGroup]="form"
-        (ngSubmit)="saveHeader()"
-        (jhiSaveShortcut)="saveHeader()"
-        [saveShortcutDisabled]="saving || (!isNew && form.pristine)"
-        novalidate
-      >
+    @if (message(); as text) {
+      <div class="alert alert-danger alert-dismissible py-2">
+        <span class="api-message">{{ text }}</span>
+        <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
+      </div>
+    }
+    @if (notice(); as text) {
+      <div class="alert alert-info alert-dismissible py-2">
+        {{ text }}
+        <button type="button" class="btn-close py-2" aria-label="Close" (click)="notice.set(undefined)"></button>
+      </div>
+    }
+
+    <!-- The tabs of the mode, as in the Flow editor, with the size of the open Operation at their end. -->
+    <div class="flow-designer-toolbar">
+      @if (mode() === 'design') {
+        <div class="flow-designer-tabs" role="tablist" aria-label="What the editor shows">
+          @for (item of tabs; track item.id) {
+            <button
+              type="button"
+              role="tab"
+              class="btn btn-fx btn-fx-ghost"
+              [attr.data-cy]="'api-tab-' + item.id"
+              [class.active]="tab() === item.id"
+              [attr.aria-selected]="tab() === item.id"
+              (click)="tab.set(item.id)"
+            >
+              <fa-icon [icon]="item.icon"></fa-icon><span>{{ item.label }}</span>
+            </button>
+          }
+        </div>
+      } @else {
+        <div class="flow-designer-tabs" role="tablist" aria-label="What Test shows">
+          <button type="button" role="tab" class="btn btn-fx btn-fx-ghost active" data-cy="api-tab-try" aria-selected="true">
+            <fa-icon icon="paper-plane"></fa-icon><span>Try it</span>
+          </button>
+        </div>
+      }
+      @if (selected() && (mode() === 'test' || tab() === 'operations')) {
+        <div class="flow-designer-toolbar-end flow-designer-layout">
+          @if (panelLayout() === 'panel') {
+            <button
+              type="button"
+              class="btn btn-fx btn-fx-ghost"
+              data-cy="panel-enlarge"
+              title="Show full page"
+              aria-label="Show full page"
+              (click)="panelLayout.set('full')"
+            >
+              <fa-icon icon="up-right-and-down-left-from-center"></fa-icon>
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="btn btn-fx btn-fx-ghost"
+              data-cy="panel-shrink"
+              title="Show in a side panel"
+              aria-label="Show in a side panel"
+              (click)="panelLayout.set('panel')"
+            >
+              <fa-icon icon="down-left-and-up-right-to-center"></fa-icon>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <!-- Settings: hidden rather than removed behind the other tab, like the Operation, so what was typed stays. -->
+    <div
+      class="card bg-light text-start api-card"
+      [formGroup]="form"
+      [class.d-none]="mode() !== 'design' || tab() !== 'settings'"
+      data-cy="api-settings"
+    >
+      <div class="card-body">
+        <h5 class="border-bottom">SETTINGS</h5>
         <div class="api-header">
-          <div>
-            <label class="form-label" for="api-name">Name</label>
-            <input
-              #nameInput
-              id="api-name"
-              class="form-control"
-              formControlName="name"
-              required
-              [class.is-invalid]="form.controls.name.touched && form.controls.name.invalid"
-            />
-          </div>
           <div>
             <label class="form-label" for="api-base-path">Base path</label>
             <input
@@ -54,142 +119,185 @@
             <textarea id="api-description" class="form-control" rows="2" formControlName="description"></textarea>
           </div>
         </div>
-        <div class="d-flex gap-2">
-          <button type="submit" class="btn btn-fx btn-fx-primary" data-tour="api-save" [disabled]="saving || (!isNew && form.pristine)">
-            <fa-icon icon="save"></fa-icon> {{ isNew ? 'Add API' : 'Save' }}
+        @if (!isNew) {
+          <button type="button" class="btn btn-fx btn-fx-ghost text-danger" (click)="deleteApi()">
+            <fa-icon icon="trash"></fa-icon> Delete API
           </button>
-          @if (!isNew) {
-            <button type="button" class="btn btn-fx btn-fx-ghost text-danger" (click)="deleteApi()">
-              <fa-icon icon="trash"></fa-icon> Delete API
-            </button>
-          }
-        </div>
-      </form>
-
-      @if (message(); as text) {
-        <div class="alert alert-danger alert-dismissible py-2 mt-3">
-          <span class="api-message">{{ text }}</span>
-          <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
-        </div>
-      }
-      @if (notice(); as text) {
-        <div class="alert alert-info alert-dismissible py-2 mt-3">
-          {{ text }}
-          <button type="button" class="btn-close py-2" aria-label="Close" (click)="notice.set(undefined)"></button>
-        </div>
-      }
-
-      @if (!isNew) {
-        <div class="api-toolbar">
-          <span class="api-toolbar__status">
-            <strong>Operations</strong>
-            @if (status(); as s) {
-              · <span [class]="'api-status api-status--' + s.tone">{{ s.label }}</span>
-            }
-          </span>
-          <button type="button" class="btn btn-fx btn-fx-primary" data-tour="api-new-operation" (click)="newOperation()">
-            <fa-icon icon="plus"></fa-icon> Add Operation
-          </button>
-          <div ngbDropdown class="d-inline-block">
-            <button type="button" class="btn btn-fx btn-fx-ghost" ngbDropdownToggle id="export-openapi">
-              <fa-icon icon="file-export"></fa-icon> Export OpenAPI
-            </button>
-            <div ngbDropdownMenu aria-labelledby="export-openapi">
-              <button type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi('yaml')">Export as YAML</button>
-              <button type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi('json')">Export as JSON</button>
-            </div>
-          </div>
-          <button type="button" class="btn btn-fx btn-fx-ghost" (click)="refreshStates()" aria-label="Refresh the status">
-            <fa-icon icon="sync"></fa-icon>
-          </button>
-        </div>
-
-        @if (api.operations?.length) {
-          <div class="table-responsive">
-            <table class="table table-fx api-operations" aria-label="Operations">
-              <thead>
-                <tr>
-                  <th scope="col">Method</th>
-                  <th scope="col">Path</th>
-                  <th scope="col">Summary</th>
-                  <th scope="col">Handler Flow</th>
-                  <th scope="col">Handler Flow Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (operation of api.operations; track operation.id) {
-                  <tr [class.api-operation--selected]="isSelected(operation)" (click)="select(operation)">
-                    <td>
-                      <button
-                        type="button"
-                        class="btn btn-link p-0"
-                        data-tour="operation-edit"
-                        (click)="$event.stopPropagation(); select(operation)"
-                        [attr.aria-label]="'Edit ' + operation.method + ' ' + operation.fullPath"
-                      >
-                        <span [class]="methodClass(operation.method)">{{ operation.method }}</span>
-                      </button>
-                    </td>
-                    <td>
-                      @if (urlOf(operation); as url) {
-                        <a
-                          [href]="url"
-                          target="_blank"
-                          rel="noopener"
-                          data-tour="operation-url"
-                          (click)="$event.stopPropagation()"
-                          [ngbTooltip]="'Open ' + url + ' in a new tab'"
-                        >
-                          <code>{{ operation.fullPath }}</code>
-                        </a>
-                      } @else {
-                        <code>{{ operation.fullPath }}</code>
-                      }
-                    </td>
-                    <td class="text-muted">{{ operation.summary }}</td>
-                    <td class="text-nowrap">
-                      <a
-                        [routerLink]="['/flow/editor', operation.handlerFlowId]"
-                        [queryParams]="handlerFlowQueryParams(operation)"
-                        data-tour="operation-handler-flow"
-                        (click)="$event.stopPropagation()"
-                        >{{ operation.handlerFlowName }}</a
-                      >
-                    </td>
-                    <td class="text-nowrap">
-                      @let state = stateOf(operation);
-                      {{ stateLabel(state) }}
-                      @if (state?.draft) {
-                        <span class="badge text-bg-secondary ms-1" ngbTooltip="The Handler Flow is a Draft: finish it to start it."
-                          >Draft</span
-                        >
-                      }
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="text-muted">No Operations yet. Add one: it gets a Handler Flow that answers 200 right away, which you build on.</p>
         }
-      }
+      </div>
     </div>
 
-    @if (selected(); as selectedOperation) {
-      <!-- A click on the dimmed page doesn't close the Operation, so what was typed in it isn't lost by accident. -->
-      <div class="api-panel-backdrop" aria-hidden="true"></div>
-      <aside #panelElement class="api-panel" role="dialog" aria-label="Operation" tabindex="-1" (keydown.escape)="onPanelEscape($event)">
-        <jhi-operation-panel
-          [api]="api"
-          [operation]="selectedOperation === 'new' ? undefined : selectedOperation"
-          [state]="selectedOperation === 'new' ? undefined : stateOf(selectedOperation)"
-          [url]="selectedOperation === 'new' ? undefined : urlOf(selectedOperation)"
-          (saved)="onOperationChanged()"
-          (deleted)="onOperationChanged()"
-          (closed)="selected.set(undefined)"
-        />
-      </aside>
-    }
+    <div class="api-layout" [class.d-none]="mode() === 'design' && tab() === 'settings'">
+      <div class="api-layout__main" [class.d-none]="!!selected() && panelLayout() === 'full'">
+        @if (isNew) {
+          <p class="text-muted" data-cy="api-save-first">
+            Save the API to add its Operations. Its base path is <code>{{ form.controls.basePath.value }}</code>; you change it under
+            Settings.
+          </p>
+        } @else {
+          <div class="api-toolbar">
+            <span class="api-toolbar__status"><strong>Operations</strong></span>
+            @if (mode() === 'design') {
+              <button type="button" class="btn btn-fx btn-fx-primary" data-tour="api-new-operation" (click)="newOperation()">
+                <fa-icon icon="plus"></fa-icon> Add Operation
+              </button>
+              <div ngbDropdown class="d-inline-block">
+                <button type="button" class="btn btn-fx btn-fx-ghost" ngbDropdownToggle id="export-openapi">
+                  <fa-icon icon="file-export"></fa-icon> Export OpenAPI
+                </button>
+                <div ngbDropdownMenu aria-labelledby="export-openapi">
+                  <button type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi('yaml')">Export as YAML</button>
+                  <button type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi('json')">Export as JSON</button>
+                </div>
+              </div>
+            } @else {
+              <a class="btn btn-fx btn-fx-ghost" routerLink="/rest-apis/send" [queryParams]="sendQueryParams()">
+                <fa-icon icon="paper-plane"></fa-icon> Open in Send
+              </a>
+            }
+            <button type="button" class="btn btn-fx btn-fx-ghost" (click)="refreshStates()" aria-label="Refresh the status">
+              <fa-icon icon="sync"></fa-icon>
+            </button>
+          </div>
+
+          @if (api.operations?.length) {
+            <div class="table-responsive">
+              <table class="table table-fx api-operations" aria-label="Operations">
+                <thead>
+                  <tr>
+                    <th scope="col">Method</th>
+                    <th scope="col">Path</th>
+                    <th scope="col">Summary</th>
+                    <th scope="col">Handler Flow</th>
+                    <th scope="col">Handler Flow Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (operation of api.operations; track operation.id) {
+                    <tr [class.api-operation--selected]="isSelected(operation)" (click)="select(operation)">
+                      <td>
+                        <button
+                          type="button"
+                          class="btn btn-link p-0"
+                          data-tour="operation-edit"
+                          (click)="$event.stopPropagation(); select(operation)"
+                          [attr.aria-label]="(mode() === 'design' ? 'Edit ' : 'Try ') + operation.method + ' ' + operation.fullPath"
+                        >
+                          <span [class]="methodClass(operation.method)">{{ operation.method }}</span>
+                        </button>
+                      </td>
+                      <td>
+                        @if (urlOf(operation); as url) {
+                          <a
+                            [href]="url"
+                            target="_blank"
+                            rel="noopener"
+                            data-tour="operation-url"
+                            (click)="$event.stopPropagation()"
+                            [ngbTooltip]="'Open ' + url + ' in a new tab'"
+                          >
+                            <code>{{ operation.fullPath }}</code>
+                          </a>
+                        } @else {
+                          <code>{{ operation.fullPath }}</code>
+                        }
+                      </td>
+                      <td class="text-muted">{{ operation.summary }}</td>
+                      <td class="text-nowrap">
+                        <a
+                          [routerLink]="['/flow/editor', operation.handlerFlowId]"
+                          [queryParams]="handlerFlowQueryParams(operation)"
+                          data-tour="operation-handler-flow"
+                          (click)="$event.stopPropagation()"
+                          >{{ operation.handlerFlowName }}</a
+                        >
+                      </td>
+                      <td class="text-nowrap">
+                        @let state = stateOf(operation);
+                        @let view = viewOf(operation);
+                        <span class="api-operation__state">
+                          {{ stateLabel(state) }}
+                          @if (state?.draft) {
+                            <span class="badge text-bg-secondary" ngbTooltip="The Handler Flow is a Draft: finish it to start it."
+                              >Draft</span
+                            >
+                          }
+                          @if (mode() === 'test' && view) {
+                            <!-- Start and stop the Handler Flow here, as on the Flows page. -->
+                            <span (click)="$event.stopPropagation()">
+                              <jhi-status-controls
+                                data-cy="handler-controls"
+                                [busy]="isBusy(operation)"
+                                [tone]="view.tone"
+                                [showStart]="view.controls.includes('start')"
+                                [startDisabled]="view.disabled.includes('start')"
+                                [showPause]="view.controls.includes('pause')"
+                                [pauseDisabled]="view.disabled.includes('pause')"
+                                [showResume]="view.controls.includes('resume')"
+                                [showStop]="view.controls.includes('stop')"
+                                [stopDisabled]="view.disabled.includes('stop')"
+                                [showRestart]="view.controls.includes('restart')"
+                                (start)="startHandler(operation)"
+                                (pause)="pauseHandler(operation)"
+                                (resume)="resumeHandler(operation)"
+                                (stop)="stopHandler(operation)"
+                                (restart)="restartHandler(operation)"
+                              />
+                            </span>
+                          }
+                        </span>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else if (mode() === 'design') {
+            <p class="text-muted">No Operations yet. Add one: it gets a Handler Flow that answers 200 right away, which you build on.</p>
+          } @else {
+            <p class="text-muted">No Operations to try yet. Add one in Design.</p>
+          }
+        }
+      </div>
+
+      @if (selected(); as selectedOperation) {
+        <!-- Beside the Operations, in the page: nothing lies over it, so the Tutorials panel stays in view too. -->
+        <aside
+          class="api-panel"
+          [class.api-panel--full]="panelLayout() === 'full'"
+          aria-label="Operation"
+          (keydown.escape)="onPanelEscape($event)"
+        >
+          @if (mode() === 'design') {
+            <jhi-operation-panel
+              [api]="api"
+              [operation]="selectedOperation === 'new' ? undefined : selectedOperation"
+              [state]="selectedOperation === 'new' ? undefined : stateOf(selectedOperation)"
+              [url]="selectedOperation === 'new' ? undefined : urlOf(selectedOperation)"
+              (deleted)="onOperationDeleted()"
+              (closed)="closeOperation()"
+            />
+          } @else if (selectedOperation !== 'new') {
+            <div class="api-panel__head">
+              <h3>
+                <span [class]="methodClass(selectedOperation.method)">{{ selectedOperation.method }}</span>
+                <code>{{ selectedOperation.fullPath }}</code>
+              </h3>
+            </div>
+            <div class="card bg-light text-start api-card">
+              <div class="card-body">
+                <h5 class="border-bottom">TRY IT</h5>
+                <jhi-operation-try
+                  [api]="api"
+                  [operation]="selectedOperation"
+                  [state]="stateOf(selectedOperation)"
+                  (started)="refreshStates()"
+                />
+              </div>
+            </div>
+          }
+        </aside>
+      }
+    </div>
   </div>
 }

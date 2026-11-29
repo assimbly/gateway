@@ -1,0 +1,60 @@
+<div class="send-page">
+  <jhi-send-toolbar
+    subtitle="Call an Operation of an API"
+    [showBack]="openedFromApi()"
+    [sending]="sending"
+    [uploadEnabled]="false"
+    (send)="send()"
+    (back)="back()"
+  />
+
+  @if (message(); as text) {
+    <div class="alert alert-danger py-2 api-message" role="alert">{{ text }}</div>
+  }
+
+  @if (!loading() && !apis().length) {
+    <p class="text-muted" data-cy="send-no-apis">There are no APIs to call yet. <a routerLink="/rest-apis/new">Add an API</a> first.</p>
+  } @else if (!loading()) {
+    <section class="send-card">
+      <h2 class="send-card__title">Destination</h2>
+      <div class="send-fields">
+        <div>
+          <label class="form-control-label d-block" for="send-api">API</label>
+          <ng-select
+            inputId="send-api"
+            [items]="apis()"
+            bindLabel="name"
+            bindValue="id"
+            [clearable]="false"
+            placeholder="Select an API"
+            aria-label="API"
+            [ngModel]="apiId()"
+            (ngModelChange)="chooseApi($event)"
+          ></ng-select>
+        </div>
+        <div>
+          <label class="form-control-label d-block" for="send-operation">Operation</label>
+          <ng-select
+            inputId="send-operation"
+            [items]="operationOptions()"
+            bindLabel="label"
+            bindValue="id"
+            [clearable]="false"
+            [placeholder]="api() ? 'Select an Operation' : 'Select an API first'"
+            notFoundText="This API has no Operations yet."
+            aria-label="Operation"
+            [ngModel]="operationId()"
+            (ngModelChange)="operationId.set($event)"
+          ></ng-select>
+        </div>
+      </div>
+    </section>
+
+    @if (operation(); as operation) {
+      <section class="send-card">
+        <h2 class="send-card__title">Request</h2>
+        <jhi-operation-try [api]="api()!" [operation]="operation" [extraHeaders]="true" [sendButton]="false" />
+      </section>
+    }
+  }
+</div>

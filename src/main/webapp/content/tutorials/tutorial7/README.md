@@ -107,12 +107,12 @@ The log shows the line `Received: Hello, Assimbly!`. The `<log>` line of your ro
 
 **Done!** You wrote your first Camel route and ran it.
 
-| What             | Where                                       | What it does                                                       |
-| ---------------- | ------------------------------------------- | ------------------------------------------------------------------ |
-| Camel route Flow | **Flows → Manage → Add → Camel route**      | A Flow that you write as a Camel route in XML.                     |
-| **Test**         | At the top of the editor                    | Saves the Flow. Here you start, stop and test it.                  |
-| **Run**          | In the Tester, and at the top of the editor | Saves the Flow, starts it when needed, and sends the test message. |
-| **Log** tab      | In **Test**                                 | Shows what the `<log>` lines of your route wrote.                  |
+| What             | Where                                  | What it does                                                       |
+| ---------------- | -------------------------------------- | ------------------------------------------------------------------ |
+| Camel route Flow | **Flows → Manage → Add → Camel route** | A Flow that you write as a Camel route in XML.                     |
+| **Test**         | At the top of the editor               | Saves the Flow. Here you start, stop and test it.                  |
+| **Run**          | In the Tester                          | Saves the Flow, starts it when needed, and sends the test message. |
+| **Log** tab      | In **Test**                            | Shows what the `<log>` lines of your route wrote.                  |
 
 **Clean up:**
 

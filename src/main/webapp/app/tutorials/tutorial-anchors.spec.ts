@@ -41,7 +41,9 @@ describe('tutorial anchors', () => {
       // [attr.data-cy]="(test ? 'test-view-' : 'route-tab-') + tab.id", or with a prefix handed to a template, as in
       // context: { cy: 'script-tab-' }.
       const prefixes = [
-        ...[...templates.matchAll(/\[attr\.data-cy\]="([^"]*)"/g)].flatMap(binding => [...binding[1].matchAll(/'([\w-]+-)'/g)].map(match => match[1])),
+        ...[...templates.matchAll(/\[attr\.data-cy\]="([^"]*)"/g)].flatMap(binding =>
+          [...binding[1].matchAll(/'([\w-]+-)'/g)].map(match => match[1]),
+        ),
         ...[...templates.matchAll(/\bcy: '([\w-]+)'/g)].map(match => match[1]),
       ];
       expect(templates.includes(`data-cy="${name}"`) || prefixes.some(prefix => name.startsWith(prefix))).toBe(true);
@@ -60,7 +62,7 @@ describe('tutorial anchors', () => {
   });
 
   it.each(pages)('the page %s is a route, a Flow or an API', page => {
-    expect(page).toMatch(/^(\/[\w/-]*|flow:\w+(:test)?|api:\w+)$/);
+    expect(page).toMatch(/^(\/[\w/-]*|flow:\w+(:test)?|api:\w+(:test)?)$/);
   });
 
   it.each(pages.filter(page => page.startsWith('/')))('a link goes to the page %s', page => {

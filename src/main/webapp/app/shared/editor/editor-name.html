@@ -1,0 +1,16 @@
+<div class="flow-editor-header__name-field" [class.is-invalid]="invalid()">
+  <fa-icon icon="pencil-alt" class="flow-editor-header__name-icon" aria-hidden="true" />
+  <input
+    #field
+    [id]="inputId()"
+    type="text"
+    class="flow-editor-header__name"
+    [attr.aria-label]="label()"
+    [formControl]="control()"
+    [attr.aria-invalid]="invalid()"
+    [attr.aria-describedby]="invalid() ? inputId() + '_hint' : null"
+    [placeholder]="placeholder()"
+    autocomplete="off"
+    required
+  />
+</div>

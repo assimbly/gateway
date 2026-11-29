@@ -1,24 +1,37 @@
-import { Component, ElementRef, Injector, OnInit, ViewEncapsulation, afterNextRender, inject, signal, viewChild } from '@angular/core';
+import { Location } from '@angular/common';
+import { HttpResponse } from '@angular/common/http';
+import { Component, Injector, OnInit, ViewEncapsulation, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
-import { Observable, firstValueFrom, forkJoin, of, tap } from 'rxjs';
+import { Observable, finalize, firstValueFrom, forkJoin, of, tap } from 'rxjs';
 
-import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
-import { flowStatusView } from 'app/entities/flow/flow-status';
+import { confirmChoice, confirmOnProduction } from 'app/entities/flow/editor/confirm-dialog.component';
+import { FlowStatusView, failureOfError, flowFailureOf, flowStatusView } from 'app/entities/flow/flow-status';
+import { FlowService } from 'app/entities/flow/flow.service';
+import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
+import { EditorMode } from 'app/shared/editor';
 import { SaveShortcutDirective } from 'app/shared/keyboard';
+import { StatusControls } from 'app/shared/table';
+import { ApiEditorHeaderComponent } from './api-editor-header.component';
 import { IApi, IApiHandler, IApiOperation, handlerFlowQueryParams } from './api.model';
 import { ApiService, errorMessage } from './api.service';
 import { ApiStatus, apiStatus } from './api-status';
 import { HandlerFlowState, HandlerFlowsService } from './handler-flows.service';
 import { OperationPanelComponent } from './operation-panel.component';
+import { OperationTryComponent } from './operation-try.component';
 import { operationUrl } from './operation-url';
 import { downloadText } from './download';
 
+/** The tabs of Design. */
+type DesignTab = 'operations' | 'settings';
+
 /**
- * An API: its name, base path and version, and its Operations, each answered by its Handler Flow. Clicking an
- * Operation opens it in a drawer over the page. The Handler Flows are started and stopped on the Flows page; an API is a design.
+ * The API editor, with the look of the Flow editor: the API's name and Save on top, and a Design and a Test mode.
+ * Design has the Operations, each edited beside the list, and the API's Settings; one Save saves the API and the
+ * Operation being edited. Test calls an Operation with Try it and starts and stops the Handler Flows, which answer
+ * the Operations.
  */
 @Component({
   selector: 'jhi-api-detail',
@@ -31,8 +44,11 @@ import { downloadText } from './download';
     FontAwesomeModule,
     NgbDropdownModule,
     NgbTooltipModule,
+    ApiEditorHeaderComponent,
     OperationPanelComponent,
+    OperationTryComponent,
     SaveShortcutDirective,
+    StatusControls,
   ],
 })
 export class ApiDetailComponent implements OnInit {
@@ -42,21 +58,37 @@ export class ApiDetailComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly modalService = inject(NgbModal);
-  private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
+  private readonly flowService = inject(FlowService);
+  private readonly gatewayStage = inject(GatewayStageService);
+  private readonly location = inject(Location);
+  private readonly header = viewChild(ApiEditorHeaderComponent);
   private readonly panel = viewChild(OperationPanelComponent);
-  private readonly panelElement = viewChild<ElementRef<HTMLElement>>('panelElement');
 
   readonly api = signal<IApi | undefined>(undefined);
   readonly states = signal<Map<number, HandlerFlowState>>(new Map());
   readonly status = signal<ApiStatus | undefined>(undefined);
-  /** The Operation in the drawer; `new` while one is being added. */
+  /** The Operation beside the list; `new` while one is being added. */
   readonly selected = signal<IApiOperation | 'new' | undefined>(undefined);
   readonly message = signal<string | undefined>(undefined);
   readonly notice = signal<string | undefined>(undefined);
   /** The Handler Flows by Flow id, for the runtime path of each Operation. */
   readonly handlers = signal<Record<number, IApiHandler>>({});
   readonly listenerUrl = signal<string | undefined>(undefined);
-  saving = false;
+  readonly saving = signal(false);
+  /** Whether the user tried to save, after which a missing name is an error rather than a hint. */
+  readonly submitted = signal(false);
+  /** Design edits the API; Test calls its Operations. The mode is in the URL (view=test), so a reload keeps it. */
+  readonly mode = signal<EditorMode>('design');
+  readonly tab = signal<DesignTab>('operations');
+  /** The open Operation beside the list of Operations, or in its place at full width. */
+  readonly panelLayout = signal<'panel' | 'full'>('panel');
+  /** The Handler Flows that are being started or stopped, by Flow id. */
+  readonly busy = signal<ReadonlySet<number>>(new Set());
+
+  readonly tabs: readonly { id: DesignTab; label: string; icon: string }[] = [
+    { id: 'operations', label: 'Operations', icon: 'list' },
+    { id: 'settings', label: 'Settings', icon: 'cogs' },
+  ];
 
   readonly form = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
@@ -73,12 +105,22 @@ export class ApiDetailComponent implements OnInit {
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');
       if (id && id !== 'new') {
+        if (this.router.parseUrl(this.location.path()).queryParams['view'] === 'test') {
+          this.mode.set('test');
+        }
         this.load(Number(id));
       } else {
         this.api.set({ name: '', basePath: '/', operations: [] });
         this.form.reset({ name: '', basePath: '/', versionLabel: '1.0', description: '' });
+        this.mode.set('design');
         // a new API starts with its name; the field is there once the API is rendered
-        afterNextRender(() => this.nameInput()?.nativeElement.focus(), { injector: this.injector });
+        afterNextRender(() => this.header()?.focusName(), { injector: this.injector });
+      }
+    });
+    // A new API's base path follows its name, as /greetings for Greetings, until the user types one.
+    this.form.controls.name.valueChanges.subscribe(name => {
+      if (this.isNew && this.form.controls.basePath.pristine) {
+        this.form.controls.basePath.setValue(basePathOf(name));
       }
     });
   }
@@ -96,6 +138,9 @@ export class ApiDetailComponent implements OnInit {
         const selected = this.selected();
         if (keepSelection && selected && selected !== 'new') {
           this.selected.set(api.operations?.find(o => o.id === selected.id));
+        }
+        if (this.mode() === 'test') {
+          this.selectForTest();
         }
         this.refreshStates();
       },
@@ -122,40 +167,65 @@ export class ApiDetailComponent implements OnInit {
     });
   }
 
-  saveHeader(): void {
+  /**
+   * Save, beside the name or with Ctrl+S: the API's name and Settings when they changed, and the Operation being
+   * edited. `then` goes on once everything is saved.
+   */
+  save(then?: () => void): void {
+    if (this.saving()) {
+      return;
+    }
+    this.submitted.set(true);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      if (this.form.controls.basePath.invalid) {
+        this.tab.set('settings');
+      }
       return;
     }
     const isNew = this.isNew;
-    this.saveHeaderRequest().subscribe({
-      next: saved => {
+    const pathChanged = !isNew && this.api()!.basePath !== this.form.controls.basePath.value;
+    this.message.set(undefined);
+    this.notice.set(undefined);
+    this.saveAll().subscribe({
+      next: ([api, operation]) => {
         if (isNew) {
-          this.router.navigate(['/rest-apis', saved.id]);
+          this.router.navigate(['/rest-apis', api!.id]);
           return;
         }
-        this.notice.set('Saved. Each Handler Flow serves its new path once it is restarted.');
+        if (pathChanged) {
+          this.notice.set('Saved. Each Handler Flow serves its new path once it is restarted.');
+        }
+        if (operation) {
+          // The saved Operation stays open beside the list, which is read again to show it.
+          this.selected.set(operation);
+          this.load(this.api()!.id!);
+        }
+        then?.();
       },
       error: error => this.message.set(errorMessage(error)),
     });
+  }
+
+  /** Saves the API's own fields and the Operation in the panel, whichever has changes; a new API only has its own. */
+  private saveAll(): Observable<[IApi | undefined, IApiOperation | undefined]> {
+    const panel = this.panel();
+    const header = this.isNew || this.form.dirty ? this.saveHeaderRequest() : of(undefined);
+    const operation = !this.isNew && panel?.hasUnsavedChanges() ? panel.saveRequest() : of(undefined);
+    this.saving.set(true);
+    return forkJoin([header, operation]).pipe(finalize(() => this.saving.set(false)));
   }
 
   /** Saves the name, base path, version and description; the form is pristine once they are saved. */
   private saveHeaderRequest(): Observable<IApi> {
     const current = this.api()!;
     const api: IApi = { ...current, ...this.form.getRawValue(), operations: undefined };
-    this.saving = true;
-    this.message.set(undefined);
     return (current.id ? this.apiService.update(api) : this.apiService.create(api)).pipe(
-      tap({
-        next: saved => {
-          this.saving = false;
-          this.form.markAsPristine();
-          if (current.id) {
-            this.api.set(saved);
-          }
-        },
-        error: () => (this.saving = false),
+      tap(saved => {
+        this.form.markAsPristine();
+        if (current.id) {
+          this.api.set(saved);
+        }
       }),
     );
   }
@@ -187,10 +257,7 @@ export class ApiDetailComponent implements OnInit {
       this.form.markAllAsTouched();
       return Promise.resolve(false);
     }
-    const panel = this.panel();
-    const header = this.form.dirty ? this.saveHeaderRequest() : of(undefined);
-    const operation = panel?.hasUnsavedChanges() ? panel.saveRequest() : of(undefined);
-    return firstValueFrom(forkJoin([header, operation])).then(
+    return firstValueFrom(this.saveAll()).then(
       () => true,
       error => {
         this.message.set(errorMessage(error));
@@ -231,24 +298,115 @@ export class ApiDetailComponent implements OnInit {
 
   select(operation: IApiOperation): void {
     this.selected.set(operation);
-    this.focusPanel();
   }
 
   newOperation(): void {
     this.selected.set('new');
-    this.focusPanel();
   }
 
-  /** Escape closes the Operation, as its ✕ does, unless a control in it used the key, such as an open dropdown. */
+  closeOperation(): void {
+    this.selected.set(undefined);
+    this.panelLayout.set('panel');
+  }
+
+  /** Escape closes the Operation, as its close button does, unless a control in it used the key, such as an open dropdown. */
   onPanelEscape(event: Event): void {
     if (!event.defaultPrevented) {
-      this.selected.set(undefined);
+      this.closeOperation();
     }
   }
 
-  /** The drawer covers the page, so the keyboard goes into it, to the Operation's first field with Tab. */
-  private focusPanel(): void {
-    afterNextRender(() => this.panelElement()?.nativeElement.focus(), { injector: this.injector });
+  /**
+   * Switches the mode. Test calls the saved API, so switching to it saves first when needed; an API that isn't valid,
+   * such as one without a name, stays in Design.
+   */
+  setMode(mode: EditorMode): void {
+    if (mode === this.mode()) {
+      return;
+    }
+    if (mode === 'test' && this.hasUnsavedChanges) {
+      this.save(() => this.applyMode('test'));
+      return;
+    }
+    this.applyMode(mode);
+  }
+
+  private applyMode(mode: EditorMode): void {
+    this.mode.set(mode);
+    this.panelLayout.set('panel');
+    if (mode === 'test') {
+      this.selectForTest();
+    }
+    const url = this.router.parseUrl(this.location.path());
+    url.queryParams = { ...url.queryParams };
+    if (mode === 'test') {
+      url.queryParams['view'] = 'test';
+    } else {
+      delete url.queryParams['view'];
+    }
+    // Not through the router: the page is the same one, only shown differently.
+    this.location.replaceState(this.router.serializeUrl(url));
+  }
+
+  /** Test always has an Operation to try: the selected one, or else the first. */
+  private selectForTest(): void {
+    const selected = this.selected();
+    if (!selected || selected === 'new') {
+      this.selected.set(this.api()?.operations?.[0]);
+    }
+  }
+
+  /** What the status controls of an Operation's Handler Flow show, once its status is known. */
+  viewOf(operation: IApiOperation): FlowStatusView | undefined {
+    const state = this.stateOf(operation);
+    return state && flowStatusView(state.status, state.draft);
+  }
+
+  isBusy(operation: IApiOperation): boolean {
+    return !!operation.handlerFlowId && this.busy().has(operation.handlerFlowId);
+  }
+
+  startHandler(operation: IApiOperation): void {
+    this.runHandler(operation, id => this.flowService.configureAndStart(id));
+  }
+
+  pauseHandler(operation: IApiOperation): void {
+    this.runHandler(operation, id => this.flowService.pause(id));
+  }
+
+  resumeHandler(operation: IApiOperation): void {
+    this.runHandler(operation, id => this.flowService.resume(id));
+  }
+
+  /** Stops the Handler Flow; on stage Production after the user confirms it, as in the Flow editor. */
+  stopHandler(operation: IApiOperation): void {
+    confirmOnProduction(this.modalService, this.gatewayStage.production(), 'stop', operation.handlerFlowName ?? '', () =>
+      this.runHandler(operation, id => this.flowService.stop(id)),
+    );
+  }
+
+  restartHandler(operation: IApiOperation): void {
+    confirmOnProduction(this.modalService, this.gatewayStage.production(), 'restart', operation.handlerFlowName ?? '', () =>
+      this.runHandler(operation, id => this.flowService.configureAndRestart(id)),
+    );
+  }
+
+  /** Starts or stops an Operation's Handler Flow, then reads the statuses again; a start that failed says why. */
+  private runHandler(operation: IApiOperation, action: (flowId: number) => Observable<HttpResponse<string>>): void {
+    const flowId = operation.handlerFlowId;
+    if (!flowId || this.busy().has(flowId)) {
+      return;
+    }
+    const done = (failure: { summary: string } | null): void => {
+      this.busy.update(busy => new Set([...busy].filter(id => id !== flowId)));
+      this.message.set(failure ? `${operation.handlerFlowName}: ${failure.summary}` : undefined);
+      this.refreshStates();
+    };
+    this.busy.update(busy => new Set([...busy, flowId]));
+    action(flowId).subscribe({
+      next: response => done(flowFailureOf(response.body)),
+      error: error => done(failureOfError(error?.error)),
+    });
   }
 
   isSelected(operation: IApiOperation): boolean {
@@ -275,13 +433,28 @@ export class ApiDetailComponent implements OnInit {
     return handlerFlowQueryParams(operation, this.api()?.id);
   }
 
-  /** A saved or deleted Operation closes the drawer, so the list shows what changed. */
-  onOperationChanged(): void {
-    this.selected.set(undefined);
+  /** APIs → Send with this API, and the Operation that is open, filled in. */
+  sendQueryParams(): Record<string, unknown> {
+    const selected = this.selected();
+    return { apiId: this.api()?.id, operationId: selected && selected !== 'new' ? selected.id : undefined };
+  }
+
+  /** A deleted Operation leaves the list, which is read again. */
+  onOperationDeleted(): void {
+    this.closeOperation();
     this.load(this.api()!.id!, false);
   }
 
   methodClass(method: string): string {
     return `api-method api-method--${method.toLowerCase()}`;
   }
+}
+
+/** The base path a new API starts with, from its name: `/customer-orders` for "Customer orders". */
+export function basePathOf(name: string): string {
+  const words = name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(word => word);
+  return '/' + words.join('-');
 }

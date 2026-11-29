@@ -69,12 +69,12 @@ The Flow is now running. The Tester shows **Passed**, and the Sink shows a **1**
 
 **Done!** You built your first Flow and tested it.
 
-| What       | Where                                       | What it does                                                       |
-| ---------- | ------------------------------------------- | ------------------------------------------------------------------ |
-| **Source** | The first Step on the canvas                | Reads files from the `in` folder.                                  |
-| **Sink**   | The last Step on the canvas                 | Writes each file to the `out` folder.                              |
-| **Test**   | At the top of the editor                    | Saves the Flow. Here you start, stop and test it.                  |
-| **Run**    | In the Tester, and at the top of the editor | Saves the Flow, starts it when needed, and sends the test message. |
+| What       | Where                        | What it does                                                       |
+| ---------- | ---------------------------- | ------------------------------------------------------------------ |
+| **Source** | The first Step on the canvas | Reads files from the `in` folder.                                  |
+| **Sink**   | The last Step on the canvas  | Writes each file to the `out` folder.                              |
+| **Test**   | At the top of the editor     | Saves the Flow. Here you start, stop and test it.                  |
+| **Run**    | In the Tester                | Saves the Flow, starts it when needed, and sends the test message. |
 
 **Clean up:** Nothing. Keep _TestFlow_ running. Tutorial 2 uses it.
 

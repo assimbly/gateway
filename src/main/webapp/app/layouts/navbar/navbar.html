@@ -78,21 +78,63 @@
         />
       </div>
     </div>
+    } @if (iconOnly) {
+    <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body">
+      <button
+        type="button"
+        class="app-sidebar__link app-sidebar__group-toggle"
+        ngbDropdownToggle
+        id="apis-menu"
+        [class.active]="isApisActive()"
+        aria-label="APIs"
+      >
+        <fa-icon icon="plug" [fixedWidth]="true" />
+      </button>
+      <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="apis-menu">
+        <ng-container [ngTemplateOutlet]="apisLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
+      </div>
+    </div>
+    } @else {
+    <div class="app-sidebar__group">
+      <button
+        type="button"
+        class="app-sidebar__link app-sidebar__group-toggle"
+        id="apis-menu"
+        [class.active]="isApisActive()"
+        [attr.aria-expanded]="apisExpanded()"
+        aria-controls="apis-menu-items"
+        (click)="toggleApis()"
+      >
+        <fa-icon icon="plug" [fixedWidth]="true" />
+        <span class="app-sidebar__label">APIs</span>
+        <fa-icon class="app-sidebar__chevron" [icon]="apisExpanded() ? 'chevron-down' : 'chevron-right'" />
+      </button>
+      <div id="apis-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!apisExpanded()">
+        <ng-container
+          [ngTemplateOutlet]="apisLinks"
+          [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
+        />
+      </div>
+    </div>
     }
 
-    <a
-      class="app-sidebar__link"
-      routerLink="/rest-apis"
-      [class.active]="isActivePath('/rest-apis')"
-      [attr.aria-label]="iconOnly ? 'APIs' : null"
-      [title]="iconOnly ? 'APIs' : ''"
-      (click)="collapseNavbar()"
-    >
-      <fa-icon icon="plug" [fixedWidth]="true" />
-      @if (!iconOnly) {
-      <span class="app-sidebar__label">APIs</span>
-      }
-    </a>
+    <!-- Like Flows and Broker: the APIs to manage, and a page to call one. -->
+    <ng-template #apisLinks let-itemClass="itemClass">
+      <a [class]="itemClass" routerLink="/rest-apis" [class.active]="isApiListActive()" (click)="layout.openMenu('apis'); collapseNavbar()">
+        <fa-icon icon="list" [fixedWidth]="true" />
+        <span>Manage</span>
+      </a>
+      <a
+        *jhiHasAnyAuthority="'ROLE_ADMIN'"
+        [class]="itemClass"
+        routerLink="/rest-apis/send"
+        [class.active]="isActivePath('/rest-apis/send')"
+        (click)="collapseNavbar()"
+      >
+        <fa-icon icon="paper-plane" [fixedWidth]="true" />
+        <span>Send</span>
+      </a>
+    </ng-template>
 
     <ng-template #flowsLinks let-itemClass="itemClass">
       <a [class]="itemClass" routerLink="/" [class.active]="isFlowListActive()" (click)="layout.openMenu('flows'); collapseNavbar()">
