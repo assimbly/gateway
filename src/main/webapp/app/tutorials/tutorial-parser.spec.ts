@@ -48,6 +48,12 @@ describe('parseTutorial', () => {
     expect(tutorial.steps.map(step => step.html).join()).not.toContain('<!--');
   });
 
+  it('leaves it out too when a blank line follows the comment, as Prettier formats it', () => {
+    const steps = parseTutorial(MARKDOWN.replace('<!-- web-only -->\n', '<!-- web-only -->\n\n')).steps;
+    expect(steps[0].html).not.toContain('follow this guide');
+    expect(steps[0].html).toContain('Welcome to the Gateway.');
+  });
+
   it('reads the check of a step', () => {
     expect(tutorial.steps[1].check).toBe('flowExists:ExampleFlow');
     expect(tutorial.steps[2].check).toBeUndefined();
@@ -65,6 +71,31 @@ describe('parseTutorial', () => {
     expect(plain.dataset['tourPage']).toBeUndefined();
     expect(paged.dataset['tourShow']).toBe('[data-cy="mode-toggle"]');
     expect(paged.dataset['tourPage']).toBe('flow:ExampleFlow:test');
+  });
+
+  it('puts the Show me of a line in a slot at its right, apart from the text', () => {
+    const item = htmlOf(tutorial.steps[1].html).querySelector('li')!;
+    expect(item.querySelector(':scope > .tutorial-line > .tutorial-line__text')?.textContent?.trim()).toBe('Find it on Flows → Manage.');
+    expect(item.querySelector(':scope > .tutorial-line > .tutorial-line__show > button.tutorial-show')).not.toBeNull();
+
+    const paragraph = htmlOf(tutorial.steps[2].html).querySelector('p.tutorial-line')!;
+    expect(paragraph.querySelector(':scope > .tutorial-line__text')?.textContent?.trim()).toBe('Click it.');
+    expect(paragraph.querySelector(':scope > .tutorial-line__show > button.tutorial-show')).not.toBeNull();
+  });
+
+  it('keeps two Show me buttons of one line together, and a code block under the line at full width', () => {
+    const markdown = `${MARKDOWN}\n1. Click **Test**, <!-- show: #a --> then **Start**: <!-- show: #b -->\n\n   \`\`\`\n   code\n   \`\`\`\n`;
+    const item = htmlOf(parseTutorial(markdown).steps[2].html).querySelector('li')!;
+    expect(item.querySelector('.tutorial-line__text')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Click Test, then Start:');
+    const shows = Array.from(item.querySelectorAll<HTMLElement>('.tutorial-line__show button'));
+    expect(shows.map(button => button.dataset['tourShow'])).toEqual(['#a', '#b']);
+    expect(item.querySelector('.tutorial-line .tutorial-code')).toBeNull();
+    expect(item.querySelector('.tutorial-code')).not.toBeNull();
+  });
+
+  it('marks the Summary section as the page that completes the tutorial', () => {
+    const steps = parseTutorial(`${MARKDOWN}\n## Summary\n\n**Done!** You opened a Flow.\n`).steps;
+    expect(steps.map(step => step.summary ?? false)).toEqual([false, false, false, true]);
   });
 
   it('makes code copyable', () => {
@@ -89,7 +120,10 @@ describe('parseTutorial', () => {
   });
 
   it('folds Before you start into the overview, collapsed', () => {
-    const markdown = MARKDOWN.replace('## Prerequisites', '## Before you start\n\n<!-- step: {"check":"flowExists:TestFlow"} -->\n\n* *TestFlow*\n\n## Prerequisites');
+    const markdown = MARKDOWN.replace(
+      '## Prerequisites',
+      '## Before you start\n\n<!-- step: {"check":"flowExists:TestFlow"} -->\n\n* *TestFlow*\n\n## Prerequisites',
+    );
     const steps = parseTutorial(markdown).steps;
     expect(steps.map(step => step.title)).toEqual(['Quick start', 'Meet ExampleFlow', 'Open it']);
     const details = htmlOf(steps[0].html).querySelector('details.tutorial-prerequisites');

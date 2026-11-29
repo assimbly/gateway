@@ -57,6 +57,8 @@ export class TutorialService {
   readonly step = computed<TutorialStep | undefined>(() => this.tutorial()?.steps[this.stepIndex()]);
   readonly stepDone = computed(() => this.done().has(this.stepIndex()));
   readonly isLast = computed(() => this.stepIndex() === (this.tutorial()?.steps.length ?? 0) - 1);
+  /** How many steps the panel numbers: all but the overview and the Summary. */
+  readonly numberedSteps = computed(() => (this.tutorial()?.steps.filter(step => !step.summary).length ?? 1) - 1);
 
   private progress: StoredProgress = this.readProgress();
   private watching?: Subscription;
@@ -83,8 +85,9 @@ export class TutorialService {
         const tutorial = parseTutorial(markdown);
         const progress = this.progress.tutorials[id];
         this.tutorial.set(tutorial);
-        this.done.set(new Set(progress?.finished ? [] : (progress?.done ?? [])));
-        this.stepIndex.set(progress && !progress.finished ? Math.min(progress.step, tutorial.steps.length - 1) : 0);
+        // a tutorial left with Finish starts over; one that is still open on its Summary reopens there
+        this.done.set(new Set(progress?.done ?? []));
+        this.stepIndex.set(progress ? Math.min(progress.step, tutorial.steps.length - 1) : 0);
         this.progress.active = id;
         this.save();
         this.findMissingFixtures(tutorial);
@@ -96,6 +99,11 @@ export class TutorialService {
 
   /** Back to the list of tutorials; the progress of this one is kept. */
   leave(): void {
+    const id = this.tutorial()?.id;
+    if (id && this.step()?.summary) {
+      // completed: it starts over the next time it's opened
+      this.progress.tutorials[id] = { step: 0, done: [], finished: true };
+    }
     this.stopWatching();
     this.tutorial.set(undefined);
     this.missingFixtures.set([]);
@@ -242,7 +250,9 @@ export class TutorialService {
   private save(): void {
     const id = this.tutorial()?.id;
     if (id) {
-      this.progress.tutorials[id] = { step: this.stepIndex(), done: [...this.done()] };
+      // reaching the Summary completes the tutorial, and it stays completed when the user goes back or follows it again
+      const finished = this.step()?.summary || this.progress.tutorials[id]?.finished;
+      this.progress.tutorials[id] = { step: this.stepIndex(), done: [...this.done()], ...(finished ? { finished: true } : {}) };
     }
     try {
       localStorage.setItem(TutorialService.STORAGE_KEY, JSON.stringify(this.progress));

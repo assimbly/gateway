@@ -29,7 +29,7 @@ describe('Tutorial panel', () => {
   let router: Router;
   const pages = { url: jest.fn(), isCurrent: jest.fn() };
 
-  function open(stepHtml: string, variables: Record<string, string> | null = { messages: 'C:/Users/me/messages' }): void {
+  function open(stepHtml: string, variables: Record<string, string> | null = { messages: 'C:/Users/me/messages' }, summary = false): void {
     stepIndex.set(1);
     const tutorial: Tutorial = {
       id: 'tutorial2',
@@ -38,7 +38,7 @@ describe('Tutorial panel', () => {
       fixtures: {},
       steps: [
         { title: 'Tutorial 2', html: '<p>Intro</p>' },
-        { title: 'Read the reply', html: stepHtml },
+        { title: 'Read the reply', html: stepHtml, ...(summary ? { summary: true } : {}) },
       ],
     };
     const tutorials = {
@@ -52,6 +52,7 @@ describe('Tutorial panel', () => {
       addingFixture: signal(undefined),
       error: signal(undefined),
       isLast: signal(true),
+      numberedSteps: signal(1),
       previous: jest.fn(() => stepIndex.update(index => index - 1)),
       next: jest.fn(() => stepIndex.update(index => index + 1)),
       load: jest.fn(),
@@ -289,7 +290,7 @@ describe('Tutorial panel', () => {
       await showMissing('flow:ExampleFlow:test');
 
       expect(navigate).not.toHaveBeenCalled();
-      expect(element('.tutorial-panel__hint').textContent).toContain("That's in Test");
+      expect(element('.tutorial-panel__hint').textContent).toContain('This is in Test');
     });
 
     it('says to follow the steps when the page is not there yet', async () => {
@@ -298,7 +299,7 @@ describe('Tutorial panel', () => {
 
       await showMissing('flow:DebugFlow');
 
-      expect(element('.tutorial-panel__hint').textContent).toContain("That isn't on this page");
+      expect(element('.tutorial-panel__hint').textContent).toContain('This is on another page');
     });
 
     it('drops the hint once the user moves to another step', async () => {
@@ -311,6 +312,21 @@ describe('Tutorial panel', () => {
 
       expect(fixture.nativeElement.querySelector('.tutorial-panel__hint')).toBeNull();
     });
+  });
+
+  it('counts the step among the numbered steps', () => {
+    open('<p>Click <strong>Start</strong>.</p>');
+
+    expect(element('.tutorial-panel__step-count').textContent).toBe('Step 1 of 1');
+    expect(fixture.nativeElement.querySelector('.tutorial-panel__completed')).toBeNull();
+  });
+
+  it('says the tutorial is completed on its Summary', () => {
+    open('<p><strong>Done!</strong> You read the reply.</p>', undefined, true);
+
+    expect(element('.tutorial-panel__step-count').textContent?.trim()).toBe('Completed');
+    expect(element('.tutorial-panel__status').textContent?.trim()).toBe('Tutorial completed');
+    expect(element('.tutorial-panel__nav .btn-fx-primary').textContent?.trim()).toBe('Finish');
   });
 
   it('enlarges a screenshot that is clicked, until a click closes it', () => {

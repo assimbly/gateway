@@ -18,6 +18,8 @@ export interface TutorialStep {
   html: string;
   /** What ticks the step off, such as `flowStatus:ExampleFlow:started`; without one the user moves on themselves. */
   check?: string;
+  /** The `## Summary` section: the page that says the tutorial is completed, after its numbered steps. */
+  summary?: boolean;
 }
 
 export interface Tutorial extends TutorialSummary {

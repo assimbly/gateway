@@ -164,7 +164,8 @@
   font-size: 0.875rem;
 }
 
-.tutorial-panel__done {
+.tutorial-panel__done,
+.tutorial-panel__completed {
   color: var(--app-success);
   font-weight: 600;
 }
@@ -397,10 +398,34 @@
       }
     }
 
+    // a line with a Show me: its text at the left, the button in a column of its own at the right
+    .tutorial-line {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+    }
+
+    // in a list item the line is its first line of text, so the item keeps its number next to it
+    li > .tutorial-line {
+      display: inline-flex;
+      width: 100%;
+    }
+
+    .tutorial-line__text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .tutorial-line__show {
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+      gap: 0.25rem;
+    }
+
     .tutorial-show {
       display: inline-flex;
       align-items: center;
-      margin-left: 0.25rem;
       padding: 0 0.5rem;
       border: 1px solid var(--app-primary);
       border-radius: 1rem;
@@ -409,7 +434,6 @@
       font-size: 0.8125rem;
       line-height: 1.5rem;
       white-space: nowrap;
-      vertical-align: baseline;
 
       &:hover,
       &:focus-visible {

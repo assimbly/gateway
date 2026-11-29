@@ -23,7 +23,7 @@
 
 @if (!tutorial) {
   <div class="tutorial-panel__content">
-    <p class="text-muted">Learn the Gateway by doing: each tutorial walks you through it here, next to the screens it's about.</p>
+    <p class="text-muted">Learn the Gateway step by step. Each tutorial tells you what to do, next to the screen you work in.</p>
     @for (track of tracks(); track track.name) {
       <h3 class="tutorial-panel__track">{{ track.name }}</h3>
       <ul class="tutorial-panel__list">
@@ -57,8 +57,7 @@
     @for (missing of tutorials.missingFixtures(); track missing) {
       <div class="alert alert-info d-flex align-items-center gap-2" role="status">
         <span class="flex-grow-1"
-          >This tutorial uses the Flow <strong>{{ missing }}</strong
-          >, which this Gateway doesn't have.</span
+          >This tutorial uses the Flow <strong>{{ missing }}</strong>, which this Gateway doesn't have.</span
         >
         <button
           type="button"
@@ -71,8 +70,11 @@
       </div>
     }
 
-    @if (index > 0) {
-      <div class="tutorial-panel__step-count">Step {{ index }} of {{ count - 1 }}</div>
+    @if (step.summary) {
+      <div class="tutorial-panel__step-count tutorial-panel__completed"><fa-icon icon="check" /> Completed</div>
+      <h3 class="tutorial-panel__step-title" tabindex="-1">{{ step.title }}</h3>
+    } @else if (index > 0) {
+      <div class="tutorial-panel__step-count">Step {{ index }} of {{ tutorials.numberedSteps() }}</div>
       <h3 class="tutorial-panel__step-title" tabindex="-1">{{ step.title }}</h3>
     } @else {
       <div class="tutorial-panel__step-count">Overview</div>
@@ -83,8 +85,7 @@
       <p class="tutorial-panel__folder">
         <fa-icon icon="folder-open" />
         <span
-          >Your messages folder, <code>{{ '@{messages}' }}</code
-          >, is
+          >Your messages folder, <code>{{ '@{messages}' }}</code>, is
           <button type="button" class="tutorial-panel__folder-copy" title="Click to copy" (click)="copyFolder(folderValue)">
             <code #folderValue class="tutorial-copy">{{ messagesFolder() }}</code></button
           >. So <code>{{ '@{messages}/out' }}</code> is the <code>out</code> folder in it.</span
@@ -96,12 +97,12 @@
 
     @if (hint() === 'test') {
       <p class="tutorial-panel__hint" role="status">
-        <fa-icon icon="info-circle" /> That's in <strong>Test</strong>. Click <strong>Test</strong> at the top of the editor, then click
+        <fa-icon icon="info-circle" /> This is in <strong>Test</strong>. Click <strong>Test</strong> at the top of the editor. Then click
         <strong>Show me</strong> again.
       </p>
     } @else if (hint() === 'elsewhere') {
       <p class="tutorial-panel__hint" role="status">
-        <fa-icon icon="info-circle" /> That isn't on this page. Follow the steps before this one to get there, then click
+        <fa-icon icon="info-circle" /> This is on another page. Do the instructions before this one first. Then click
         <strong>Show me</strong> again.
       </p>
     }
@@ -109,10 +110,12 @@
 
   <footer class="tutorial-panel__footer">
     <div class="tutorial-panel__status" aria-live="polite">
-      @if (tutorials.stepDone() && step.check) {
+      @if (step.summary) {
+        <span class="tutorial-panel__done"><fa-icon icon="check" /> Tutorial completed</span>
+      } @else if (tutorials.stepDone() && step.check) {
         <span class="tutorial-panel__done"><fa-icon icon="check" /> Done</span>
       } @else if (tutorials.checking()) {
-        <span class="text-muted"><fa-icon icon="spinner" animation="spin" /> Ticks off once you've done it</span>
+        <span class="text-muted"><fa-icon icon="spinner" animation="spin" /> Checking this step</span>
       } @else if (index === 0) {
         <span class="text-muted">Click <strong>Start</strong> to begin</span>
       }

@@ -131,6 +131,45 @@ describe('TutorialService', () => {
     expect(service.isFinished('quick-start')).toBe(true);
   });
 
+  describe('with a Summary', () => {
+    function startWithSummary(): void {
+      service.start('quick-start');
+      http.expectOne('content/tutorials/quick-start/README.md').flush(`${MARKDOWN}\n## Summary\n\n**Done!** You started a Flow.\n`);
+    }
+
+    it('numbers the steps without the overview and the Summary', () => {
+      startWithSummary();
+      expect(service.numberedSteps()).toBe(2);
+    });
+
+    it('completes the tutorial when its Summary opens, and reopens it there', () => {
+      startWithSummary();
+      service.go(3);
+
+      expect(service.isFinished('quick-start')).toBe(true);
+      expect(service.tutorial()).toBeDefined();
+
+      service.previous();
+      expect(service.isFinished('quick-start')).toBe(true);
+
+      service.go(3);
+      service = TestBed.runInInjectionContext(() => new TutorialService());
+      startWithSummary();
+      expect(service.step()?.summary).toBe(true);
+    });
+
+    it('starts a completed tutorial over once the user has left its Summary', () => {
+      startWithSummary();
+      service.go(3);
+      service.leave();
+
+      expect(stored().tutorials['quick-start']).toEqual({ step: 0, done: [], finished: true });
+      startWithSummary();
+      expect(service.stepIndex()).toBe(0);
+      expect(service.isFinished('quick-start')).toBe(true);
+    });
+  });
+
   it('opens a tutorial its wiki page is linked to, after finishing the one with the link on its last step', () => {
     service.load();
     http.expectOne('content/tutorials/index.json').flush([

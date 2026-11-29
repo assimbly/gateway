@@ -10,12 +10,19 @@ const STEP_META = /<!--\s*step:\s*(\{[\s\S]*?\})\s*-->/;
 const SHOW = /<!--\s*show:\s*([\s\S]*?)\s*-->/g;
 /** What separates the selector of a Show me from the page it's on, as in `<!-- show: [aria-label="Add"] @ /queue -->`. */
 const PAGE = ' @ ';
-/** A block only the written tutorial needs, such as the hint to follow it in the Gateway: the comment and the lines up to the next blank one. */
-const WEB_ONLY = /<!--\s*web-only\s*-->\n(?:[^\n]+\n?)*/g;
+/**
+ * A block only the written tutorial needs, such as the hint to follow it in the Gateway: the comment and the lines up to
+ * the next blank one. Prettier, which formats the committed copy, puts a blank line under the comment.
+ */
+const WEB_ONLY = /<!--\s*web-only\s*-->\n\n?(?:[^\n]+\n?)*/g;
 const SECTION = /^## /m;
 /** The label the written tutorial puts above what you'll learn; the panel has a heading of its own for it. */
 const LEARN_LABEL = /^\*\*What you'll learn:?\*\*[ \t]*$/m;
 const PREREQUISITES = /^Before you start$/i;
+/** The section every tutorial ends with: what the user did, what to clean up and which tutorial is next. */
+const SUMMARY = /^Summary$/i;
+/** What ends the text of a line that a Show me stands in, such as the code block under an instruction. */
+const BLOCK = 'UL, OL, DIV, PRE, P, TABLE, BLOCKQUOTE, DETAILS';
 /** A quote that opens with a bold title, such as `> **Why?** ...` or `> **Tip: ...**`, as marked renders it. */
 const ASIDE = /<blockquote>\s*<p><strong>([\s\S]+?)<\/strong>[ \t]*([\s\S]*?)<\/blockquote>/g;
 
@@ -50,7 +57,12 @@ export function parseTutorial(markdown: string): Tutorial {
     if (PREREQUISITES.test(heading)) {
       overview.html += `<details class="tutorial-prerequisites"><summary>${heading}</summary>${render(body.replace(STEP_META, ''), id)}</details>`;
     } else if (!meta.skip) {
-      steps.push({ title: heading, html: render(body.replace(STEP_META, ''), id), ...(meta.check ? { check: meta.check } : {}) });
+      steps.push({
+        title: heading,
+        html: render(body.replace(STEP_META, ''), id),
+        ...(meta.check ? { check: meta.check } : {}),
+        ...(SUMMARY.test(heading) ? { summary: true } : {}),
+      });
     }
   }
   return { id, title, minutes, fixtures: fixtures ?? {}, steps };
@@ -64,7 +76,7 @@ function stepMeta(body: string): StepMeta {
 function render(markdown: string, id: string): string {
   const withButtons = markdown.replace(SHOW, (_, show: string) => showButton(show));
   const html = marked.parse(withButtons, { async: false, gfm: true });
-  return (
+  return alignShows(
     html
       // a tip or an explanation stays folded under its title, so the step itself is just what to do
       .replace(ASIDE, (_, title: string, rest: string) => fold(title, rest))
@@ -76,8 +88,46 @@ function render(markdown: string, id: string): string {
       .replace(/(<img\s[^>]*?src=")(?![a-z]+:|\/|#)([^"]+)"/gi, `$1${TUTORIALS_URL}${id}/$2"`)
       .replace(/<img\s/g, '<img tabindex="0" role="button" title="Click to enlarge" ')
       // other pages open next to the Gateway, not in its place
-      .replace(/<a href="(https?:[^"]+)"/g, '<a href="$1" target="_blank" rel="noopener"')
+      .replace(/<a href="(https?:[^"]+)"/g, '<a href="$1" target="_blank" rel="noopener"'),
   );
+}
+
+/**
+ * Moves the Show me buttons of a line out of its sentence into a slot at the right of that line, so they have one fixed
+ * place apart from the text. The line is the list item or paragraph up to its first block, such as a code block, which
+ * keeps the full width.
+ */
+function alignShows(html: string): string {
+  if (!html.includes('tutorial-show')) {
+    return html;
+  }
+  const body = new DOMParser().parseFromString(html, 'text/html').body;
+  const owner = (button: Element): Element | null => button.closest('li, p');
+  const buttons = Array.from(body.querySelectorAll('.tutorial-show'));
+  for (const block of new Set(buttons.map(owner))) {
+    if (!block) {
+      continue;
+    }
+    const text = body.ownerDocument.createElement('span');
+    text.className = 'tutorial-line__text';
+    const slot = body.ownerDocument.createElement('span');
+    slot.className = 'tutorial-line__show';
+    slot.append(...buttons.filter(button => owner(button) === block));
+    while (block.firstChild && !(block.firstChild instanceof Element && block.firstChild.matches(BLOCK))) {
+      text.append(block.firstChild);
+    }
+    if (block.matches('p')) {
+      block.classList.add('tutorial-line');
+      block.append(text, slot);
+    } else {
+      // inside the list item, on its first line, so the item keeps its number
+      const line = body.ownerDocument.createElement('span');
+      line.className = 'tutorial-line';
+      line.append(text, slot);
+      block.prepend(line);
+    }
+  }
+  return body.innerHTML;
 }
 
 /** A Show me button for `selector` or `selector @ page`: the panel opens the page first when the element isn't on this one. */
