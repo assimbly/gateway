@@ -34,7 +34,7 @@ You build _Weather_: every 30 seconds it gets the weather in Amsterdam and saves
 ## Step 2: Use a Scheduler as Source
 
 1. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
-2. Click **Component**, type `sched` and choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
+2. Click **Component** and choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
 3. Set **Name** to `weather`. <!-- show: [formcontrolname="uri"] -->
 4. Under **Options**, choose **Delay** and type `30000`. <!-- show: .option-row -->
 

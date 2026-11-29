@@ -46,7 +46,7 @@ The script editor opens on the **Scripts** tab.
 
 1. At the top left, where it says _Flow name_, type `Clock`. <!-- show: #field_flowName -->
 2. Click the **Source & result** tab. <!-- show: [data-cy="script-tab-source"] -->
-3. Under **Source**, click **Component**, type `sched` and choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
+3. Under **Source**, click **Component** and choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
 4. Set **Name** to `clock`. <!-- show: [formcontrolname="uri"] -->
 5. Under **Options**, choose **Delay** and type `10000`. <!-- show: .option-row -->
 
