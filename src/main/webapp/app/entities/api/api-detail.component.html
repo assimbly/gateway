@@ -185,8 +185,8 @@
           [operation]="selectedOperation === 'new' ? undefined : selectedOperation"
           [state]="selectedOperation === 'new' ? undefined : stateOf(selectedOperation)"
           [url]="selectedOperation === 'new' ? undefined : urlOf(selectedOperation)"
-          (saved)="onSaved($event)"
-          (deleted)="onDeleted()"
+          (saved)="onOperationChanged()"
+          (deleted)="onOperationChanged()"
           (closed)="selected.set(undefined)"
         />
       </aside>

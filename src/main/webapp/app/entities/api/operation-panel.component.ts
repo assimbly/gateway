@@ -124,6 +124,11 @@ export class OperationPanelComponent implements OnChanges {
     this.tryBody = this.exampleBody();
   }
 
+  /** The open tab's name over its card, in capitals like the cards of the Flow editor. */
+  tabTitle(): string {
+    return this.tabs.find(tab => tab.id === this.activeTab)!.label.toUpperCase();
+  }
+
   jsonEditorOptions(): Record<string, unknown> {
     const theme = this.themeService.editorTheme();
     if (!this.optionsCache || this.optionsTheme !== theme) {

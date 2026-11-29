@@ -275,12 +275,8 @@ export class ApiDetailComponent implements OnInit {
     return handlerFlowQueryParams(operation, this.api()?.id);
   }
 
-  onSaved(operation: IApiOperation): void {
-    this.selected.set(operation);
-    this.load(this.api()!.id!, false);
-  }
-
-  onDeleted(): void {
+  /** A saved or deleted Operation closes the drawer, so the list shows what changed. */
+  onOperationChanged(): void {
     this.selected.set(undefined);
     this.load(this.api()!.id!, false);
   }
