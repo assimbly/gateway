@@ -177,7 +177,9 @@
     </div>
 
     @if (selected(); as selectedOperation) {
-      <aside class="api-panel" aria-label="Operation">
+      <!-- A click on the dimmed page doesn't close the Operation, so what was typed in it isn't lost by accident. -->
+      <div class="api-panel-backdrop" aria-hidden="true"></div>
+      <aside #panelElement class="api-panel" role="dialog" aria-label="Operation" tabindex="-1" (keydown.escape)="onPanelEscape($event)">
         <jhi-operation-panel
           [api]="api"
           [operation]="selectedOperation === 'new' ? undefined : selectedOperation"

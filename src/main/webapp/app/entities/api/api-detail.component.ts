@@ -18,7 +18,7 @@ import { downloadText } from './download';
 
 /**
  * An API: its name, base path and version, and its Operations, each answered by its Handler Flow. Clicking an
- * Operation opens it in the side panel. The Handler Flows are started and stopped on the Flows page; an API is a design.
+ * Operation opens it in a drawer over the page. The Handler Flows are started and stopped on the Flows page; an API is a design.
  */
 @Component({
   selector: 'jhi-api-detail',
@@ -44,11 +44,12 @@ export class ApiDetailComponent implements OnInit {
   private readonly modalService = inject(NgbModal);
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
   private readonly panel = viewChild(OperationPanelComponent);
+  private readonly panelElement = viewChild<ElementRef<HTMLElement>>('panelElement');
 
   readonly api = signal<IApi | undefined>(undefined);
   readonly states = signal<Map<number, HandlerFlowState>>(new Map());
   readonly status = signal<ApiStatus | undefined>(undefined);
-  /** The Operation in the side panel; `new` while one is being added. */
+  /** The Operation in the drawer; `new` while one is being added. */
   readonly selected = signal<IApiOperation | 'new' | undefined>(undefined);
   readonly message = signal<string | undefined>(undefined);
   readonly notice = signal<string | undefined>(undefined);
@@ -230,10 +231,24 @@ export class ApiDetailComponent implements OnInit {
 
   select(operation: IApiOperation): void {
     this.selected.set(operation);
+    this.focusPanel();
   }
 
   newOperation(): void {
     this.selected.set('new');
+    this.focusPanel();
+  }
+
+  /** Escape closes the Operation, as its ✕ does, unless a control in it used the key, such as an open dropdown. */
+  onPanelEscape(event: Event): void {
+    if (!event.defaultPrevented) {
+      this.selected.set(undefined);
+    }
+  }
+
+  /** The drawer covers the page, so the keyboard goes into it, to the Operation's first field with Tab. */
+  private focusPanel(): void {
+    afterNextRender(() => this.panelElement()?.nativeElement.focus(), { injector: this.injector });
   }
 
   isSelected(operation: IApiOperation): boolean {

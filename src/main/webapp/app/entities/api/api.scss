@@ -110,28 +110,36 @@
   min-width: 0;
 }
 
+// The open Operation is a drawer over the page, which is dimmed until it is closed: beside the page it left the API's
+// form and Operations too little room. The layers are Bootstrap's offcanvas ones, so its confirm dialogs show on top.
+.api-panel-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  background: rgb(0 0 0 / 50%);
+}
+
 .api-panel {
-  flex: 0 0 min(36rem, 100%);
-  max-height: calc(100vh - 8rem);
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1045;
+  width: min(36rem, 100%);
   overflow-y: auto;
   padding: 1rem;
-  border: 1px solid var(--app-border);
-  border-radius: 0.5rem;
+  border-left: 1px solid var(--app-border);
   background: var(--app-surface);
-  position: sticky;
-  top: 1rem;
+  box-shadow: -0.5rem 0 1.5rem rgb(0 0 0 / 25%);
+}
+
+.api-panel:focus {
+  outline: none;
 }
 
 @media (max-width: 991.98px) {
   .api-layout {
     flex-direction: column;
-  }
-
-  .api-panel {
-    flex-basis: auto;
-    width: 100%;
-    max-height: none;
-    position: static;
   }
 }
 
