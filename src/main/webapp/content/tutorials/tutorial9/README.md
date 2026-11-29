@@ -5,60 +5,68 @@
 **What you'll learn**
 
 - Create a Script Flow
-- Write scripts in Simple and Groovy
-- Chain scripts one after another
+- Write scripts in Simple and in Groovy
+- Run two scripts one after the other
 
-It takes about 10 minutes.
+**What you build**
 
-<!-- web-only -->
-
-> You can also follow this tutorial inside the Gateway: click **Tutorials** in the menu. It shows each step next to the screen it's about and ticks it off once you've done it.
-
-## How it works
-
-A **Script** Flow runs your own scripts, for when a few lines of code are quicker than a Flow of Steps. You build a small clock: every 10 seconds one script writes a greeting with the current time, and a second script saves it to a file.
+A **Script** Flow runs your own scripts. Use it when a few lines of code are quicker than a Flow with many Steps. You build a small clock, _Clock_. Every 10 seconds the first script writes a greeting with the current time. The second script saves the greeting in a file.
 
 **Scheduler (Source)** → **Simple (Script)** → **Groovy (Script)** → **Log Data (Sink)**
 
 > **What are the parts of a Script Flow?**
 >
-> - The **Source** starts the Flow, like in a visual Flow. A new Script Flow starts with **Once**, which sends one message when the Flow starts.
-> - A **Script** runs your script. Its result becomes the message. With more Scripts, each one gets the message the one before it made.
-> - The **Sink** takes the result of the last script. By default it's **Log Data**, which writes each result to the log.
-> - The **Error handler** takes care of a message when a script fails. By default it writes the error to the Gateway log.
+> - The **Source** starts the Flow, as in a visual Flow.
+> - A **Script** runs your script. The result of the script becomes the message. When there are more Scripts, each Script gets the message that the Script before it made.
+> - The **Sink** gets the result of the last Script. A new Script Flow has the Sink **Log Data**. It writes each result to the log.
+> - The **Error handler** handles a message when a script fails. A new Script Flow writes the error to the Gateway log.
 
-> **Which languages?** Camel's Simple language, Groovy, JavaScript, Python, JSLT and XSLT.
+> **Which languages can I use?** Simple (the language of Camel), Groovy, JavaScript, Python, JSLT and XSLT.
+
+It takes about 10 minutes.
+
+<!-- web-only -->
+
+> You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
 ## Step 1: Create a Script Flow
 
 <!-- step: {"check":"route:editor=script"} -->
 
-1. Go to **Flows → Manage** and click **Add**. <!-- show: [aria-label="Add"] @ / -->
-2. Choose **Script**. <!-- show: a.flow-type-choice[href*="editor=script"] -->
+You create a Flow of the type **Script**.
 
-The script editor opens on the **Scripts** tab.
+1. Go to **Flows → Manage**.
+2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
+3. Choose **Script**. <!-- show: a.flow-type-choice[href*="editor=script"] -->
+
+The script editor opens on the **Scripts** tab. The other tabs are **Source & result**, **Error handler** and **Notes**.
 
 ![Add a Script Flow](01-add-flow.png)
 
-> **What's on the other tabs?** **Source & result**, **Error handler** and **Notes** hold the other parts. The line above the scripts sums them up: _Starts: hello, once when started · Result: Log viewer · Errors: logged_.
-
 ## Step 2: Set the Source
 
-1. At the top left, where it says _Flow name_, type `Clock`. <!-- show: #field_flowName -->
+A new Script Flow runs once, when it starts. You change the Source to a Scheduler, so the Flow runs every 10 seconds.
+
+1. In _Flow name_, at the top left, type `Clock`. <!-- show: #field_flowName -->
 2. Click the **Source & result** tab. <!-- show: [data-cy="script-tab-source"] -->
-3. Under **Source**, click **Component** and choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
-4. Set **Name** to `clock`. <!-- show: [formcontrolname="uri"] -->
-5. Under **Options**, choose **Delay** and type `10000`. <!-- show: .option-row -->
+3. Under **Source**, in **Component**, choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
+4. In **Name**, type `clock`. <!-- show: [formcontrolname="uri"] -->
+5. Under **Options**, choose **Delay**. <!-- show: .option-row -->
+6. In **Delay**, type `10000`.
+
+The Source is now a Scheduler with a delay of 10000.
 
 ![The Source](02-source.png)
 
-> **Why 10000?** The delay is in milliseconds, so the scripts run every 10 seconds. You know the Scheduler from [Tutorial 3](https://github.com/assimbly/gateway/wiki/tutorial6-calling-a-rest-api). The **Name** is just a name for it.
+> **Why 10000?** The delay is in milliseconds. 10000 milliseconds is 10 seconds. So the scripts run every 10 seconds.
 
 ## Step 3: Write a script in Simple
 
+The first script makes a greeting with the current time.
+
 1. Click the **Scripts** tab. <!-- show: [data-cy="script-tab-scripts"] -->
-2. Set **Language** to **Simple**.
-3. Replace the example in the **Script** field with: <!-- show: [data-tour="script-content"] -->
+2. In **Language**, choose **Simple**.
+3. In the **Script** field, replace the example with this text: <!-- show: [data-tour="script-content"] -->
 
    ```
    Hello, Assimbly! The time is ${date:now:HH:mm:ss}
@@ -66,41 +74,49 @@ The script editor opens on the **Scripts** tab.
 
 4. Click **Try it**. <!-- show: [data-tour="script-try"] -->
 
-**Resulting body** shows what the script makes, such as `Hello, Assimbly! The time is 14:05:10`.
+**Resulting body** shows what the script makes, for example `Hello, Assimbly! The time is 14:05:10`.
 
-> **How does Simple work?** [Simple](https://camel.apache.org/components/latest/languages/simple-language.html) is Camel's own small expression language. The text is copied as it is, and every `${...}` is replaced: `${date:now:HH:mm:ss}` by the current time.
+> **How does Simple work?** [Simple](https://camel.apache.org/components/latest/languages/simple-language.html) is a small language that comes with Camel. It copies your text as it is, and it replaces every `${...}`. For example, it replaces `${date:now:HH:mm:ss}` with the current time.
 
-> **Does Try it start the Flow?** No. It only runs the script, so you can check it first.
+> **Does Try it start the Flow?** No. It only runs this script, so you can check it first.
 
 ## Step 4: Add a script in Groovy
 
-1. Click **Add script** under the script. A second **Script** appears, in **Groovy**.
-2. Type this in its **Script** field:
+The second script saves the greeting in a file.
+
+1. Click **Add script** under the script.
+2. In the **Script** field of the new Script, type this code:
 
    ```groovy
    new File("@{messages}/out/clock.txt").text = body
    body
    ```
 
+The Flow now has two Scripts. The new Script has the language **Groovy**.
+
 ![The two scripts](03-scripts.png)
 
-> **What does this script do?** In a script, `body` is the message: the greeting the Simple script made. The first line writes it to `clock.txt` in `@{messages}/out`. The second line, `body`, is the result of the script, so the message stays the same.
+> **What does this script do?** In a script, `body` is the message. Here it is the greeting that the Simple script made. The first line writes the greeting to the file `clock.txt` in `@{messages}/out`. The second line, `body`, is the result of the script. So the message stays the same.
 
 ## Step 5: Start the Flow and read the result
 
 <!-- step: {"check":"flowCompleted:Clock"} -->
 
-1. Click **Test** at the top of the editor, <!-- show: [data-cy="mode-toggle"] @ flow:Clock --> then click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Clock:test -->
+You start the Flow. Then you look at what the two scripts made.
 
-Every 10 seconds the scripts run, and the **Stats** tab <!-- show: [data-cy="test-view-stats"] @ flow:Clock:test --> counts a run under **Completed**.
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:Clock -->
+2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Clock:test -->
+3. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ flow:Clock:test -->
+4. Open the file `clock.txt` in the folder `@{messages}/out`.
+5. Click the **Log** tab. <!-- show: [data-cy="test-view-log"] @ flow:Clock:test -->
+
+The scripts run every 10 seconds. The **Stats** tab counts each run under **Completed**. The file `clock.txt` holds the greeting. When you open it again a little later, the time is different. The log shows each greeting after `Body:`.
 
 ![The Flow is running](04-flow-running.png)
 
-2. Open `clock.txt` in `@{messages}/out`. Open it again a little later: the time has changed.
-3. Click the **Log** tab. <!-- show: [data-cy="test-view-log"] @ flow:Clock:test --> The Sink wrote each greeting there, after `Body:`.
-4. When you're done, click the **Scripts** tab and click **■** (Stop) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Clock:test --> Otherwise the Flow keeps writing the file.
-
 ## Summary
+
+**Done!** You ran your own scripts in a Script Flow.
 
 | Step   | Language      | What it does                                                              |
 | ------ | ------------- | ------------------------------------------------------------------------- |
@@ -109,4 +125,11 @@ Every 10 seconds the scripts run, and the **Stats** tab <!-- show: [data-cy="tes
 | Script | **Groovy**    | Writes the message (`body`) to `clock.txt` and keeps it as the result.    |
 | Sink   | **Log Data**  | Writes each result to the log.                                            |
 
-**Done!** You ran your first scripts. In the last tutorial you control the Gateway without the browser: [Tutorial 10: Using the API](https://github.com/assimbly/gateway/wiki/tutorial6-using-the-api).
+**Clean up:**
+
+1. Click the **Scripts** tab.
+2. Click **■** (Stop) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Clock:test -->
+
+If you do not stop the Flow, it keeps writing the file every 10 seconds.
+
+**Next:** [Tutorial 10: Using the API](https://github.com/assimbly/gateway/wiki/tutorial6-using-the-api)

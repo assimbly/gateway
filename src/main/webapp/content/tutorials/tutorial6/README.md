@@ -4,106 +4,144 @@
 
 **What you'll learn**
 
-- Put messages on a queue from a Flow
-- Take them off with another Flow
-- See messages wait while the receiver is stopped
+- Send messages to a queue from a Flow
+- Read them from the queue with another Flow
+- See messages wait while no Flow reads them
 
-**FileToQueue:** **File** → **Artemis**, onto _OrdersQueue_
+**What you build**
 
-**QueueToFile:** **Artemis** → **File**, off _OrdersQueue_
+Two Flows with a queue between them:
+
+- _FileToQueue_ sends files to the queue _OrdersQueue_: **File** → **Artemis**
+- _QueueToFile_ reads them from the queue and writes them as files: **Artemis** → **File**
 
 It takes about 15 minutes.
 
 <!-- web-only -->
 
-> You can also follow this tutorial inside the Gateway: click **Tutorials** in the menu. It shows each step next to the screen it's about and ticks it off once you've done it.
+> You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). No _TestFlow_? Click **Add TestFlow** in the Tutorials panel, or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial6/TestFlow.xml) on **Flows → Manage**.
-- A running broker, such as the _default_ one: see [Tutorial 5](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker)
+- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial6/TestFlow.xml) on **Flows → Manage**.
+- A running broker, such as the broker _default_. See [Tutorial 5](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker).
 
 ## Step 1: Clone TestFlow
 
 <!-- step: {"check":"route:mode=clone"} -->
 
-You put a queue between two Flows. The first puts files on it, the second takes them off.
+You make the first Flow, _FileToQueue_, from a copy of _TestFlow_.
 
 1. Go to **Flows → Manage**.
-2. In the row of _TestFlow_, click **⋮** (_More actions_) and choose **Clone**. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
-3. At the top left, where it says _Flow name_, type `FileToQueue`. <!-- show: #field_flowName -->
-4. Click the **Source** on the canvas <!-- show: .flow-step-source --> and change **Directory Name** to `@{messages}/orders`. <!-- show: [formcontrolname="uri"] -->
+2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+3. Choose **Clone**.
+4. In _Flow name_, at the top left, type `FileToQueue`. <!-- show: #field_flowName -->
+5. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
+6. Change **Directory Name** to `@{messages}/orders`. <!-- show: [formcontrolname="uri"] -->
 
-> **Why another folder?** So _TestFlow_ doesn't pick up the files of _FileToQueue_, even when it runs.
+The Source of _FileToQueue_ now reads files from the `orders` folder.
 
-## Step 2: Put the files on a queue
+> **Why another folder?** _TestFlow_ reads from the `in` folder. Two Flows cannot read from the same folder.
+
+## Step 2: Send the files to a queue
+
+You change the Sink. It no longer writes files. It sends each message to a queue.
 
 1. Click the **Sink** on the canvas. <!-- show: .flow-step-sink -->
-2. Click **Component**, type `artemis` and choose **Artemis**. <!-- show: [formcontrolname="componentType"] -->
-3. Set **Destination Name** to `OrdersQueue`. <!-- show: [formcontrolname="uri"] -->
-4. Check that **Connection** says _Gateway broker_. <!-- show: [formcontrolname="connection"] -->
+2. In **Component**, type `artemis`. <!-- show: [formcontrolname="componentType"] -->
+3. Choose **Artemis**.
+4. In **Destination Name**, type `OrdersQueue`. <!-- show: [formcontrolname="uri"] -->
+5. Check that **Connection** says _Gateway broker_. <!-- show: [formcontrolname="connection"] -->
 
-> **Do I create the queue first?** No. The broker creates it the first time a Flow uses it.
+The Sink now sends its messages to the queue _OrdersQueue_.
 
-> **What is the Connection for?** The Artemis component needs to know which broker to talk to. The Gateway comes with an Artemis Connection to its built-in broker, _Gateway broker_, and picks it for you when it's the only one.
+> **Do I need to create the queue first?** No. The broker creates the queue the first time a Flow uses it.
 
-## Step 3: Start it and send files
+> **What is the Connection for?** It tells the Artemis component which broker to use. The Gateway has a Connection to its built-in broker, with the name _Gateway broker_. When it is the only Connection, the Gateway chooses it for you.
+
+## Step 3: Start the Flow and send three messages
 
 <!-- step: {"check":"queueMessages:OrdersQueue"} -->
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] --> The Flow is saved automatically and the **Test** panel opens beside the Visual flow. <!-- show: [data-cy="test-tester"] @ flow:FileToQueue:test -->
-2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:FileToQueue:test -->
-3. Under **In**, type `Order 1` in **Body** and click **Test**. <!-- show: [data-cy="test-run"] @ flow:FileToQueue:test -->
-4. Do the same with `Order 2` and `Order 3`, with **Test again**.
+You start _FileToQueue_ and send three test messages through it.
 
-Click the **Visual flow** tab: <!-- show: [data-cy="test-view-flow"] @ flow:FileToQueue:test --> the Sink shows **3**: three messages are on the queue.
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:FileToQueue:test -->
+3. Under **In**, in **Body**, type `Order 1`. <!-- show: [data-cy="test-in"] @ flow:FileToQueue:test -->
+4. Click **Test** in the Tester. <!-- show: [data-cy="test-run"] @ flow:FileToQueue:test -->
+5. Change **Body** to `Order 2`.
+6. Click **Test again**.
+7. Change **Body** to `Order 3`.
+8. Click **Test again**.
+9. Click the **Visual flow** tab. <!-- show: [data-cy="test-view-flow"] @ flow:FileToQueue:test -->
+
+The Sink shows a **3**. Three messages are now on the queue.
 
 ## Step 4: See the messages wait
 
 <!-- step: {"check":"route:endpointName=OrdersQueue"} -->
 
-1. Go to **Broker → Queues & Topics** and type `Orders` in the filter box.
+No Flow reads from the queue yet. So the messages wait.
 
-_OrdersQueue_ has 3 messages and 0 consumers: no one reads from it.
+1. Go to **Broker → Queues & Topics**.
+2. In the filter box, type `Orders`.
+3. Click **OrdersQueue**. <!-- show: tr[data-endpoint-name="OrdersQueue"] td a @ /queue -->
+
+_OrdersQueue_ has 3 messages and 0 consumers. A consumer is a receiver that reads from the queue. You see the three messages that wait.
 
 ![Three messages wait on the queue](05-messages-waiting.png)
 
-2. Click **OrdersQueue** to browse the messages. <!-- show: tr[data-endpoint-name="OrdersQueue"] td a @ /queue -->
+> **How long do they wait?** Until a Flow reads them from the queue.
 
-## Step 5: Build the Flow that takes messages off the queue
+## Step 5: Build the Flow that reads from the queue
 
-1. Go to **Flows → Manage** and clone _TestFlow_ once more. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
-2. At the top left, where it says _Flow name_, type `QueueToFile`. <!-- show: #field_flowName -->
-3. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
-4. Click **Component**, type `artemis` and choose **Artemis**. <!-- show: [formcontrolname="componentType"] -->
-5. Set **Destination Name** to `OrdersQueue`. <!-- show: [formcontrolname="uri"] -->
-6. Check that **Connection** says _Gateway broker_. <!-- show: [formcontrolname="connection"] -->
+You make the second Flow, _QueueToFile_, from another copy of _TestFlow_.
+
+1. Go to **Flows → Manage**.
+2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+3. Choose **Clone**.
+4. In _Flow name_, at the top left, type `QueueToFile`. <!-- show: #field_flowName -->
+5. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
+6. In **Component**, type `artemis`. <!-- show: [formcontrolname="componentType"] -->
+7. Choose **Artemis**.
+8. In **Destination Name**, type `OrdersQueue`. <!-- show: [formcontrolname="uri"] -->
+9. Check that **Connection** says _Gateway broker_. <!-- show: [formcontrolname="connection"] -->
+
+The Source now reads messages from _OrdersQueue_. The Sink still writes files to `@{messages}/out`, as in _TestFlow_.
 
 ![The Source takes messages off OrdersQueue](03-source-queue.png)
 
-> **And the Sink?** It's still the File component of _TestFlow_: it writes to `@{messages}/out`.
-
-## Step 6: Start it and watch the queue empty
+## Step 6: Start the Flow and see the queue empty
 
 <!-- step: {"check":"flowCompleted:QueueToFile"} -->
 
-1. Click **Test** at the top of the editor, <!-- show: [data-cy="mode-toggle"] --> then click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:QueueToFile:test -->
+You start _QueueToFile_. It reads the messages that wait on the queue.
 
-The Steps on the canvas show **3**: _QueueToFile_ took the waiting messages off the queue. `@{messages}/out` now has three files, one per order.
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:QueueToFile:test -->
+3. Go to **Broker → Queues & Topics**.
 
-2. Go to **Broker → Queues & Topics**. _OrdersQueue_ is empty and has 1 consumer: _QueueToFile_.
+The Steps on the canvas show a **3**. _QueueToFile_ read the three waiting messages from the queue. The folder `@{messages}/out` now has three files, one for each order. On **Broker → Queues & Topics**, _OrdersQueue_ is empty and has 1 consumer: _QueueToFile_.
 
 ![The queue is empty](07-queue-empty.png)
 
-3. When you're done, stop both Flows on **Flows → Manage**.
+> **Why use a queue?** The two Flows do not know each other. They only know the queue. So you can stop or change one Flow without changing the other. And when the receiver is stopped, the messages wait. They are not lost.
 
 ## Summary
 
-| What                        | Where                                   | What it does                                                                                           |
-| --------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| **Artemis** Sink            | _FileToQueue_                           | Puts every message on _OrdersQueue_.                                                                   |
-| **Artemis** Source          | _QueueToFile_                           | Takes every message off _OrdersQueue_.                                                                 |
-| Connection _Gateway broker_ | **Connection** field of an Artemis Step | Tells the Artemis component how to reach the broker. The Gateway comes with it; every Flow can use it. |
-| _OrdersQueue_               | **Broker → Queues & Topics**            | Holds the messages until a Flow takes them off.                                                        |
+**Done!** You connected two Flows with a queue.
 
-**Done!** You built your first Flows with message queueing. Know Camel? Continue with [Tutorial 7: Create a simple route](https://github.com/assimbly/gateway/wiki/tutorial6-simple-route).
+| What                        | Where                                   | What it does                                                                                       |
+| --------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Artemis** Sink            | _FileToQueue_                           | Sends every message to _OrdersQueue_.                                                              |
+| **Artemis** Source          | _QueueToFile_                           | Reads every message from _OrdersQueue_.                                                            |
+| Connection _Gateway broker_ | **Connection** field of an Artemis Step | Tells the Artemis component which broker to use. The Gateway comes with it. Every Flow can use it. |
+| _OrdersQueue_               | **Broker → Queues & Topics**            | Keeps the messages until a Flow reads them.                                                        |
+
+**Clean up:**
+
+1. Go to **Flows → Manage**.
+2. In the row of _FileToQueue_, click **■** (Stop). <!-- show: tr[data-flow-name="FileToQueue"] [aria-label="Stop"] @ / -->
+3. In the row of _QueueToFile_, click **■** (Stop). <!-- show: tr[data-flow-name="QueueToFile"] [aria-label="Stop"] @ / -->
+
+**Next:** [Tutorial 7: Create a simple route](https://github.com/assimbly/gateway/wiki/tutorial6-simple-route). Tutorials 7 to 9 are for readers who know Apache Camel, or who want to learn it.

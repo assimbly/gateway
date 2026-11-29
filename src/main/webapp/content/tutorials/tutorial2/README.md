@@ -4,89 +4,121 @@
 
 **What you'll learn**
 
-- Find out why a Flow doesn't start
-- Spot failed messages: the Tester, stats and alerts
+- Find out why a Flow does not start
+- Find out why a message fails
+
+**What you build**
+
+_DebugFlow_ is a copy of _TestFlow_ with a mistake in it. You use it to practise finding errors.
 
 It takes about 8 minutes.
 
 <!-- web-only -->
 
-> You can also follow this tutorial inside the Gateway: click **Tutorials** in the menu. It shows each step next to the screen it's about and ticks it off once you've done it.
+> You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). No _TestFlow_? Click **Add TestFlow** in the Tutorials panel, or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on **Flows → Manage**.
-- No `out2` folder in your messages folder
+- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on **Flows → Manage**.
+- Your messages folder has no folder with the name `out2`.
 
-## Step 1: Clone the TestFlow
+## Step 1: Clone TestFlow
 
 <!-- step: {"check":"route:mode=clone"} -->
 
-You copy _TestFlow_ and break the copy on purpose.
+You clone _TestFlow_. To clone a Flow means to make a copy of it.
 
-1. Go to **Flows → Manage**. Is _TestFlow_ stopped? Click **▶** in its row.
-2. In the row of _TestFlow_, click **⋮** (_More actions_) <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / --> and choose **Clone**.
+1. Go to **Flows → Manage**.
+2. Check that _TestFlow_ is running. If it is stopped, click **▶** (Start) in its row. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Start"] @ / -->
+3. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+4. Choose **Clone**.
 
-The editor opens with a copy of _TestFlow_, without a name.
+The editor opens with a copy of _TestFlow_. The copy has no name yet.
 
 ![Clone the TestFlow](01-clone-flow.png)
 
-> **Why keep TestFlow running?** You need it in step 3, to see why a Flow doesn't start.
+> **Why must TestFlow run?** You need it in step 3. There you see what happens when two Flows read from the same folder.
 
 ## Step 2: Make the Sink fail
 
-1. At the top left, where it says _Flow name_, type `DebugFlow`. <!-- show: #field_flowName -->
+You give the copy a name. Then you change the Sink, so that it cannot write files.
+
+1. In _Flow name_, at the top left, type `DebugFlow`. <!-- show: #field_flowName -->
 2. Click the **Sink** on the canvas. <!-- show: .flow-step-sink -->
 3. Change **Directory Name** to `@{messages}/out2`. <!-- show: [formcontrolname="uri"] -->
-4. Under **Options**, choose **Auto Create** and turn it **Off**. <!-- show: .option-row -->
+4. Under **Options**, choose **Auto Create**. <!-- show: .option-row -->
+5. Turn **Auto Create** **Off**.
+
+The Sink now writes to the folder `out2`. That folder does not exist.
 
 ![Configure the Sink](02-configure-sink.png)
 
-> **Why does this fail?** The `out2` folder doesn't exist. Normally the File component creates a missing folder, but with **Auto Create** off it can't. So every file this Flow tries to deliver fails.
+> **Why does this fail?** Normally the File component creates a folder that is missing. With **Auto Create** off, it cannot do that. So the Sink cannot write its files.
 
-## Step 3: Find out why a Flow doesn't start
+## Step 3: Find out why a Flow does not start
 
 <!-- step: {"check":"flowExists:DebugFlow"} -->
 
+You try to start _DebugFlow_. It does not start, and you look up the reason.
+
 1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
 2. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
+3. Click the red **Error** badge at the top of the editor. <!-- show: [data-tour="flow-error-badge"] @ flow:DebugFlow -->
 
-_DebugFlow_ doesn't start: a red **Error** badge appears in the header.
-
-3. Click the **Error** badge. <!-- show: [data-tour="flow-error-badge"] @ flow:DebugFlow --> The _Alerts_ panel shows a **Failed to start** alert.
+_DebugFlow_ does not start. The _Alerts_ panel shows the alert **Failed to start**.
 
 ![Error on start](06-start-error.png)
 
-> **Why doesn't it start?** _TestFlow_ already reads from `@{messages}/in`, and only one Flow at a time may read from the same folder (_Multiple consumers for the same endpoint is not allowed_).
+> **Why does it not start?** _TestFlow_ already reads from the folder `@{messages}/in`. Only one Flow at a time can read from a folder. The error says this in technical words: _Multiple consumers for the same endpoint is not allowed_.
 
-## Step 4: Send a message and watch it fail
+## Step 4: Start DebugFlow
+
+<!-- step: {"check":"flowStatus:DebugFlow:started"} -->
+
+_DebugFlow_ cannot start while _TestFlow_ reads from the same folder. You stop _TestFlow_ and start _DebugFlow_ again.
+
+1. Go to **Flows → Manage**.
+2. In the row of _TestFlow_, click **■** (Stop). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Stop"] @ / -->
+3. Click _DebugFlow_ to open it. <!-- show: tr[data-flow-name="DebugFlow"] td a @ / -->
+4. Click **Test** at the top of the editor, if it is not selected yet. <!-- show: [data-cy="mode-toggle"] @ flow:DebugFlow -->
+5. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
+
+This time _DebugFlow_ starts.
+
+## Step 5: Send a message and see it fail
 
 <!-- step: {"check":"flowFailed:DebugFlow"} -->
 
-1. Stop _TestFlow_: on **Flows → Manage**, click **■** in its row. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Stop"] @ / -->
-2. Open _DebugFlow_. If it opens in **Design**, click **Test**. <!-- show: [data-cy="mode-toggle"] @ flow:DebugFlow -->
-3. Click **▶** (Start) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test --> This time the Flow starts.
-4. Under **In**, type `Hello, Assimbly!` in **Body** and click **Test**. <!-- show: [data-cy="test-run"] @ flow:DebugFlow:test -->
+You send one test message. The Sink cannot write it, and you look up the error.
 
-The Tester shows **Failed**, with the error under **Out**. On the canvas the Sink is red; click it to see what it received under **In**, and its error under **Out**.
+1. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:DebugFlow:test -->
+2. Click **Test** in the Tester. <!-- show: [data-cy="test-run"] @ flow:DebugFlow:test -->
+3. Click the red **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:DebugFlow:test -->
+4. Click the **Alerts** badge at the top of the editor. <!-- show: [data-tour="flow-alert-badge"] @ flow:DebugFlow -->
+
+The Tester shows **Failed**, with the error under **Out**. The newest alert is at the top: `Cannot store file: ...messages\out2\...`. The Sink cannot write to the folder `out2`.
 
 ![The Flow fails](03-flow-failed.png)
 
-5. Click the **Alerts** badge. <!-- show: [data-tour="flow-alert-badge"] @ flow:DebugFlow --> The newest alert is on top: `Cannot store file: ...messages\out2\...`. The Sink can't write to the `out2` folder.
-
 ![Alert details](04-alert-details.png)
 
-6. When you're done, click **■** (Stop) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
+> **Where else do I see failed messages?** On the **Stats** tab, under **Failed**.
 
-> **Where else do I see failures?** The **Stats** tab <!-- show: [data-cy="test-view-stats"] @ flow:DebugFlow:test --> counts the message under **Failed**. In the _Alerts_ panel, **Clear** removes the alerts.
+> **How do I remove the alerts?** Click **Clear** in the _Alerts_ panel.
 
 ## Summary
 
-| Where            | What it tells you                                                                                                    |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
-| **Error** badge  | The Flow or one of its Steps didn't start. Click it to see why.                                                      |
-| **Tester**       | Beside the Visual flow in Test. Runs a message through the running Flow and shows the error of the Step that failed. |
-| **Stats** tab    | How many messages went through the Flow, and how many failed.                                                        |
-| **Alerts** badge | The errors of this Flow, newest first. They stay until you clear them.                                               |
+**Done!** You know where to look when a Flow does not start or a message fails.
 
-**Done!** You can find out why a Flow fails. Continue with [Tutorial 3: Calling a REST API](https://github.com/assimbly/gateway/wiki/tutorial6-calling-a-rest-api).
+| Where            | What it tells you                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| **Error** badge  | The Flow, or one of its Steps, did not start. Click it to see why.                         |
+| **Tester**       | Sends a test message through the running Flow. It shows the error of the Step that failed. |
+| **Stats** tab    | How many messages went through the Flow, and how many failed.                              |
+| **Alerts** badge | The errors of this Flow, newest first. They stay until you clear them.                     |
+
+**Clean up:**
+
+1. Click **■** (Stop) in the **Test** panel of _DebugFlow_. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
+
+**Next:** [Tutorial 3: Calling a REST API](https://github.com/assimbly/gateway/wiki/tutorial6-calling-a-rest-api)

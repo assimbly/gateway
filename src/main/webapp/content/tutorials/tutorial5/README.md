@@ -6,94 +6,107 @@
 
 - Check, stop and start the built-in broker
 - Create a queue
-- Send a message to it and read it back
+- Send a message to the queue and read it
+
+**What you build**
+
+A queue with the name _HelloQueue_, with one message on it.
 
 It takes about 10 minutes.
 
 <!-- web-only -->
 
-> You can also follow this tutorial inside the Gateway: click **Tutorials** in the menu. It shows each step next to the screen it's about and ticks it off once you've done it.
+> You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
 ## Before you start
 
-- A Gateway you're trying out, not one that handles real messages: you stop the broker for a moment
+- Use a Gateway for testing, not one that handles real messages. In this tutorial you stop the broker for a short time.
 
 ## Step 1: Look at the broker
 
 <!-- step: {"check":"route:/broker"} -->
 
-1. Go to **Broker → Manage**.
+A broker is a server that keeps messages until a receiver picks them up. The Gateway has a broker built in.
 
-You see the broker _default_. The green buttons under **Status** show that it runs. <!-- show: [aria-label="Stop"] @ /broker -->
+1. Go to **Broker → Manage**.
+2. Look at the buttons under **Status**. They are green when the broker runs. <!-- show: [aria-label="Stop"] @ /broker -->
+3. Click **Stats**. <!-- show: [aria-label="Stats"] @ /broker -->
+
+You see the broker _default_. The Gateway created it when it first started. **Stats** shows its version, how long it has been running, and its connections.
 
 ![The default broker](01-broker-manage.png)
 
-2. Click **Stats** for its version, uptime and connections. <!-- show: [aria-label="Stats"] @ /broker -->
-
-> **What is a broker?** A message server. Instead of sending a message straight to another system, you put it on the broker, and the broker keeps it until someone picks it up. The sender and the receiver don't need to be online at the same time.
+> **What is a broker?** A message server. You do not send a message straight to another system. You put it on the broker. The broker keeps it until a receiver picks it up. So the sender and the receiver do not need to be online at the same time.
 >
-> - A **queue** is a named place where messages wait. Each message is picked up by one receiver.
-> - A **topic** is like a queue, but every subscriber gets its own copy of each message.
-> - Queues and topics are under **Broker → Queues & Topics**.
+> - A **queue** is a place with a name, where messages wait. One receiver picks up each message.
+> - A **topic** is like a queue, but every receiver gets its own copy of each message.
 
-> **Where does _default_ come from?** The Gateway created it when it first started: an [Artemis](https://activemq.apache.org/components/artemis/) broker that starts with the Gateway.
-
-> **What do Consumers and Messages count?** **Consumers** is the number of receivers connected, such as running Flows that read from a queue. **Messages** is the number of messages waiting, over all queues.
+> **What do Consumers and Messages count?** **Consumers** is the number of receivers that are connected, such as running Flows that read from a queue. **Messages** is the number of messages that wait, in all queues together.
 
 ## Step 2: Stop and start the broker
 
 <!-- step: {"check":"brokerStatus:stopped"} -->
 
+You stop the broker and start it again.
+
 1. Click **Stop** (the square). <!-- show: [aria-label="Stop"] @ /broker -->
 2. Click **Start** (the triangle). <!-- show: [aria-label="Start"] @ /broker -->
 
-After a few seconds the green buttons are back.
+After a few seconds the buttons are green again.
 
-> **What happens while it's stopped?** No one can put messages on it or take them off: Flows that use a queue fail until it's back. Messages that were waiting aren't lost: the broker keeps them on disk.
+> **What happens while the broker is stopped?** Nobody can send messages to it or read messages from it. Flows that use a queue fail until the broker runs again. Messages that were waiting are not lost. The broker keeps them on disk.
 
-> **And Restart?** **Restart** (the circular arrows) stops and starts the broker in one go. You need it after you change the broker's configuration.
+> **What does Restart do?** **Restart** (the round arrows) stops and starts the broker with one click. You need it after you change the configuration of the broker.
 
 ## Step 3: Look at the broker file
 
+The broker file holds the configuration of the broker. In this step you only look at it.
+
 1. Click **Edit** in the row of _default_. <!-- show: [aria-label="Edit"] @ /broker -->
+2. Look at **Configuration type**. It says _File_, so the broker uses the file below it. <!-- show: #field_configuration_type -->
+3. Click **Cancel**. <!-- show: #cancel-save -->
+
+You are back on **Broker → Manage**. Nothing has changed.
 
 ![The broker file](03-broker-file.png)
 
-2. Look around, then click **Cancel**. <!-- show: #cancel-save -->
-
-> **What's in it?**
+> **What is in the broker file?**
 >
-> - **Autostart** _Yes_: the broker starts with the Gateway.
-> - **Type** `Artemis`. The other option is `ActiveMQ`.
-> - **Configuration type** _File_: the broker uses the file below, `broker.xml`, from `~/.assimbly/broker/`. <!-- show: #field_configuration_type -->
-> - In the file, `<acceptors>` sets the ports clients connect to, such as `61616` for JMS, and `<addresses>` the queues that always exist, such as `DLQ` (the dead letter queue).
+> - **Autostart** _Yes_: the broker starts together with the Gateway.
+> - **Type** `Artemis`. The other choice is `ActiveMQ`.
+> - The file is `broker.xml`, in the folder `~/.assimbly/broker/`.
+> - In the file, `<acceptors>` sets the ports that clients connect to, such as `61616`. `<addresses>` lists the queues that always exist.
 
-> **How do I change the broker?** Edit the file, click **Save**, then **Restart** on **Broker → Manage**.
+> **How do I change the broker?** Change the file and click **Save**. Then click **Restart** on **Broker → Manage**.
 
 ## Step 4: Create a queue
 
 <!-- step: {"check":"queueExists:HelloQueue"} -->
 
+You create a queue with the name _HelloQueue_.
+
 1. Go to **Broker → Queues & Topics**.
 2. Click **Add**. <!-- show: [aria-label="Add"] @ /queue -->
-3. Set **Name** to `HelloQueue`. <!-- show: #field_name -->
+3. In **Name**, type `HelloQueue`. <!-- show: #field_name -->
 4. Click **Save**. <!-- show: #save-entity -->
 
-_HelloQueue_ appears in the list, with 0 messages.
+_HelloQueue_ is in the list, with 0 messages.
 
 ![The queues on the broker](05-endpoints.png)
 
-> **Tip: several queues at once** Type their names separated by commas, such as `HelloQueue,OrdersQueue,InvoicesQueue`.
+> **Tip: add several queues at once** Type their names with commas between them, such as `HelloQueue,OrdersQueue,InvoicesQueue`.
 
 ## Step 5: Send a message
 
 <!-- step: {"check":"queueMessages:HelloQueue"} -->
 
-1. Click **Send** in the row of _HelloQueue_. <!-- show: tr[data-endpoint-name="HelloQueue"] [aria-label="Send"] @ /queue -->
-2. Under **Body**, type `Hello, Assimbly!`. <!-- show: .body-codemirror -->
+You send one test message to the queue.
+
+1. In the row of _HelloQueue_, click **Send**. <!-- show: tr[data-endpoint-name="HelloQueue"] [aria-label="Send"] @ /queue -->
+2. In **Body**, type `Hello, Assimbly!`. <!-- show: .body-codemirror -->
 3. Click **Send** at the top right. <!-- show: [title="Send (Ctrl+Enter)"] -->
 
-A notification confirms: _Message sent to queue HelloQueue_.
+A notification says: _Message sent to queue HelloQueue_.
 
 ![Send a message](06-send-message.png)
 
@@ -101,25 +114,33 @@ A notification confirms: _Message sent to queue HelloQueue_.
 
 <!-- step: {"check":"route:endpointName=HelloQueue"} -->
 
-1. Go to **Broker → Queues & Topics**. _HelloQueue_ now has 1 message.
+To browse a queue means to look at its messages. The messages stay on the queue.
+
+1. Go to **Broker → Queues & Topics**.
 2. Click **HelloQueue**. <!-- show: tr[data-endpoint-name="HelloQueue"] td a @ /queue -->
 
-You see your message, with its body and headers on the right.
+_HelloQueue_ has 1 message. You see your message, with its body and its headers on the right.
 
 ![Browse the message](07-browse-message.png)
 
-> **Is the message gone from the queue now?** No. Browsing only looks: messages stay on the queue until a receiver picks them up. In [Tutorial 6](https://github.com/assimbly/gateway/wiki/tutorial6-message-queueing) a Flow does that.
-
-> **Clean up?** On **Broker → Queues & Topics**, click **⋮** in the row of _HelloQueue_ and choose **Delete**. **Clear** keeps the queue but removes its messages.
+> **Is the message gone from the queue now?** No. The message stays on the queue until a receiver picks it up. In [Tutorial 6](https://github.com/assimbly/gateway/wiki/tutorial6-message-queueing) a Flow does that.
 
 ## Summary
+
+**Done!** You managed the broker, created a queue and sent a message to it.
 
 | What        | Where                                           | What it does                                                                       |
 | ----------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Broker      | **Broker → Manage**                             | The message server. Start, stop, restart and check it here.                        |
-| Broker file | **Edit** on **Broker → Manage**                 | The broker's configuration (`broker.xml`). Restart the broker after you change it. |
-| Queue       | **Broker → Queues & Topics**                    | A named place where messages wait. Add, browse, clear or delete it here.           |
-| Send        | **Broker → Send**, or **Send** in a queue's row | Puts a test message on a queue or topic.                                           |
-| Browse      | Click a queue on **Broker → Queues & Topics**   | Shows the waiting messages, without removing them.                                 |
+| Broker file | **Edit** on **Broker → Manage**                 | The configuration of the broker (`broker.xml`). Restart the broker after a change. |
+| Queue       | **Broker → Queues & Topics**                    | A place with a name, where messages wait. Add, browse, clear or delete it here.    |
+| Send        | **Broker → Send**, or **Send** in a queue's row | Sends a test message to a queue or topic.                                          |
+| Browse      | Click a queue on **Broker → Queues & Topics**   | Shows the waiting messages. They stay on the queue.                                |
 
-**Done!** Continue with [Tutorial 6: Message Queueing](https://github.com/assimbly/gateway/wiki/tutorial6-message-queueing).
+**Clean up:** You can keep _HelloQueue_. If you want to remove it:
+
+1. Go to **Broker → Queues & Topics**.
+2. In the row of _HelloQueue_, click **⋮**.
+3. Choose **Delete**. To keep the queue and remove only its messages, choose **Clear**.
+
+**Next:** [Tutorial 6: Message Queueing](https://github.com/assimbly/gateway/wiki/tutorial6-message-queueing)
