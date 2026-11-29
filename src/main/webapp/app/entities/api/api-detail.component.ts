@@ -1,6 +1,19 @@
 import { Location } from '@angular/common';
 import { HttpResponse } from '@angular/common/http';
-import { Component, Injector, OnInit, ViewEncapsulation, afterNextRender, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  HostListener,
+  Injector,
+  OnInit,
+  ViewEncapsulation,
+  afterEveryRender,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -63,6 +76,7 @@ export class ApiDetailComponent implements OnInit {
   private readonly location = inject(Location);
   private readonly header = viewChild(ApiEditorHeaderComponent);
   private readonly panel = viewChild(OperationPanelComponent);
+  private readonly layoutBody = viewChild<ElementRef<HTMLElement>>('layoutBody');
 
   readonly api = signal<IApi | undefined>(undefined);
   readonly states = signal<Map<number, HandlerFlowState>>(new Map());
@@ -80,8 +94,13 @@ export class ApiDetailComponent implements OnInit {
   /** Design edits the API; Test calls its Operations. The mode is in the URL (view=test), so a reload keeps it. */
   readonly mode = signal<EditorMode>('design');
   readonly tab = signal<DesignTab>('operations');
-  /** The open Operation beside the list of Operations, or in its place at full width. */
-  readonly panelLayout = signal<'panel' | 'full'>('panel');
+  /**
+   * The open Operation, as a tab of the Flow editor: beside the list of Operations, in its place at full width, or
+   * hidden until an Operation is clicked.
+   */
+  readonly panelLayout = signal<'panel' | 'full' | 'closed'>('panel');
+  /** Whether the open Operation's panel shows, full page or beside the list. */
+  readonly panelShown = computed(() => !!this.selected() && this.panelLayout() !== 'closed');
   /** The Handler Flows that are being started or stopped, by Flow id. */
   readonly busy = signal<ReadonlySet<number>>(new Set());
 
@@ -97,8 +116,31 @@ export class ApiDetailComponent implements OnInit {
     description: new FormControl('', { nonNullable: true }),
   });
 
+  constructor() {
+    afterEveryRender(() => this.fitLayoutToWindow());
+  }
+
   get isNew(): boolean {
     return !this.api()?.id;
+  }
+
+  /** The list and its panel reach down to the bottom of the window, as the Flow editor's canvas and its panel do. */
+  @HostListener('window:resize')
+  fitLayoutToWindow(): void {
+    const body = this.layoutBody()?.nativeElement;
+    if (!body?.offsetParent) {
+      return;
+    }
+    const setHeight = (height: number): void => {
+      const value = `${Math.max(Math.floor(height), LAYOUT_MIN_HEIGHT)}px`;
+      if (body.style.height !== value) {
+        body.style.height = value;
+      }
+    };
+    const top = body.getBoundingClientRect().top + window.scrollY;
+    setHeight(window.innerHeight - top);
+    // The page's own padding below the list would still make the window scroll; take that off too.
+    setHeight(window.innerHeight - top - (document.documentElement.scrollHeight - window.innerHeight));
   }
 
   ngOnInit(): void {
@@ -139,9 +181,7 @@ export class ApiDetailComponent implements OnInit {
         if (keepSelection && selected && selected !== 'new') {
           this.selected.set(api.operations?.find(o => o.id === selected.id));
         }
-        if (this.mode() === 'test') {
-          this.selectForTest();
-        }
+        this.selectFirst();
         this.refreshStates();
       },
       error: error => this.message.set(errorMessage(error)),
@@ -296,23 +336,33 @@ export class ApiDetailComponent implements OnInit {
     });
   }
 
+  /** Clicking an Operation opens it, in the panel again when it was hidden. */
   select(operation: IApiOperation): void {
     this.selected.set(operation);
+    this.showPanel();
   }
 
   newOperation(): void {
     this.selected.set('new');
+    this.showPanel();
   }
 
-  closeOperation(): void {
-    this.selected.set(undefined);
-    this.panelLayout.set('panel');
+  /** A click on a tab shows a hidden panel again, as in the Flow editor. */
+  showTab(tab: DesignTab): void {
+    this.tab.set(tab);
+    this.showPanel();
   }
 
-  /** Escape closes the Operation, as its close button does, unless a control in it used the key, such as an open dropdown. */
+  private showPanel(): void {
+    if (this.panelLayout() === 'closed') {
+      this.panelLayout.set('panel');
+    }
+  }
+
+  /** Escape hides the panel, as its hide button does, unless a control in it used the key, such as an open dropdown. */
   onPanelEscape(event: Event): void {
     if (!event.defaultPrevented) {
-      this.closeOperation();
+      this.panelLayout.set('closed');
     }
   }
 
@@ -333,10 +383,9 @@ export class ApiDetailComponent implements OnInit {
 
   private applyMode(mode: EditorMode): void {
     this.mode.set(mode);
-    this.panelLayout.set('panel');
-    if (mode === 'test') {
-      this.selectForTest();
-    }
+    // Both modes open with the Operation's panel, still enlarged when it was, as in the Flow editor.
+    this.showPanel();
+    this.selectFirst();
     const url = this.router.parseUrl(this.location.path());
     url.queryParams = { ...url.queryParams };
     if (mode === 'test') {
@@ -348,10 +397,13 @@ export class ApiDetailComponent implements OnInit {
     this.location.replaceState(this.router.serializeUrl(url));
   }
 
-  /** Test always has an Operation to try: the selected one, or else the first. */
-  private selectForTest(): void {
+  /**
+   * The panel always has an Operation, as the Flow editor's has a Step: the selected one, or else the first. Test has
+   * no new Operation to try, so it also takes the first.
+   */
+  private selectFirst(): void {
     const selected = this.selected();
-    if (!selected || selected === 'new') {
+    if (!selected || (selected === 'new' && this.mode() === 'test')) {
       this.selected.set(this.api()?.operations?.[0]);
     }
   }
@@ -439,9 +491,9 @@ export class ApiDetailComponent implements OnInit {
     return { apiId: this.api()?.id, operationId: selected && selected !== 'new' ? selected.id : undefined };
   }
 
-  /** A deleted Operation leaves the list, which is read again. */
+  /** A deleted Operation leaves the list, which is read again; the first Operation left opens in its place. */
   onOperationDeleted(): void {
-    this.closeOperation();
+    this.selected.set(undefined);
     this.load(this.api()!.id!, false);
   }
 
@@ -449,6 +501,9 @@ export class ApiDetailComponent implements OnInit {
     return `api-method api-method--${method.toLowerCase()}`;
   }
 }
+
+/** As low as the Flow editor's canvas gets, so a short window still shows a few Operations. */
+const LAYOUT_MIN_HEIGHT = 400;
 
 /** The base path a new API starts with, from its name: `/customer-orders` for "Customer orders". */
 export function basePathOf(name: string): string {

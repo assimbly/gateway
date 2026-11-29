@@ -80,6 +80,11 @@ configurations.configureEach {
     exclude group: "org.apache.logging.log4j", module: 'log4j-slf4j-impl'
     exclude group: 'commons-logging', module: 'commons-logging'
     exclude group: 'xerces', module: 'xercesImpl'
+    // swagger-core 3 (springdoc) dropped the -jakarta suffix; the 2.2.x -jakarta jars (camel-rest-openapi) have the
+    // same classes, and an older Schema there breaks /v3/api-docs with a NoSuchMethodError
+    exclude group: 'io.swagger.core.v3', module: 'swagger-core-jakarta'
+    exclude group: 'io.swagger.core.v3', module: 'swagger-models-jakarta'
+    exclude group: 'io.swagger.core.v3', module: 'swagger-annotations-jakarta'
     if (System.getProperty("os.name").toLowerCase().contains("windows")|| System.getProperty("os.name") == "Mac OS X") {
         exclude group: 'io.netty', module: 'netty-transport-native-epoll'
         exclude group: 'io.netty', module: 'netty-transport-native-kqueue'
@@ -357,7 +362,8 @@ dependencies {
 
     implementation "io.github.assimbly:docconverter"
 
-    // reads OpenAPI 3.0 and 3.1 documents for the REST API builder's import; swagger-core comes as swagger-core-jakarta
+    // reads OpenAPI 3.0 and 3.1 documents for the REST API builder's import; swagger-core 3 comes with springdoc,
+    // but this parser is still built on swagger-core 2.2 (Jackson 2), so the import fails until a parser for 3 is out
     implementation("io.swagger.parser.v3:swagger-parser-v3:${swagger_parser_version}") {
         exclude group: "io.swagger.core.v3", module: "swagger-core"
     }

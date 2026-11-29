@@ -37,7 +37,7 @@
               [attr.data-cy]="'api-tab-' + item.id"
               [class.active]="tab() === item.id"
               [attr.aria-selected]="tab() === item.id"
-              (click)="tab.set(item.id)"
+              (click)="showTab(item.id)"
             >
               <fa-icon [icon]="item.icon"></fa-icon><span>{{ item.label }}</span>
             </button>
@@ -50,7 +50,8 @@
           </button>
         </div>
       }
-      @if (selected() && (mode() === 'test' || tab() === 'operations')) {
+      <!-- The open Operation's panel, as in the Flow editor: full page, back beside the list, or hidden until an Operation is clicked. -->
+      @if (panelShown() && (mode() === 'test' || tab() === 'operations')) {
         <div class="flow-designer-toolbar-end flow-designer-layout">
           @if (panelLayout() === 'panel') {
             <button
@@ -75,6 +76,16 @@
               <fa-icon icon="down-left-and-up-right-to-center"></fa-icon>
             </button>
           }
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost"
+            data-cy="panel-hide"
+            title="Hide the panel; click an Operation to show it again"
+            aria-label="Hide the panel"
+            (click)="panelLayout.set('closed')"
+          >
+            <fa-icon icon="times"></fa-icon>
+          </button>
         </div>
       }
     </div>
@@ -127,8 +138,8 @@
       </div>
     </div>
 
-    <div class="api-layout" [class.d-none]="mode() === 'design' && tab() === 'settings'">
-      <div class="api-layout__main" [class.d-none]="!!selected() && panelLayout() === 'full'">
+    <div class="api-layout" #layoutBody [class.d-none]="mode() === 'design' && tab() === 'settings'">
+      <div class="api-layout__main" [class.d-none]="panelShown() && panelLayout() === 'full'">
         @if (isNew) {
           <p class="text-muted" data-cy="api-save-first">
             Save the API to add its Operations. Its base path is <code>{{ form.controls.basePath.value }}</code>; you change it under
@@ -174,7 +185,11 @@
                 </thead>
                 <tbody>
                   @for (operation of api.operations; track operation.id) {
-                    <tr [class.api-operation--selected]="isSelected(operation)" (click)="select(operation)">
+                    <tr
+                      [class.api-operation--selected]="isSelected(operation)"
+                      [attr.aria-current]="isSelected(operation) ? 'true' : null"
+                      (click)="select(operation)"
+                    >
                       <td>
                         <button
                           type="button"
@@ -261,10 +276,14 @@
       </div>
 
       @if (selected(); as selectedOperation) {
-        <!-- Beside the Operations, in the page: nothing lies over it, so the Tutorials panel stays in view too. -->
+        <!--
+          Beside the Operations, in the page: nothing lies over it, so the Tutorials panel stays in view too. Hidden rather
+          than removed while the panel is hidden, so what was typed in the Operation stays.
+        -->
         <aside
           class="api-panel"
           [class.api-panel--full]="panelLayout() === 'full'"
+          [class.d-none]="!panelShown()"
           aria-label="Operation"
           (keydown.escape)="onPanelEscape($event)"
         >
@@ -275,7 +294,6 @@
               [state]="selectedOperation === 'new' ? undefined : stateOf(selectedOperation)"
               [url]="selectedOperation === 'new' ? undefined : urlOf(selectedOperation)"
               (deleted)="onOperationDeleted()"
-              (closed)="closeOperation()"
             />
           } @else if (selectedOperation !== 'new') {
             <div class="api-panel__head">

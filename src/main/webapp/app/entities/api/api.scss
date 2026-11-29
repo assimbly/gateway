@@ -95,19 +95,36 @@
   cursor: pointer;
 }
 
-.api-operations tr.api-operation--selected td {
-  background: var(--app-active);
+.api-operations tr:hover > td {
+  --bs-table-bg-state: var(--app-hover);
 }
 
+// The open Operation stands out from the others: a tint of the primary colour, with a bar at its start, as the selected
+// option of a list has. --app-active is only a shade off the rows, so it could hardly be told apart.
+.api-operations tr.api-operation--selected > td {
+  --bs-table-bg-state: color-mix(in srgb, var(--app-primary) 18%, var(--app-surface));
+}
+
+.api-operations tr.api-operation--selected > td:first-child {
+  box-shadow:
+    inset 3px 0 0 var(--app-primary),
+    inset 0 0 0 9999px var(--bs-table-bg-state);
+}
+
+// The list and the open Operation, as the Flow editor's canvas and its panel: side by side, down to the bottom of the
+// window (the editor sets the height), each scrolling on its own.
 .api-layout {
   display: flex;
   gap: 1rem;
-  align-items: flex-start;
+  align-items: stretch;
+  height: 40rem;
 }
 
 .api-layout__main {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 // The status of an Operation's Handler Flow, with its Draft badge and, in Test, its start and stop buttons.
@@ -118,19 +135,17 @@
 }
 
 // The open Operation is a column beside the Operations, in the page: nothing lies over the page, so the Tutorials panel
-// beside it stays in view and in reach. It stays in the window while the list scrolls, and scrolls itself when it is
-// taller. Its enlarge button gives it the room of the list too.
+// beside it stays in view and in reach. Like the Flow editor's side panel it has no frame of its own, only its cards,
+// and scrolls when it is taller. Its enlarge button gives it the room of the list too.
 .api-panel {
+  display: flex;
   flex: 0 0 min(36rem, 50%);
-  position: sticky;
-  top: 0;
-  max-height: 100vh;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
   overflow-y: auto;
-  padding: 1rem;
-  border: 1px solid var(--app-border);
-  border-radius: 8px;
-  background: var(--app-bg);
+  padding-right: 0.25rem;
+  text-align: start;
 }
 
 .api-panel--full {
@@ -146,13 +161,13 @@
 @container (max-width: 52rem) {
   .api-layout {
     flex-direction: column;
+    height: auto !important;
   }
 
+  .api-layout__main,
   .api-panel {
-    position: static;
     flex: 1 1 auto;
-    align-self: stretch;
-    max-height: none;
+    overflow-y: visible;
   }
 }
 
@@ -186,10 +201,10 @@
   margin-bottom: 0.75rem;
   // Stays in view, like the footer, while a long tab scrolls in the panel.
   position: sticky;
-  top: -1rem;
+  top: 0;
   z-index: 1;
   padding-block: 0.5rem;
-  background: var(--app-bg);
+  background: var(--app-surface);
 
   .btn span {
     margin-left: 0.35rem;
@@ -220,11 +235,11 @@
 // Keeps Save in view while a long tab scrolls in the panel.
 .api-panel__footer {
   position: sticky;
-  bottom: -1rem;
-  margin: 1rem -1rem -1rem;
-  padding: 0.75rem 1rem 1rem;
+  bottom: 0;
+  margin-top: 1rem;
+  padding-block: 0.75rem;
   border-top: 1px solid var(--app-border);
-  background: var(--app-bg);
+  background: var(--app-surface);
   z-index: 1;
 }
 

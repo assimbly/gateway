@@ -183,6 +183,32 @@ describe('ApiDetailComponent', () => {
       expect(fixture.nativeElement.querySelector('.api-panel [data-tour="operation-save"]')).toBeNull();
     });
 
+    it('opens the first Operation beside the list, marked in the list, as the Flow editor opens its panel', () => {
+      expect(panel()?.operation()?.id).toBe(8);
+      expect(operationRow().classList).toContain('api-operation--selected');
+      expect(operationRow().getAttribute('aria-current')).toBe('true');
+    });
+
+    it('hides the panel, and shows it again when an Operation is clicked, as the Flow editor does', () => {
+      const button = (cy: string): HTMLButtonElement | null => fixture.nativeElement.querySelector(`[data-cy="${cy}"]`);
+      const aside = (): HTMLElement => fixture.nativeElement.querySelector('.api-panel');
+
+      button('panel-enlarge')!.click();
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.api-layout__main').classList).toContain('d-none');
+
+      button('panel-hide')!.click();
+      fixture.detectChanges();
+      expect(aside().classList).toContain('d-none');
+      expect(button('panel-hide')).toBeNull();
+      expect(fixture.nativeElement.querySelector('.api-layout__main').classList).not.toContain('d-none');
+
+      operationRow().click();
+      fixture.detectChanges();
+      expect(aside().classList).not.toContain('d-none');
+      expect(button('panel-hide')).not.toBeNull();
+    });
+
     it('saves the Operation being edited with the one Save, and keeps it open', async () => {
       operationRow().click();
       fixture.detectChanges();

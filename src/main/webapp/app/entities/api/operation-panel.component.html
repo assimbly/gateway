@@ -1,3 +1,17 @@
+<!-- Like the Step name at the top of the Flow editor's panel: the name of the Operation, its operationId in the OpenAPI file. -->
+<div class="flow-step-name-field mb-2">
+  <label class="form-label small text-muted mb-1" for="operation-id">Operation name</label>
+  <input
+    type="text"
+    class="form-control form-control-sm"
+    id="operation-id"
+    name="operationId"
+    placeholder="Such as getCustomer; its operationId in the OpenAPI file"
+    autocomplete="off"
+    [(ngModel)]="draft.operationId"
+  />
+</div>
+
 <div class="api-panel__head">
   <h3>
     @if (isNew) {
@@ -13,9 +27,6 @@
       }
     }
   </h3>
-  <button type="button" class="btn btn-fx btn-fx-ghost" title="Close" aria-label="Close" (click)="closed.emit()">
-    <fa-icon icon="times"></fa-icon>
-  </button>
 </div>
 
 @if (!isNew) {
@@ -64,7 +75,7 @@
       <h5 class="border-bottom">{{ tabTitle() }}</h5>
       @switch (activeTab) {
         @case ('general') {
-          <p class="api-tab-lead">The method and path a caller uses, and how the Operation is named in the OpenAPI file.</p>
+          <p class="api-tab-lead">The method and path a caller uses, and how the OpenAPI file describes the Operation.</p>
           <div class="row g-2">
             <div class="col-4">
               <label class="form-label" for="operation-method">Method</label>
@@ -98,11 +109,7 @@
           }
 
           <div class="row g-2 mt-1">
-            <div class="col-6">
-              <label class="form-label" for="operation-id">operationId</label>
-              <input id="operation-id" class="form-control" name="operationId" placeholder="getCustomer" [(ngModel)]="draft.operationId" />
-            </div>
-            <div class="col-6">
+            <div class="col-12">
               <label class="form-label" for="operation-summary">Summary</label>
               <input id="operation-summary" class="form-control" name="summary" [(ngModel)]="draft.summary" />
             </div>
@@ -224,13 +231,15 @@
             }
           </p>
           <label class="form-label" for="operation-request-media-type">Media type</label>
-          <input
-            id="operation-request-media-type"
-            class="form-control"
+          <ng-select
+            labelForId="operation-request-media-type"
             name="requestMediaType"
-            list="api-media-types"
+            [items]="mediaTypes"
+            [addTag]="addMediaType"
+            addTagText="Use the media type"
+            placeholder="Select a media type or type one"
             [(ngModel)]="draft.requestMediaType"
-          />
+          ></ng-select>
           <div class="d-flex justify-content-between align-items-end mt-2">
             <label class="form-label mb-1" for="operation-request-schema">Schema (JSON Schema)</label>
             <button type="button" class="btn btn-fx btn-fx-ghost btn-fx-sm" (click)="openExample('request')">
@@ -254,14 +263,16 @@
             What the Operation answers. The Handler Flow sends the answer; the Declared responses document it in the OpenAPI file.
           </p>
           <label class="form-label" for="operation-response-media-type">Media type</label>
-          <input
-            id="operation-response-media-type"
-            class="form-control"
+          <ng-select
+            labelForId="operation-response-media-type"
             name="responseMediaType"
-            list="api-media-types"
-            [(ngModel)]="draft.responseMediaType"
+            [items]="mediaTypes"
+            [addTag]="addMediaType"
+            addTagText="Use the media type"
+            placeholder="Select a media type or type one"
             aria-describedby="operation-response-media-type-help"
-          />
+            [(ngModel)]="draft.responseMediaType"
+          ></ng-select>
           <small class="text-muted" id="operation-response-media-type-help"
             >Every Response sends it as Content-Type, unless a Response sets that header itself.</small
           >
@@ -316,13 +327,16 @@
                     <fa-icon icon="wand-magic-sparkles"></fa-icon> Generate from example JSON
                   </button>
                 </div>
-                <input
-                  class="form-control form-control-sm mb-1"
-                  [id]="'response-media-type-' + $index"
+                <ng-select
+                  class="mb-1"
+                  [labelForId]="'response-media-type-' + $index"
                   [name]="'response-media-type-' + $index"
-                  list="api-media-types"
+                  [items]="mediaTypes"
+                  [addTag]="addMediaType"
+                  addTagText="Use the media type"
+                  placeholder="The Operation's media type"
                   [(ngModel)]="response.mediaType"
-                />
+                ></ng-select>
                 @if (exampleFor === $index) {
                   <ng-container *ngTemplateOutlet="example"></ng-container>
                 }
@@ -342,12 +356,6 @@
       }
     </div>
   </div>
-
-  <datalist id="api-media-types">
-    @for (mediaType of mediaTypes; track mediaType) {
-      <option [value]="mediaType"></option>
-    }
-  </datalist>
 
   @if (message || !isNew) {
     <div class="api-panel__footer">

@@ -5,6 +5,7 @@ import { RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { CodemirrorModule } from '@ctrl/ngx-codemirror';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { Observable, tap } from 'rxjs';
 
 import { ThemeService } from 'app/core/theme';
@@ -38,7 +39,7 @@ type OperationTab = 'general' | 'parameters' | 'request' | 'responses';
 @Component({
   selector: 'jhi-operation-panel',
   templateUrl: './operation-panel.component.html',
-  imports: [NgTemplateOutlet, FormsModule, RouterModule, FontAwesomeModule, CodemirrorModule],
+  imports: [NgTemplateOutlet, FormsModule, RouterModule, FontAwesomeModule, CodemirrorModule, NgSelectModule],
 })
 export class OperationPanelComponent implements OnChanges {
   readonly api = input.required<IApi>();
@@ -49,7 +50,6 @@ export class OperationPanelComponent implements OnChanges {
   readonly url = input<string>();
 
   readonly deleted = output<void>();
-  readonly closed = output<void>();
 
   private readonly apiService = inject(ApiService);
   private readonly themeService = inject(ThemeService);
@@ -59,7 +59,19 @@ export class OperationPanelComponent implements OnChanges {
 
   readonly methods = METHODS;
   readonly parameterTypes = PARAMETER_TYPES;
-  readonly mediaTypes = ['application/json', 'application/xml', 'text/plain', 'text/csv', 'application/octet-stream'];
+  /** The common media types to pick from; another one can be typed. */
+  readonly mediaTypes = [
+    'application/json',
+    'application/xml',
+    'text/plain',
+    'text/csv',
+    'text/html',
+    'application/x-www-form-urlencoded',
+    'multipart/form-data',
+    'application/octet-stream',
+  ];
+  /** A typed media type is used as it is, as a plain value like the listed ones. */
+  readonly addMediaType = (term: string): string => term.trim();
   readonly tabs: { id: OperationTab; label: string; icon: string }[] = [
     { id: 'general', label: 'General', icon: 'sliders' },
     { id: 'parameters', label: 'Parameters', icon: 'list' },
