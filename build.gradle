@@ -538,7 +538,7 @@ dependencyUpdates {
 
 //After upgrading execute Gradle wrapper task: ./gradlew wrapper (gradlew.bat wrapper on Windows)
 wrapper {
-    gradleVersion = "9.9.2"
+    gradleVersion = "9.9.3"
 }
 
 if (project.hasProperty("nodeInstall")) {

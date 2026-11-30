@@ -50,13 +50,13 @@ The Gateway creates the API _Greetings_. Its base path is `/greetings`.
 You add one Operation to the API. It answers a `GET` request that has a name in its path.
 
 1. Click **Add Operation**. <!-- show: [data-tour="api-new-operation"] @ api:Greetings -->
-2. Leave **Method** on `GET`.
-3. In **Path**, type `{name}` after the `/`. The path is now `/{name}`. <!-- show: #operation-path -->
-4. In **operationId**, type `sayHello`. <!-- show: #operation-id -->
+2. In **Operation name**, at the top of the Operation, type `sayHello`. <!-- show: #operation-id -->
+3. Leave **Method** on `GET`.
+4. In **Path**, type `{name}` after the `/`. The path is now `/{name}`. <!-- show: #operation-path -->
 5. In **Summary**, type `Say hello`.
 6. Click **Save** next to the name of the API. <!-- show: [data-tour="api-save"] @ api:Greetings -->
 
-The Operation is in the list, and it stays open next to the list. In the list you see its Handler Flow, _sayHello_.
+The Operation is in the list, and it stays open next to the list. In the list you see its Handler Flow, _sayHello_. It has the name of the Operation.
 
 ![The API with its Operation](03-api-operation.png)
 
@@ -64,7 +64,7 @@ The Operation is in the list, and it stays open next to the list. In the list yo
 
 ## Step 3: Build the Handler Flow
 
-<!-- step: {"check":"flowStatus:sayHello:started"} -->
+<!-- step: {"check":"flowStep:sayHello:setbody"} -->
 
 The Handler Flow already has two Steps. The **Operation** receives the request and the **Response** sends the answer. You add a Step between them that writes the answer.
 
@@ -78,10 +78,9 @@ The Handler Flow already has two Steps. The **Operation** receives the request a
    {"message": "Hello, ${header.name}!"}
    ```
 
-6. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:sayHello -->
-7. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:sayHello:test -->
+6. Click **Save** next to the name of the Flow. <!-- show: [data-tour="flow-save"] @ flow:sayHello -->
 
-The Flow now has three Steps, and it is running. **Run** also sent one test message through it.
+The Flow now has three Steps. You start it and test it from the API in the next step.
 
 ![Configure the Set body Action](05-set-body.png)
 
@@ -91,15 +90,16 @@ The Flow now has three Steps, and it is running. **Run** also sent one test mess
 
 <!-- step: {"check":"flowCompleted:sayHello"} -->
 
-You call the API from the Gateway and look at the answer.
+You start the Handler Flow, call the API from the Gateway and look at the answer.
 
 1. Go to **APIs → Manage**.
-2. Click **Greetings**. Next to its name you read **1 of 1 Operation running**.
+2. Click **Greetings**.
 3. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Greetings -->
-4. Under **Try it**, in **name**, type `Assimbly`.
-5. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Greetings:test -->
+4. In the row of `GET /greetings/{name}`, click **▶** (Start). <!-- show: [data-cy="handler-controls"] [aria-label="Start"] @ api:Greetings:test -->
+5. In the **Test** panel next to the list, in **name**, type `Assimbly`.
+6. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Greetings:test -->
 
-**Test** shows the Operation with **Try it** next to it. The answer has status `200` and this text:
+The Handler Flow _sayHello_ is running. The answer has status `200` and this text:
 
 ```json
 { "message": "Hello, Assimbly!" }
@@ -107,7 +107,7 @@ You call the API from the Gateway and look at the answer.
 
 ![The API is running](06-api-running.png)
 
-> **Is the Handler Flow stopped?** Then **Send** starts it first. You also start and stop it in the list, in **Test**.
+> **Forgot to start it?** Then **Send** starts the Handler Flow first. You stop it with **■** in the same row.
 
 > **Tip: call any API** **APIs → Send** calls an Operation of any of your APIs, with headers of your own.
 
@@ -130,7 +130,7 @@ Your browser downloads the file `Greetings-openapi.yaml`.
 | API _Greetings_         | **APIs → Manage → Add**      | Groups the Operations under the base path `/greetings`.                                         |
 | Operation `GET /{name}` | **Add Operation**            | Defines what others can call, and creates the Handler Flow.                                     |
 | Handler Flow _sayHello_ | Flow editor                  | **Operation** receives the request, **Set body** writes the answer, **Response** sends it back. |
-| **Test**                | At the top of the API editor | Calls an Operation with **Try it**. **Send** starts its Handler Flow when it is stopped.        |
+| **Test**                | At the top of the API editor | Starts and stops the Handler Flows, and calls an Operation in the **Test** panel.               |
 
 **Clean up:**
 

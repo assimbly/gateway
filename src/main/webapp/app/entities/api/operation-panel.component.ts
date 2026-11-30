@@ -34,7 +34,7 @@ type OperationTab = 'general' | 'parameters' | 'request' | 'responses';
 /**
  * An Operation beside the API editor's list of Operations, in Design: its contract (method, path, parameters, media
  * types, request schema and Declared responses), each on a tab of its own, and Open Handler Flow. The editor's Save
- * saves it, with `saveRequest`; Try it is in the editor's Test mode. Path parameters follow the path as it is typed.
+ * saves it, with `saveRequest`; calling it is in the editor's Test mode. Path parameters follow the path as it is typed.
  */
 @Component({
   selector: 'jhi-operation-panel',

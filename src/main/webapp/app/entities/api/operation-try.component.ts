@@ -17,7 +17,7 @@ import { HandlerFlowState, HandlerFlowsService } from './handler-flows.service';
 import { exampleFromSchema } from './schema-from-example';
 
 /**
- * Try it: calls a saved Operation on its real path on the runtime and shows the answer. Send starts a stopped Handler
+ * Test panel: calls a saved Operation on its real path on the runtime and shows the answer. Send starts a stopped Handler
  * Flow first, as Run does in the Flow editor; a Draft can't start, so it can't be called. The API editor shows it in
  * Test, and APIs → Send for any Operation, there with headers of the user's own.
  */

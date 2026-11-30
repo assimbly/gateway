@@ -43,7 +43,7 @@ type DesignTab = 'operations' | 'settings';
 /**
  * The API editor, with the look of the Flow editor: the API's name and Save on top, and a Design and a Test mode.
  * Design has the Operations, each edited beside the list, and the API's Settings; one Save saves the API and the
- * Operation being edited. Test calls an Operation with Try it and starts and stops the Handler Flows, which answer
+ * Operation being edited. Test calls an Operation in the Test panel, starts and stops the Handler Flows, which answer
  * the Operations.
  */
 @Component({

@@ -42,7 +42,7 @@ export function schemaFromExampleText(text: string): { schema: string } | { erro
 }
 
 /**
- * An example body for a schema, to start a Try it request from: the schema's own example when it has one, otherwise
+ * An example body for a schema, to start a test request from: the schema's own example when it has one, otherwise
  * a value of each type (an object with every property, an array of one item).
  */
 export function exampleFromSchema(schema: unknown): unknown {
@@ -59,7 +59,9 @@ export function exampleFromSchema(schema: unknown): unknown {
   const type = Array.isArray(s.type) ? s.type.find(t => t !== 'null') : s.type;
   switch (type) {
     case 'object':
-      return Object.fromEntries(Object.entries((s.properties as Record<string, unknown>) ?? {}).map(([key, value]) => [key, exampleFromSchema(value)]));
+      return Object.fromEntries(
+        Object.entries((s.properties as Record<string, unknown>) ?? {}).map(([key, value]) => [key, exampleFromSchema(value)]),
+      );
     case 'array':
       return [exampleFromSchema(s.items)];
     case 'integer':

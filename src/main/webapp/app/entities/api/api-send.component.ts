@@ -12,7 +12,7 @@ import { OperationTryComponent } from './operation-try.component';
 /**
  * APIs → Send: calls an Operation of one of the Gateway's APIs, as Flows → Send sends a message to a Flow. Choose the
  * API and the Operation, fill in its parameters, headers and body, and Send shows what the Operation answers. It is
- * the Try it of the API editor's Test mode, for any Operation. Opened from an API, that API is chosen already.
+ * the Test panel of the API editor's Test mode, for any Operation. Opened from an API, that API is chosen already.
  */
 @Component({
   selector: 'jhi-api-send',
