@@ -1,8 +1,10 @@
 import {
   OptionSchema,
+  closestOptionsFirst,
   commonOptions,
   defaultLabelOf,
   groupOptions,
+  matchesOption,
   missingPathParts,
   pathFormat,
   pathLabel,
@@ -116,6 +118,48 @@ describe('Endpoint editing', () => {
       expect(commonOptions(options, '').every(option => option.heading === 'Common')).toBe(true);
       expect(names('')).not.toContain('delay');
       expect(names('delay')).toContain('delay');
+    });
+
+    // The Options of a File Sink that have "file" in their name, in the order the key list shows them before a search.
+    const fileSink = groupOptions(
+      [
+        { name: 'checksumFileAlgorithm', displayName: 'Checksum File Algorithm', group: 'producer' },
+        { name: 'doneFileName', displayName: 'Done File Name', group: 'common' },
+        { name: 'fileExist', displayName: 'File Exist', group: 'producer' },
+        { name: 'fileName', displayName: 'File Name', group: 'common' },
+        { name: 'tempFileName', displayName: 'Temp File Name', group: 'producer' },
+        { name: 'eagerDeleteTargetFile', displayName: 'Eager Delete Target File', group: 'producer (advanced)' },
+        { name: 'charset', displayName: 'Charset', group: 'common' },
+      ],
+      'producer',
+    );
+    const closest = (query: string) => closestOptionsFirst(fileSink, query).map(option => option.displayName);
+
+    it('puts the closest match on top while searching: exact, then starting with it, then the shortest', () => {
+      expect(closest('File Name')[0]).toBe('File Name');
+      expect(closest('File na').slice(0, 3)).toEqual(['File Name', 'Done File Name', 'Temp File Name']);
+      expect(closest('File').slice(0, 3)).toEqual(['File Name', 'File Exist', 'Done File Name']);
+      expect(closest('fil')[0]).toBe('File Name');
+    });
+
+    it('keeps the list order when two match equally well, and puts the Options that do not match last', () => {
+      expect(closest('Name')).toEqual([
+        'File Name',
+        'Done File Name',
+        'Temp File Name',
+        'Charset',
+        'Checksum File Algorithm',
+        'File Exist',
+        'Eager Delete Target File',
+      ]);
+    });
+
+    it('finds an Option by its display name or by its key', () => {
+      const fileName = fileSink.find(option => option.name === 'fileName')!;
+
+      expect(matchesOption(fileName, 'file na')).toBe(true);
+      expect(matchesOption(fileName, 'fileName')).toBe(true);
+      expect(matchesOption(fileName, 'exist')).toBe(false);
     });
   });
 

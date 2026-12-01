@@ -279,8 +279,11 @@ describe('Flow editor Component Step', () => {
     // The same list each time, so the key list keeps its items between checks.
     expect(step.optionChoicesFor(1)).toBe(step.optionChoicesFor(1));
 
+    // A search looks through all of them, the closest match on top.
     step.onOptionSearch('lazy');
-    expect(names(1)).toEqual(['fileName', 'bufferSize', 'lazyStartProducer']);
+    expect(names(1)).toEqual(['lazyStartProducer', 'fileName', 'bufferSize']);
+    step.onOptionSearch('size');
+    expect(names(1)[0]).toBe('bufferSize');
     step.clearOptionHover();
     expect(names(1)).toEqual(['fileName']);
 

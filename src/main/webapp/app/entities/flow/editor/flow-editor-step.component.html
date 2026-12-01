@@ -450,6 +450,7 @@
               @let field = valueField(idx);
               <div class="option-row" [formGroupName]="idx" [attr.data-field]="field">
                 <ng-select
+                  #optionSelect
                   [items]="optionChoicesFor(idx)"
                   bindLabel="displayName"
                   groupBy="heading"
@@ -459,10 +460,11 @@
                   addTagText="Use the Option"
                   formControlName="key"
                   [clearable]="false"
+                  [searchFn]="matchesOptionTerm"
                   labelForId="field_options-key-{{ index() }}-{{ idx }}"
                   aria-label="Option"
                   (change)="changeOptionSelection($event, idx)"
-                  (search)="onOptionSearch($event.term)"
+                  (search)="onOptionSearch($event.term, optionSelect)"
                   (close)="clearOptionHover()"
                 >
                   <ng-template ng-label-tmp let-label="label">

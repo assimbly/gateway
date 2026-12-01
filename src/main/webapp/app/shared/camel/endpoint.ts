@@ -2,7 +2,7 @@
  * Editing an Endpoint (`component:path?options`) the same way for every Component (ADR 0002): everything here is
  * read from the component schema the backend serves (`/flow/schema/{component}`).
  */
-import { EndpointRole } from './catalogue';
+import { CatalogueEntry, EndpointRole, NO_MATCH, closestFirst, matchRank } from './catalogue';
 
 /** One property of a component schema: a path part (`kind: path`) or an Option (`kind: parameter`). */
 export interface OptionSchema {
@@ -148,6 +148,28 @@ export function defaultLabelOf(option: Pick<OptionSchema, 'defaultValue'> | unde
 /** The Options a key list offers before the others are asked for: the Common ones, and the one its row already holds. */
 export function commonOptions<T extends OptionSchema & { heading?: OptionHeading }>(options: T[], held: string): T[] {
   return options.filter(option => option.heading === 'Common' || option.name === held);
+}
+
+/** An Option as a search sees it: found by its display name, such as File Name, or by its key, such as `fileName`. */
+function searchEntry(option: OptionSchema): CatalogueEntry {
+  return { name: option.name, title: option.displayName };
+}
+
+/**
+ * The Options sorted by how closely they match what is typed in a key list, as the Component list is: an exact match
+ * first, then those that start with it, then those that contain it, and the shortest first within each. So `file`
+ * puts File Name above File Exist and Done File Name. At equal closeness they keep their order, Common first.
+ */
+export function closestOptionsFirst<T extends OptionSchema>(options: T[], query: string): T[] {
+  return closestFirst(
+    options.map(option => ({ ...searchEntry(option), option })),
+    query,
+  ).map(entry => entry.option);
+}
+
+/** Whether an Option's display name or key contains what is typed in its key list. */
+export function matchesOption(option: OptionSchema, query: string): boolean {
+  return matchRank(searchEntry(option), query) < NO_MATCH;
 }
 
 /**

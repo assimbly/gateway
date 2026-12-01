@@ -50,6 +50,8 @@ import {
   defaultLabelOf,
   pathFormat,
   pathRule,
+  closestOptionsFirst,
+  matchesOption,
   valueLabelOf,
   requiredOptions,
   splitHttpUrl,
@@ -336,6 +338,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   /** What is typed in the open key list: a search looks through every Option. */
   optionSearch = '';
   private readonly rowChoicesCache = new Map<number, { all: OptionSchema[]; held: string; choices: OptionSchema[] }>();
+  private searchedOptions?: { all: OptionSchema[]; search: string; choices: OptionSchema[] };
 
   /** How many Options the key lists leave out until asked for. None when there is no Common Option to start with. */
   get advancedOptionCount(): number {
@@ -346,11 +349,18 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
 
   /**
    * The Options the key list of a row offers: the Common ones and the one the row holds, or all of them once Show
-   * advanced options is chosen or something is typed. Cached per row so the list keeps its items.
+   * advanced options is chosen or something is typed, the closest match first. Cached so the list keeps its items.
    */
   optionChoicesFor(idx: number): OptionSchema[] {
     const all = this.optionChoices;
-    if (this.showAdvancedOptions || this.optionSearch || !this.advancedOptionCount) {
+    if (this.optionSearch) {
+      // ng-select only filters, so the closest match is put on top here, as in the Component list.
+      if (this.searchedOptions?.all !== all || this.searchedOptions.search !== this.optionSearch) {
+        this.searchedOptions = { all, search: this.optionSearch, choices: closestOptionsFirst(all, this.optionSearch) };
+      }
+      return this.searchedOptions.choices;
+    }
+    if (this.showAdvancedOptions || !this.advancedOptionCount) {
       return all;
     }
     const held = `${this.optionGroup(idx)?.get('key')?.value ?? ''}`;
@@ -368,9 +378,15 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     this.cdr.detectChanges();
   }
 
-  onOptionSearch(term: string): void {
+  readonly matchesOptionTerm = (term: string, option: OptionSchema): boolean => matchesOption(option, term);
+
+  /** Typing in a key list looks through every Option and puts the closest match on top, in view. */
+  onOptionSearch(term: string, select?: NgSelectComponent): void {
     this.optionSearch = term?.trim() ?? '';
     this.cdr.detectChanges();
+    if (select && this.optionSearch) {
+      this.showClosest(select);
+    }
   }
 
   /** What the hovered Option's value is and defaults to, in plain words. */
@@ -459,6 +475,11 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
    */
   onComponentSearch(term: string, select: NgSelectComponent): void {
     this.componentSearch = term;
+    this.showClosest(select);
+  }
+
+  /** Marks the first item a list can select once its new order is rendered, and scrolls it into view. */
+  private showClosest(select: NgSelectComponent): void {
     afterNextRender(
       () => {
         const closest = select.itemsList.filteredItems.find(item => !item.disabled);
