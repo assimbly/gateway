@@ -90,14 +90,13 @@ The Flow now has three Steps. You start it and test it from the API in the next 
 
 <!-- step: {"check":"flowCompleted:sayHello"} -->
 
-You start the Handler Flow, call the API from the Gateway and look at the answer.
+You go back to the API. There you start the Handler Flow, call the API and look at the answer.
 
-1. Go to **APIs → Manage**.
-2. Click **Greetings**.
-3. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Greetings -->
-4. In the row of `GET /greetings/{name}`, click **▶** (Start). <!-- show: [data-cy="handler-controls"] [aria-label="Start"] @ api:Greetings:test -->
-5. In the **Test** panel next to the list, in **name**, type `Assimbly`.
-6. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Greetings:test -->
+1. Click **←** (_Back to API 'Greetings'_), left of the name of the Flow. <!-- show: [data-cy="back-to-api"] @ flow:sayHello -->
+2. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Greetings -->
+3. In the row of `GET /greetings/{name}`, click **▶** (Start). <!-- show: [data-cy="handler-controls"] [aria-label="Start"] @ api:Greetings:test -->
+4. In the **Test** panel next to the list, in **name**, type `Assimbly`.
+5. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Greetings:test -->
 
 The Handler Flow _sayHello_ is running. The answer has status `200` and this text:
 
@@ -108,6 +107,8 @@ The Handler Flow _sayHello_ is running. The answer has status `200` and this tex
 ![The API is running](06-api-running.png)
 
 > **Forgot to start it?** Then **Send** starts the Handler Flow first. You stop it with **■** in the same row.
+
+> **No ← next to the name?** Then you opened _sayHello_ another way. Go to **APIs → Manage** and click **Greetings**.
 
 > **Tip: call any API** **APIs → Send** calls an Operation of any of your APIs, with headers of your own.
 

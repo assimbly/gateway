@@ -2,6 +2,17 @@
   <!-- Left: which Flow this is and how it stands. -->
   <div class="flow-editor-header__left">
     <div class="flow-editor-header__title">
+      @if (returnTo() !== '/') {
+        <a
+          class="btn btn-fx btn-fx-ghost btn-fx-icon"
+          [routerLink]="backLink()"
+          data-cy="back-to-api"
+          [attr.aria-label]="backLabel()"
+          [ngbTooltip]="backLabel()"
+        >
+          <fa-icon icon="arrow-left" />
+        </a>
+      }
       <jhi-editor-name
         [control]="nameControl()"
         inputId="field_flowName"

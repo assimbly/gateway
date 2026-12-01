@@ -45,8 +45,8 @@ export interface IApiOperation {
 
 /** The Handler Flow's editor, with the type of editor its Flow type opens in. */
 export function handlerFlowQueryParams(operation: IApiOperation, apiId?: number): Record<string, unknown> {
-  // the editor's back arrow and Save & close return to the API the Handler Flow was opened from
-  const returnTo = apiId ? `/rest-apis/${apiId}` : undefined;
+  // the editor's back arrow returns to the API the Handler Flow was opened from, with this Operation open
+  const returnTo = apiId ? `/rest-apis/${apiId}${operation.id ? `?operationId=${operation.id}` : ''}` : undefined;
   return { mode: 'edit', editor: operation.flowType || 'flow', id: operation.handlerFlowId, returnTo };
 }
 

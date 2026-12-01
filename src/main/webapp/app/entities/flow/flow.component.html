@@ -65,5 +65,8 @@
         ></tr>
       }
     </jhi-data-table>
+    @if (totalItems > flows.length) {
+      <p class="small text-muted mt-2 mb-0" data-cy="flows-truncated">Showing the first {{ flows.length }} of {{ totalItems }} Flows.</p>
+    }
   }
 </div>

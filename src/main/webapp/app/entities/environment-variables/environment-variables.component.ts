@@ -17,7 +17,7 @@ import { EnvironmentVariablesDeleteDialogComponent } from './environment-variabl
 import { AccountService } from 'app/core/auth/account.service';
 import { variableRef } from 'app/shared/camel/variables';
 import { EnvironmentVariablesService } from './environment-variables.service';
-import { VariableKeysService } from './variable-keys.service';
+import { ALL_VARIABLES, VariableKeysService } from './variable-keys.service';
 
 @Component({
   selector: 'jhi-environment-variables',
@@ -51,8 +51,8 @@ export class EnvironmentVariablesComponent implements OnInit, OnDestroy {
   readonly loadFailed = signal(false);
 
   readonly sortState = signal<SortState>({ predicate: 'key', order: 'asc' });
-  page: any;
-  last: any = 100;
+  /** How many Variables the Gateway has, to say so when there are more than the list shows. */
+  readonly total = signal(0);
   private loadRequest = 0;
   readonly columns: DataTableColumn[] = [
     { key: 'key', header: 'Key', sortable: true },
@@ -60,10 +60,6 @@ export class EnvironmentVariablesComponent implements OnInit, OnDestroy {
     { key: 'reference', header: 'Use in a Flow as' },
     { key: 'actions', header: 'Actions', align: 'end' },
   ];
-
-  constructor() {
-    this.page = 0;
-  }
 
   private readonly variableKeys = inject(VariableKeysService);
 
@@ -93,9 +89,11 @@ export class EnvironmentVariablesComponent implements OnInit, OnDestroy {
     const requestId = ++this.loadRequest;
     this.loading.set(true);
     this.loadFailed.set(false);
+    // All at once: the filter searches the page, so a Variable that isn't loaded could never be found.
     this.environmentVariablesService
       .query({
-        page: this.page,
+        page: 0,
+        size: ALL_VARIABLES,
         sort: this.sort(),
       })
       .subscribe(
@@ -104,24 +102,12 @@ export class EnvironmentVariablesComponent implements OnInit, OnDestroy {
             return;
           }
           const body = res.body || [];
-          if (this.page > 0) {
-            this.environmentVariables.update(variables => [...variables, ...body]);
-          } else {
-            this.environmentVariables.set(body);
-          }
-
-          if (body.length < 20) {
-            this.last = this.page;
-          }
+          this.environmentVariables.set(body);
+          this.total.set(Number(res.headers.get('X-Total-Count')) || body.length);
           this.loading.set(false);
         },
         (res: HttpErrorResponse) => this.onError(res.message),
       );
-  }
-
-  loadPage(page: number) {
-    this.page = page;
-    this.loadAll();
   }
 
   ngOnInit() {
@@ -186,7 +172,6 @@ export class EnvironmentVariablesComponent implements OnInit, OnDestroy {
   }
 
   reset() {
-    this.page = 0;
     this.environmentVariables.set([]);
     this.loadAll();
   }

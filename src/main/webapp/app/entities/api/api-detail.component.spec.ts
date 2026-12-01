@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
@@ -68,6 +69,38 @@ describe('ApiDetailComponent', () => {
     fixture.nativeElement.remove();
   });
 
+  it('opens the Operation named in the URL, such as the one whose Handler Flow the user comes back from', () => {
+    const operation = (id: number, path: string): IApiOperation => ({
+      id,
+      method: 'GET',
+      path,
+      fullPath: `/customers${path}`,
+      handlerFlowId: id * 10,
+      parameters: [],
+      declaredResponses: [],
+    });
+    const api: IApi = { id: 5, name: 'Customers', basePath: '/customers', operations: [operation(8, '/'), operation(9, '/{id}')] };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: '5' })) } },
+        { provide: ApiService, useValue: { find: () => of(api), handlers: () => of({}), listenerUrl: () => of(undefined) } },
+        { provide: HandlerFlowsService, useValue: { states: () => of(new Map()) } },
+        { provide: FlowService, useValue: {} },
+        { provide: GatewayStageService, useValue: { production: () => false } },
+      ],
+    });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    const location = TestBed.inject(Location);
+    location.replaceState('/rest-apis/5?operationId=9');
+    const fixture = TestBed.createComponent(ApiDetailComponent);
+
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.selected()).toEqual(expect.objectContaining({ id: 9 }));
+    location.replaceState('/');
+  });
+
   it('makes a base path of a name', () => {
     expect(basePathOf('Greetings')).toBe('/greetings');
     expect(basePathOf('  Customer  orders (v2) ')).toBe('/customer-orders-v2');
@@ -107,6 +140,7 @@ describe('ApiDetailComponent', () => {
         handlers: jest.fn(() => of({})),
         listenerUrl: jest.fn(() => of('http://localhost:9000')),
         updateOperation: jest.fn((_apiId: number, operation: IApiOperation) => of(operation)),
+        createOperation: jest.fn((_apiId: number, operation: IApiOperation) => of({ ...operation, id: 9 })),
       };
       flowService = { configureAndStart: jest.fn(() => of({ body: '{"flow": {"event": "started"}}' })) };
       TestBed.configureTestingModule({
@@ -186,10 +220,10 @@ describe('ApiDetailComponent', () => {
       expect(apiService.update).toHaveBeenCalledWith(expect.objectContaining({ description: 'Our customers' }));
     });
 
-    it('opens a Handler Flow so that the editor comes back to this API', () => {
+    it('opens a Handler Flow so that the editor comes back to this API and Operation', () => {
       const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-tour="operation-handler-flow"]');
 
-      expect(new URL(link.href).searchParams.get('returnTo')).toBe('/rest-apis/5');
+      expect(new URL(link.href).searchParams.get('returnTo')).toBe('/rest-apis/5?operationId=8');
     });
 
     const operationRow = (): HTMLElement => fixture.nativeElement.querySelector('.api-operations tbody tr');
@@ -265,6 +299,62 @@ describe('ApiDetailComponent', () => {
       fixture.detectChanges();
 
       expect(panel()!.draft.summary).toBe('All customers');
+    });
+
+    it('asks before another Operation takes the place of one with unsaved changes, and saves it first on Save', async () => {
+      const component = fixture.componentInstance;
+      panel()!.draft.summary = 'All customers';
+
+      answer = 'stay';
+      await component.newOperation();
+      expect(dialog().title).toBe('Unsaved changes');
+      expect(component.selected()).toEqual(expect.objectContaining({ id: 8 }));
+      expect(apiService.updateOperation).not.toHaveBeenCalled();
+
+      answer = 'save';
+      await component.newOperation();
+      expect(apiService.updateOperation).toHaveBeenCalledWith(5, expect.objectContaining({ id: 8, summary: 'All customers' }));
+      expect(component.selected()).toBe('new');
+    });
+
+    it('drops the unsaved changes of the open Operation when the user discards them', async () => {
+      panel()!.draft.summary = 'All customers';
+
+      answer = 'discard';
+      await fixture.componentInstance.newOperation();
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.selected()).toBe('new');
+      expect(apiService.updateOperation).not.toHaveBeenCalled();
+    });
+
+    it('opens another Operation at once when the open one has no changes', async () => {
+      await fixture.componentInstance.newOperation();
+
+      expect(open).not.toHaveBeenCalled();
+      expect(fixture.componentInstance.selected()).toBe('new');
+    });
+
+    it('does not save a new Operation that was added and left as it is, so Test does not create it', async () => {
+      const component = fixture.componentInstance;
+      await component.newOperation();
+      fixture.detectChanges();
+      expect(component.hasUnsavedChanges).toBe(false);
+
+      component.setMode('test');
+
+      expect(apiService.createOperation).not.toHaveBeenCalled();
+      expect(component.mode()).toBe('test');
+      expect(component.selected()).toEqual(expect.objectContaining({ id: 8 }));
+    });
+
+    it('counts a new Operation as a change once the user fills it in', async () => {
+      await fixture.componentInstance.newOperation();
+      fixture.detectChanges();
+
+      panel()!.draft.summary = 'One customer';
+
+      expect(fixture.componentInstance.hasUnsavedChanges).toBe(true);
     });
 
     it('saves before it switches to Test, where the first Operation is ready to try and its Handler Flow can be started', () => {

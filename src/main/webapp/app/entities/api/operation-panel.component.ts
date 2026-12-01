@@ -82,6 +82,8 @@ export class OperationPanelComponent implements OnChanges {
   activeTab: OperationTab = 'general';
 
   draft!: IApiOperation;
+  /** The draft a new Operation starts as, to tell whether the user changed it. */
+  private newDraft?: string;
   saving = false;
   message?: string;
 
@@ -121,6 +123,7 @@ export class OperationPanelComponent implements OnChanges {
           requestMediaType: DEFAULT_MEDIA_TYPE,
           responseMediaType: DEFAULT_MEDIA_TYPE,
         };
+    this.newDraft = operation ? undefined : JSON.stringify(this.draft);
     this.message = undefined;
     this.exampleFor = undefined;
     this.openSchemas = new Set();
@@ -236,9 +239,12 @@ export class OperationPanelComponent implements OnChanges {
 
   readonly handlerFlowQueryParams = handlerFlowQueryParams;
 
-  /** Whether there is something to save: a new Operation, or a contract that differs from the saved one. */
+  /**
+   * Whether there is something to save: a contract that differs from the saved one, or a new Operation the user filled
+   * in. One added and left as it is has nothing to save, so it doesn't become a `GET /` with a Handler Flow on its own.
+   */
   hasUnsavedChanges(): boolean {
     const operation = this.operation();
-    return !operation || JSON.stringify(this.draft) !== JSON.stringify(operation);
+    return JSON.stringify(this.draft) !== (operation ? JSON.stringify(operation) : this.newDraft);
   }
 }

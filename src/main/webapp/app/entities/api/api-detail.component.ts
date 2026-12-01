@@ -147,10 +147,13 @@ export class ApiDetailComponent implements OnInit {
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');
       if (id && id !== 'new') {
-        if (this.router.parseUrl(this.location.path()).queryParams['view'] === 'test') {
+        const queryParams = this.router.parseUrl(this.location.path()).queryParams;
+        if (queryParams['view'] === 'test') {
           this.mode.set('test');
         }
-        this.load(Number(id));
+        // The Operation to open, such as the one whose Handler Flow the user comes back from.
+        const operationId = Number(queryParams['operationId']);
+        this.load(Number(id), true, Number.isInteger(operationId) ? operationId : undefined);
       } else {
         this.api.set({ name: '', basePath: '/', operations: [] });
         this.form.reset({ name: '', basePath: '/', versionLabel: '1.0', description: '' });
@@ -167,7 +170,7 @@ export class ApiDetailComponent implements OnInit {
     });
   }
 
-  load(id: number, keepSelection = true): void {
+  load(id: number, keepSelection = true, openOperationId?: number): void {
     this.apiService.find(id).subscribe({
       next: api => {
         this.api.set(api);
@@ -178,7 +181,9 @@ export class ApiDetailComponent implements OnInit {
           description: api.description ?? '',
         });
         const selected = this.selected();
-        if (keepSelection && selected && selected !== 'new') {
+        if (openOperationId !== undefined) {
+          this.selected.set(api.operations?.find(o => o.id === openOperationId));
+        } else if (keepSelection && selected && selected !== 'new') {
           this.selected.set(api.operations?.find(o => o.id === selected.id));
         }
         this.selectFirst();
@@ -346,13 +351,40 @@ export class ApiDetailComponent implements OnInit {
   }
 
   /** Clicking an Operation opens it, in the panel again when it was hidden. */
-  select(operation: IApiOperation): void {
-    this.selected.set(operation);
-    this.showPanel();
+  select(operation: IApiOperation): Promise<void> {
+    return this.open(operation);
   }
 
-  newOperation(): void {
-    this.selected.set('new');
+  newOperation(): Promise<void> {
+    return this.open('new');
+  }
+
+  /**
+   * Opens an Operation, or a new one, beside the list. That would lose the unsaved changes of the one that is open, so
+   * the user is asked first, as on leaving the API; Save opens the other Operation once the open one is saved.
+   */
+  private async open(operation: IApiOperation | 'new'): Promise<void> {
+    const selected = this.selected();
+    const same = operation === 'new' ? selected === 'new' : selected !== 'new' && selected?.id === operation.id;
+    if (!same && this.panel()?.hasUnsavedChanges()) {
+      const choice = await confirmChoice(this.modalService, 'Unsaved changes', 'The open Operation has changes that are not saved yet.', [
+        { value: 'stay', label: 'Keep editing', style: 'secondary' },
+        { value: 'discard', label: 'Discard changes', style: 'danger' },
+        { value: 'save', label: 'Save', style: 'primary', icon: 'save' },
+      ]);
+      if (choice === 'save') {
+        this.save(() => this.show(operation));
+        return;
+      }
+      if (choice !== 'discard') {
+        return;
+      }
+    }
+    this.show(operation);
+  }
+
+  private show(operation: IApiOperation | 'new'): void {
+    this.selected.set(operation);
     this.showPanel();
   }
 

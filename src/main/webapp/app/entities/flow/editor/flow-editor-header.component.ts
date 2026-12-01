@@ -3,7 +3,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { FormControl } from '@angular/forms';
 import { NgClass } from '@angular/common';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
@@ -73,16 +73,29 @@ export function returnPath(param: string | null | undefined): string {
 @Component({
   selector: 'jhi-flow-editor-header',
   templateUrl: './flow-editor-header.component.html',
-  imports: [NgClass, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts, EditorName, ModeToggle],
+  imports: [NgClass, RouterLink, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts, EditorName, ModeToggle],
   host: {
     '(document:keydown)': 'onKeydown($event)',
   },
 })
 export class FlowEditorHeaderComponent {
   readonly nameControl = input.required<FormControl<string>>();
-  /** Where the back arrow leads: the page the editor was opened from, such as an API, or else the Flows. */
+  /**
+   * Where the back arrow leads: the page the editor was opened from, such as an API, or else the Flows. Only a page
+   * other than the Flows gets the arrow; the sidebar already leads to the Flows.
+   */
   readonly returnTo = input('/');
-  readonly backLabel = computed(() => (this.returnTo() === '/' ? 'Back to Flows' : 'Back to the API'));
+  /** The name of the API the Flow handles an Operation of, to say where the back arrow goes. */
+  readonly returnName = input<string | undefined>();
+  readonly backLabel = computed(() => {
+    if (this.returnTo() === '/') {
+      return 'Back to Flows';
+    }
+    const name = this.returnName();
+    return name ? `Back to API '${name}'` : 'Back to the API';
+  });
+  /** The return path with its query, such as the Operation to open, as a link. */
+  readonly backLink = computed(() => this.router.parseUrl(this.returnTo()));
   /** The saved Flow's id; a new Flow has none until it is saved. */
   readonly flowId = input<number | null | undefined>();
   /** Why the Flow is a Draft, or null when it is complete enough to run. */

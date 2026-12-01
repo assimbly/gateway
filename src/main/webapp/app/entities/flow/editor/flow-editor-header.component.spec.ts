@@ -140,10 +140,20 @@ describe('Flow editor header', () => {
     expect(fixture.nativeElement.querySelector('#field_flowName_hint').textContent).toContain('Name the Flow to save it.');
   });
 
-  it('has no back button in the header', () => {
+  it('has no back arrow when opened from the Flows, which the sidebar leads to', () => {
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.querySelector('[data-cy="back-to-flows"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+  });
+
+  it('goes back to the API it was opened from, with the Operation open', () => {
+    fixture.componentRef.setInput('returnTo', '/rest-apis/5?operationId=8');
+    fixture.componentRef.setInput('returnName', 'Greetings');
+    fixture.detectChanges();
+
+    const back: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="back-to-api"]');
+    expect(back.getAttribute('aria-label')).toBe("Back to API 'Greetings'");
+    expect(back.getAttribute('href')).toBe('/rest-apis/5?operationId=8');
   });
 
   it('offers Save & close', () => {

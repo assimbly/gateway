@@ -1,6 +1,6 @@
 import { ChangeDetectorRef, Component, OnInit, OnDestroy, QueryList, ViewChildren, inject } from '@angular/core';
 import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
-import { EMPTY, Subscription, concatMap, forkJoin, interval } from 'rxjs';
+import { EMPTY, Subscription, concatMap, filter, forkJoin, interval } from 'rxjs';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -15,7 +15,6 @@ import { AlertService } from 'app/core/util/alert.service';
 import { IFlow } from 'app/shared/model/flow.model';
 import { AccountService } from 'app/core/auth/account.service';
 
-import { ITEMS_PER_PAGE } from 'app/config/pagination.constants';
 import { FlowService } from './flow.service';
 import { IIntegration, GatewayType, EnvironmentType } from 'app/shared/model/integration.model';
 import { IntegrationService } from 'app/entities/integration/integration.service';
@@ -32,6 +31,10 @@ import { NewFlowDialogComponent } from './new-flow-dialog.component';
 import { ImportDialogComponent } from 'app/entities/import/import-dialog.component';
 import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler } from 'app/entities/api/api.model';
+
+/** Every Flow of a Gateway at once: the list filters and sorts in the page, so a Flow that isn't loaded can't be found. */
+const ALL_FLOWS = 1000;
+const POLL_INTERVAL = 10000;
 
 @Component({
   selector: 'jhi-flow',
@@ -56,7 +59,6 @@ export class FlowComponent implements OnInit, OnDestroy {
   flows: IFlow[] = [];
   flow!: IFlow;
   currentAccount: any;
-  itemsPerPage: number;
   links: any;
   page: any;
   sortState: SortState = { predicate: 'name', order: 'asc' };
@@ -102,7 +104,6 @@ export class FlowComponent implements OnInit, OnDestroy {
 
   constructor() {
     this.flows = [];
-    this.itemsPerPage = ITEMS_PER_PAGE + 5;
     this.page = 0;
     this.links = {
       last: 0,
@@ -116,7 +117,7 @@ export class FlowComponent implements OnInit, OnDestroy {
       this.flowService
         .query({
           page: this.page,
-          size: this.itemsPerPage,
+          size: ALL_FLOWS,
           sort: this.sort(),
         })
         .subscribe(
@@ -130,7 +131,7 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.flowService
       .getFlowByIntegrationId(integrationId, {
         page: this.page,
-        size: this.itemsPerPage,
+        size: ALL_FLOWS,
         sort: this.sort(),
       })
       .subscribe(
@@ -147,12 +148,6 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.loadFlows();
   }
 
-  loadPage(page: number) {
-    this.page = 0; // page;
-    this.itemsPerPage = this.itemsPerPage + 5;
-    this.loadFlows();
-  }
-
   ngOnInit() {
     this.getIntegrations();
     this.loadHandlers();
@@ -163,9 +158,18 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.registerChangeInFlows();
     this.registerChangeCreatedIntegration();
     this.registerDeletedFlows();
-    this.polls.add(interval(10000).subscribe(() => this.flowRows?.forEach(row => row.pollMessages())));
-    this.polls.add(interval(10000).subscribe(() => this.flowRows?.forEach(row => row.pollAlerts())));
-    this.polls.add(interval(10000).subscribe(() => this.flowRows?.forEach(row => row.pollStatus())));
+    // Every row reads its Flow again, but not while the browser tab is hidden: nobody sees it, and each row is a request.
+    this.polls.add(
+      interval(POLL_INTERVAL)
+        .pipe(filter(() => !document.hidden))
+        .subscribe(() =>
+          this.flowRows?.forEach(row => {
+            row.pollMessages();
+            row.pollAlerts();
+            row.pollStatus();
+          }),
+        ),
+    );
   }
 
   loadHandlers(): void {

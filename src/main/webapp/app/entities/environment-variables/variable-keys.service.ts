@@ -3,8 +3,8 @@ import { Observable, Subject, catchError, fromEvent, map, merge, of, shareReplay
 
 import { EnvironmentVariablesService } from './environment-variables.service';
 
-/** Enough for every Variable of a Gateway; the list is only used to pick from and to check references. */
-const ALL_VARIABLES = 1000;
+/** Enough for every Variable of a Gateway: the Variables page lists them, the editors pick from them and check references. */
+export const ALL_VARIABLES = 1000;
 
 /** A Variable as an editor shows it: an encrypted one's value is the stored ciphertext, so it is never shown. */
 export interface KnownVariable {
