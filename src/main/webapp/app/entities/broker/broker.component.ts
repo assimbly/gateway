@@ -13,7 +13,6 @@ import {
   DataTable,
   DataTableColumn,
   OverflowActionDirective,
-  PrimaryActionDirective,
   RowActions,
   StatusControls,
   StatusControlsTone,
@@ -44,7 +43,6 @@ const STOPPED_STATUSES = ['unconfigured', 'stopped'];
     SearchToolbar,
     DataTable,
     RowActions,
-    PrimaryActionDirective,
     OverflowActionDirective,
     StatusControls,
     Truncate,
@@ -87,6 +85,17 @@ export class BrokerComponent implements OnInit, OnDestroy {
       return 'failed';
     }
     return this.isBrokerStarted() ? 'started' : 'default';
+  });
+  /** The status in the words the Flows list uses. */
+  readonly statusLabel = computed(() => {
+    switch (this.statusTone()) {
+      case 'started':
+        return 'Running';
+      case 'failed':
+        return 'Error';
+      default:
+        return 'Stopped';
+    }
   });
 
   readonly disableActionBtns = signal(false);
@@ -149,7 +158,7 @@ export class BrokerComponent implements OnInit, OnDestroy {
     this.totalConsumers.set(null);
     this.totalMessages.set(null);
     if (info.startsWith('no info')) {
-      this.brokerInfo.set(`Currently there are no statistics for this flow.`);
+      this.brokerInfo.set(`Currently there are no statistics for this Broker.`);
     } else {
       const infoSplitted = info.split(',');
 
@@ -181,7 +190,7 @@ export class BrokerComponent implements OnInit, OnDestroy {
   }
 
   delete(broker: IBroker): void {
-    const modalRef = this.modalService.open(BrokerDeleteDialogComponent, { size: 'lg', backdrop: 'static' });
+    const modalRef = this.modalService.open(BrokerDeleteDialogComponent, { backdrop: 'static' });
     modalRef.componentInstance.broker = broker;
     // unsubscribe not needed because closed completes on modal close
     modalRef.closed.subscribe(reason => {
@@ -254,7 +263,7 @@ export class BrokerComponent implements OnInit, OnDestroy {
                 <b>ID:</b> ${this.broker.id}<br/>
                 <b>Name:</b> ${this.broker.name}<br/>
                 <b>Type:</b> ${this.broker.type}<br/>
-                <b>Autostart:</b> ${this.broker.autoStart}<br/>
+                <b>Auto start:</b> ${this.broker.autoStart}<br/>
                 <b>Configuration Type:</b> ${this.broker.configurationType}<br/>
         `);
   }

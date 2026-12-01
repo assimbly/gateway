@@ -507,7 +507,7 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
         });
         break;
       case 'delete': {
-        const modalRef = this.modalService.open(FlowDeleteDialogComponent);
+        const modalRef = this.modalService.open(FlowDeleteDialogComponent, { backdrop: 'static' });
         modalRef.componentInstance.flow = flow;
         break;
       }

@@ -230,7 +230,8 @@ export class ApiDetailComponent implements OnInit {
     this.saveAll().subscribe({
       next: ([api, operation]) => {
         if (isNew) {
-          this.router.navigate(['/rest-apis', api!.id]);
+          // In place of /rest-apis/new, as the Flow editor does: Back leaves the editor instead of offering a second new API.
+          this.router.navigate(['/rest-apis', api!.id], { replaceUrl: true });
           return;
         }
         if (pathChanged) {
@@ -275,6 +276,14 @@ export class ApiDetailComponent implements OnInit {
     return this.form.dirty || !!this.panel()?.hasUnsavedChanges();
   }
 
+  /** A reload or a closed tab can't show the app's dialog, so the browser asks, as in the Flow editor. */
+  @HostListener('window:beforeunload', ['$event'])
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges) {
+      event.preventDefault();
+    }
+  }
+
   /** Leaving with unsaved changes asks first, as the Flow editor does. */
   async canDeactivate(): Promise<boolean> {
     if (!this.hasUnsavedChanges) {
@@ -309,9 +318,9 @@ export class ApiDetailComponent implements OnInit {
   deleteApi(): void {
     const api = this.api()!;
     const count = api.operations?.length ?? 0;
-    const message = `Delete the API ${api.name}? Its ${count} ${count === 1 ? 'Operation and its Handler Flow are' : 'Operations and their Handler Flows are'} deleted too.`;
+    const message = `Delete API '${api.name}'? Its ${count} ${count === 1 ? 'Operation and its Handler Flow are' : 'Operations and their Handler Flows are'} deleted too. This cannot be undone.`;
     void confirmChoice(this.modalService, 'Delete API', message, [
-      { value: 'cancel', label: 'Cancel', style: 'secondary' },
+      { value: 'cancel', label: 'Cancel', style: 'secondary', icon: 'ban' },
       { value: 'delete', label: 'Delete', style: 'danger', icon: 'trash' },
     ]).then(choice => {
       if (choice !== 'delete') {

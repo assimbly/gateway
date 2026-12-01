@@ -17,22 +17,15 @@
   color: var(--app-text-muted);
 }
 
+// The API editor starts as close to the sides of the window as the Flow editor does.
+.jh-card:has(.api-editor) {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
 // Messages from the Gateway can list several conflicts, one per line.
 .api-message {
   white-space: pre-line;
-}
-
-.api-status {
-  white-space: nowrap;
-  color: var(--app-text-muted);
-}
-
-.api-status--started {
-  color: var(--app-success);
-}
-
-.api-status--failed {
-  color: var(--app-danger);
 }
 
 .api-method {

@@ -216,9 +216,9 @@ export class OperationPanelComponent implements OnChanges {
 
   delete(): void {
     const operation = this.operation()!;
-    const message = `Delete ${operation.method} ${operation.fullPath}? Its Handler Flow ${operation.handlerFlowName} is deleted too.`;
+    const message = `Delete Operation '${operation.method} ${operation.fullPath}'? Its Handler Flow ${operation.handlerFlowName} is deleted too. This cannot be undone.`;
     void confirmChoice(this.modalService, 'Delete Operation', message, [
-      { value: 'cancel', label: 'Cancel', style: 'secondary' },
+      { value: 'cancel', label: 'Cancel', style: 'secondary', icon: 'ban' },
       { value: 'delete', label: 'Delete', style: 'danger', icon: 'trash' },
     ]).then(choice => {
       if (choice !== 'delete') {

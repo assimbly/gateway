@@ -685,6 +685,7 @@
                 [class.flow-designer-tab--panel]="tabLayout === 'panel'"
                 [class.flow-designer-tab--full]="tabLayout === 'full'"
                 [class.d-none]="!tabShown"
+                (keydown.escape)="onPanelEscape($event)"
               >
                 @if (viewMode === 'design') {
                   <div class="code-flow-pane" [attr.data-cy]="'design-' + designTab">
@@ -749,7 +750,12 @@
                     </button>
                   </div>
                 </div>
-                <div class="flow-designer-tab" [class.flow-designer-tab--panel]="tabLayout === 'panel'" [class.d-none]="!tabShown">
+                <div
+                  class="flow-designer-tab"
+                  [class.flow-designer-tab--panel]="tabLayout === 'panel'"
+                  [class.d-none]="!tabShown"
+                  (keydown.escape)="onPanelEscape($event)"
+                >
                   <div class="code-flow-pane">
                     @if (!canvasShown) {
                       <ng-container *ngTemplateOutlet="codeSaveAlerts"></ng-container>
@@ -799,7 +805,12 @@
                     </section>
                   }
                 </div>
-                <div class="flow-designer-tab" [class.flow-designer-tab--panel]="tabLayout === 'panel'" [class.d-none]="!tabShown">
+                <div
+                  class="flow-designer-tab"
+                  [class.flow-designer-tab--panel]="tabLayout === 'panel'"
+                  [class.d-none]="!tabShown"
+                  (keydown.escape)="onPanelEscape($event)"
+                >
                   <ng-container *ngTemplateOutlet="codeTestViews"></ng-container>
                   <ng-container
                     *ngTemplateOutlet="testerAndStats; context: { entryStepId: routeEntryStepId, entryKind: 'route' }"
@@ -892,7 +903,12 @@
                     </button>
                   </div>
                 </div>
-                <div class="flow-designer-tab" [class.flow-designer-tab--panel]="tabLayout === 'panel'" [class.d-none]="!tabShown">
+                <div
+                  class="flow-designer-tab"
+                  [class.flow-designer-tab--panel]="tabLayout === 'panel'"
+                  [class.d-none]="!tabShown"
+                  (keydown.escape)="onPanelEscape($event)"
+                >
                   <div class="code-flow-pane">
                     @if (!canvasShown) {
                       <ng-container *ngTemplateOutlet="codeSaveAlerts"></ng-container>
@@ -989,7 +1005,12 @@
                     <p class="text-muted small mb-0">This Flow has no Scripts yet.</p>
                   }
                 </div>
-                <div class="flow-designer-tab" [class.flow-designer-tab--panel]="tabLayout === 'panel'" [class.d-none]="!tabShown">
+                <div
+                  class="flow-designer-tab"
+                  [class.flow-designer-tab--panel]="tabLayout === 'panel'"
+                  [class.d-none]="!tabShown"
+                  (keydown.escape)="onPanelEscape($event)"
+                >
                   <ng-container *ngTemplateOutlet="codeTestViews"></ng-container>
                   <ng-container
                     *ngTemplateOutlet="testerAndStats; context: { entryStepId: scriptEntryStepId, entryKind: 'script' }"

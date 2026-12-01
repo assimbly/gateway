@@ -30,7 +30,7 @@ export class AddressRowComponent {
 
   delete(address: IAddress): void {
     const dialog = this.endpointType() === 'queue' ? QueueDeleteDialogComponent : TopicDeleteDialogComponent;
-    const modalRef = this.modalService.open(dialog);
+    const modalRef = this.modalService.open(dialog, { backdrop: 'static' });
     modalRef.componentInstance.address = address;
     modalRef.componentInstance.brokerType = this.brokerType();
     modalRef.result.then(
@@ -45,7 +45,7 @@ export class AddressRowComponent {
 
   clear(address: IAddress): void {
     const dialog = this.endpointType() === 'queue' ? QueueClearDialogComponent : TopicClearDialogComponent;
-    const modalRef = this.modalService.open(dialog);
+    const modalRef = this.modalService.open(dialog, { backdrop: 'static' });
     modalRef.componentInstance.address = address;
     modalRef.componentInstance.brokerType = this.brokerType();
   }

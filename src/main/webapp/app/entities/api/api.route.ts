@@ -29,7 +29,7 @@ export const apiRoute: Routes = [
   },
   {
     path: 'rest-apis/:id',
-    title: 'API',
+    title: 'API editor',
     loadComponent: () => import('./api-detail.component').then(m => m.ApiDetailComponent),
     data: { authorities: ['ROLE_ADMIN'] },
     canActivate: [userRouteAccessService],

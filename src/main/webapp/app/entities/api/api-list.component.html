@@ -9,7 +9,7 @@
   @if (showEmptyState) {
     <jhi-empty-state
       heading="Design your first API"
-      description="An API groups Operations such as GET /customers/{id} under one base path. Each Operation is answered by its own Handler Flow."
+      description="An API groups Operations, such as GET /customers/{id}, under one base path. Each Operation is answered by its own Handler Flow."
       [docs]="true"
     >
       <a primary class="btn btn-fx btn-fx-primary" routerLink="/rest-apis/new">
@@ -21,16 +21,17 @@
   } @else {
     <jhi-search-toolbar
       [(query)]="searchText"
-      placeholder="Filter by name or base path"
+      placeholder="Filter by API name or base path"
+      persistKey="searchApiText"
       inputId="searchApisId"
       hint="An API groups Operations, such as GET /customers/{id}, under one base path. Each Operation is answered by its own Handler Flow."
     >
       <ng-container actions>
-        <a class="btn btn-fx btn-fx-primary" routerLink="/rest-apis/new" aria-label="Add">
+        <a class="btn btn-fx btn-fx-primary" routerLink="/rest-apis/new" aria-label="Add" title="Add an API (N)" aria-keyshortcuts="N">
           <fa-icon icon="plus"></fa-icon>
           <span class="d-none d-md-inline"> Add</span>
         </a>
-        <a class="btn btn-fx btn-fx-secondary" routerLink="/rest-apis/import" aria-label="Import OpenAPI">
+        <a class="btn btn-fx btn-fx-secondary" routerLink="/rest-apis/import" aria-label="Import">
           <fa-icon icon="file-import"></fa-icon>
           <span class="d-none d-md-inline"> Import</span>
         </a>
@@ -46,7 +47,7 @@
       [(sortState)]="sortState"
       [hasRows]="!!filteredApis.length"
       [loading]="loading()"
-      emptyMessage="No APIs match this filter."
+      [emptyMessage]="loadFailed() ? 'The APIs could not be loaded. Click Refresh to try again.' : 'No APIs match this filter.'"
       ariaLabel="APIs"
     >
       @for (api of filteredApis; track api.id) {
@@ -62,7 +63,9 @@
           }
           <td>
             @if (statuses().get(api.id!); as status) {
-              <span class="api-status" [class]="'api-status api-status--' + status.tone">{{ status.label }}</span>
+              <span class="table-fx-state text-nowrap" data-cy="api-row-state">
+                <span class="table-fx-state__dot" [attr.data-tone]="status.tone" aria-hidden="true"></span>{{ status.label }}
+              </span>
             } @else {
               <span class="text-muted">…</span>
             }

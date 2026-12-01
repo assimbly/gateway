@@ -65,7 +65,7 @@ export function confirmOnProduction(
   }
   const { verb, message, icon } = LIVE_ACTIONS[action];
   void confirmChoice(modal, `${verb} ${flowName}?`, message, [
-    { value: 'cancel', label: 'Cancel', style: 'secondary' },
+    { value: 'cancel', label: 'Cancel', style: 'secondary', icon: 'ban' },
     { value: action, label: verb, style: 'danger', icon },
   ]).then(choice => {
     if (choice === action) {

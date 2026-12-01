@@ -228,6 +228,27 @@ describe('Flow editor modes', () => {
       expect(shows(component)).toEqual({ canvas: true, panel: false });
     });
 
+    it('hides the panel on Escape, as the API editor does, unless a control in the panel used the key', () => {
+      jest.useFakeTimers();
+      try {
+        const { component } = editor();
+        component.showTab('settings');
+
+        // An open dropdown takes the key when the event reaches the document, after the panel saw it.
+        const used = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+        component.onPanelEscape(used);
+        used.preventDefault();
+        jest.runAllTimers();
+        expect(component.tabLayout).toBe('panel');
+
+        component.onPanelEscape(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+        jest.runAllTimers();
+        expect(component.tabLayout).toBe('closed');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('keeps a tab full page for every other tab, also in the other mode, once one was enlarged', () => {
       const { component } = editor();
       component.setMode('test');

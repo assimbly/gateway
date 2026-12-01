@@ -1,19 +1,25 @@
 @if (address) {
   <form (submit)="$event.preventDefault()">
     <div class="modal-header">
-      <h4 class="modal-title">Confirm clear operation</h4>
+      <h4 class="modal-title">Clear Topic</h4>
       <button type="button" class="btn-close" data-dismiss="modal" aria-label="Close" (click)="cancel()"></button>
     </div>
     <div class="modal-body">
       <jhi-alert-error></jhi-alert-error>
-      <p id="jhi-delete-topic-heading">{{message}}</p>
+      <p id="jhi-delete-topic-heading">Clear Topic '{{ address.name }}'? Its messages are deleted. This cannot be undone.</p>
     </div>
     <div class="modal-footer">
       <button type="button" class="btn btn-fx btn-fx-secondary" data-dismiss="modal" (click)="cancel()">
         <fa-icon icon="ban"></fa-icon><span>Cancel</span>
       </button>
-      <button id="jhi-confirm-delete-topic" type="button" class="btn btn-fx btn-fx-warning" [disabled]="disableClear" (click)="confirmClear(address.name!)">
-        <fa-icon icon="trash"></fa-icon><span>Clear</span>
+      <button
+        id="jhi-confirm-delete-topic"
+        type="button"
+        class="btn btn-fx btn-fx-warning"
+        [disabled]="disableClear"
+        (click)="confirmClear(address.name!)"
+      >
+        <fa-icon icon="eraser"></fa-icon><span>Clear</span>
       </button>
     </div>
   </form>

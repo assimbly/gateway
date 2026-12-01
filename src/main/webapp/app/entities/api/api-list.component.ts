@@ -1,5 +1,5 @@
 import { Component, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
-import { RouterModule } from '@angular/router';
+import { Router, RouterModule } from '@angular/router';
 import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { forkJoin, of, switchMap } from 'rxjs';
@@ -7,6 +7,7 @@ import { forkJoin, of, switchMap } from 'rxjs';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { EmptyState } from 'app/shared/empty-state';
 import { SearchToolbar } from 'app/shared/filter';
+import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, RowActions, OverflowActionDirective, Truncate, sortRows } from 'app/shared/table';
 import { IApi } from './api.model';
@@ -36,15 +37,20 @@ const STATUS_RANK: Record<string, number> = { started: 0, default: 1, failed: 2 
     OverflowActionDirective,
     Truncate,
   ],
+  host: {
+    '(document:keydown)': 'onKeydown($event)',
+  },
 })
 export class ApiListComponent implements OnInit {
   private readonly apiService = inject(ApiService);
   private readonly handlerFlows = inject(HandlerFlowsService);
   private readonly modalService = inject(NgbModal);
+  private readonly router = inject(Router);
 
   readonly apis = signal<IApi[]>([]);
   readonly statuses = signal<Map<number, ApiStatus>>(new Map());
   readonly loading = signal(true);
+  readonly loadFailed = signal(false);
   readonly message = signal<string | undefined>(undefined);
   searchText = '';
   sortState: SortState = { predicate: 'name', order: 'asc' };
@@ -57,7 +63,7 @@ export class ApiListComponent implements OnInit {
       { key: 'name', header: 'Name', sortable: true },
       { key: 'basePath', header: 'Base path', sortable: true },
       { key: 'version', header: 'Version', sortable: true },
-      { key: 'status', header: 'API status', sortable: true },
+      { key: 'status', header: 'Status', sortable: true },
       { key: 'operations', header: 'Operations', numeric: true, sortable: true },
       { key: 'actions', header: 'Actions', align: 'end' as const },
     ].filter(column => column.key !== 'version' || this.showVersion()),
@@ -65,11 +71,19 @@ export class ApiListComponent implements OnInit {
 
   /** With no API at all, the list gives way to an explanation of APIs and how to add the first. */
   get showEmptyState(): boolean {
-    return !this.loading() && !this.apis().length;
+    return !this.loading() && !this.loadFailed() && !this.apis().length;
   }
 
   ngOnInit(): void {
     this.load();
+  }
+
+  /** N adds an API, unless the key is typed into a field or a dialog is open. */
+  onKeydown(event: KeyboardEvent): void {
+    if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
+      event.preventDefault();
+      void this.router.navigate(['/rest-apis/new']);
+    }
   }
 
   get filteredApis(): IApi[] {
@@ -90,6 +104,7 @@ export class ApiListComponent implements OnInit {
 
   load(): void {
     this.loading.set(true);
+    this.loadFailed.set(false);
     this.apiService
       .query()
       .pipe(
@@ -101,7 +116,10 @@ export class ApiListComponent implements OnInit {
       )
       .subscribe({
         next: states => this.statuses.set(new Map(this.apis().map((api, i) => [api.id!, apiStatus([...states[i].values()])]))),
-        error: () => this.loading.set(false),
+        error: () => {
+          this.loading.set(false);
+          this.loadFailed.set(true);
+        },
       });
   }
 
@@ -114,9 +132,9 @@ export class ApiListComponent implements OnInit {
 
   deleteApi(api: IApi): void {
     const count = api.operationCount ?? api.operations?.length ?? 0;
-    const message = `Delete the API ${api.name}? Its ${count} ${count === 1 ? 'Operation and its Handler Flow are' : 'Operations and their Handler Flows are'} deleted too.`;
+    const message = `Delete API '${api.name}'? Its ${count} ${count === 1 ? 'Operation and its Handler Flow are' : 'Operations and their Handler Flows are'} deleted too. This cannot be undone.`;
     void confirmChoice(this.modalService, 'Delete API', message, [
-      { value: 'cancel', label: 'Cancel', style: 'secondary' },
+      { value: 'cancel', label: 'Cancel', style: 'secondary', icon: 'ban' },
       { value: 'delete', label: 'Delete', style: 'danger', icon: 'trash' },
     ]).then(choice => {
       if (choice === 'delete') {

@@ -40,7 +40,7 @@ export class FlowDeleteDialogComponent {
       .pipe(
         concatMap(response => {
           if (response.body === 'started') {
-            this.message = 'Active flow can not be deleted. Please stop the flow before deleting.';
+            this.message = 'A running Flow cannot be deleted. Stop the Flow first.';
             return EMPTY;
           }
           return this.flowService.delete(id);

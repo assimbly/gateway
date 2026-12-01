@@ -19,19 +19,35 @@ import { OperationPanelComponent } from './operation-panel.component';
 globalThis.structuredClone ??= <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 describe('ApiDetailComponent', () => {
-  it('puts the cursor in the name of a new API', async () => {
+  function newApi(apiService: Partial<ApiService> = {}): ComponentFixture<ApiDetailComponent> {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id: 'new' })) } },
-        { provide: ApiService, useValue: {} },
+        { provide: ApiService, useValue: apiService },
         { provide: HandlerFlowsService, useValue: {} },
         { provide: FlowService, useValue: {} },
         { provide: GatewayStageService, useValue: { production: () => false } },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
-    const fixture = TestBed.createComponent(ApiDetailComponent);
+    return TestBed.createComponent(ApiDetailComponent);
+  }
+
+  it('takes the place of /rest-apis/new once a new API is saved, so Back leaves the editor', async () => {
+    const fixture = newApi({ create: jest.fn(() => of({ id: 9, name: 'Orders', basePath: '/orders' })) });
+    const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    fixture.componentInstance.form.controls.name.setValue('Orders');
+    fixture.componentInstance.save();
+
+    expect(navigate).toHaveBeenCalledWith(['/rest-apis', 9], { replaceUrl: true });
+  });
+
+  it('puts the cursor in the name of a new API', async () => {
+    const fixture = newApi();
     document.body.appendChild(fixture.nativeElement);
 
     fixture.detectChanges();
@@ -122,7 +138,7 @@ describe('ApiDetailComponent', () => {
       fixture.componentInstance.deleteApi();
       await Promise.resolve();
       expect(dialog().title).toBe('Delete API');
-      expect(dialog().message).toBe('Delete the API Customers? Its 1 Operation and its Handler Flow are deleted too.');
+      expect(dialog().message).toBe("Delete API 'Customers'? Its 1 Operation and its Handler Flow are deleted too. This cannot be undone.");
       expect(apiService.delete).not.toHaveBeenCalled();
 
       answer = 'delete';
@@ -145,6 +161,17 @@ describe('ApiDetailComponent', () => {
       expect(await fixture.componentInstance.canDeactivate()).toBe(true);
       expect(apiService.update).toHaveBeenCalledWith(expect.objectContaining({ id: 5, name: 'Clients' }));
       expect(fixture.componentInstance.form.pristine).toBe(true);
+    });
+
+    it('lets the browser ask before a reload with unsaved changes, as the Flow editor does', () => {
+      const unchanged = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unchanged);
+      expect(unchanged.defaultPrevented).toBe(false);
+
+      fixture.componentInstance.form.markAsDirty();
+      const changed = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(changed);
+      expect(changed.defaultPrevented).toBe(true);
     });
 
     it('saves the changed API on Ctrl+S', () => {

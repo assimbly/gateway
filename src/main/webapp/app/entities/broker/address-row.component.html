@@ -1,54 +1,44 @@
 <td class="table-fx-identity">
-    <a [routerLink]="['/broker/browser/message-browser']"
-       [queryParams]="{ endpointName: address().name, endpointType: endpointType(), brokerType: brokerType() }">
-        <jhi-truncate [text]="address().name" />
-    </a>
+  <a
+    [routerLink]="['/broker/browser/message-browser']"
+    [queryParams]="{ endpointName: address().name, endpointType: endpointType(), brokerType: brokerType() }"
+  >
+    <jhi-truncate [text]="address().name" />
+  </a>
 </td>
 <td class="text-end table-fx-numeric">{{ address().numberOfConsumers }}</td>
 <td class="text-end table-fx-numeric">{{ address().numberOfMessages }}</td>
 <td class="text-end">
-    <jhi-row-actions>
-        <button
-            jhiOverflowAction
-            type="button"
-            ngbDropdownItem
-            class="btn-fx-dropdown-item"
-            (click)="navigateToMessageBrowser(address().name!)"
-        >
-            <fa-icon icon="eye"></fa-icon>
-            <span>Browse</span>
-        </button>
+  <jhi-row-actions>
+    <button
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      (click)="navigateToMessageBrowser(address().name!)"
+    >
+      <fa-icon icon="eye"></fa-icon>
+      <span>Browse</span>
+    </button>
 
-        <button
-            jhiPrimaryAction
-            type="button"
-            class="btn btn-fx btn-fx-sm btn-fx-ghost"
-            (click)="navigateToMessageSender(address().name!)"
-            aria-label="Send"
-        >
-            <fa-icon icon="envelope"></fa-icon>
-            <span class="d-none d-md-inline">Send</span>
-        </button>
+    <button
+      jhiPrimaryAction
+      type="button"
+      class="btn btn-fx btn-fx-sm btn-fx-ghost"
+      (click)="navigateToMessageSender(address().name!)"
+      aria-label="Send"
+    >
+      <fa-icon icon="paper-plane"></fa-icon>
+      <span class="d-none d-md-inline">Send</span>
+    </button>
 
-        <button
-            jhiOverflowAction
-            type="button"
-            ngbDropdownItem
-            class="btn-fx-dropdown-item btn-fx-dropdown-warning"
-            (click)="clear(address())"
-        >
-            <fa-icon icon="trash"></fa-icon>
-            <span>{{ clearLabel }}</span>
-        </button>
-        <button
-            jhiOverflowAction
-            type="button"
-            ngbDropdownItem
-            class="btn-fx-dropdown-item btn-fx-dropdown-danger"
-            (click)="delete(address())"
-        >
-            <fa-icon icon="times"></fa-icon>
-            <span>Delete</span>
-        </button>
-    </jhi-row-actions>
+    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item btn-fx-dropdown-warning" (click)="clear(address())">
+      <fa-icon icon="eraser"></fa-icon>
+      <span>{{ clearLabel }}</span>
+    </button>
+    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item btn-fx-dropdown-danger" (click)="delete(address())">
+      <fa-icon icon="trash"></fa-icon>
+      <span>Delete</span>
+    </button>
+  </jhi-row-actions>
 </td>

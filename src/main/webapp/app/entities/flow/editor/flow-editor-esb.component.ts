@@ -2398,6 +2398,18 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  /**
+   * Escape hides the panel, as its hide button does and as in the API editor, unless a control in the panel used the
+   * key. An open dropdown only takes the key once the event reaches the document, so that is looked at afterwards.
+   */
+  onPanelEscape(event: Event): void {
+    setTimeout(() => {
+      if (!event.defaultPrevented) {
+        this.setTabLayout('closed');
+      }
+    });
+  }
+
   /** Opening a tab while the panel is hidden shows it in the panel. */
   private openTabLayout(): void {
     if (this.tabLayout === 'closed') {

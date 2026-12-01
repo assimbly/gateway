@@ -6,6 +6,11 @@ import { of } from 'rxjs';
 import { filter, map } from 'rxjs/operators';
 import { Broker, IBroker } from 'app/shared/model/broker.model';
 import { BrokerService } from './broker.service';
+// A type-only import, so the Broker editor stays out of this chunk
+import type { BrokerUpdateComponent } from './broker-update.component';
+
+/** Leaving the Broker editor with unsaved changes asks first, as the Flow and API editors do. */
+const canLeaveEditor = (component: BrokerUpdateComponent): Promise<boolean> => component.canDeactivate();
 
 const brokerResolve: ResolveFn<IBroker> = route => {
   const id = route.params['id'];
@@ -44,7 +49,7 @@ export const brokerRoute: Routes = [
   },
   {
     path: 'broker/new',
-    title: 'Broker',
+    title: 'Broker editor',
     loadComponent: () => import('./broker-update.component').then(m => m.BrokerUpdateComponent),
     resolve: {
       broker: brokerResolve,
@@ -53,10 +58,11 @@ export const brokerRoute: Routes = [
       authorities: ['ROLE_USER'],
     },
     canActivate: [userRouteAccessService],
+    canDeactivate: [canLeaveEditor],
   },
   {
     path: 'broker/:id/edit',
-    title: 'Broker',
+    title: 'Broker editor',
     loadComponent: () => import('./broker-update.component').then(m => m.BrokerUpdateComponent),
     resolve: {
       broker: brokerResolve,
@@ -65,6 +71,7 @@ export const brokerRoute: Routes = [
       authorities: ['ROLE_USER'],
     },
     canActivate: [userRouteAccessService],
+    canDeactivate: [canLeaveEditor],
   },
   {
     path: 'broker/browser/message-browser',

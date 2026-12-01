@@ -8,29 +8,28 @@ import { IAddress } from 'app/shared/model/address.model';
 import { QueueService } from './queue.service';
 
 @Component({
-    templateUrl: './queue-clear-dialog.component.html',
-    imports: [FontAwesomeModule, AlertError],
+  templateUrl: './queue-clear-dialog.component.html',
+  imports: [FontAwesomeModule, AlertError],
 })
 export class QueueClearDialogComponent {
-    protected queueService = inject(QueueService);
-    activeModal = inject(NgbActiveModal);
-    protected eventManager = inject(EventManager);
+  protected queueService = inject(QueueService);
+  activeModal = inject(NgbActiveModal);
+  protected eventManager = inject(EventManager);
 
-    address?: IAddress;
-    brokerType = '';
+  address?: IAddress;
+  brokerType = '';
 
-    message = 'Are you sure you want to clear this queue?';
-    disableClear = false;
+  disableClear = false;
 
-    cancel(): void {
-        this.activeModal.dismiss();
-    }
+  cancel(): void {
+    this.activeModal.dismiss();
+  }
 
-    confirmClear(name: string): void {
-        this.disableClear = true;
-        this.queueService.clearQueue(name, this.brokerType).subscribe(() => {
-            this.eventManager.broadcast(new EventWithContent('queueListModification', 'cleared'));
-            this.activeModal.close();
-        });
-    }
+  confirmClear(name: string): void {
+    this.disableClear = true;
+    this.queueService.clearQueue(name, this.brokerType).subscribe(() => {
+      this.eventManager.broadcast(new EventWithContent('queueListModification', 'cleared'));
+      this.activeModal.close();
+    });
+  }
 }

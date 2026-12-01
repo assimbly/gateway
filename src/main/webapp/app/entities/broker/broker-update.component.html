@@ -1,4 +1,4 @@
-<div class="row justify-content-center">
+<div class="row">
   <div class="col-8">
     <form
       (jhiSaveShortcut)="save()"
@@ -24,13 +24,8 @@
         </div>
       </div>
       <div>
-        <jhi-alert-error></jhi-alert-error>
-
         <ng-template #namePopover let-message="message">
           <div [innerHtml]="namePopoverMessage"></div>
-        </ng-template>
-        <ng-template #autostartPopover let-message="message">
-          <div [innerHtml]="autostartPopoverMessage"></div>
         </ng-template>
         <ng-template #typePopover let-message="message">
           <div [innerHtml]="typePopoverMessage"></div>
@@ -40,13 +35,6 @@
         </ng-template>
         <ng-template #brokerConfigurationPopover let-message="message">
           <div [innerHtml]="brokerConfigurationPopoverMessage"></div>
-        </ng-template>
-        <ng-template #brokerErrorConfigurationPopover let-message="message">
-          <div class="row">
-            <div class="col-12 alert alert-secondary" role="alert">
-              <div [innerHtml]="brokerConfigurationFailed"></div>
-            </div>
-          </div>
         </ng-template>
 
         <div class="form-group" [style.display]="'none'" [hidden]="!broker.id">
@@ -90,22 +78,19 @@
           }
         </div>
         <div class="form-group mt-2">
-          <label class="form-control-label" for="field_autoStart">Autostart</label>
-          <button
-            type="button"
-            class="btn btn-link btn-sm p-0 align-baseline"
-            triggers="mouseenter:mouseleave focus:blur"
-            placement="right"
-            popoverTitle="Info"
-            [ngbPopover]="autostartPopover"
-            aria-label="About Autostart"
-          >
-            <fa-icon icon="info-circle"></fa-icon>
-          </button>
-          <select type="text" class="form-control form-select" id="field_autoStart" name="autoStart" [(ngModel)]="broker.autoStart">
-            <option value="true">Yes</option>
-            <option value="false">No</option>
-          </select>
+          <div class="form-check form-switch mb-0">
+            <input
+              class="form-check-input"
+              type="checkbox"
+              role="switch"
+              id="field_autoStart"
+              name="autoStart"
+              aria-describedby="field_autoStart_help"
+              [(ngModel)]="broker.autoStart"
+            />
+            <label class="form-check-label" for="field_autoStart">Auto start</label>
+          </div>
+          <small class="text-muted" id="field_autoStart_help">Starts the Broker when the Gateway starts.</small>
         </div>
         <div class="form-group mt-2">
           <label class="form-control-label" for="field_type">Type</label>
@@ -170,23 +155,6 @@
             >
               <fa-icon icon="info-circle"></fa-icon>
             </button>
-            @if (brokerConfigurationFailed) {
-              <span style="color: Tomato">
-                <button
-                  type="button"
-                  class="btn btn-fx btn-fx-ghost btn-fx-icon btn-fx-sm text-danger"
-                  triggers="hover focus click"
-                  popoverTitle="Error"
-                  placement="right"
-                  container="body"
-                  popoverClass="increase-popover-width"
-                  [ngbPopover]="brokerErrorConfigurationPopover"
-                  aria-label="Why the Broker failed"
-                >
-                  <fa-icon icon="circle-exclamation"></fa-icon>
-                </button>
-              </span>
-            }
             <div>
               <ngx-codemirror
                 #codeEditor
@@ -206,8 +174,11 @@
         }
       </div>
 
+      <!-- Above Save, where the user is when a save fails: the fields and the configuration file are a long way up. -->
+      <jhi-alert-error></jhi-alert-error>
+
       <div class="form-fx-actions" [class.broker-actions--embedded]="broker.configurationType === 'embedded'">
-        <button type="button" id="cancel-save" class="btn btn-fx btn-fx-secondary" (click)="previousState()">
+        <button type="button" id="cancel-save" class="btn btn-fx btn-fx-secondary" (click)="backToList()">
           <fa-icon icon="ban"></fa-icon>
           <span>Cancel</span>
         </button>
