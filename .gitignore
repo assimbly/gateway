@@ -189,3 +189,6 @@ activemq-data/**
 
 # Message files the runtime writes into the working directory
 /@\[messages}/
+
+# Local clone of the wiki (assimbly/gateway.wiki), a repository of its own
+/wiki-guide-update/
