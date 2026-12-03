@@ -51,6 +51,10 @@ export class AlertError implements OnDestroy {
   }
 
   private addErrorAlert(message?: string): void {
+    // Polling repeats the same error every few seconds; one alert per message is enough.
+    if (this.alerts().some(alert => alert.message === message)) {
+      return;
+    }
     // An error stays until the user closes it: the default five seconds are too short to read and act on it.
     this.alertService.addAlert({ type: 'danger', message, timeout: 0 }, this.alerts);
   }
@@ -82,20 +86,20 @@ export class AlertError implements OnDestroy {
     const message = getMessageFromHeaders(headers);
     if (message.error) {
       this.addErrorAlert(message.error);
-    } else if (httpErrorResponse.error !== '' && httpErrorResponse.error.fieldErrors) {
+    } else if (httpErrorResponse.error?.fieldErrors) {
       this.handleFieldsError(httpErrorResponse);
-    } else if (httpErrorResponse.error !== '' && httpErrorResponse.error.message) {
-      this.addErrorAlert(httpErrorResponse.error.detail ?? httpErrorResponse.error.message);
     } else {
-      this.addErrorAlert(httpErrorResponse.error);
+      this.handleDefaultError(httpErrorResponse);
     }
   }
 
   private handleDefaultError(httpErrorResponse: HttpErrorResponse): void {
-    if (httpErrorResponse.error !== '' && httpErrorResponse.error.message) {
-      this.addErrorAlert(httpErrorResponse.error.detail ?? httpErrorResponse.error.message);
+    const { error } = httpErrorResponse;
+    if (error?.message) {
+      this.addErrorAlert(error.detail ?? error.message);
     } else {
-      this.addErrorAlert(httpErrorResponse.error);
+      // A proxy in front of a stopped backend answers without a body; Angular's own message still names the URL and status.
+      this.addErrorAlert(error || httpErrorResponse.message);
     }
   }
 

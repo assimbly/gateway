@@ -1,4 +1,3 @@
-import { beforeEach, describe, expect, it } from 'vitest';
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -39,6 +38,25 @@ describe('Alert Error Component', () => {
       // THEN
       expect(comp.alerts()).toHaveLength(1);
       expect(comp.alerts()[0].message).toBe('Server not reachable');
+    });
+
+    it('should display a repeated error only once while it is shown', () => {
+      // GIVEN
+      eventManager.broadcast({ name: 'gatewayApp.httpError', content: { status: 0 } });
+      eventManager.broadcast({ name: 'gatewayApp.httpError', content: { status: 0 } });
+      eventManager.broadcast({ name: 'gatewayApp.httpError', content: { status: 0 } });
+      // THEN
+      expect(comp.alerts()).toHaveLength(1);
+      expect(comp.alerts()[0].message).toBe('Server not reachable');
+    });
+
+    it('should display the error again after the user closed it', () => {
+      // GIVEN
+      eventManager.broadcast({ name: 'gatewayApp.httpError', content: { status: 0 } });
+      comp.alerts.set([]);
+      eventManager.broadcast({ name: 'gatewayApp.httpError', content: { status: 0 } });
+      // THEN
+      expect(comp.alerts()).toHaveLength(1);
     });
 
     it('should display an alert on status 404', () => {
@@ -151,6 +169,36 @@ describe('Alert Error Component', () => {
       // THEN
       expect(comp.alerts()).toHaveLength(1);
       expect(comp.alerts()[0].message).toBe('Detailed error message');
+    });
+
+    it('should display an alert on status 502 without a body', () => {
+      // GIVEN a proxy that cannot reach the backend
+      const response = new HttpErrorResponse({
+        url: 'http://localhost:8080/api/foos',
+        headers: new HttpHeaders(),
+        status: 502,
+        statusText: 'Bad Gateway',
+        error: null,
+      });
+      eventManager.broadcast({ name: 'gatewayApp.httpError', content: response });
+      // THEN
+      expect(comp.alerts()).toHaveLength(1);
+      expect(comp.alerts()[0].message).toBe('Http failure response for http://localhost:8080/api/foos: 502 Bad Gateway');
+    });
+
+    it('should display an alert on status 400 without a body', () => {
+      // GIVEN
+      const response = new HttpErrorResponse({
+        url: 'http://localhost:8080/api/foos',
+        headers: new HttpHeaders(),
+        status: 400,
+        statusText: 'Bad Request',
+        error: null,
+      });
+      eventManager.broadcast({ name: 'gatewayApp.httpError', content: response });
+      // THEN
+      expect(comp.alerts()).toHaveLength(1);
+      expect(comp.alerts()[0].message).toBe('Http failure response for http://localhost:8080/api/foos: 400 Bad Request');
     });
   });
 });
