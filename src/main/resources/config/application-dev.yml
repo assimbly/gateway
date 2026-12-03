@@ -50,7 +50,8 @@ spring:
       connection-init-sql: SET WRITE_DELAY 0
   h2:
     console:
-      enabled: false
+      # Read by WebConfigurer, which serves the console on /h2-console (the sidebar's Database link)
+      enabled: true
   liquibase:
     contexts: dev
     enabled: true
