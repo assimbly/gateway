@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { firstValueFrom, of } from 'rxjs';
 
 import { ApiService } from 'app/entities/api/api.service';
+import { MapperService } from 'app/entities/mapper/mapper.service';
 
 import { ConnectionService } from '../../connection/connection.service';
 import { IntegrationService } from '../../integration/integration.service';
@@ -35,6 +36,7 @@ describe('FlowEditorDataService', () => {
         { provide: ConnectionService, useValue: { getAllConnections: () => body([{ id: 2 }]) } },
         { provide: IntegrationService, useValue: { query: () => body([{ id: 3, name: 'default' }]) } },
         { provide: StepService, useValue: { query: () => body([{ id: 4 }]) } },
+        { provide: MapperService, useValue: { query: () => of([{ id: 9, name: 'Order XML to JSON' }]) } },
       ],
     });
     service = TestBed.inject(FlowEditorDataService);
@@ -52,6 +54,7 @@ describe('FlowEditorDataService', () => {
       integrations: [{ id: 3, name: 'default' }],
       allsteps: [{ id: 4 }],
       integrationName: 'default',
+      mappers: [{ id: 9, name: 'Order XML to JSON' }],
     });
     expect(data.opened).toBeUndefined();
     expect(flowService.find).not.toHaveBeenCalled();

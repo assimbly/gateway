@@ -1,0 +1,193 @@
+@if (mappingRecord(); as record) {
+  <div class="mapper-editor" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="saving()">
+    <jhi-mapper-editor-header
+      [nameControl]="form.controls.name"
+      [mappingMode]="mappingIr().mode"
+      [mode]="mode()"
+      [saving]="saving()"
+      [unsaved]="hasUnsavedChanges"
+      [submitted]="submitted()"
+      (save)="save()"
+      (modeChange)="setMode($event)"
+    />
+
+    @if (message(); as text) {
+      <div class="alert alert-danger alert-dismissible py-2">
+        <span class="mapper-message">{{ text }}</span>
+        <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
+      </div>
+    }
+    @if (notice(); as text) {
+      <div class="alert alert-info alert-dismissible py-2">
+        {{ text }}
+        <button type="button" class="btn-close py-2" aria-label="Close" (click)="notice.set(undefined)"></button>
+      </div>
+    }
+
+    <!-- Design / Test tabs toolbar, matching Flow and API editors -->
+    <div class="flow-designer-toolbar">
+      @if (mode() === 'design') {
+        <div class="flow-designer-tabs" role="tablist" aria-label="What the mapper shows">
+          @for (item of tabs; track item.id) {
+            <button
+              type="button"
+              role="tab"
+              class="btn btn-fx btn-fx-ghost"
+              [attr.data-cy]="'mapper-tab-' + item.id"
+              [class.active]="tab() === item.id"
+              [attr.aria-selected]="tab() === item.id"
+              (click)="tab.set(item.id)"
+            >
+              <fa-icon [icon]="item.icon"></fa-icon><span>{{ item.label }}</span>
+            </button>
+          }
+        </div>
+        <div class="flow-designer-toolbar-end">
+          <button type="button" class="btn btn-fx btn-fx-ghost" (click)="exportScript()">
+            <fa-icon icon="file-export"></fa-icon><span> Export .ds</span>
+          </button>
+        </div>
+      } @else {
+        <div class="flow-designer-tabs" role="tablist" aria-label="Test runner">
+          <button type="button" role="tab" class="btn btn-fx btn-fx-ghost active" data-cy="mapper-tab-test" aria-selected="true">
+            <fa-icon icon="flask"></fa-icon><span>Test Transformation</span>
+          </button>
+        </div>
+        <div class="flow-designer-toolbar-end">
+          <button type="button" class="btn btn-fx btn-fx-ghost" (click)="showCompiledScript.set(!showCompiledScript())">
+            <fa-icon icon="code"></fa-icon><span> {{ showCompiledScript() ? 'Hide' : 'Show' }} .ds Script</span>
+          </button>
+          <button type="button" class="btn btn-fx btn-fx-primary" [disabled]="testing()" (click)="runTest()">
+            <fa-icon icon="play"></fa-icon><span> {{ testing() ? 'Running…' : 'Run Transform' }}</span>
+          </button>
+        </div>
+      }
+    </div>
+
+    <!-- Settings tab (Design mode) -->
+    <div
+      class="card bg-light text-start"
+      [formGroup]="form"
+      [class.d-none]="mode() !== 'design' || tab() !== 'settings'"
+      data-cy="mapper-settings"
+    >
+      <div class="card-body">
+        <h5 class="border-bottom pb-2 mb-3">SETTINGS</h5>
+        <div class="mapper-settings-grid">
+          <div>
+            <div class="form-label fw-semibold">Source Format</div>
+            <span [class]="formatBadgeClass(mappingIr().source.mimeType)">{{ formatBadge(mappingIr().source.mimeType) }}</span>
+            <small class="text-muted ms-2">{{ mappingIr().source.mimeType }}</small>
+          </div>
+          <div>
+            <div class="form-label fw-semibold">Target Format</div>
+            <span [class]="formatBadgeClass(mappingIr().target.mimeType)">{{ formatBadge(mappingIr().target.mimeType) }}</span>
+            <small class="text-muted ms-2">{{ mappingIr().target.mimeType }}</small>
+          </div>
+          <div class="mapper-settings-grid__wide">
+            <label class="form-label" for="mapper-description">Description</label>
+            <textarea
+              id="mapper-description"
+              class="form-control"
+              rows="3"
+              formControlName="description"
+              placeholder="Describe what this DataSonnet mapping transforms..."
+            ></textarea>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-fx btn-fx-secondary" (click)="exportScript()">
+            <fa-icon icon="file-export"></fa-icon> Export DataSonnet (.ds)
+          </button>
+          <button type="button" class="btn btn-fx btn-fx-secondary" (click)="exportIr()">
+            <fa-icon icon="download"></fa-icon> Export Mapping IR (.json)
+          </button>
+          @if (!isNew) {
+            <button type="button" class="btn btn-fx btn-fx-ghost text-danger ms-auto" (click)="deleteMapping()">
+              <fa-icon icon="trash"></fa-icon> Delete Mapping
+            </button>
+          }
+        </div>
+      </div>
+    </div>
+
+    <!-- Visual Canvas Host (Design mode -> Mapper tab) -->
+    <div class="mapper-canvas-host" #canvasHost [class.d-none]="mode() !== 'design' || tab() !== 'canvas'" data-cy="mapper-canvas-host">
+      <assimbly-data-mapper
+        #mapperEl
+        [mapping]="mappingIr()"
+        [sampleInput]="sampleInput()"
+        [previewHandler]="previewHandler"
+        (mapping-change)="onCanvasMappingChange($event)"
+        (sample-change)="onCanvasSampleChange($event)"
+      ></assimbly-data-mapper>
+    </div>
+
+    <!-- Dedicated Test Mode workspace -->
+    @if (mode() === 'test') {
+      <div class="d-flex flex-column gap-3" data-cy="mapper-test-mode">
+        @if (showCompiledScript()) {
+          <div class="card">
+            <div class="card-header d-flex align-items-center justify-content-between py-2">
+              <span class="fw-semibold">Compiled DataSonnet (.ds)</span>
+              <button type="button" class="btn btn-fx btn-fx-secondary btn-sm" (click)="exportScript()">
+                <fa-icon icon="file-export"></fa-icon> Download .ds
+              </button>
+            </div>
+            <div class="card-body p-2">
+              <pre class="mapper-test-output" style="min-height: 140px; max-height: 260px">{{ compiledScript() }}</pre>
+            </div>
+          </div>
+        }
+
+        <div class="mapper-test-grid">
+          <div class="mapper-test-pane">
+            <div class="mapper-test-pane__head">
+              <div>
+                <strong>Input Payload</strong>
+                <span class="ms-2" [class]="formatBadgeClass(mappingIr().source.mimeType)">
+                  {{ formatBadge(mappingIr().source.mimeType) }}
+                </span>
+              </div>
+              <button type="button" class="btn btn-fx btn-fx-secondary btn-sm" (click)="generateSample()">
+                <fa-icon icon="wand-magic-sparkles"></fa-icon> Generate Sample
+              </button>
+            </div>
+            <textarea
+              class="form-control mapper-test-textarea"
+              aria-label="Sample input payload"
+              [value]="sampleInput()"
+              (input)="onTestSampleInput($event)"
+              placeholder="Paste sample input payload..."
+            ></textarea>
+          </div>
+
+          <div class="mapper-test-pane">
+            <div class="mapper-test-pane__head">
+              <div>
+                <strong>Transformed Output</strong>
+                <span class="ms-2" [class]="formatBadgeClass(mappingIr().target.mimeType)">
+                  {{ formatBadge(mappingIr().target.mimeType) }}
+                </span>
+              </div>
+              @if (testResult(); as res) {
+                @if (res.error) {
+                  <span class="badge text-bg-danger">Error ({{ res.executionTimeMs }} ms)</span>
+                } @else {
+                  <span class="badge text-bg-success">{{ res.executionTimeMs }} ms</span>
+                }
+              }
+            </div>
+            @if (testResult()?.error; as err) {
+              <div class="alert alert-danger mb-0 mapper-test-output">{{ err }}</div>
+            } @else {
+              <pre class="mapper-test-output">{{
+                testResult()?.output ?? 'Click "Run Transform" to execute this DataSonnet mapping on the Assimbly backend.'
+              }}</pre>
+            }
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+}

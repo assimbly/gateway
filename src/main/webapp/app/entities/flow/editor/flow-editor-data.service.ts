@@ -1,9 +1,11 @@
 import { Service, inject } from '@angular/core';
 import { Observable, forkJoin, of } from 'rxjs';
-import { map, switchMap } from 'rxjs/operators';
+import { catchError, map, switchMap } from 'rxjs/operators';
 
 import { IApiHandler } from 'app/entities/api/api.model';
 import { ApiService } from 'app/entities/api/api.service';
+import { IDataMapping } from 'app/entities/mapper/mapper.model';
+import { MapperService } from 'app/entities/mapper/mapper.service';
 import { IConnection } from 'app/shared/model/connection.model';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
@@ -28,6 +30,7 @@ export interface EditorReferenceData {
   integrations: IIntegration[];
   allsteps: IStep[];
   integrationName: string;
+  mappers: IDataMapping[];
 }
 
 /** A saved Flow as the editor opens it: with the API Operation it handles, and the Flows it can call. */
@@ -53,6 +56,7 @@ export class FlowEditorDataService {
   private readonly connectionService = inject(ConnectionService);
   private readonly integrationService = inject(IntegrationService);
   private readonly stepService = inject(StepService);
+  private readonly mapperService = inject(MapperService);
 
   /** The reference data, and the Flow with this id when there is one. */
   load(id?: number): Observable<FlowEditorData> {
@@ -71,6 +75,7 @@ export class FlowEditorDataService {
       integrations: this.integrationService.query(),
       allsteps: this.stepService.query(),
       integrationName: this.flowService.getIntegrationName(),
+      mappers: this.mapperService.query().pipe(catchError(() => of([] as IDataMapping[]))),
     }).pipe(
       map(responses => ({
         wikiDocUrl: responses.wikiDocUrl.body!,
@@ -81,6 +86,7 @@ export class FlowEditorDataService {
         integrations: responses.integrations.body!,
         allsteps: responses.allsteps.body!,
         integrationName: responses.integrationName.body!,
+        mappers: responses.mappers,
       })),
     );
   }

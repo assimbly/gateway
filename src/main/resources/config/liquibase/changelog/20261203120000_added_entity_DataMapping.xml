@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <changeSet id="20261203120000-1" author="gateway">
+        <createTable tableName="data_mapping">
+            <column name="id" type="bigint">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="ux_data_mapping_name"/>
+            </column>
+            <column name="description" type="${clobType}"/>
+            <column name="source_mime_type" type="varchar(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="target_mime_type" type="varchar(100)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="mode" type="varchar(16)" defaultValue="visual">
+                <constraints nullable="false"/>
+            </column>
+            <column name="mapping_ir" type="${clobType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="compiled_script" type="${clobType}"/>
+            <column name="sample_input" type="${clobType}"/>
+            <column name="last_modified_date" type="timestamp"/>
+            <column name="integration_id" type="bigint"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="20261203120000-2" author="gateway">
+        <addForeignKeyConstraint baseTableName="data_mapping" baseColumnNames="integration_id"
+                                 constraintName="fk_data_mapping_integration_id"
+                                 referencedTableName="integration" referencedColumnNames="id"/>
+    </changeSet>
+
+</databaseChangeLog>

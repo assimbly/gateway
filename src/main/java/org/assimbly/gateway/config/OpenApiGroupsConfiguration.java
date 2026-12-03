@@ -1,6 +1,10 @@
 package org.assimbly.gateway.config;
 
+import static org.springdoc.core.utils.Constants.SPRINGDOC_SHOW_ACTUATOR;
+
 import io.swagger.v3.oas.models.info.Info;
+import java.util.List;
+import java.util.Set;
 import org.springdoc.core.customizers.ActuatorOpenApiCustomizer;
 import org.springdoc.core.customizers.ActuatorOperationCustomizer;
 import org.springdoc.core.customizers.OpenApiCustomizer;
@@ -15,11 +19,6 @@ import org.springframework.util.StringUtils;
 import tech.jhipster.config.JHipsterProperties;
 import tech.jhipster.config.apidoc.JHipsterSpringDocGroupsConfiguration;
 
-import java.util.List;
-import java.util.Set;
-
-import static org.springdoc.core.utils.Constants.SPRINGDOC_SHOW_ACTUATOR;
-
 /**
  * Splits the Swagger UI into groups that can be selected in its top bar dropdown. Each group is served at
  * {@code /v3/api-docs/{id}}; the default group (all of {@code /api/**}) and JHipster's {@code management} group stay, with readable names.
@@ -33,29 +32,78 @@ public class OpenApiGroupsConfiguration {
 
     /** The groups, in the order of the dropdown (see {@link SwaggerUiGroupsOrderAdvice}). */
     enum ApiGroup {
-        INTEGRATION("integration", "Flows", Set.of(
-            "FlowConfigurerRuntime", "FlowManagerRuntime", "CacheManagerRuntime", "IntegrationRuntime",
-            "MessageManagerRuntime", "ValidationRuntime"
-        )),
-        BROKER("broker", "Broker", Set.of(
-            "BrokerConfigurerRuntime", "BrokerManagerRuntime", "MessageBrokerRuntime", "QueueManagerRuntime",
-            "TopicManagerRuntime"
-        )),
-        CONFIGURATION("configuration", "Configuration", Set.of(
-            "AccountResource", "AccountDBResource", "ApplicationInfoResource", "ProfileInfoResource",
-            "AuthenticateController", "UserJWTController", "EnvironmentResource",
-            "CertificateManagerRuntime", "JDBCResource", "LlmProviderRuntime", "OAuth2Resource",
-            "AuthenticatorResource", "UserResource", "PublicUserResource", "EmailResource"
-        )),
-        RESOURCES("resources", "Resources", Set.of(
-            "ConnectionKeysResource", "ConnectionResource", "EnvironmentVariablesResource", "FlowResource",
-            "HeaderResource", "IntegrationResource", "LinkResource", "RouteResource", "StepResource",
-            "MessageResource", "BrokerResource", "QueueResource", "TopicResource", "CertificateResource", "ApiResource"
-        )),
-        OBSERVABILITY("observability", "Observability", Set.of(
-            "StatisticsRuntime", "HealthRuntime", "HealthIntegrationRuntime", "HealthBrokerResource",
-            "LogsResource", "AuditResource"
-        ));
+        INTEGRATION(
+            "integration",
+            "Flows",
+            Set.of(
+                "FlowConfigurerRuntime",
+                "FlowManagerRuntime",
+                "CacheManagerRuntime",
+                "IntegrationRuntime",
+                "MessageManagerRuntime",
+                "ValidationRuntime"
+            )
+        ),
+        BROKER(
+            "broker",
+            "Broker",
+            Set.of("BrokerConfigurerRuntime", "BrokerManagerRuntime", "MessageBrokerRuntime", "QueueManagerRuntime", "TopicManagerRuntime")
+        ),
+        CONFIGURATION(
+            "configuration",
+            "Configuration",
+            Set.of(
+                "AccountResource",
+                "AccountDBResource",
+                "ApplicationInfoResource",
+                "ProfileInfoResource",
+                "AuthenticateController",
+                "UserJWTController",
+                "EnvironmentResource",
+                "CertificateManagerRuntime",
+                "JDBCResource",
+                "LlmProviderRuntime",
+                "OAuth2Resource",
+                "AuthenticatorResource",
+                "UserResource",
+                "PublicUserResource",
+                "EmailResource"
+            )
+        ),
+        RESOURCES(
+            "resources",
+            "Resources",
+            Set.of(
+                "ConnectionKeysResource",
+                "ConnectionResource",
+                "EnvironmentVariablesResource",
+                "FlowResource",
+                "HeaderResource",
+                "IntegrationResource",
+                "LinkResource",
+                "RouteResource",
+                "StepResource",
+                "MessageResource",
+                "BrokerResource",
+                "QueueResource",
+                "TopicResource",
+                "CertificateResource",
+                "ApiResource",
+                "MapperResource"
+            )
+        ),
+        OBSERVABILITY(
+            "observability",
+            "Observability",
+            Set.of(
+                "StatisticsRuntime",
+                "HealthRuntime",
+                "HealthIntegrationRuntime",
+                "HealthBrokerResource",
+                "LogsResource",
+                "AuditResource"
+            )
+        );
 
         final String id;
         final String label;
@@ -108,10 +156,12 @@ public class OpenApiGroupsConfiguration {
     /** Replaces JHipster's default group (same paths), only to give it a readable name in the dropdown. */
     @Bean
     public GroupedOpenApi openAPIDefaultGroupedOpenAPI(JHipsterProperties jHipsterProperties) {
-        return withCustomizers(GroupedOpenApi.builder()
-            .group(Constants.DEFAULT_GROUP_NAME)
-            .displayName("All endpoints")
-            .pathsToMatch(jHipsterProperties.getApiDocs().getDefaultIncludePattern()));
+        return withCustomizers(
+            GroupedOpenApi.builder()
+                .group(Constants.DEFAULT_GROUP_NAME)
+                .displayName("All endpoints")
+                .pathsToMatch(jHipsterProperties.getApiDocs().getDefaultIncludePattern())
+        );
     }
 
     /** Replaces JHipster's management group (same paths and info), only to give it a capitalized name in the dropdown. */
@@ -125,28 +175,36 @@ public class OpenApiGroupsConfiguration {
         return GroupedOpenApi.builder()
             .group(JHipsterSpringDocGroupsConfiguration.MANAGEMENT_GROUP_NAME)
             .displayName("Management")
-            .addOpenApiCustomizer(openApi -> openApi.info(new Info()
-                .title(StringUtils.capitalize(appName) + " Management API")
-                .description("Management endpoints documentation")
-                .version(apiDocs.getVersion())))
+            .addOpenApiCustomizer(openApi ->
+                openApi.info(
+                    new Info()
+                        .title(StringUtils.capitalize(appName) + " Management API")
+                        .description("Management endpoints documentation")
+                        .version(apiDocs.getVersion())
+                )
+            )
             .pathsToMatch(apiDocs.getManagementIncludePattern())
             .build();
     }
 
     private GroupedOpenApi group(ApiGroup group) {
-        return withCustomizers(GroupedOpenApi.builder()
-            .group(group.id)
-            .displayName(group.label)
-            .addOpenApiMethodFilter(method -> group.contains(method.getDeclaringClass())));
+        return withCustomizers(
+            GroupedOpenApi.builder()
+                .group(group.id)
+                .displayName(group.label)
+                .addOpenApiMethodFilter(method -> group.contains(method.getDeclaringClass()))
+        );
     }
 
     /** Like JHipster's default group, the global (non actuator) customizers are added, so examples keep showing. */
     @SuppressWarnings("deprecation")
     private GroupedOpenApi withCustomizers(GroupedOpenApi.Builder builder) {
-        openApiCustomizers.stream()
+        openApiCustomizers
+            .stream()
             .filter(customizer -> !(customizer instanceof ActuatorOpenApiCustomizer))
             .forEach(builder::addOpenApiCustomizer);
-        operationCustomizers.stream()
+        operationCustomizers
+            .stream()
             .filter(customizer -> !(customizer instanceof ActuatorOperationCustomizer))
             .forEach(builder::addOperationCustomizer);
         return builder.build();

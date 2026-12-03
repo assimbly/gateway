@@ -420,6 +420,7 @@ if (project.hasProperty("integration")){
                 exclude 'org/assimbly/gateway/camel/**'
                 exclude 'org/assimbly/gateway/config/importing/Import.java'
                 exclude 'org/assimbly/gateway/service/importing/**'
+                exclude 'org/assimbly/gateway/service/mapper/**'
                 exclude 'org/assimbly/gateway/service/testrun/FlowTestRunService.java'
                 exclude 'org/assimbly/gateway/config/memory/**'
                 exclude 'org/assimbly/gateway/web/rest/headless/**'
@@ -453,6 +454,7 @@ if (project.hasProperty("integration")){
                 exclude 'org/assimbly/gateway/domain/*'
                 exclude 'org/assimbly/gateway/repository/*'
                 exclude 'org/assimbly/gateway/service/*'
+                exclude 'org/assimbly/gateway/service/mapper/**'
 
                 exclude 'org/assimbly/gateway/security/DomainUserDetailsService.java'
                 exclude 'org/assimbly/gateway/web/rest/vm/ManagedUserVM.java'

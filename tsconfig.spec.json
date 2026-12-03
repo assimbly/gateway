@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/main/webapp/**/*.ts"],
+  "include": ["src/main/webapp/**/*.ts", "packages/mapper-core/src/**/*.ts", "packages/mapper-ui/src/**/*.ts"],
   "compilerOptions": {
     "composite": true,
     "noImplicitAny": false,

@@ -1,0 +1,67 @@
+<div class="card bg-light text-start">
+  <div class="card-body">
+    <h5 class="border-bottom">MAPPER</h5>
+    <p class="small text-muted">Transforms the message body using a saved DataSonnet mapping loaded from the Flow's DIL resources.</p>
+
+    @if (problem(); as problem) {
+      <div class="alert alert-danger py-1 small">{{ problem }}</div>
+    }
+
+    @if (missingReference; as missing) {
+      <div class="alert alert-warning py-1 small" data-cy="mapper-missing-warning">
+        The configured mapping <strong>{{ missing }}</strong> was not found. Choose a mapping below.
+      </div>
+    }
+
+    <label class="form-label" for="mapper-step-select">Mapping</label>
+    @if (mappings().length) {
+      <select
+        id="mapper-step-select"
+        class="form-select"
+        data-cy="mapper-step-select"
+        [(ngModel)]="selectedMapperId"
+        (ngModelChange)="emit()"
+        [class.is-invalid]="!selectedMapperId"
+      >
+        <option value="">Choose a mapping…</option>
+        @for (mapping of mappings(); track mapping.id) {
+          <option [value]="'' + mapping.id">
+            {{ mapping.name }} ({{ formatMime(mapping.sourceMimeType) }} → {{ formatMime(mapping.targetMimeType) }})
+          </option>
+        }
+      </select>
+    } @else {
+      <p class="small mb-2">No mappings yet. Create one in Mapper first, then select it here.</p>
+      <a class="btn btn-fx btn-fx-secondary btn-fx-sm" [routerLink]="['/mappers', 'new']" data-cy="create-mapper-link">
+        <fa-icon icon="plus"></fa-icon> New mapping
+      </a>
+    }
+
+    @if (selectedMapping; as mapping) {
+      <div class="mt-3 p-2 rounded border bg-white">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <span class="small fw-semibold"> {{ formatMime(mapping.sourceMimeType) }} → {{ formatMime(mapping.targetMimeType) }} </span>
+          @if (mapping.mode === 'code') {
+            <span class="badge text-bg-warning">Code</span>
+          } @else {
+            <span class="badge text-bg-secondary">Visual</span>
+          }
+        </div>
+        @if (mapping.description) {
+          <p class="small text-muted mt-1 mb-0">{{ mapping.description }}</p>
+        }
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+          <a class="btn btn-fx btn-fx-secondary btn-fx-sm" [routerLink]="['/mappers', mapping.id]" data-cy="open-mapper-editor">
+            <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open Mapper Editor
+          </a>
+        </div>
+      </div>
+    }
+
+    @if (deletable()) {
+      <button type="button" class="btn btn-fx btn-fx-ghost text-danger mt-3" (click)="remove.emit()">
+        <fa-icon icon="trash"></fa-icon> Delete Step
+      </button>
+    }
+  </div>
+</div>

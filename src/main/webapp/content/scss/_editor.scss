@@ -3,7 +3,8 @@
 
 // The header's own width decides its layout, not the window's: the sidebar and panels take a varying share.
 jhi-flow-editor-header,
-jhi-api-editor-header {
+jhi-api-editor-header,
+jhi-mapper-editor-header {
   display: block;
   container-type: inline-size;
 }

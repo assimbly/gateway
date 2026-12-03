@@ -18,12 +18,35 @@ export default tseslint.config(
     },
   },
   { ignores: ['src/main/docker/'] },
-  { ignores: ['target/', 'build/', '.claude/', 'src/test/javascript/'] },
+  { ignores: ['target/', 'build/', '.claude/', 'src/test/javascript/', 'packages/**/dist/'] },
   eslint.configs.recommended,
   {
     files: ['**/*.{js,cjs,mjs}'],
     rules: {
       'no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    files: ['packages/**/*.ts'],
+    extends: [...tseslint.configs.recommended, ...tseslint.configs.stylistic],
+    rules: {
+      '@typescript-eslint/consistent-type-definitions': 'off',
+      '@typescript-eslint/explicit-function-return-type': ['error', { allowExpressions: true }],
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@angular/*', '@ng-bootstrap/*', '@fortawesome/*', 'app/*'],
+              message: 'Portable mapper packages must not import Angular, UI libraries, or Gateway app modules.',
+            },
+          ],
+        },
+      ],
+      curly: 'error',
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
+      'no-console': ['error', { allow: ['warn', 'error'] }],
     },
   },
   {

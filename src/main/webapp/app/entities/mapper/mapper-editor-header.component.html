@@ -1,0 +1,48 @@
+<header class="flow-editor-header flow-editor-header--modes">
+  <div class="flow-editor-header__left">
+    <div class="flow-editor-header__title">
+      <jhi-editor-name
+        [control]="nameControl()"
+        inputId="mapper-name"
+        label="Mapping name"
+        placeholder="Mapping name, e.g. Order XML to JSON"
+        [invalid]="nameInvalid()"
+      />
+      <button
+        type="button"
+        class="btn btn-fx btn-fx-icon flow-editor-header__save"
+        [ngClass]="unsaved() ? 'btn-fx-primary' : 'btn-fx-secondary'"
+        data-cy="mapper-save"
+        [disabled]="saving()"
+        (click)="save.emit()"
+        aria-label="Save"
+        aria-keyshortcuts="Control+S"
+        ngbTooltip="Save (Ctrl+S)"
+      >
+        <fa-icon icon="save" />
+      </button>
+      @if (nameInvalid()) {
+        <small id="mapper-name_hint" class="flow-editor-header__hint text-danger">Name the mapping to save it.</small>
+      }
+    </div>
+
+    <div class="flow-editor-header__status">
+      @if (mappingMode() === 'code') {
+        <span class="badge text-bg-warning" data-cy="mapper-mode-badge">Code</span>
+      } @else {
+        <span class="badge text-bg-secondary" data-cy="mapper-mode-badge">Visual</span>
+      }
+      <span class="flow-editor-header__save-state" role="status" data-cy="save-state">
+        @if (saving()) {
+          Saving…
+        } @else if (unsaved()) {
+          <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+        }
+      </span>
+    </div>
+  </div>
+
+  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
+
+  <div class="flow-editor-header__actions"></div>
+</header>
