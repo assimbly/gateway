@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "paths": {
+      "@assimbly/mapper-core": ["./packages/mapper-core/src/index.ts"],
+      "@assimbly/mapper-ui": ["./packages/mapper-ui/src/index.ts"],
       "app/config": ["./src/main/webapp/app/config/index.ts"],
       "app/core/auth": ["./src/main/webapp/app/core/auth/index.ts"],
       "app/core/request": ["./src/main/webapp/app/core/request/index.ts"],

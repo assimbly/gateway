@@ -48,6 +48,9 @@ public class ImportXMLFlows {
     @Autowired
     private StepRepository stepRepository;
 
+    @Autowired(required = false)
+    private DataMappingRepository dataMappingRepository;
+
     private Set<Step> steps;
 
     public void setFlowsFromXML(Document doc, Long integrationId) throws Exception {
@@ -278,6 +281,27 @@ public class ImportXMLFlows {
 
         // get options
         Map<String, String> optionsMap = ImportXMLUtil.getMap(doc, stepXPath + "options/*");
+
+        if ("mapper".equalsIgnoreCase(componentType) && dataMappingRepository != null) {
+            String resourceName = xPath.evaluate("/dil/core/resources/resource[id='" + uri + "']/name", doc);
+            Optional<DataMapping> resolved = Optional.empty();
+            if (resourceName != null && !resourceName.isBlank()) {
+                resolved = dataMappingRepository.findByNameIgnoreCase(resourceName.trim());
+            }
+            if (resolved.isEmpty() && uri.startsWith("mapper-") && StringUtils.isNumeric(uri.substring("mapper-".length()))) {
+                resolved = dataMappingRepository.findById(Long.parseLong(uri.substring("mapper-".length())));
+            }
+            if (resolved.isEmpty() && !uri.isBlank()) {
+                resolved = dataMappingRepository.findByNameIgnoreCase(uri.trim());
+            }
+            if (resolved.isPresent()) {
+                uri = resolved.get().getName();
+                optionsMap = new LinkedHashMap<>();
+                optionsMap.put("mapperId", resolved.get().getId().toString());
+            } else if (resourceName != null && !resourceName.isBlank()) {
+                uri = resourceName.trim();
+            }
+        }
 
         for (Map.Entry<String, String> entry : optionsMap.entrySet()) {
             String key = entry.getKey();

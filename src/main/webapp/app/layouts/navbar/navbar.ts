@@ -77,6 +77,7 @@ export default class Navbar implements OnInit {
   );
   readonly flowsExpanded = computed(() => this.layout.flowsExpanded());
   readonly apisExpanded = computed(() => this.layout.apisExpanded());
+  readonly mapperExpanded = computed(() => this.layout.mapperExpanded());
   readonly brokerExpanded = computed(() => this.layout.brokerExpanded());
   readonly apiExpanded = computed(() => this.layout.apiExpanded());
   readonly apiDefinitions = API_DEFINITIONS;
@@ -127,6 +128,14 @@ export default class Navbar implements OnInit {
     return this.isActivePath('/rest-apis') && !this.isActivePath('/rest-apis/send');
   }
 
+  isMapperActive(): boolean {
+    return this.isMapperPath(this.currentUrl());
+  }
+
+  isMapperListActive(): boolean {
+    return this.isActivePath('/mappers');
+  }
+
   isActivePath(path: string, exact = false): boolean {
     const current = this.currentPath();
     if (exact) {
@@ -173,6 +182,10 @@ export default class Navbar implements OnInit {
     this.layout.toggleMenu('apis');
   }
 
+  toggleMapper(): void {
+    this.layout.toggleMenu('mapper');
+  }
+
   toggleBroker(): void {
     this.layout.toggleMenu('broker');
   }
@@ -207,6 +220,7 @@ export default class Navbar implements OnInit {
     this.layout.syncMenuExpansion({
       flows: this.isFlowsPath(url),
       apis: this.isApisPath(url),
+      mapper: this.isMapperPath(url),
       broker: this.isBrokerPath(url),
       api: this.isApiPath(url),
       admin: this.isAdminPath(url),
@@ -226,6 +240,11 @@ export default class Navbar implements OnInit {
   private isApisPath(url: string): boolean {
     const path = url.split('?')[0];
     return path === '/rest-apis' || path.startsWith('/rest-apis/');
+  }
+
+  private isMapperPath(url: string): boolean {
+    const path = url.split('?')[0];
+    return path === '/mappers' || path.startsWith('/mappers/');
   }
 
   private isBrokerPath(url: string): boolean {

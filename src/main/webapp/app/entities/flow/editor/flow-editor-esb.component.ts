@@ -84,10 +84,12 @@ import { duplicateVariableKeys, flowVariablesFrom, variableWarnings } from 'app/
 import { LinkEditorComponent } from '../designer/link-editor.component';
 import { ResponseEditorComponent } from './response-editor.component';
 import { CallFlowEditorComponent, callableFlows } from './call-flow-editor.component';
+import { MapperStepEditorComponent, MapperStepSelection } from './mapper-step-editor.component';
 import { confirmChoice } from './confirm-dialog.component';
 import { ApiService } from 'app/entities/api/api.service';
 import { operationUrl } from 'app/entities/api/operation-url';
 import { IApiHandler } from 'app/entities/api/api.model';
+import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { EditorReferenceData, FlowEditorDataService, OpenedFlow } from './flow-editor-data.service';
 import { FlowGraphHistory } from '../designer/flow-graph-history';
 import {
@@ -145,6 +147,7 @@ import {
     FlowEditorHeaderComponent,
     ResponseEditorComponent,
     CallFlowEditorComponent,
+    MapperStepEditorComponent,
     FlowTestPanelComponent,
     FlowRunStatsComponent,
     FlowLogDrawerComponent,
@@ -234,6 +237,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   operationUrl?: string;
   /** The Flows a Call Flow Step can call: those with a flowlink Source. */
   callableFlows: IFlow[] = [];
+  /** Saved Visual Data Mapper definitions that a Mapper Step can choose from. */
+  availableMappings: IDataMapping[] = [];
   routes!: Route[];
   messages!: IMessage[];
   connections!: Connection[];
@@ -458,6 +463,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.integrationName = reference.integrationName;
 
     this.allsteps = reference.allsteps;
+    this.availableMappings = reference.mappers;
 
     this.indexIntegration = this.singleIntegration
       ? 0
@@ -2028,7 +2034,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   /** What the side panel edits the Step at this index with. */
-  panelFor(index: number): 'operation' | 'response' | 'callFlow' | 'step' {
+  panelFor(index: number): 'operation' | 'response' | 'callFlow' | 'mapper' | 'step' {
     const step = this.steps[index];
     if (this.handler && step?.stepType === StepType.SOURCE) {
       return 'operation';
@@ -2038,6 +2044,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       return 'response';
     }
     const componentType = (this.stepFormAt(index)?.value.componentType ?? step?.componentType ?? '').toLowerCase();
+    if (componentType === 'mapper') {
+      return 'mapper';
+    }
     return componentType === 'flowlink' && (step?.stepType === StepType.ACTION || step?.stepType === StepType.SINK) ? 'callFlow' : 'step';
   }
 
@@ -2067,6 +2076,14 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   onCallFlowChange(index: number, options: string): void {
     this.steps[index].options = options;
     this.stepFormAt(index).markAsDirty();
+    this.refreshCanvas();
+  }
+
+  onMapperStepChange(index: number, selection: MapperStepSelection): void {
+    this.steps[index].options = selection.options;
+    const uri = this.stepFormAt(index).controls.uri;
+    uri.setValue(selection.uri);
+    uri.markAsDirty();
     this.refreshCanvas();
   }
 

@@ -14,6 +14,7 @@ import org.assimbly.gateway.domain.*;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.ApiOperationRepository;
 import org.assimbly.gateway.repository.ApiRepository;
+import org.assimbly.gateway.repository.DataMappingRepository;
 import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
@@ -57,6 +58,9 @@ public class ExportXML {
     @Autowired
     private ApiRepository apiRepository;
 
+    @Autowired(required = false)
+    private DataMappingRepository dataMappingRepository;
+
     private String xmlConfiguration;
 
     private Document doc;
@@ -65,11 +69,13 @@ public class ExportXML {
 
     private Node environmentVariablesList;
 
+    private Element coreElement;
     private Element flows;
     private Element connections;
     private Element messages;
     private Element routes;
     private Element routeConfigurations;
+    private Element resources;
     private Element flow;
 
     private String integrationId;
@@ -81,6 +87,7 @@ public class ExportXML {
     private List<String> connectionsList;
     private List<String> messagesList;
     private List<String> routesList;
+    private Set<String> resourcesList;
 
     /** The Operation the Flow being exported handles; null when it isn't a Handler Flow. */
     private ApiOperation handledOperation;
@@ -390,6 +397,20 @@ public class ExportXML {
             // A Response's settings go into a message; with no body, setheaders leaves the body as it is.
             confUri = (response.keepsBody() ? "setheaders" : "setmessage") + ":message:" + responseMessageName(stepDB);
             confOptions = null;
+        } else if ("mapper".equalsIgnoreCase(confComponentType)) {
+            DataMapping mapping = resolveDataMapping(stepDB);
+            if (mapping != null) {
+                String resourceId = "mapper-" + mapping.getId();
+                addResource(resourceId, mapping.getName(), mapping.getCompiledScript());
+                confUri = "mapper:" + resourceId;
+                confOptions =
+                    "bodyMediaType=" +
+                    normalizeDataSonnetMediaType(mapping.getSourceMimeType()) +
+                    "&outputMediaType=" +
+                    normalizeDataSonnetMediaType(mapping.getTargetMimeType());
+            } else {
+                confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
+            }
         } else {
             confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
         }
@@ -618,6 +639,8 @@ public class ExportXML {
     }
 
     public void setCore(Element core) throws Exception {
+        this.coreElement = core;
+        this.resources = null;
         connections = setElement("connections", null, core);
         messages = setElement("messages", null, core);
         routes = setElement("routes", null, core);
@@ -627,8 +650,65 @@ public class ExportXML {
         connectionsList = new ArrayList<>();
         messagesList = new ArrayList<>();
         routesList = new ArrayList<>();
+        resourcesList = new HashSet<>();
 
         setEnvironmentVariables();
+    }
+
+    private DataMapping resolveDataMapping(Step stepDB) {
+        if (dataMappingRepository == null) {
+            return null;
+        }
+        String options = stepDB.getOptions();
+        if (options != null && !options.isBlank()) {
+            for (String pair : options.split("&")) {
+                if (pair.startsWith("mapperId=")) {
+                    String rawId = pair.substring("mapperId=".length()).trim();
+                    if (StringUtils.isNumeric(rawId)) {
+                        Optional<DataMapping> byId = dataMappingRepository.findById(Long.parseLong(rawId));
+                        if (byId.isPresent()) {
+                            return byId.get();
+                        }
+                    }
+                }
+            }
+        }
+        String uri = stepDB.getUri();
+        if (uri != null && !uri.isBlank()) {
+            return dataMappingRepository.findByNameIgnoreCase(uri.trim()).orElse(null);
+        }
+        return null;
+    }
+
+    private void addResource(String id, String name, String content) {
+        if (resourcesList == null) {
+            resourcesList = new HashSet<>();
+        }
+        if (resourcesList.contains(id) || coreElement == null) {
+            return;
+        }
+        resourcesList.add(id);
+        if (resources == null) {
+            resources = setElement("resources", null, coreElement);
+        }
+        Element resource = setElement("resource", null, resources);
+        setElement("id", id, resource);
+        setElement("name", name != null ? name : id, resource);
+        setElement("content", content != null ? content : "", resource);
+    }
+
+    private static String normalizeDataSonnetMediaType(String mimeType) {
+        if (mimeType == null || mimeType.isBlank()) {
+            return "application/json";
+        }
+        String lower = mimeType.trim().toLowerCase(Locale.ROOT);
+        return switch (lower) {
+            case "text/xml", "application/xml" -> "application/xml";
+            case "text/csv", "application/csv" -> "application/csv";
+            case "application/yaml", "text/yaml", "application/x-yaml", "text/x-yaml" -> "application/x-yaml";
+            case "text/json", "application/json" -> "application/json";
+            default -> mimeType.trim();
+        };
     }
 
     public Optional<Route> getRoute(Integer routeId) {

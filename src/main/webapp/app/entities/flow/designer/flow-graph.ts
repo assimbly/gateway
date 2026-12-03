@@ -705,6 +705,9 @@ export function stepLabel(graph: FlowGraph, step: DesignStep, titles: ReadonlyMa
   if (step.componentType?.toLowerCase() === 'flowlink') {
     return 'Call Flow';
   }
+  if (step.componentType?.toLowerCase() === 'mapper') {
+    return 'Mapper';
+  }
   if (step.kind === 'ROUTER') {
     return routerTitle(step);
   }
@@ -839,8 +842,12 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     .map(s => ({ stepKey: s.key, message: 'Choose a component for this Step.' }));
 
   // The Operation Source of a Handler Flow has its method and path as options, written from the Operation.
+  // A Mapper step picks a saved Data Mapping rather than typing a Camel endpoint path.
   const pathProblems: Problem[] = graph.steps.flatMap(s => {
-    const rule = s.componentType && !isLockedSource(graph, s.key) ? pathRules?.(s.componentType) : undefined;
+    const rule =
+      s.componentType && s.componentType.toLowerCase() !== 'mapper' && !isLockedSource(graph, s.key)
+        ? pathRules?.(s.componentType)
+        : undefined;
     const missing = rule ? missingPathParts(rule, s.uri) : [];
     return missing.length ? [{ stepKey: s.key, message: `Fill in the ${missing.join(' and ')} in the path.` }] : [];
   });
@@ -865,6 +872,10 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     .filter(s => isResponse(graph, s) && !isHttpStatus(responseSettings(s).status))
     .map(s => ({ stepKey: s.key, message: 'Give the Response a status from 100 to 599.' }));
 
+  const mapperProblems: Problem[] = graph.steps
+    .filter(s => s.componentType?.toLowerCase() === 'mapper' && !s.uri?.trim() && !hasOption(s.options, 'mapperId'))
+    .map(s => ({ stepKey: s.key, message: 'Choose a mapping for this Mapper step.' }));
+
   return [
     ...stepProblems,
     ...pathProblems,
@@ -873,7 +884,18 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     ...linkProblems,
     ...responseProblems,
     ...statusProblems,
+    ...mapperProblems,
   ];
+}
+
+function hasOption(options: string | undefined, key: string): boolean {
+  if (!options) {
+    return false;
+  }
+  return options.split('&').some(entry => {
+    const idx = entry.indexOf('=');
+    return idx > 0 && entry.slice(0, idx) === key && entry.slice(idx + 1).trim().length > 0;
+  });
 }
 
 function isHttpStatus(status: string): boolean {

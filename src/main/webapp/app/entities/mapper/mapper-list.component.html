@@ -1,0 +1,107 @@
+<div>
+  @if (message(); as text) {
+    <div class="alert alert-danger alert-dismissible py-2">
+      <span class="mapper-message">{{ text }}</span>
+      <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
+    </div>
+  }
+
+  @if (showEmptyState) {
+    <jhi-empty-state
+      heading="Create your first data mapping"
+      description="Visually map fields between JSON, XML, CSV, and YAML and compile clean DataSonnet (.ds) transformations for Apache Camel."
+      [docs]="false"
+    >
+      <a primary class="btn btn-fx btn-fx-primary" routerLink="/mappers/new">
+        <fa-icon icon="plus"></fa-icon>
+        <span> Add</span>
+      </a>
+    </jhi-empty-state>
+  } @else {
+    <jhi-search-toolbar
+      [(query)]="searchText"
+      placeholder="Filter by mapping name, format, or mode"
+      persistKey="searchMapperText"
+      inputId="searchMappersId"
+      hint="A mapping transforms payloads between JSON, XML, CSV, and YAML by compiling to DataSonnet (.ds)."
+    >
+      <ng-container actions>
+        <a class="btn btn-fx btn-fx-primary" routerLink="/mappers/new" aria-label="Add" title="Add a mapping (N)" aria-keyshortcuts="N">
+          <fa-icon icon="plus"></fa-icon>
+          <span class="d-none d-md-inline"> Add</span>
+        </a>
+        <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
+          <fa-icon icon="sync"></fa-icon>
+          <span class="d-none d-md-inline"> Refresh</span>
+        </button>
+      </ng-container>
+    </jhi-search-toolbar>
+
+    <jhi-data-table
+      [columns]="columns"
+      [(sortState)]="sortState"
+      [hasRows]="!!filteredMappings.length"
+      [loading]="loading()"
+      [emptyMessage]="loadFailed() ? 'The mappings could not be loaded. Click Refresh to try again.' : 'No mappings match this filter.'"
+      ariaLabel="Data mappings"
+    >
+      @for (item of filteredMappings; track item.id) {
+        <tr>
+          <td class="table-fx-identity">
+            <a [routerLink]="['/mappers', item.id]"><jhi-truncate [text]="item.name" /></a>
+          </td>
+          <td>
+            <span [class]="formatBadgeClass(item.sourceMimeType)">{{ formatBadge(item.sourceMimeType) }}</span>
+          </td>
+          <td>
+            <span [class]="formatBadgeClass(item.targetMimeType)">{{ formatBadge(item.targetMimeType) }}</span>
+          </td>
+          <td>
+            @if (item.mode === 'code') {
+              <span class="badge text-bg-warning">Code</span>
+            } @else {
+              <span class="badge text-bg-secondary">Visual</span>
+            }
+          </td>
+          <td class="text-end table-fx-numeric">{{ item.mappingCount ?? 0 }}</td>
+          <td class="text-end">
+            <jhi-row-actions>
+              <a jhiOverflowAction ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="['/mappers', item.id]">
+                <fa-icon icon="pencil-alt"></fa-icon>
+                <span>Edit</span>
+              </a>
+              <a
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/mappers', item.id]"
+                [queryParams]="{ view: 'test' }"
+              >
+                <fa-icon icon="flask"></fa-icon>
+                <span>Test</span>
+              </a>
+              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportScript(item)">
+                <fa-icon icon="file-export"></fa-icon>
+                <span>Export DataSonnet (.ds)</span>
+              </button>
+              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportIr(item)">
+                <fa-icon icon="download"></fa-icon>
+                <span>Export Mapping IR (.json)</span>
+              </button>
+              <button
+                jhiOverflowAction
+                type="button"
+                ngbDropdownItem
+                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                (click)="deleteMapping(item)"
+              >
+                <fa-icon icon="trash"></fa-icon>
+                <span>Delete</span>
+              </button>
+            </jhi-row-actions>
+          </td>
+        </tr>
+      }
+    </jhi-data-table>
+  }
+</div>

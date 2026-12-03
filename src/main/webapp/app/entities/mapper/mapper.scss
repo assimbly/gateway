@@ -1,0 +1,123 @@
+// The Mapper pages: Manage list, Design visual canvas host, and Test mode runner.
+
+.jh-card:has(.mapper-editor) {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+.mapper-message {
+  white-space: pre-line;
+}
+
+.mapper-format-badge {
+  display: inline-block;
+  min-width: 3rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.03em;
+  background: var(--app-hover);
+  color: var(--app-text);
+  border: 1px solid var(--app-border);
+}
+
+.mapper-format-badge--xml {
+  color: #1f6fb2;
+  border-color: color-mix(in srgb, #1f6fb2 35%, transparent);
+  background: color-mix(in srgb, #1f6fb2 12%, transparent);
+}
+
+.mapper-format-badge--json {
+  color: #2f7d4f;
+  border-color: color-mix(in srgb, #2f7d4f 35%, transparent);
+  background: color-mix(in srgb, #2f7d4f 12%, transparent);
+}
+
+.mapper-format-badge--csv {
+  color: #9a6700;
+  border-color: color-mix(in srgb, #9a6700 35%, transparent);
+  background: color-mix(in srgb, #9a6700 12%, transparent);
+}
+
+.mapper-format-badge--yaml {
+  color: #6f42c1;
+  border-color: color-mix(in srgb, #6f42c1 35%, transparent);
+  background: color-mix(in srgb, #6f42c1 12%, transparent);
+}
+
+.mapper-canvas-host {
+  width: 100%;
+  min-height: 520px;
+  display: flex;
+  flex-direction: column;
+}
+
+.mapper-canvas-host assimbly-data-mapper {
+  flex: 1 1 auto;
+  height: 100%;
+}
+
+.mapper-test-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  min-height: 460px;
+}
+
+@media (max-width: 991.98px) {
+  .mapper-test-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.mapper-test-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-height: 0;
+}
+
+.mapper-test-pane__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.mapper-test-textarea {
+  flex: 1 1 auto;
+  min-height: 320px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.mapper-test-output {
+  flex: 1 1 auto;
+  min-height: 320px;
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  border: 1px solid var(--app-border);
+  background: var(--app-code-bg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mapper-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.mapper-settings-grid__wide {
+  grid-column: 1 / -1;
+}

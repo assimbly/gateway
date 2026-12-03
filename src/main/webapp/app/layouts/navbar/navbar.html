@@ -136,6 +136,58 @@
       </a>
     </ng-template>
 
+    @if (iconOnly) {
+    <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body">
+      <button
+        type="button"
+        class="app-sidebar__link app-sidebar__group-toggle"
+        ngbDropdownToggle
+        id="mapper-menu"
+        [class.active]="isMapperActive()"
+        aria-label="Mapper"
+      >
+        <fa-icon icon="sitemap" [fixedWidth]="true" />
+      </button>
+      <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="mapper-menu">
+        <ng-container [ngTemplateOutlet]="mapperLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
+      </div>
+    </div>
+    } @else {
+    <div class="app-sidebar__group">
+      <button
+        type="button"
+        class="app-sidebar__link app-sidebar__group-toggle"
+        id="mapper-menu"
+        [class.active]="isMapperActive()"
+        [attr.aria-expanded]="mapperExpanded()"
+        aria-controls="mapper-menu-items"
+        (click)="toggleMapper()"
+      >
+        <fa-icon icon="sitemap" [fixedWidth]="true" />
+        <span class="app-sidebar__label">Mapper</span>
+        <fa-icon class="app-sidebar__chevron" [icon]="mapperExpanded() ? 'chevron-down' : 'chevron-right'" />
+      </button>
+      <div id="mapper-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!mapperExpanded()">
+        <ng-container
+          [ngTemplateOutlet]="mapperLinks"
+          [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
+        />
+      </div>
+    </div>
+    }
+
+    <ng-template #mapperLinks let-itemClass="itemClass">
+      <a
+        [class]="itemClass"
+        routerLink="/mappers"
+        [class.active]="isMapperListActive()"
+        (click)="layout.openMenu('mapper'); collapseNavbar()"
+      >
+        <fa-icon icon="list" [fixedWidth]="true" />
+        <span>Manage</span>
+      </a>
+    </ng-template>
+
     <ng-template #flowsLinks let-itemClass="itemClass">
       <a [class]="itemClass" routerLink="/" [class.active]="isFlowListActive()" (click)="layout.openMenu('flows'); collapseNavbar()">
         <fa-icon icon="list" [fixedWidth]="true" />

@@ -8,6 +8,7 @@ import { environmentVariablesRoute } from './environment-variables/environment-v
 import flowRoute from './flow/flow.route';
 import { importRoute } from './import/import.route';
 import { integrationRoute } from './integration/integration.route';
+import { mapperRoute } from './mapper/mapper.route';
 import { messageRoute } from './message/message.route';
 import { queueRoute } from './queue/queue.route';
 import { routeRoute } from './route/route.route';
@@ -33,6 +34,7 @@ const routes: Routes = [
   ...topicRoute,
   ...flowRoute,
   ...apiRoute,
+  ...mapperRoute,
   ...importRoute,
   ...connectionRoute,
   ...messageRoute,

@@ -452,6 +452,17 @@
                   (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
                 />
               }
+              @case ('mapper') {
+                <jhi-mapper-step-editor
+                  [uri]="stepFormAt(selectedStepIndex).value.uri"
+                  [options]="steps[selectedStepIndex].options"
+                  [mappings]="availableMappings"
+                  [problem]="selectedProblem"
+                  [deletable]="selectedStepDeletable"
+                  (selectionChange)="onMapperStepChange(selectedStepIndex, $event)"
+                  (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
+                />
+              }
               @default {
                 <ng-container *ngTemplateOutlet="stepEditor; context: { $implicit: selectedStepIndex }"></ng-container>
               }
