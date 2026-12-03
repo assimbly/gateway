@@ -1,6 +1,6 @@
-# Tutorial 10: Using the API
+# Advanced tutorial 4: Using the API
 
-<!-- tutorial: {"id":"tutorial10","wiki":"tutorial6-using-the-api","title":"Tutorial 10: Using the API","minutes":5,"track":"Automation"} -->
+<!-- tutorial: {"id":"advanced4","wiki":"tutorial6-using-the-api","title":"Advanced tutorial 4: Using the API","minutes":5,"track":"Advanced"} -->
 
 **What you'll learn**
 
@@ -19,7 +19,7 @@ It takes about 5 minutes.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). It must be running, because you can only pause a Flow that runs. Check this on **Flows → Manage**.
+- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). It must be running, because you can only pause a Flow that runs. Check this on the **Flows** page.
 
 ## Step 1: Get the id of TestFlow
 
@@ -27,7 +27,7 @@ It takes about 5 minutes.
 
 Every Flow has an id, which is a number. The API uses this id to find the Flow.
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. Click _TestFlow_. <!-- show: tr[data-flow-name="TestFlow"] td a @ / -->
 3. Look at the address bar of your browser. In `/flow/editor/1052?...` the id is `1052`.
 
@@ -67,9 +67,9 @@ You call the endpoint with the id of your Flow.
 
 <!-- step: {"check":"route:/flow"} -->
 
-You check on **Flows → Manage** that the Flow is paused. Then you let it run again.
+You check on the **Flows** page that the Flow is paused. Then you let it run again.
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. Look at the row of _TestFlow_. It shows **Resume** where **Pause** was.
 3. Click **Resume**.
 

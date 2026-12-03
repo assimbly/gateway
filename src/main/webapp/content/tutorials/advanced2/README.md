@@ -1,6 +1,6 @@
-# Tutorial 8: A route with queues and a split
+# Advanced tutorial 2: A route with queues and a split
 
-<!-- tutorial: {"id":"tutorial8","wiki":"tutorial6-routes-with-split","title":"Tutorial 8: A route with queues and a split","minutes":15,"track":"For Camel developers"} -->
+<!-- tutorial: {"id":"advanced2","wiki":"tutorial6-routes-with-split","title":"Advanced tutorial 2: A route with queues and a split","minutes":15,"track":"Advanced"} -->
 
 **What you'll learn**
 
@@ -28,7 +28,7 @@ It takes about 15 minutes.
 
 ## Before you start
 
-- [Tutorial 7](https://github.com/assimbly/gateway/wiki/tutorial6-simple-route). It shows how the route editor works.
+- [Advanced tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-simple-route). It shows how the route editor works.
 - The built-in broker is running. Its Connection has the name _Gateway broker_.
 
 ## Step 1: Create the Flow
@@ -37,7 +37,7 @@ It takes about 15 minutes.
 
 You create a Camel route Flow and give the Flow and its first route a name.
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
 3. Choose **Camel route**. <!-- show: a.flow-type-choice[href*="editor=route"] -->
 4. In _Flow name_, at the top left, type `SplitNames`. <!-- show: #field_flowName -->
@@ -153,7 +153,7 @@ A notification says: _Message sent to queue NamesIn_.
 
 ![Send the list of names](04-send-names.png)
 
-> **Tip: is NamesIn not in the list?** The filter box keeps the text that you typed before, such as `Orders` from Tutorial 6. Click **×** to clear it.
+> **Tip: is NamesIn not in the list?** The filter box keeps the text that you typed before, such as `Orders` from Tutorial 7. Click **×** to clear it.
 
 ## Step 6: See the result
 
@@ -183,10 +183,10 @@ Your message is gone from _NamesIn_. _NamesOut_ has 3 new messages, one for each
 
 **Clean up:**
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. In the row of _SplitNames_, click **■** (Stop). <!-- show: tr[data-flow-name="SplitNames"] [aria-label="Stop"] @ / -->
 3. Go to **Broker → Queues & Topics**.
 4. In the row of _NamesOut_, click **⋮**.
 5. Choose **Clear**. This removes the test messages.
 
-**Next:** [Tutorial 9: Running scripts](https://github.com/assimbly/gateway/wiki/tutorial6-running-scripts)
+**Next:** [Advanced tutorial 3: Running scripts](https://github.com/assimbly/gateway/wiki/tutorial6-running-scripts)

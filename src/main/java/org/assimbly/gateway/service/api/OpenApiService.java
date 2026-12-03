@@ -1,10 +1,9 @@
 package org.assimbly.gateway.service.api;
 
 import io.swagger.v3.core.util.Json;
+import io.swagger.v3.core.util.Json31;
 import io.swagger.v3.core.util.Yaml;
-import io.swagger.v3.parser.OpenAPIV3Parser;
-import io.swagger.v3.parser.core.models.ParseOptions;
-import io.swagger.v3.parser.core.models.SwaggerParseResult;
+import io.swagger.v3.oas.models.OpenAPI;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -13,7 +12,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.assimbly.gateway.config.ApplicationProperties;
@@ -267,13 +265,12 @@ public class OpenApiService {
             throw new ApiRuleException("This isn't an OpenAPI 3.0 or 3.1 document: it has no openapi: 3.0.x or 3.1.x.");
         }
 
-        ParseOptions options = new ParseOptions();
-        options.setResolve(false);
-        SwaggerParseResult result = new OpenAPIV3Parser().readContents(text, null, options);
-        if (result.getOpenAPI() == null) {
-            throw new ApiRuleException(
-                "This OpenAPI document can't be read: " + String.join("; ", Objects.requireNonNullElse(result.getMessages(), List.of()))
-            );
+        // Read into swagger-core's model; swagger-parser can't be used, as it is built on swagger-core 2 (Jackson 2)
+        ObjectMapper model = version.startsWith("3.1") ? Json31.mapper() : Json.mapper();
+        try {
+            model.treeToValue(root, OpenAPI.class);
+        } catch (JacksonException e) {
+            throw new ApiRuleException("This OpenAPI document can't be read: " + e.getOriginalMessage());
         }
         return root;
     }

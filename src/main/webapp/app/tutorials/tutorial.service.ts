@@ -181,7 +181,7 @@ export class TutorialService {
         },
         error: () => {
           this.addingFixture.set(undefined);
-          this.error.set(`${name} couldn't be added. Import ${file} on Flows → Manage instead.`);
+          this.error.set(`${name} couldn't be added. Import ${file} on the Flows page instead.`);
         },
       });
   }

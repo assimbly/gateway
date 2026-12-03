@@ -4,6 +4,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { NgbDropdown, NgbDropdownMenu, NgbDropdownToggle } from '@ng-bootstrap/ng-bootstrap/dropdown';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap/tooltip';
 
@@ -20,6 +21,18 @@ import { ThemeService } from 'app/core/theme';
 import { TutorialPanelState } from 'app/tutorials/tutorial-panel.state';
 
 import { environment } from 'environments/environment';
+
+/** An integration category: one sidebar link, straight to the page that manages it. */
+interface Category {
+  id: string;
+  label: string;
+  icon: IconProp;
+  route: string;
+  /** Broker, shown on a broker Gateway; the others are shown on an integration Gateway. A full Gateway shows all. */
+  broker: boolean;
+  /** Also on the category's other pages, such as Send, which its page opens. */
+  active: () => boolean;
+}
 
 @Component({
   selector: 'jhi-navbar',
@@ -75,10 +88,14 @@ export default class Navbar implements OnInit {
     ),
     { initialValue: this.router.url },
   );
-  readonly flowsExpanded = computed(() => this.layout.flowsExpanded());
-  readonly apisExpanded = computed(() => this.layout.apisExpanded());
-  readonly mapperExpanded = computed(() => this.layout.mapperExpanded());
-  readonly brokerExpanded = computed(() => this.layout.brokerExpanded());
+  readonly categories = (
+    [
+      { id: 'flows-menu', label: 'Flows', icon: 'exchange-alt', route: '/', broker: false, active: () => this.isFlowsActive() },
+      { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', broker: false, active: () => this.isApisActive() },
+      { id: 'mapper-menu', label: 'Mapper', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
+      { id: 'broker-menu', label: 'Broker', icon: 'envelope', route: '/broker', broker: true, active: () => this.isBrokerActive() },
+    ] satisfies Category[]
+  ).filter(category => this.type === 'FULL' || this.type === (category.broker ? 'BROKER' : 'INTEGRATION'));
   readonly apiExpanded = computed(() => this.layout.apiExpanded());
   readonly apiDefinitions = API_DEFINITIONS;
   readonly apiExplorerPath = API_EXPLORER_PATH;
@@ -113,27 +130,12 @@ export default class Navbar implements OnInit {
     return this.isFlowsPath(this.currentUrl());
   }
 
-  /** The Flows list, and every page of a single Flow such as its editor. */
-  isFlowListActive(): boolean {
-    const path = this.currentPath();
-    return path === '/' || (path.startsWith('/flow') && !this.isActivePath('/flow/message-sender'));
-  }
-
   isApisActive(): boolean {
     return this.isApisPath(this.currentUrl());
   }
 
-  /** The APIs list, and every page of a single API, but not APIs → Send. */
-  isApiListActive(): boolean {
-    return this.isActivePath('/rest-apis') && !this.isActivePath('/rest-apis/send');
-  }
-
   isMapperActive(): boolean {
     return this.isMapperPath(this.currentUrl());
-  }
-
-  isMapperListActive(): boolean {
-    return this.isActivePath('/mappers');
   }
 
   isActivePath(path: string, exact = false): boolean {
@@ -142,20 +144,6 @@ export default class Navbar implements OnInit {
       return current === path;
     }
     return current === path || current.startsWith(`${path}/`);
-  }
-
-  /** The brokers list and its detail pages, but not the pages reached from Send or Queues & Topics. */
-  isBrokerManageActive(): boolean {
-    return this.isActivePath('/broker') && !this.isBrokerSendActive() && !this.isActivePath('/broker/browser');
-  }
-
-  isBrokerSendActive(): boolean {
-    return this.isActivePath('/broker/sender');
-  }
-
-  /** Queues and topics, plus the message browser which is opened from an endpoint row. */
-  isEndpointsActive(): boolean {
-    return this.isActivePath('/queue') || this.isActivePath('/topic') || this.isActivePath('/broker/browser');
   }
 
   isBrokerActive(): boolean {
@@ -172,22 +160,6 @@ export default class Navbar implements OnInit {
 
   isAccountActive(): boolean {
     return this.isAccountPath(this.currentUrl());
-  }
-
-  toggleFlows(): void {
-    this.layout.toggleMenu('flows');
-  }
-
-  toggleApis(): void {
-    this.layout.toggleMenu('apis');
-  }
-
-  toggleMapper(): void {
-    this.layout.toggleMenu('mapper');
-  }
-
-  toggleBroker(): void {
-    this.layout.toggleMenu('broker');
   }
 
   toggleApi(): void {
@@ -218,10 +190,6 @@ export default class Navbar implements OnInit {
 
   private syncMenuExpansion(url: string): void {
     this.layout.syncMenuExpansion({
-      flows: this.isFlowsPath(url),
-      apis: this.isApisPath(url),
-      mapper: this.isMapperPath(url),
-      broker: this.isBrokerPath(url),
       api: this.isApiPath(url),
       admin: this.isAdminPath(url),
       account: this.isAccountPath(url),

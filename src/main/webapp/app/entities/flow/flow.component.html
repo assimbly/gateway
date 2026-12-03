@@ -8,6 +8,15 @@
       hint="A Flow receives messages from a Source, processes them in Steps and delivers them to a Sink."
     >
       <ng-container actions>
+        <a *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-secondary" routerLink="/flow/message-sender" aria-label="Send">
+          <fa-icon icon="paper-plane"></fa-icon>
+          <span class="d-none d-md-inline"> Send</span>
+        </a>
+        <a class="btn btn-fx btn-fx-secondary" routerLink="/environment-variables" aria-label="Variables">
+          <fa-icon icon="sliders"></fa-icon>
+          <span class="d-none d-md-inline"> Variables</span>
+        </a>
+        <div class="vr"></div>
         <button
           type="button"
           class="btn btn-fx btn-fx-primary"
@@ -43,7 +52,7 @@
         or an OpenAPI document. New here?
         <button type="button" class="btn btn-link empty-state__link" data-cy="empty-state-tutorials" (click)="tutorialPanel.show()">
           Take a tutorial</button
-        >.
+        >. Folders and other values that Flows share go in <a routerLink="/environment-variables">Variables</a>.
       </span>
     </jhi-empty-state>
   } @else {

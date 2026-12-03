@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
@@ -5,6 +6,7 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { Observable, of, throwError } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
 
 import { ApiListComponent } from './api-list.component';
 import { IApi } from './api.model';
@@ -13,14 +15,17 @@ import { HandlerFlowsService } from './handler-flows.service';
 
 describe('APIs → Manage', () => {
   const customers: IApi = { id: 5, name: 'Customers', basePath: '/customers', operationCount: 0 };
+  const account = signal<{ authorities: string[] } | null>(null);
 
   function open(apis: Observable<IApi[]>, states = new Map<number, unknown>()): ComponentFixture<ApiListComponent> {
     localStorage.clear();
+    account.set({ authorities: ['ROLE_USER'] });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
         { provide: ApiService, useValue: { query: () => apis } },
         { provide: HandlerFlowsService, useValue: { states: () => of(states) } },
+        { provide: AccountService, useValue: { account, hasAnyAuthority: (role: string) => !!account()?.authorities.includes(role) } },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -62,6 +67,26 @@ describe('APIs → Manage', () => {
     input.dispatchEvent(new Event('input'));
 
     expect(localStorage.getItem('searchApiText')).toBe('cust');
+  });
+
+  it('opens Send from the toolbar, left of Add, for admins only as its page requires', () => {
+    const fixture = open(of([customers]));
+    const actions = (): string[][] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
+        action.textContent!.trim(),
+        action.getAttribute('href') ?? '',
+      ]);
+
+    expect(actions().map(([label]) => label)).toEqual(['Add', 'Import', 'Refresh']);
+
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
+    fixture.detectChanges();
+    expect(actions()).toEqual([
+      ['Send', '/rest-apis/send'],
+      ['Add', '/rest-apis/new'],
+      ['Import', '/rest-apis/import'],
+      ['Refresh', ''],
+    ]);
   });
 
   it('adds an API with the N key, but not while typing in a field', () => {

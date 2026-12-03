@@ -11,6 +11,7 @@ import { BrokerService } from 'app/entities/broker/broker.service';
 import { ConnectionService } from 'app/entities/connection/connection.service';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { runtimeStatusOf } from 'app/entities/flow/flow-status';
+import { MapperService } from 'app/entities/mapper/mapper.service';
 import { QueueService } from 'app/entities/queue/queue.service';
 import { IAddress } from 'app/shared/model/address.model';
 
@@ -20,6 +21,9 @@ const QUIET = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 /** How many entries of a Flow's log a flowLog check reads. */
 const LOG_ENTRIES = 200;
 
+/** How many of a Flow's newest alerts a flowAlerts check with a text reads: the most the Gateway gives at once. */
+const ALERTS_PAGE = 10;
+
 /**
  * Whether the user did what a tutorial step asks, read from the Gateway as it is. A check is written in the tutorial
  * as `kind:arguments`:
@@ -27,9 +31,11 @@ const LOG_ENTRIES = 200;
  * - `flowExists:<name>`: there is a Flow with this name
  * - `apiExists:<name>`: there is an API with this name, in any case
  * - `connectionExists:<name>`: there is a Connection with this name
+ * - `mappingExists:<name>`: there is a data mapping (Mapper) with this name, in any case
  * - `flowStep:<name>:<text>`: the saved Flow has a Step whose component or path contains the text
  * - `flowStatus:<name>:<status>`: the Flow is started, stopped, paused…
  * - `flowCompleted:<name>`, `flowFailed:<name>`, `flowAlerts:<name>`: the count went up since the step opened
+ * - `flowAlerts:<name>:<text>`: an alert the Flow got since the step opened contains the text, such as `Failed to start`
  * - `flowLog:<name>:<text>`: the Flow's log contains the text
  * - `brokerStatus:<status>`: the Gateway's broker is started or stopped
  * - `queueExists:<name>`: the broker has a queue with this name
@@ -44,6 +50,7 @@ export class TutorialChecks {
   private readonly brokerService = inject(BrokerService);
   private readonly connectionService = inject(ConnectionService);
   private readonly flowService = inject(FlowService);
+  private readonly mapperService = inject(MapperService);
   private readonly queueService = inject(QueueService);
   private readonly logViewerService = inject(LogViewerService);
   private readonly router = inject(Router);
@@ -72,6 +79,11 @@ export class TutorialChecks {
           map(response => (response.body ?? []).some(connection => connection.name === name)),
           catchError(() => of(false)),
         );
+      case 'mappingExists':
+        return this.mapperService.query(QUIET).pipe(
+          map(mappings => mappings.some(mapping => mapping.name?.toLowerCase() === name.toLowerCase())),
+          catchError(() => of(false)),
+        );
       case 'flowStep':
         return this.flowService.findByName(name, QUIET, true).pipe(
           map(response =>
@@ -85,9 +97,10 @@ export class TutorialChecks {
         return this.withFlow(name, id =>
           this.flowService.getFlowStatus(id, QUIET).pipe(map(response => runtimeStatusOf(response.body) === runtimeStatusOf(value))),
         );
+      case 'flowAlerts':
+        return value ? this.hasNewAlert(name, value, baseline) : this.count(kind, name).pipe(map(count => count > baseline));
       case 'flowCompleted':
       case 'flowFailed':
-      case 'flowAlerts':
         return this.count(kind, name).pipe(map(count => count > baseline));
       case 'flowLog':
         return this.withFlow(name, id =>
@@ -129,6 +142,18 @@ export class TutorialChecks {
     );
     // a Flow that never ran has no counts yet
     return counted.pipe(catchError(() => of(0)));
+  }
+
+  /** Whether an alert the Flow got since the step opened contains the text. The alerts come newest first. */
+  private hasNewAlert(name: string, text: string, baseline: number): Observable<boolean> {
+    return this.withFlow(name, id =>
+      this.flowService.getFlowAlertsPage(id, 0, ALERTS_PAGE, QUIET).pipe(
+        map(response => {
+          const added = (response.body?.total ?? 0) - baseline;
+          return (response.body?.messages ?? []).slice(0, Math.max(added, 0)).some(alert => alert.includes(text));
+        }),
+      ),
+    );
   }
 
   private queueMessages(name: string): Observable<number> {

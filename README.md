@@ -26,6 +26,7 @@ on a canvas, without writing code. Powered by [Apache Camel](https://camel.apach
    Download the **Windows** (`.zip`) or **Mac** (`.tar.gz`) bundle from the [latest release](https://github.com/assimbly/gateway/releases/latest), unpack it, and double-click **`Assimbly`** (`Assimbly.exe` on Windows, `Start Assimbly.command` on Mac). A message tells you Assimbly is starting; after about 10 seconds it says Assimbly is running and your browser opens **[http://localhost:8080](http://localhost:8080)**.
 
 2. **Or run with Docker** (`amd64` and `arm64`):
+
    ```bash
    docker run -p 8080:8088 -p 9001:9001 -v assimbly-data:/data assimbly/gateway-full
    ```
@@ -35,7 +36,7 @@ on a canvas, without writing code. Powered by [Apache Camel](https://camel.apach
    java -jar gateway-6.0.0.jar
    ```
 
-Sign in at **[http://localhost:8080](http://localhost:8080)** with `admin` / `admin` and choose your own password. Then click **Tutorials** in the top menu and run your first Flow in five minutes.
+Sign in at **[http://localhost:8080](http://localhost:8080)** with `admin` / `admin` and choose your own password. Then click **Tutorials** at the bottom of the menu on the left and run your first Flow in five minutes.
 
 Need help? See the [Install guide](docs/install.md) and the [Quick start](https://github.com/assimbly/gateway/wiki/quick-start).
 

@@ -362,12 +362,6 @@ dependencies {
 
     implementation "io.github.assimbly:docconverter"
 
-    // reads OpenAPI 3.0 and 3.1 documents for the REST API builder's import; swagger-core 3 comes with springdoc,
-    // but this parser is still built on swagger-core 2.2 (Jackson 2), so the import fails until a parser for 3 is out
-    implementation("io.swagger.parser.v3:swagger-parser-v3:${swagger_parser_version}") {
-        exclude group: "io.swagger.core.v3", module: "swagger-core"
-    }
-
     annotationProcessor "org.mapstruct:mapstruct-processor:${mapstruct_version}"
     annotationProcessor "org.hibernate.orm:hibernate-processor"
     annotationProcessor "org.projectlombok:lombok-mapstruct-binding:${lombok_mapstruct_binding_version}"

@@ -8,12 +8,12 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { VariableKeysService } from 'app/entities/environment-variables/variable-keys.service';
 
-import { highlight } from './tutorial-highlight';
+import { SETTLE_MS, WAIT_MS, highlight } from './tutorial-highlight';
 import { TutorialPages } from './tutorial-pages';
 import { TutorialPanelComponent } from './tutorial-panel.component';
 import { TutorialPanelState } from './tutorial-panel.state';
 import { TutorialService } from './tutorial.service';
-import { Tutorial } from './tutorial.model';
+import { Tutorial, TutorialSummary } from './tutorial.model';
 
 // pointing finds the element when it's there; the wait for one that's still being rendered is the highlight's own
 jest.mock('./tutorial-highlight', () => {
@@ -29,7 +29,12 @@ describe('Tutorial panel', () => {
   let router: Router;
   const pages = { url: jest.fn(), isCurrent: jest.fn() };
 
-  function open(stepHtml: string, variables: Record<string, string> | null = { messages: 'C:/Users/me/messages' }, summary = false): void {
+  function open(
+    stepHtml: string,
+    variables: Record<string, string> | null = { messages: 'C:/Users/me/messages' },
+    summary = false,
+    check?: string,
+  ): void {
     stepIndex.set(1);
     const tutorial: Tutorial = {
       id: 'tutorial2',
@@ -38,7 +43,7 @@ describe('Tutorial panel', () => {
       fixtures: {},
       steps: [
         { title: 'Tutorial 2', html: '<p>Intro</p>' },
-        { title: 'Read the reply', html: stepHtml, ...(summary ? { summary: true } : {}) },
+        { title: 'Read the reply', html: stepHtml, ...(summary ? { summary: true } : {}), ...(check ? { check } : {}) },
       ],
     };
     const tutorials = {
@@ -240,7 +245,8 @@ describe('Tutorial panel', () => {
 
       expect(pages.url).toHaveBeenCalledWith('/queue');
       expect(navigate).toHaveBeenCalledWith(queues);
-      expect(highlight).toHaveBeenLastCalledWith('.show-me-target', 'Click Add.');
+      // the page it opened is still being rendered, so the element gets time to show
+      expect(highlight).toHaveBeenLastCalledWith('.show-me-target', 'Click Add.', WAIT_MS);
       expect(fixture.nativeElement.querySelector('.tutorial-panel__hint')).toBeNull();
     });
 
@@ -254,7 +260,7 @@ describe('Tutorial panel', () => {
       await fixture.componentInstance.show('.show-me-target', '/queue', 'Click Add.');
 
       expect(navigate).not.toHaveBeenCalled();
-      expect(highlight).toHaveBeenLastCalledWith('.show-me-target', 'Click Add.');
+      expect(highlight).toHaveBeenLastCalledWith('.show-me-target', 'Click Add.', SETTLE_MS);
     });
 
     it('opens the route of the step when a look-alike element is on another page', async () => {
@@ -293,13 +299,116 @@ describe('Tutorial panel', () => {
       expect(element('.tutorial-panel__hint').textContent).toContain('This is in Test');
     });
 
-    it('says to follow the steps when the page is not there yet', async () => {
+    it('says which Flow is not there yet, and to follow the steps', async () => {
       open('<p>Click the <strong>Sink</strong>.</p>');
       pages.url.mockReturnValue(of(undefined));
 
       await showMissing('flow:DebugFlow');
 
-      expect(element('.tutorial-panel__hint').textContent).toContain('This is on another page');
+      expect(element('.tutorial-panel__hint').textContent).toContain(
+        'DebugFlow is not there yet. Do the instructions before this one first.',
+      );
+    });
+
+    it('answers at once when the step names no page and the element is not on the screen', async () => {
+      open('<p>In <strong>Flow name</strong>, type TestFlow.</p>');
+
+      await fixture.componentInstance.show('.show-me-target', undefined, 'In Flow name, type TestFlow.');
+      fixture.detectChanges();
+
+      expect(pages.url).not.toHaveBeenCalled();
+      expect(highlight).toHaveBeenLastCalledWith('.show-me-target', 'In Flow name, type TestFlow.', SETTLE_MS);
+      expect(element('.tutorial-panel__hint').textContent).toContain('This is not on the screen yet');
+    });
+
+    describe('label', () => {
+      /** A step as the parser makes it: the instruction with its Show me, here on the given page. */
+      function stepOn(page: string): string {
+        return `<p>Click <strong>Add</strong>. <button type="button" class="tutorial-show" data-tour-show=".show-me-target" data-tour-page="${page}">Show me</button></p>`;
+      }
+
+      /** Opens the step and waits for the panel to have looked where its Show me leads. */
+      async function openOn(page: string): Promise<void> {
+        open(stepOn(page));
+        await fixture.componentInstance.labelShows();
+      }
+
+      function label(): string | null {
+        return element('.tutorial-show').textContent;
+      }
+
+      it('says where a click leads when the step is on another page', async () => {
+        pages.url.mockReturnValue(of(url('/queue')));
+        pages.isCurrent.mockReturnValue(false);
+
+        await openOn('/queue');
+
+        expect(label()).toBe('Go to Queues');
+      });
+
+      it('says Show me on the page of the step', async () => {
+        pages.url.mockReturnValue(of(url('/queue')));
+        pages.isCurrent.mockReturnValue(true);
+
+        await openOn('/queue');
+
+        expect(label()).toBe('Show me');
+      });
+
+      it('says Show me again once the user is on that page', async () => {
+        pages.url.mockReturnValue(of(url('/queue')));
+        pages.isCurrent.mockReturnValue(false);
+        await openOn('/queue');
+
+        pages.isCurrent.mockReturnValue(true);
+        await router.navigateByUrl('/');
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(label()).toBe('Show me');
+      });
+
+      it('looks again when the pointer comes back to the step, as an editor changes its address without a navigation', async () => {
+        pages.url.mockReturnValue(of(url('/flow/editor/1?view=test')));
+        pages.isCurrent.mockReturnValue(false);
+        await openOn('flow:TestFlow:test');
+        expect(label()).toBe('Go to TestFlow');
+
+        pages.isCurrent.mockReturnValue(true);
+        element('.tutorial-panel__body').dispatchEvent(new Event('pointerenter'));
+        await new Promise(resolve => setTimeout(resolve));
+
+        expect(label()).toBe('Show me');
+      });
+
+      it('says Show me for a Flow that is not there yet: a click says so', async () => {
+        pages.url.mockReturnValue(of(undefined));
+
+        await openOn('flow:DebugFlow');
+
+        expect(label()).toBe('Show me');
+      });
+
+      it('does not ask for the page of a Flow whose element is on the screen', async () => {
+        addTarget();
+        pages.url.mockReturnValue(of(url('/flow/editor/1')));
+        pages.isCurrent.mockReturnValue(false);
+
+        await openOn('flow:TestFlow');
+
+        expect(pages.url).not.toHaveBeenCalled();
+        expect(label()).toBe('Show me');
+      });
+
+      it('asks once for a page that several Show mes of the step are on', async () => {
+        pages.url.mockReturnValue(of(url('/flow/editor/1?view=test')));
+        pages.isCurrent.mockReturnValue(false);
+        open(stepOn('flow:TestFlow:test') + stepOn('flow:TestFlow:test'));
+        pages.url.mockClear();
+
+        await fixture.componentInstance.labelShows();
+
+        expect(pages.url).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('drops the hint once the user moves to another step', async () => {
@@ -319,6 +428,27 @@ describe('Tutorial panel', () => {
 
     expect(element('.tutorial-panel__step-count').textContent).toBe('Step 1 of 1');
     expect(fixture.nativeElement.querySelector('.tutorial-panel__completed')).toBeNull();
+  });
+
+  it('says to move on when the Gateway cannot check the step', () => {
+    open('<p>Click the <strong>Sink</strong>.</p>');
+
+    // the word of the button it names: this step is the last one here
+    expect(element('.tutorial-panel__status').textContent?.trim()).toBe('Click Finish when you are done');
+  });
+
+  it('leaves that out on a step with a check, which says Done by itself', () => {
+    open('<p>Click <strong>Start</strong>.</p>', undefined, false, 'flowStatus:TestFlow:started');
+
+    expect(element('.tutorial-panel__status').textContent?.trim()).toBe('');
+  });
+
+  it('asks to start on the overview', () => {
+    open('<p>Click <strong>Start</strong>.</p>');
+    stepIndex.set(0);
+    fixture.detectChanges();
+
+    expect(element('.tutorial-panel__status').textContent?.trim()).toBe('Click Start to begin');
   });
 
   it('says the tutorial is completed on its Summary', () => {
@@ -364,5 +494,70 @@ describe('Tutorial panel', () => {
     press(element('.tutorial-panel__nav button'), 'Escape');
 
     expect(panel.close).toHaveBeenCalled();
+  });
+
+  describe('list of tutorials', () => {
+    const openTutorial = signal<Tutorial | undefined>(undefined);
+
+    /** Opens the panel on its list of tutorials. */
+    function list(): void {
+      openTutorial.set(undefined);
+      const summary = (id: string, track: string): TutorialSummary => ({ id, title: id, minutes: 10, track, fixtures: {} });
+      TestBed.configureTestingModule({
+        imports: [TutorialPanelComponent],
+        providers: [
+          {
+            provide: TutorialService,
+            useValue: {
+              summaries: signal([summary('tutorial1', 'Get started'), summary('advanced1', 'Advanced')]),
+              tutorial: openTutorial,
+              stepIndex: signal(0),
+              step: signal(undefined),
+              error: signal(undefined),
+              load: jest.fn(),
+              stopWatching: jest.fn(),
+              isFinished: () => false,
+              isStarted: () => false,
+            },
+          },
+          { provide: TutorialPanelState, useValue: { close: jest.fn() } },
+          { provide: VariableKeysService, useValue: { values: () => of({}) } },
+          { provide: TutorialPages, useValue: pages },
+          provideRouter([]),
+        ],
+      });
+      TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+      fixture = TestBed.createComponent(TutorialPanelComponent);
+      fixture.detectChanges();
+    }
+
+    function listed(): string[] {
+      return [...fixture.nativeElement.querySelectorAll('.tutorial-panel__choice-title')].map((title: Element) => title.textContent);
+    }
+
+    it('lists the Advanced tutorials only once the user opens their section', () => {
+      list();
+      const toggle = element('.tutorial-panel__track-toggle');
+
+      expect(listed()).toEqual(['tutorial1']);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+      toggle.click();
+      fixture.detectChanges();
+
+      expect(listed()).toEqual(['tutorial1', 'advanced1']);
+      expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('keeps the Advanced tutorials listed after the user leaves one of them', () => {
+      list();
+      openTutorial.set({ id: 'advanced1', title: 'advanced1', minutes: 10, fixtures: {}, steps: [] });
+      fixture.detectChanges();
+
+      openTutorial.set(undefined);
+      fixture.detectChanges();
+
+      expect(listed()).toEqual(['tutorial1', 'advanced1']);
+    });
   });
 });

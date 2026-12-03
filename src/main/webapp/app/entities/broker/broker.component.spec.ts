@@ -58,6 +58,20 @@ describe('Broker → Manage', () => {
     expect(state(open(status))).toEqual({ word, tone });
   });
 
+  it('opens Send and Queues & Topics from the toolbar, before Refresh', () => {
+    const fixture = open('started');
+    const actions = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
+      action.textContent!.trim(),
+      action.getAttribute('href') ?? '',
+    ]);
+
+    expect(actions).toEqual([
+      ['Send', '/broker/sender/message-sender'],
+      ['Queues & Topics', '/queue'],
+      ['Refresh', ''],
+    ]);
+  });
+
   it('has Edit in the row menu, before Info and Delete, as the Flows and APIs lists have', () => {
     const fixture = open('started');
     const items = [...fixture.nativeElement.querySelectorAll('jhi-row-actions .btn-fx-dropdown-item')] as HTMLElement[];

@@ -14,6 +14,7 @@ import { AlertService } from 'app/core/util/alert.service';
 
 import { IFlow } from 'app/shared/model/flow.model';
 import { AccountService } from 'app/core/auth/account.service';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 
 import { FlowService } from './flow.service';
 import { IIntegration, GatewayType, EnvironmentType } from 'app/shared/model/integration.model';
@@ -39,7 +40,16 @@ const POLL_INTERVAL = 10000;
 @Component({
   selector: 'jhi-flow',
   templateUrl: './flow.component.html',
-  imports: [RouterModule, FontAwesomeModule, EmptyState, SearchToolbar, DataTable, FlowRowComponent, FlowTypeChoicesComponent],
+  imports: [
+    RouterModule,
+    FontAwesomeModule,
+    HasAnyAuthorityDirective,
+    EmptyState,
+    SearchToolbar,
+    DataTable,
+    FlowRowComponent,
+    FlowTypeChoicesComponent,
+  ],
   host: {
     '(document:keydown)': 'onKeydown($event)',
   },

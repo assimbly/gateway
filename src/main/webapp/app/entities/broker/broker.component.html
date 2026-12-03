@@ -35,6 +35,15 @@
       hint="A Broker is the message server behind your Queues and Topics. Flows and the Send page exchange messages through it."
     >
       <ng-container actions>
+        <a class="btn btn-fx btn-fx-secondary" routerLink="/broker/sender/message-sender" aria-label="Send">
+          <fa-icon icon="paper-plane"></fa-icon>
+          <span class="d-none d-md-inline"> Send</span>
+        </a>
+        <a class="btn btn-fx btn-fx-secondary" routerLink="/queue" aria-label="Queues &amp; Topics">
+          <fa-icon icon="inbox"></fa-icon>
+          <span class="d-none d-md-inline"> Queues &amp; Topics</span>
+        </a>
+        <div class="vr"></div>
         <button class="btn btn-fx btn-fx-secondary" type="button" (click)="loadAll()" aria-label="Refresh">
           <fa-icon icon="sync"></fa-icon>
           <span class="d-none d-md-inline"> Refresh</span>

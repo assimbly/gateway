@@ -1,4 +1,4 @@
-import { Component, input, output } from '@angular/core';
+import { Component, input, output, signal } from '@angular/core';
 import { HttpHeaders, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -29,9 +29,11 @@ class FakeFlowRow {
 
 describe('Flows → Manage', () => {
   let query: jest.Mock;
+  const account = signal<{ authorities: string[] } | null>(null);
 
   function open(flows: IFlow[], total = flows.length): ComponentFixture<FlowComponent> {
     localStorage.clear();
+    account.set({ authorities: ['ROLE_USER'] });
     query = jest.fn(() => of(new HttpResponse({ body: flows, headers: new HttpHeaders({ 'X-Total-Count': String(total) }) })));
     TestBed.configureTestingModule({
       providers: [
@@ -40,7 +42,10 @@ describe('Flows → Manage', () => {
         provideHttpClientTesting(),
         { provide: FlowService, useValue: { query, getIntegrationName: () => of(new HttpResponse({ body: 'default' })) } },
         { provide: IntegrationService, useValue: { query: () => of(new HttpResponse({ body: [{ id: 1, name: 'default' }] })) } },
-        { provide: AccountService, useValue: { identity: () => of(null) } },
+        {
+          provide: AccountService,
+          useValue: { identity: () => of(null), account, hasAnyAuthority: (role: string) => !!account()?.authorities.includes(role) },
+        },
         { provide: ApiService, useValue: { handlers: () => of({}) } },
         { provide: ParseLinks, useValue: { parse: () => ({}) } },
         { provide: TutorialPanelState, useValue: { showOnFirstVisit: jest.fn() } },
@@ -71,6 +76,33 @@ describe('Flows → Manage', () => {
     expect(fixture.nativeElement.querySelector('[data-cy="flows-truncated"]').textContent.trim()).toBe(
       'Showing the first 2 of 1500 Flows.',
     );
+  });
+
+  it('opens Send and Variables from the toolbar, left of Add, and Send only for admins as its page requires', () => {
+    const fixture = open(flows(1));
+    const actions = (): string[][] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
+        action.textContent!.trim(),
+        action.getAttribute('href') ?? '',
+      ]);
+
+    expect(actions()).toEqual([
+      ['Variables', '/environment-variables'],
+      ['Add', ''],
+      ['Import', ''],
+      ['Refresh', ''],
+    ]);
+
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
+    fixture.detectChanges();
+    expect(actions()[0]).toEqual(['Send', '/flow/message-sender']);
+  });
+
+  it('links to Variables from the empty state, which has no toolbar', () => {
+    const fixture = open([]);
+
+    expect(fixture.nativeElement.querySelector('.search-toolbar-actions')).toBeNull();
+    expect(fixture.nativeElement.querySelector('jhi-empty-state a[href="/environment-variables"]').textContent.trim()).toBe('Variables');
   });
 
   it('reads the Flows again every 10 seconds, but not while the browser tab is hidden', () => {

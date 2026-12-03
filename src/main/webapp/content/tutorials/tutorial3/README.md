@@ -20,7 +20,7 @@ It takes about 10 minutes.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial3/TestFlow.xml) on **Flows → Manage**.
+- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial3/TestFlow.xml) on the **Flows** page.
 - Internet access. The Flow calls the free weather API of [Open-Meteo](https://open-meteo.com/). You do not need an account or a key.
 
 ## Step 1: Clone TestFlow
@@ -29,7 +29,7 @@ It takes about 10 minutes.
 
 You make a copy of _TestFlow_ and give it the name _Weather_.
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
 3. Choose **Clone**.
 4. In _Flow name_, at the top left, type `Weather`. <!-- show: #field_flowName -->

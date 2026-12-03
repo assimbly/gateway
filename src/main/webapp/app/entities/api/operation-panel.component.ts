@@ -22,7 +22,7 @@ import {
 } from './api.model';
 import { ApiService, errorMessage } from './api.service';
 import { HandlerFlowState } from './handler-flows.service';
-import { withPathParameters } from './path-parameters';
+import { tidyPath, withPathParameters } from './path-parameters';
 import { schemaFromExampleText } from './schema-from-example';
 
 /** Where a schema is edited: the request, or the Declared response at this index. */
@@ -148,6 +148,17 @@ export class OperationPanelComponent implements OnChanges {
     this.draft.parameters = withPathParameters(path, this.draft.parameters);
   }
 
+  /**
+   * On leaving the Path field, and before a save: a path the user typed gets its one leading / and loses doubled
+   * slashes, so `/{name}` pasted after the / of a new Operation is `/{name}`. A saved path they didn't touch stays.
+   */
+  tidyDraftPath(): void {
+    const tidy = tidyPath(this.draft.path);
+    if (tidy !== this.draft.path && this.draft.path !== this.operation()?.path) {
+      this.onPathChange(tidy);
+    }
+  }
+
   addParameter(): void {
     this.draft.parameters = [...this.draft.parameters, { name: '', in: 'query', type: 'string', required: false }];
   }
@@ -198,6 +209,8 @@ export class OperationPanelComponent implements OnChanges {
 
   /** Saves the Operation, for the editor's Save; a failure is for the editor to show. */
   saveRequest(): Observable<IApiOperation> {
+    // a save with Ctrl+S comes while the Path field still has the cursor
+    this.tidyDraftPath();
     this.saving = true;
     this.message = undefined;
     const request = this.isNew

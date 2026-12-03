@@ -8,6 +8,8 @@ export const TUTORIALS_URL = 'content/tutorials/';
 const TUTORIAL_HEADER = /<!--\s*tutorial:\s*(\{[\s\S]*?\})\s*-->/;
 const STEP_META = /<!--\s*step:\s*(\{[\s\S]*?\})\s*-->/;
 const SHOW = /<!--\s*show:\s*([\s\S]*?)\s*-->/g;
+/** What a Show me button says, unless a click opens another page first: then the panel names that page on it. */
+export const SHOW_LABEL = 'Show me';
 /** What separates the selector of a Show me from the page it's on, as in `<!-- show: [aria-label="Add"] @ /queue -->`. */
 const PAGE = ' @ ';
 /**
@@ -134,7 +136,7 @@ function alignShows(html: string): string {
 function showButton(show: string): string {
   const [selector, page] = splitShow(show);
   const pageAttribute = page ? ` data-tour-page="${escapeAttribute(page)}"` : '';
-  return `<button type="button" class="tutorial-show" data-tour-show="${escapeAttribute(selector)}"${pageAttribute}>Show me</button>`;
+  return `<button type="button" class="tutorial-show" data-tour-show="${escapeAttribute(selector)}"${pageAttribute}>${SHOW_LABEL}</button>`;
 }
 
 /** The selector of a show comment and the page it names, if any. */

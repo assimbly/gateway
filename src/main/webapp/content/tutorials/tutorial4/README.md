@@ -24,7 +24,7 @@ It takes about 10 minutes.
 
 You create the API and give it a name.
 
-1. Go to **APIs → Manage**.
+1. Go to **APIs**.
 2. Click **Add**. <!-- show: a[href="/rest-apis/new"] @ /rest-apis -->
 3. In _API name_, at the top left, type `Greetings`. <!-- show: #api-name @ /rest-apis/new -->
 4. Click **Save** next to the name. <!-- show: [data-tour="api-save"] @ /rest-apis/new -->
@@ -52,7 +52,7 @@ You add one Operation to the API. It answers a `GET` request that has a name in 
 1. Click **Add Operation**. <!-- show: [data-tour="api-new-operation"] @ api:Greetings -->
 2. In **Operation name**, at the top of the Operation, type `sayHello`. <!-- show: #operation-id -->
 3. Leave **Method** on `GET`.
-4. In **Path**, type `{name}` after the `/`. The path is now `/{name}`. <!-- show: #operation-path -->
+4. In **Path**, next to `/greetings`, type `/{name}`. <!-- show: #operation-path -->
 5. In **Summary**, type `Say hello`.
 6. Click **Save** next to the name of the API. <!-- show: [data-tour="api-save"] @ api:Greetings -->
 
@@ -108,7 +108,7 @@ The Handler Flow _sayHello_ is running. The answer has status `200` and this tex
 
 > **Forgot to start it?** Then **Send** starts the Handler Flow first. You stop it with **■** in the same row.
 
-> **No ← next to the name?** Then you opened _sayHello_ another way. Go to **APIs → Manage** and click **Greetings**.
+> **No ← next to the name?** Then you opened _sayHello_ another way. Go to **APIs** and click **Greetings**.
 
 > **Tip: call any API** **APIs → Send** calls an Operation of any of your APIs, with headers of your own.
 
@@ -128,14 +128,14 @@ Your browser downloads the file `Greetings-openapi.yaml`.
 
 | What                    | Where                        | What it does                                                                                    |
 | ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| API _Greetings_         | **APIs → Manage → Add**      | Groups the Operations under the base path `/greetings`.                                         |
+| API _Greetings_         | **APIs → Add**               | Groups the Operations under the base path `/greetings`.                                         |
 | Operation `GET /{name}` | **Add Operation**            | Defines what others can call, and creates the Handler Flow.                                     |
 | Handler Flow _sayHello_ | Flow editor                  | **Operation** receives the request, **Set body** writes the answer, **Response** sends it back. |
 | **Test**                | At the top of the API editor | Starts and stops the Handler Flows, and calls an Operation in the **Test** panel.               |
 
 **Clean up:**
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. In the row of _sayHello_, click **■** (Stop). <!-- show: tr[data-flow-name="sayHello"] [aria-label="Stop"] @ / -->
 
-**Next:** [Tutorial 5: Manage the broker](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker)
+**Next:** [Tutorial 5: Mapping data](https://github.com/assimbly/gateway/wiki/tutorial6-mapping-data)

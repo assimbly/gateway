@@ -66,7 +66,9 @@ describe('tutorial anchors', () => {
   });
 
   it.each(pages.filter(page => page.startsWith('/')))('a link goes to the page %s', page => {
-    expect(templates).toMatch(new RegExp(`(routerLink|href)="${page}"`));
+    // the menu's links are listed in navbar.ts, such as { label: 'Mapper', route: '/mappers' }
+    const menu = readFileSync(join(webapp, 'app', 'layouts', 'navbar', 'navbar.ts'), 'utf8');
+    expect(`${templates}\n${menu}`).toMatch(new RegExp(`(routerLink|href)="${page}"|route: '${page}'`));
   });
 
   it('a Flows list row carries the name of its Flow', () => {

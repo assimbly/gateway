@@ -22,9 +22,10 @@ const TUTORIALS = [
   { markdown: join(docs, 'tutorials/v6/tutorial5/README.md'), assets: join(docs, 'tutorials/v6/tutorial5') },
   { markdown: join(docs, 'tutorials/v6/tutorial6/README.md'), assets: join(docs, 'tutorials/v6/tutorial6') },
   { markdown: join(docs, 'tutorials/v6/tutorial7/README.md'), assets: join(docs, 'tutorials/v6/tutorial7') },
-  { markdown: join(docs, 'tutorials/v6/tutorial8/README.md'), assets: join(docs, 'tutorials/v6/tutorial8') },
-  { markdown: join(docs, 'tutorials/v6/tutorial9/README.md'), assets: join(docs, 'tutorials/v6/tutorial9') },
-  { markdown: join(docs, 'tutorials/v6/tutorial10/README.md'), assets: join(docs, 'tutorials/v6/tutorial10') },
+  { markdown: join(docs, 'tutorials/v6/advanced1/README.md'), assets: join(docs, 'tutorials/v6/advanced1') },
+  { markdown: join(docs, 'tutorials/v6/advanced2/README.md'), assets: join(docs, 'tutorials/v6/advanced2') },
+  { markdown: join(docs, 'tutorials/v6/advanced3/README.md'), assets: join(docs, 'tutorials/v6/advanced3') },
+  { markdown: join(docs, 'tutorials/v6/advanced4/README.md'), assets: join(docs, 'tutorials/v6/advanced4') },
 ];
 
 const ASSET = /\.(png|jpe?g|gif|svg|xml|json)$/i;

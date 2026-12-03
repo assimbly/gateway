@@ -19,7 +19,7 @@ const RULES: Rule[] = [
     pattern: /Multiple consumers for the same endpoint/i,
     explain: () => ({
       meaning: 'Another running Flow already reads from this endpoint, and only one Flow at a time can.',
-      fix: 'Stop the other Flow on Flows → Manage, or give this Flow a folder or queue of its own.',
+      fix: 'Stop the other Flow on the Flows page, or give this Flow a folder or queue of its own.',
     }),
   },
   {

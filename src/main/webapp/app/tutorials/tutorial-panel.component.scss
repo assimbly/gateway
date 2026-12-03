@@ -71,6 +71,25 @@
   text-transform: uppercase;
 }
 
+// the heading of a collapsed track, such as Advanced, opens and closes it
+.tutorial-panel__track-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--app-text);
+  }
+}
+
 .tutorial-panel__list {
   display: flex;
   flex-direction: column;

@@ -1,16 +1,17 @@
-# Tutorial 5: Manage the broker
+# Tutorial 5: Mapping data
 
-<!-- tutorial: {"id":"tutorial5","wiki":"tutorial6-create-a-new-broker","title":"Tutorial 5: Manage the broker","minutes":10,"track":"Messaging"} -->
+<!-- tutorial: {"id":"tutorial5","wiki":"tutorial6-mapping-data","title":"Tutorial 5: Mapping data","minutes":10,"track":"Connect systems","fixtures":{"TestFlow":"TestFlow.xml"}} -->
 
 **What you'll learn**
 
-- Check, stop and start the built-in broker
-- Create a queue
-- Send a message to the queue and read it
+- Map the fields of an XML message to JSON with the **Mapper**
+- Test the mapping with a sample message
+- Use the mapping in a Flow
 
 **What you build**
 
-A queue with the name _HelloQueue_, with one message on it.
+- The mapping _OrderToJson_. It turns an order in XML into JSON.
+- The Flow _OrderFlow_. It reads XML orders from files, maps them to JSON and writes the result to files: **File (Source)** → **Mapper (Action)** → **File (Sink)**
 
 It takes about 10 minutes.
 
@@ -20,127 +21,126 @@ It takes about 10 minutes.
 
 ## Before you start
 
-- Use a Gateway for testing, not one that handles real messages. In this tutorial you stop the broker for a short time.
+- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial5/TestFlow.xml) on the **Flows** page.
 
-## Step 1: Look at the broker
+## Step 1: Create a mapping
 
-<!-- step: {"check":"route:/broker"} -->
+<!-- step: {"check":"mappingExists:OrderToJson"} -->
 
-A broker is a server that keeps messages until a receiver picks them up. The Gateway has a broker built in.
+A new mapping starts with an example: an order in XML, mapped to JSON. You use this example as it is.
 
-1. Go to **Broker → Manage**.
-2. Look at the buttons under **Status**. They are green when the broker runs. <!-- show: [aria-label="Stop"] @ /broker -->
-3. Click **Stats**. <!-- show: [aria-label="Stats"] @ /broker -->
+1. Go to **Mapper**.
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /mappers -->
+3. In _Mapping name_, at the top left, type `OrderToJson`. <!-- show: #mapper-name -->
+4. Click **Save** (the disk) next to the name. <!-- show: [data-cy="mapper-save"] -->
 
-You see the broker _default_. The Gateway created it when it first started. **Stats** shows its version, how long it has been running, and its connections.
+The mapping _OrderToJson_ is saved.
 
-![The default broker](01-broker-manage.png)
+> **What is a mapping?** A mapping says which field of a message goes to which field of a new message. The Gateway turns it into a [DataSonnet](https://datasonnet.github.io/datasonnet-mapper/) script. A mapping works with JSON, XML, CSV and YAML.
 
-> **What is a broker?** A message server. You do not send a message straight to another system. You put it on the broker. The broker keeps it until a receiver picks it up. So the sender and the receiver do not need to be online at the same time.
->
-> - A **queue** is a place with a name, where messages wait. One receiver picks up each message.
-> - A **topic** is like a queue, but every receiver gets its own copy of each message.
+## Step 2: Look at the mapping
 
-> **What do Consumers and Messages count?** **Consumers** is the number of receivers that are connected, such as running Flows that read from a queue. **Messages** is the number of messages that wait, in all queues together.
+The canvas shows the XML order under **Source** on the left, and the JSON under **Target** on the right.
 
-## Step 2: Stop and start the broker
+1. Look at the lines on the canvas. <!-- show: [data-cy="mapper-canvas-host"] -->
 
-<!-- step: {"check":"brokerStatus:stopped"} -->
+Each line takes a field of the XML order to a field of the JSON:
 
-You stop the broker and start it again.
+| Source (XML)          | Target (JSON)  |
+| --------------------- | -------------- |
+| `Order/@id`           | `orderId`      |
+| `Order/Total`         | `total`        |
+| `Order/Customer/Name` | `customerName` |
 
-1. Click **Stop** (the square). <!-- show: [aria-label="Stop"] @ /broker -->
-2. Click **Start** (the triangle). <!-- show: [aria-label="Start"] @ /broker -->
+> **How do I add a line?** Drag a field on the left to a field on the right. In this tutorial you keep the three lines of the example.
 
-After a few seconds the buttons are green again.
+## Step 3: Test the mapping
 
-> **What happens while the broker is stopped?** Nobody can send messages to it or read messages from it. Flows that use a queue fail until the broker runs again. Messages that were waiting are not lost. The broker keeps them on disk.
+You run the mapping on the sample order.
 
-> **What does Restart do?** **Restart** (the round arrows) stops and starts the broker with one click. You need it after you change the configuration of the broker.
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Click **Run Transform**.
 
-## Step 3: Look at the broker file
+**Input Payload** shows the sample order. **Transformed Output** shows the same order as JSON:
 
-The broker file holds the configuration of the broker. In this step you only look at it.
+```
+{"orderId":"123","total":50,"customerName":"Acme Corp"}
+```
 
-1. Click **Edit** in the row of _default_. <!-- show: [aria-label="Edit"] @ /broker -->
-2. Look at **Configuration type**. It says _File_, so the broker uses the file below it. <!-- show: #field_configuration_type -->
-3. Click **Cancel**. <!-- show: #cancel-save -->
+> **Can I test another order?** Yes. Change the XML under **Input Payload** and click **Run Transform** again.
 
-You are back on **Broker → Manage**. Nothing has changed.
+## Step 4: Clone TestFlow
 
-![The broker file](03-broker-file.png)
+<!-- step: {"check":"route:mode=clone"} -->
 
-> **What is in the broker file?**
->
-> - **Autostart** _Yes_: the broker starts together with the Gateway.
-> - **Type** `Artemis`. The other choice is `ActiveMQ`.
-> - The file is `broker.xml`, in the folder `~/.assimbly/broker/`.
-> - In the file, `<acceptors>` sets the ports that clients connect to, such as `61616`. `<addresses>` lists the queues that always exist.
+You make a copy of _TestFlow_ and give it the name _OrderFlow_.
 
-> **How do I change the broker?** Change the file and click **Save**. Then click **Restart** on **Broker → Manage**.
+1. Go to **Flows**.
+2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+3. Choose **Clone**.
+4. In _Flow name_, at the top left, type `OrderFlow`. <!-- show: #field_flowName -->
+5. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
+6. Change **Directory Name** to `@{messages}/xml`. <!-- show: [formcontrolname="uri"] -->
 
-## Step 4: Create a queue
+The Source of _OrderFlow_ now reads files from the `xml` folder.
 
-<!-- step: {"check":"queueExists:HelloQueue"} -->
+> **Why another folder?** _TestFlow_ reads from the `in` folder. Two Flows cannot read from the same folder.
 
-You create a queue with the name _HelloQueue_.
+## Step 5: Add the Mapper to the Flow
 
-1. Go to **Broker → Queues & Topics**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ /queue -->
-3. In **Name**, type `HelloQueue`. <!-- show: #field_name -->
-4. Click **Save**. <!-- show: #save-entity -->
+You add a Step between the Source and the Sink. This Step runs the mapping.
 
-_HelloQueue_ is in the list, with 0 messages.
+1. Click the **+** on the line between the Source and the Sink. <!-- show: [aria-label="Insert a Step here"] -->
+2. In the search box, type `mapper`.
+3. Choose **Mapper**.
+4. In **Mapping**, choose **OrderToJson (XML → JSON)**. <!-- show: [data-cy="mapper-step-select"] -->
 
-![The queues on the broker](05-endpoints.png)
+The new Step is on the canvas, between the Source and the Sink. It shows the name of the mapping.
 
-> **Tip: add several queues at once** Type their names with commas between them, such as `HelloQueue,OrdersQueue,InvoicesQueue`.
+## Step 6: Map an order in the Flow
 
-## Step 5: Send a message
+<!-- step: {"check":"flowCompleted:OrderFlow"} -->
 
-<!-- step: {"check":"queueMessages:HelloQueue"} -->
+You send another order through _OrderFlow_.
 
-You send one test message to the queue.
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Under **In**, in **Body**, type this order: <!-- show: [data-cy="test-in"] @ flow:OrderFlow:test -->
 
-1. In the row of _HelloQueue_, click **Send**. <!-- show: tr[data-endpoint-name="HelloQueue"] [aria-label="Send"] @ /queue -->
-2. In **Body**, type `Hello, Assimbly!`. <!-- show: .body-codemirror -->
-3. Click **Send** at the top right. <!-- show: [title="Send (Ctrl+Enter)"] -->
+   ```xml
+   <Order id="456">
+     <Total>75.50</Total>
+     <Customer>
+       <Name>Jane Doe</Name>
+     </Customer>
+   </Order>
+   ```
 
-A notification says: _Message sent to queue HelloQueue_.
+3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:OrderFlow:test -->
 
-![Send a message](06-send-message.png)
+The Tester shows **Passed**. Under **Out** you see the order as JSON:
 
-## Step 6: Browse the message
+```
+{"orderId":"456","total":75.5,"customerName":"Jane Doe"}
+```
 
-<!-- step: {"check":"route:endpointName=HelloQueue"} -->
+The Sink also saved this JSON as a new file in the folder `@{messages}/out`.
 
-To browse a queue means to look at its messages. The messages stay on the queue.
-
-1. Go to **Broker → Queues & Topics**.
-2. Click **HelloQueue**. <!-- show: tr[data-endpoint-name="HelloQueue"] td a @ /queue -->
-
-_HelloQueue_ has 1 message. You see your message, with its body and its headers on the right.
-
-![Browse the message](07-browse-message.png)
-
-> **Is the message gone from the queue now?** No. The message stays on the queue until a receiver picks it up. In [Tutorial 6](https://github.com/assimbly/gateway/wiki/tutorial6-message-queueing) a Flow does that.
+> **Can I map an order from a file?** Yes. While _OrderFlow_ runs, put an XML file with an order in the folder `@{messages}/xml`. The JSON appears in the `out` folder.
 
 ## Summary
 
-**Done!** You managed the broker, created a queue and sent a message to it.
+**Done!** You mapped an XML order to JSON, and used the mapping in a Flow.
 
-| What        | Where                                           | What it does                                                                       |
-| ----------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Broker      | **Broker → Manage**                             | The message server. Start, stop, restart and check it here.                        |
-| Broker file | **Edit** on **Broker → Manage**                 | The configuration of the broker (`broker.xml`). Restart the broker after a change. |
-| Queue       | **Broker → Queues & Topics**                    | A place with a name, where messages wait. Add, browse, clear or delete it here.    |
-| Send        | **Broker → Send**, or **Send** in a queue's row | Sends a test message to a queue or topic.                                          |
-| Browse      | Click a queue on **Broker → Queues & Topics**   | Shows the waiting messages. They stay on the queue.                                |
+| What                  | Where                     | What it does                                                                  |
+| --------------------- | ------------------------- | ----------------------------------------------------------------------------- |
+| Mapping _OrderToJson_ | **Mapper**                | Says which field of the XML order goes to which field of the JSON.            |
+| **Test**              | At the top of the Mapper  | Runs the mapping on a sample message.                                         |
+| **Mapper** Step       | _OrderFlow_, as an Action | Runs the mapping on every message of the Flow. The result is the new message. |
 
-**Clean up:** You can keep _HelloQueue_. If you want to remove it:
+**Clean up:**
 
-1. Go to **Broker → Queues & Topics**.
-2. In the row of _HelloQueue_, click **⋮**.
-3. Choose **Delete**. To keep the queue and remove only its messages, choose **Clear**.
+1. Click **■** (Stop) in the **Test** panel of _OrderFlow_. <!-- show: [data-tour="flow-status-controls"] @ flow:OrderFlow:test -->
 
-**Next:** [Tutorial 6: Message Queueing](https://github.com/assimbly/gateway/wiki/tutorial6-message-queueing)
+You can keep the mapping _OrderToJson_. To remove it, go to **Mapper**, click **⋮** in its row and choose **Delete**.
+
+**Next:** [Tutorial 6: Manage the broker](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker)

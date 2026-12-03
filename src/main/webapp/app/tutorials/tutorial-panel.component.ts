@@ -12,19 +12,20 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { DomSanitizer } from '@angular/platform-browser';
-import { Router } from '@angular/router';
+import { NavigationEnd, Router, UrlTree } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { firstValueFrom, map } from 'rxjs';
+import { filter, firstValueFrom, map } from 'rxjs';
 
 import { VariableKeysService } from 'app/entities/environment-variables/variable-keys.service';
 
-import { clearHighlight, highlight, isHighlighting, isVisible } from './tutorial-highlight';
-import { TutorialPages } from './tutorial-pages';
+import { SETTLE_MS, WAIT_MS, clearHighlight, highlight, isHighlighting, isVisible } from './tutorial-highlight';
+import { TutorialPages, pageName } from './tutorial-pages';
 import { TutorialPanelState } from './tutorial-panel.state';
+import { SHOW_LABEL } from './tutorial-parser';
 import { TutorialService } from './tutorial.service';
-import { groupByTrack } from './tutorial-tracks';
+import { ADVANCED_TRACK, groupByTrack } from './tutorial-tracks';
 
 /**
  * The Tutorials panel, docked next to the page: the list of tutorials, then the open tutorial one step at a time, with
@@ -55,13 +56,17 @@ export class TutorialPanelComponent implements OnInit, OnDestroy {
 
   /** The tutorials by track, such as Get started and Messaging. */
   readonly tracks = computed(() => groupByTrack(this.tutorials.summaries()));
+  readonly advancedTrack = ADVANCED_TRACK;
+  /** Whether the list shows the Advanced tutorials: not until the user asks for them, or opens one of them. */
+  readonly showAdvanced = signal(false);
   // trusted: first-party Markdown bundled from content/tutorials/; its Show me buttons need their data attribute
   readonly html = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.tutorials.step()?.html ?? ''));
   /**
-   * Why the last Show me found nothing: the element is on a page the panel couldn't open, or it's in the Test view of
-   * the editor the user is in. Gone once the user moves to another step.
+   * Why the last Show me found nothing: the element is in the Test view of the editor the user is in (`test`), in a
+   * Flow or API they haven't made yet (`missing`), or just not on the screen (`absent`). Gone once the user moves to
+   * another step.
    */
-  readonly hint = linkedSignal<number, 'elsewhere' | 'test' | undefined>({
+  readonly hint = linkedSignal<number, { kind: 'test' | 'missing' | 'absent'; name?: string } | undefined>({
     source: this.tutorials.stepIndex,
     computation: () => undefined,
   });
@@ -71,12 +76,33 @@ export class TutorialPanelComponent implements OnInit, OnDestroy {
   readonly messagesFolder = toSignal(this.variables.values().pipe(map(values => values?.['messages'] || undefined)));
   /** Whether the open step is about files in the messages folder, so the panel says where that folder is. */
   readonly mentionsMessagesFolder = computed(() => /@\{messages\}|messages folder/.test(this.tutorials.step()?.html ?? ''));
+  /** The latest look at where the Show me buttons lead; an older look that is still asking the Gateway gives way. */
+  private labelRun = 0;
 
   constructor() {
     // a Show me pointing belongs to the step it was started from
     effect(() => {
       this.tutorials.stepIndex();
       clearHighlight();
+    });
+    // a Show me says where it leads: once its step is on the page, and again when the user goes to another page
+    effect(() => {
+      this.html();
+      afterNextRender(() => void this.labelShows(), { injector: this.injector });
+    });
+    this.router.events
+      .pipe(
+        filter(event => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => void this.labelShows());
+    // an Advanced tutorial can open from the list, or from the Next link of the last other tutorial; back on the list,
+    // the user still sees it
+    effect(() => {
+      const id = this.tutorials.tutorial()?.id;
+      if (this.tutorials.summaries().some(summary => summary.id === id && summary.track?.trim() === ADVANCED_TRACK)) {
+        this.showAdvanced.set(true);
+      }
     });
   }
 
@@ -192,18 +218,67 @@ export class TutorialPanelComponent implements OnInit, OnDestroy {
    */
   async show(selector: string, page: string | undefined, text: string): Promise<void> {
     this.hint.set(undefined);
-    const url = page && (page.startsWith('/') || !isVisible(selector)) ? await firstValueFrom(this.pages.url(page)) : undefined;
-    const elsewhere = url !== undefined && !this.pages.isCurrent(url);
-    if (elsewhere && !(await this.router.navigateByUrl(url))) {
+    const { lookedUp, url, elsewhere } = await this.pageOf(selector, page);
+    if (url && elsewhere && !(await this.router.navigateByUrl(url))) {
       // the user chose to stay, for example to keep unsaved changes
       return;
     }
-    if (await highlight(selector, text)) {
+    // only a page that just opened is still being rendered; on this one the user gets the answer at once
+    if (await highlight(selector, text, elsewhere ? WAIT_MS : SETTLE_MS)) {
       return;
     }
     // in the editor of the right Flow, but in Design: the user switches to Test themselves, as reopening would reload it
     const inDesign = url !== undefined && !elsewhere && url.queryParams['view'] === 'test';
-    this.hint.set(inDesign ? 'test' : 'elsewhere');
+    const missing = page && lookedUp && url === undefined ? pageName(page) : undefined;
+    this.hint.set(inDesign ? { kind: 'test' } : missing ? { kind: 'missing', name: missing } : { kind: 'absent' });
+  }
+
+  /**
+   * A Show me that opens another page first says so, as in "Go to Flows"; the others keep their label. The editor of
+   * a new Flow gets its address without a navigation, so the panel also looks when the user comes back to the step.
+   */
+  async labelShows(): Promise<void> {
+    const run = ++this.labelRun;
+    // the Show mes of a step are mostly on one page, which is asked for once
+    const urls = new Map<string, Promise<UrlTree | undefined>>();
+    const lookUp = (page: string): Promise<UrlTree | undefined> => {
+      if (!urls.has(page)) {
+        urls.set(page, firstValueFrom(this.pages.url(page)));
+      }
+      return urls.get(page)!;
+    };
+    for (const button of this.host.nativeElement.querySelectorAll<HTMLElement>('[data-tour-page]')) {
+      const page = button.dataset['tourPage'] ?? '';
+      const name = pageName(page);
+      const elsewhere = !!name && (await this.pageOf(button.dataset['tourShow'] ?? '', page, lookUp)).elsewhere;
+      if (run !== this.labelRun) {
+        return;
+      }
+      button.textContent = elsewhere ? `Go to ${name}` : SHOW_LABEL;
+    }
+  }
+
+  /** Coming back to the step with the pointer or the keyboard; moving within it is not coming back. */
+  onBodyEnter(event: Event): void {
+    const from = (event as FocusEvent).relatedTarget;
+    if (!(from instanceof Node && (event.currentTarget as Element).contains(from))) {
+      void this.labelShows();
+    }
+  }
+
+  /**
+   * The page a Show me is on, when the panel has to look: a route is always looked at, as a button such as Stop or Add
+   * is on several pages; the page of a Flow or API only when the element isn't on the screen. `elsewhere` says that a
+   * click opens that page first.
+   */
+  private async pageOf(
+    selector: string,
+    page: string | undefined,
+    lookUp = (found: string): Promise<UrlTree | undefined> => firstValueFrom(this.pages.url(found)),
+  ): Promise<{ lookedUp: boolean; url: UrlTree | undefined; elsewhere: boolean }> {
+    const lookedUp = !!page && (page.startsWith('/') || !isVisible(selector));
+    const url = page && lookedUp ? await lookUp(page) : undefined;
+    return { lookedUp, url, elsewhere: url !== undefined && !this.pages.isCurrent(url) };
   }
 
   closeEnlarged(): void {

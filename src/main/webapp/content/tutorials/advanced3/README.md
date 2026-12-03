@@ -1,6 +1,6 @@
-# Tutorial 9: Running scripts
+# Advanced tutorial 3: Running scripts
 
-<!-- tutorial: {"id":"tutorial9","wiki":"tutorial6-running-scripts","title":"Tutorial 9: Running scripts","minutes":10,"track":"For Camel developers"} -->
+<!-- tutorial: {"id":"advanced3","wiki":"tutorial6-running-scripts","title":"Advanced tutorial 3: Running scripts","minutes":10,"track":"Advanced"} -->
 
 **What you'll learn**
 
@@ -35,7 +35,7 @@ It takes about 10 minutes.
 
 You create a Flow of the type **Script**.
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
 3. Choose **Script**. <!-- show: a.flow-type-choice[href*="editor=script"] -->
 
@@ -132,4 +132,4 @@ The Flow starts, and **Run** sends one test message through the scripts. After t
 
 If you do not stop the Flow, it keeps writing the file every 10 seconds.
 
-**Next:** [Tutorial 10: Using the API](https://github.com/assimbly/gateway/wiki/tutorial6-using-the-api)
+**Next:** [Advanced tutorial 4: Using the API](https://github.com/assimbly/gateway/wiki/tutorial6-using-the-api)

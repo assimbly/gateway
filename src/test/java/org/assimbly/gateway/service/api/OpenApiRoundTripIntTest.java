@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.swagger.v3.core.util.Json;
 import io.swagger.v3.core.util.Yaml;
+import io.swagger.v3.oas.models.OpenAPI;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -136,12 +137,7 @@ class OpenApiRoundTripIntTest {
             original.at("/paths/~1/post/requestBody/content/application~1json/schema")
         );
 
-        var reparsed = new io.swagger.v3.parser.OpenAPIV3Parser().readContents(
-            openApiService.exportDocument(api.id(), "yaml", LISTENER),
-            null,
-            null
-        );
-        assertThat(reparsed.getMessages()).isEmpty();
+        assertReadsAsOpenApi(openApiService.exportDocument(api.id(), "yaml", LISTENER));
     }
 
     @Test
@@ -196,7 +192,7 @@ class OpenApiRoundTripIntTest {
         assertThat(sayHello.at("/responses/200/description").asString()).isNotBlank();
         assertThat(sayHello.at("/responses/200/content/application~1json").isMissingNode()).isFalse();
         assertThat(sayHello.at("/responses/500").isMissingNode()).isFalse();
-        assertThat(new io.swagger.v3.parser.OpenAPIV3Parser().readContents(yaml, null, null).getMessages()).isEmpty();
+        assertReadsAsOpenApi(yaml);
     }
 
     @Test
@@ -294,6 +290,14 @@ class OpenApiRoundTripIntTest {
     }
 
     @Test
+    void aDocumentThatDoesntFitTheOpenApiModelIsRejected() {
+        String document = "openapi: 3.0.3\ninfo:\n  title: Broken\n  version: '1'\npaths: [1, 2]\n";
+        assertThatThrownBy(() -> openApiService.importDocument(document, integrationId))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessageContaining("can't be read");
+    }
+
+    @Test
     void anImportThatClashesWithAnExistingOperationIsRefusedAsAWhole() throws Exception {
         ApiDTO shop = apiService.createApi(new ApiDTO(null, "Shop", "/", null, null, integrationId, 0, null));
         apiService.createOperation(
@@ -347,6 +351,14 @@ class OpenApiRoundTripIntTest {
 
         assertThat(apiService.findAll()).extracting(ApiDTO::name).containsExactly("Shop");
         assertThat(flowRepository.count()).isEqualTo(flowsBefore);
+    }
+
+    /** The export reads back into swagger-core's OpenAPI model, as clients and generators read it. */
+    private static void assertReadsAsOpenApi(String yaml) {
+        OpenAPI openApi = Yaml.mapper().readValue(yaml, OpenAPI.class);
+        assertThat(openApi.getOpenapi()).isEqualTo("3.0.3");
+        assertThat(openApi.getInfo().getTitle()).isNotBlank();
+        assertThat(openApi.getPaths()).isNotEmpty();
     }
 
     private static ApiOperationDTO operation(ApiDTO api, String method, String path) {

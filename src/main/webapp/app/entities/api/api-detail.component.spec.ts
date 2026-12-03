@@ -348,6 +348,49 @@ describe('ApiDetailComponent', () => {
       expect(component.selected()).toEqual(expect.objectContaining({ id: 8 }));
     });
 
+    it('tidies a path pasted after the / of a new Operation, when the cursor leaves the field', async () => {
+      await fixture.componentInstance.newOperation();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const path: HTMLInputElement = fixture.nativeElement.querySelector('#operation-path');
+      expect(path.value).toBe('/');
+
+      path.value = '//{name}';
+      path.dispatchEvent(new Event('input'));
+      path.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(panel()!.draft.path).toBe('/{name}');
+      expect(path.value).toBe('/{name}');
+      expect(panel()!.draft.parameters).toEqual([expect.objectContaining({ name: 'name', in: 'path' })]);
+    });
+
+    it('tidies that path on a save that comes while the cursor is still in the field', async () => {
+      await fixture.componentInstance.newOperation();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const path: HTMLInputElement = fixture.nativeElement.querySelector('#operation-path');
+      path.value = '//{name}';
+      path.dispatchEvent(new Event('input'));
+
+      fixture.nativeElement.querySelector('[data-cy="api-save"]').click();
+
+      expect(apiService.createOperation).toHaveBeenCalledWith(5, expect.objectContaining({ path: '/{name}' }));
+    });
+
+    it('leaves a saved path as it is when the user only passes through the field', async () => {
+      operationRow().click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      panel()!.draft.path = '/orders/';
+      (panel()!.operation() as IApiOperation).path = '/orders/';
+
+      panel()!.tidyDraftPath();
+
+      expect(panel()!.draft.path).toBe('/orders/');
+    });
+
     it('counts a new Operation as a change once the user fills it in', async () => {
       await fixture.componentInstance.newOperation();
       fixture.detectChanges();

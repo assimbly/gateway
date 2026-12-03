@@ -1,7 +1,21 @@
 import { IApiParameter } from './api.model';
-import { pathParameterNames, withPathParameters } from './path-parameters';
+import { pathParameterNames, tidyPath, withPathParameters } from './path-parameters';
 
 describe('Path parameters', () => {
+  it('tidies a path: one leading slash, none doubled or at the end', () => {
+    // pasted after the / a new Operation starts with
+    expect(tidyPath('//{name}')).toBe('/{name}');
+    expect(tidyPath('{name}')).toBe('/{name}');
+    expect(tidyPath(' /customers//{id}/orders/ ')).toBe('/customers/{id}/orders');
+    expect(tidyPath('/{name}')).toBe('/{name}');
+  });
+
+  it('keeps the path of the API itself', () => {
+    expect(tidyPath('/')).toBe('/');
+    expect(tidyPath('')).toBe('/');
+    expect(tidyPath(undefined)).toBe('/');
+  });
+
   it('reads the parameters of a path template in order', () => {
     expect(pathParameterNames('/customers/{customerId}/orders/{orderId}')).toEqual(['customerId', 'orderId']);
     expect(pathParameterNames('/customers')).toEqual([]);

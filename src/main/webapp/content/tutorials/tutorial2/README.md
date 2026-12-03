@@ -19,7 +19,7 @@ It takes about 8 minutes.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on **Flows → Manage**.
+- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on the **Flows** page.
 - Your messages folder has no folder with the name `out2`.
 
 ## Step 1: Clone TestFlow
@@ -28,7 +28,7 @@ It takes about 8 minutes.
 
 You clone _TestFlow_. To clone a Flow means to make a copy of it.
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. Check that _TestFlow_ is running. If it is stopped, click **▶** (Start) in its row. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Start"] @ / -->
 3. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
 4. Choose **Clone**.
@@ -57,7 +57,7 @@ The Sink now writes to the folder `out2`. That folder does not exist.
 
 ## Step 3: Find out why a Flow does not start
 
-<!-- step: {"check":"flowExists:DebugFlow"} -->
+<!-- step: {"check":"flowAlerts:DebugFlow:Failed to start"} -->
 
 You run _DebugFlow_. It does not start, and you look up the reason.
 
@@ -71,13 +71,15 @@ _DebugFlow_ does not start. The _Alerts_ panel shows the alert **Failed to start
 
 > **Why does it not start?** _TestFlow_ already reads from the folder `@{messages}/in`. Only one Flow at a time can read from a folder. The error says this in technical words: _Multiple consumers for the same endpoint is not allowed_.
 
+> **Did DebugFlow start?** Then _TestFlow_ is not running. Click **■** (Stop) in the **Test** panel. Go to **Flows** and start _TestFlow_. Then open _DebugFlow_ and do this step again.
+
 ## Step 4: Stop TestFlow
 
 <!-- step: {"check":"flowStatus:TestFlow:stopped"} -->
 
 _DebugFlow_ cannot start while _TestFlow_ reads from the same folder. You stop _TestFlow_ and open _DebugFlow_ again.
 
-1. Go to **Flows → Manage**.
+1. Go to **Flows**.
 2. In the row of _TestFlow_, click **■** (Stop). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Stop"] @ / -->
 3. Click _DebugFlow_ to open it. <!-- show: tr[data-flow-name="DebugFlow"] td a @ / -->
 

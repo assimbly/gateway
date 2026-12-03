@@ -48,7 +48,7 @@ If Assimbly cannot start, a window **Assimbly could not start** names the log fi
    * Type `admin` as the **Current password**
    * Type your **New password** twice and click **Save**. It needs at least 12 characters; any characters count, no capitals, digits or symbols needed. A few words in a row make a good one.
 
-You now land on **Flows → Manage**! Click **Tutorials** at the top of the screen and select **Quick start** to run your first Flow right inside Assimbly.
+You now land on the **Flows** page! Click **Tutorials** at the bottom of the menu on the left and select **Quick start** to run your first Flow right inside Assimbly.
 
 ---
 

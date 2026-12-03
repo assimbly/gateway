@@ -40,291 +40,25 @@
   </div>
 
   <nav class="app-sidebar__nav" aria-label="Application">
-    @if (accountRef !== null) { @if (type === 'INTEGRATION' || type === 'FULL') { @if (iconOnly) {
-    <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        ngbDropdownToggle
-        id="flows-menu"
-        [class.active]="isFlowsActive()"
-        aria-label="Flows"
-      >
-        <fa-icon icon="exchange-alt" [fixedWidth]="true" />
-      </button>
-      <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="flows-menu">
-        <ng-container [ngTemplateOutlet]="flowsLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
-      </div>
-    </div>
-    } @else {
-    <div class="app-sidebar__group">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        id="flows-menu"
-        [class.active]="isFlowsActive()"
-        [attr.aria-expanded]="flowsExpanded()"
-        aria-controls="flows-menu-items"
-        (click)="toggleFlows()"
-      >
-        <fa-icon icon="exchange-alt" [fixedWidth]="true" />
-        <span class="app-sidebar__label">Flows</span>
-        <fa-icon class="app-sidebar__chevron" [icon]="flowsExpanded() ? 'chevron-down' : 'chevron-right'" />
-      </button>
-      <div id="flows-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!flowsExpanded()">
-        <ng-container
-          [ngTemplateOutlet]="flowsLinks"
-          [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
-        />
-      </div>
-    </div>
-    } @if (iconOnly) {
-    <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        ngbDropdownToggle
-        id="apis-menu"
-        [class.active]="isApisActive()"
-        aria-label="APIs"
-      >
-        <fa-icon icon="plug" [fixedWidth]="true" />
-      </button>
-      <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="apis-menu">
-        <ng-container [ngTemplateOutlet]="apisLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
-      </div>
-    </div>
-    } @else {
-    <div class="app-sidebar__group">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        id="apis-menu"
-        [class.active]="isApisActive()"
-        [attr.aria-expanded]="apisExpanded()"
-        aria-controls="apis-menu-items"
-        (click)="toggleApis()"
-      >
-        <fa-icon icon="plug" [fixedWidth]="true" />
-        <span class="app-sidebar__label">APIs</span>
-        <fa-icon class="app-sidebar__chevron" [icon]="apisExpanded() ? 'chevron-down' : 'chevron-right'" />
-      </button>
-      <div id="apis-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!apisExpanded()">
-        <ng-container
-          [ngTemplateOutlet]="apisLinks"
-          [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
-        />
-      </div>
-    </div>
-    }
-
-    <!-- Like Flows and Broker: the APIs to manage, and a page to call one. -->
-    <ng-template #apisLinks let-itemClass="itemClass">
-      <a [class]="itemClass" routerLink="/rest-apis" [class.active]="isApiListActive()" (click)="layout.openMenu('apis'); collapseNavbar()">
-        <fa-icon icon="list" [fixedWidth]="true" />
-        <span>Manage</span>
-      </a>
-      <a
-        *jhiHasAnyAuthority="'ROLE_ADMIN'"
-        [class]="itemClass"
-        routerLink="/rest-apis/send"
-        [class.active]="isActivePath('/rest-apis/send')"
-        (click)="collapseNavbar()"
-      >
-        <fa-icon icon="paper-plane" [fixedWidth]="true" />
-        <span>Send</span>
-      </a>
-    </ng-template>
-
-    @if (iconOnly) {
-    <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        ngbDropdownToggle
-        id="mapper-menu"
-        [class.active]="isMapperActive()"
-        aria-label="Mapper"
-      >
-        <fa-icon icon="sitemap" [fixedWidth]="true" />
-      </button>
-      <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="mapper-menu">
-        <ng-container [ngTemplateOutlet]="mapperLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
-      </div>
-    </div>
-    } @else {
-    <div class="app-sidebar__group">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        id="mapper-menu"
-        [class.active]="isMapperActive()"
-        [attr.aria-expanded]="mapperExpanded()"
-        aria-controls="mapper-menu-items"
-        (click)="toggleMapper()"
-      >
-        <fa-icon icon="sitemap" [fixedWidth]="true" />
-        <span class="app-sidebar__label">Mapper</span>
-        <fa-icon class="app-sidebar__chevron" [icon]="mapperExpanded() ? 'chevron-down' : 'chevron-right'" />
-      </button>
-      <div id="mapper-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!mapperExpanded()">
-        <ng-container
-          [ngTemplateOutlet]="mapperLinks"
-          [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
-        />
-      </div>
-    </div>
-    }
-
-    <ng-template #mapperLinks let-itemClass="itemClass">
-      <a
-        [class]="itemClass"
-        routerLink="/mappers"
-        [class.active]="isMapperListActive()"
-        (click)="layout.openMenu('mapper'); collapseNavbar()"
-      >
-        <fa-icon icon="list" [fixedWidth]="true" />
-        <span>Manage</span>
-      </a>
-    </ng-template>
-
-    <ng-template #flowsLinks let-itemClass="itemClass">
-      <a [class]="itemClass" routerLink="/" [class.active]="isFlowListActive()" (click)="layout.openMenu('flows'); collapseNavbar()">
-        <fa-icon icon="list" [fixedWidth]="true" />
-        <span>Manage</span>
-      </a>
-      <a
-        *jhiHasAnyAuthority="'ROLE_ADMIN'"
-        [class]="itemClass"
-        routerLink="/flow/message-sender"
-        [class.active]="isActivePath('/flow/message-sender')"
-        (click)="collapseNavbar()"
-      >
-        <fa-icon icon="paper-plane" [fixedWidth]="true" />
-        <span>Send</span>
-      </a>
-      <a
-        [class]="itemClass"
-        routerLink="/environment-variables"
-        [class.active]="isActivePath('/environment-variables')"
-        (click)="collapseNavbar()"
-      >
-        <fa-icon icon="sliders" [fixedWidth]="true" />
-        <span>Variables</span>
-      </a>
-    </ng-template>
-    } @if (type === 'BROKER' || type === 'FULL') { @if (iconOnly) {
-    <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        ngbDropdownToggle
-        id="broker-menu"
-        [class.active]="isBrokerActive()"
-        aria-label="Broker"
-      >
-        <fa-icon icon="envelope" [fixedWidth]="true" />
-      </button>
-      <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="broker-menu">
-        <ng-container [ngTemplateOutlet]="brokerLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
-      </div>
-    </div>
-    } @else {
-    <div class="app-sidebar__group">
-      <button
-        type="button"
-        class="app-sidebar__link app-sidebar__group-toggle"
-        id="broker-menu"
-        [class.active]="isBrokerActive()"
-        [attr.aria-expanded]="brokerExpanded()"
-        aria-controls="broker-menu-items"
-        (click)="toggleBroker()"
-      >
-        <fa-icon icon="envelope" [fixedWidth]="true" />
-        <span class="app-sidebar__label">Broker</span>
-        <fa-icon class="app-sidebar__chevron" [icon]="brokerExpanded() ? 'chevron-down' : 'chevron-right'" />
-      </button>
-      <div id="broker-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!brokerExpanded()">
-        <ng-container
-          [ngTemplateOutlet]="brokerLinks"
-          [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
-        />
-      </div>
-    </div>
-    }
-
-    <ng-template #brokerLinks let-itemClass="itemClass">
-      <a [class]="itemClass" routerLink="/broker" [class.active]="isBrokerManageActive()" (click)="collapseNavbar()">
-        <fa-icon icon="list" [fixedWidth]="true" />
-        <span>Manage</span>
-      </a>
-      <a [class]="itemClass" routerLink="/broker/sender/message-sender" [class.active]="isBrokerSendActive()" (click)="collapseNavbar()">
-        <fa-icon icon="paper-plane" [fixedWidth]="true" />
-        <span>Send</span>
-      </a>
-      <a [class]="itemClass" routerLink="/queue" [class.active]="isEndpointsActive()" (click)="collapseNavbar()">
-        <fa-icon icon="inbox" [fixedWidth]="true" />
-        <span>Queues &amp; Topics</span>
-      </a>
-    </ng-template>
+    <!-- One link per integration category, straight to the page that manages it; that page opens the category's other pages. -->
+    @if (accountRef !== null) { @for (category of categories; track category.id) {
+    <a
+      class="app-sidebar__link"
+      [id]="category.id"
+      [routerLink]="category.route"
+      [class.active]="category.active()"
+      [attr.aria-label]="iconOnly ? category.label : null"
+      [ngbTooltip]="iconOnly ? category.label : ''"
+      [disableTooltip]="!iconOnly"
+      placement="end"
+      (click)="collapseNavbar()"
+    >
+      <fa-icon [icon]="category.icon" [fixedWidth]="true" />
+      @if (!iconOnly) {
+      <span class="app-sidebar__label">{{ category.label }}</span>
+      }
+    </a>
     } }
-
-    <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
-      @if (openAPIEnabled()) { @if (iconOnly) {
-      <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body" data-cy="apiMenu">
-        <button
-          type="button"
-          class="app-sidebar__link app-sidebar__group-toggle"
-          ngbDropdownToggle
-          id="api-menu"
-          [class.active]="isApiActive()"
-          aria-label="Gateway REST API"
-        >
-          <fa-icon icon="code" [fixedWidth]="true" />
-        </button>
-        <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="api-menu">
-          <ng-container [ngTemplateOutlet]="apiLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
-        </div>
-      </div>
-      } @else {
-      <div class="app-sidebar__group" data-cy="apiMenu">
-        <button
-          type="button"
-          class="app-sidebar__link app-sidebar__group-toggle"
-          id="api-menu"
-          [class.active]="isApiActive()"
-          [attr.aria-expanded]="apiExpanded()"
-          aria-controls="api-menu-items"
-          (click)="toggleApi()"
-        >
-          <fa-icon icon="code" [fixedWidth]="true" />
-          <span class="app-sidebar__label">Gateway REST API</span>
-          <fa-icon class="app-sidebar__chevron" [icon]="apiExpanded() ? 'chevron-down' : 'chevron-right'" />
-        </button>
-        <div id="api-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!apiExpanded()">
-          <ng-container
-            [ngTemplateOutlet]="apiLinks"
-            [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
-          />
-        </div>
-      </div>
-      }
-
-      <ng-template #apiLinks let-itemClass="itemClass">
-        @for (definition of apiDefinitions; track definition.id) {
-        <a
-          [class]="itemClass"
-          [routerLink]="[apiExplorerPath, definition.id]"
-          [class.active]="isActivePath(apiExplorerPath + '/' + definition.id)"
-          (click)="collapseNavbar()"
-        >
-          <fa-icon [icon]="definition.icon" [fixedWidth]="true" />
-          <span>{{ definition.label }}</span>
-        </a>
-        }
-      </ng-template>
-      }
-    </ng-container>
 
     <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
       @if (iconOnly) {
@@ -418,6 +152,63 @@
         </a>
         <!-- jhipster-needle-add-element-to-admin-menu - JHipster will add entities to the admin menu here -->
       </ng-template>
+    </ng-container>
+
+    <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
+      @if (openAPIEnabled()) { @if (iconOnly) {
+      <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body" data-cy="apiMenu">
+        <button
+          type="button"
+          class="app-sidebar__link app-sidebar__group-toggle"
+          ngbDropdownToggle
+          id="api-menu"
+          [class.active]="isApiActive()"
+          aria-label="Gateway REST API"
+        >
+          <fa-icon icon="code" [fixedWidth]="true" />
+        </button>
+        <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="api-menu">
+          <ng-container [ngTemplateOutlet]="apiLinks" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
+        </div>
+      </div>
+      } @else {
+      <div class="app-sidebar__group" data-cy="apiMenu">
+        <button
+          type="button"
+          class="app-sidebar__link app-sidebar__group-toggle"
+          id="api-menu"
+          [class.active]="isApiActive()"
+          [attr.aria-expanded]="apiExpanded()"
+          aria-controls="api-menu-items"
+          (click)="toggleApi()"
+        >
+          <fa-icon icon="code" [fixedWidth]="true" />
+          <span class="app-sidebar__label">Gateway REST API</span>
+          <fa-icon class="app-sidebar__chevron" [icon]="apiExpanded() ? 'chevron-down' : 'chevron-right'" />
+        </button>
+        <div id="api-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!apiExpanded()">
+          <ng-container
+            [ngTemplateOutlet]="apiLinks"
+            [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
+          />
+        </div>
+      </div>
+      }
+
+      <ng-template #apiLinks let-itemClass="itemClass">
+        @for (definition of apiDefinitions; track definition.id) {
+        <a
+          [class]="itemClass"
+          [routerLink]="[apiExplorerPath, definition.id]"
+          [class.active]="isActivePath(apiExplorerPath + '/' + definition.id)"
+          (click)="collapseNavbar()"
+        >
+          <fa-icon [icon]="definition.icon" [fixedWidth]="true" />
+          <span>{{ definition.label }}</span>
+        </a>
+        }
+      </ng-template>
+      }
     </ng-container>
   </nav>
 

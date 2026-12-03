@@ -75,6 +75,18 @@ describe('TutorialChecks', () => {
     expect(await missing).toBe(false);
   });
 
+  it('passes mappingExists when there is a data mapping with the name, in any case', async () => {
+    const present = firstValueFrom(checks.passes('mappingExists:OrderToJson'));
+    const request = http.expectOne(req => req.url.endsWith('api/mappers'));
+    expect(request.request.context.get(HANDLES_OWN_ERRORS)).toBe(true);
+    request.flush([{ id: 1, name: 'ordertojson' }]);
+    expect(await present).toBe(true);
+
+    const missing = firstValueFrom(checks.passes('mappingExists:OrderToJson'));
+    http.expectOne(req => req.url.endsWith('api/mappers')).flush([]);
+    expect(await missing).toBe(false);
+  });
+
   it('passes flowStep when a saved Step has the text in its component or path', async () => {
     const steps = [
       { componentType: 'file', uri: 'C:/messages/in' },
@@ -130,6 +142,35 @@ describe('TutorialChecks', () => {
     flow('DebugFlow', 9);
     http.expectOne(req => req.url.endsWith('api/flows/9/alerts')).flush({ total: 2, messages: [] });
     expect(await alerts).toBe(true);
+  });
+
+  it('passes flowAlerts with a text only on a new alert that contains it', async () => {
+    const failedStart = '2026-10-24 10:12:03 +0200 : Failed to start [file://in]: Multiple consumers for the same endpoint is not allowed';
+    const failedMessage = '2026-10-24 10:11:00 +0200 : Cannot store file: out2';
+    const alerts = (baseline: number, total: number, messages: string[]): Promise<boolean> => {
+      const passed = firstValueFrom(checks.passes('flowAlerts:DebugFlow:Failed to start', baseline));
+      flow('DebugFlow', 9);
+      const request = http.expectOne(req => req.url.endsWith('api/flows/9/alerts'));
+      expect(request.request.params.get('limit')).toBe('10');
+      expect(request.request.context.get(HANDLES_OWN_ERRORS)).toBe(true);
+      request.flush({ total, messages });
+      return passed;
+    };
+
+    expect(await alerts(0, 1, [failedStart])).toBe(true);
+    // the Flow started, and its message failed: an alert, but not the one the step is about
+    expect(await alerts(0, 1, [failedMessage])).toBe(false);
+    // the failed start is from before the step opened
+    expect(await alerts(1, 2, [failedMessage, failedStart])).toBe(false);
+    // the alerts were cleared after the step opened
+    expect(await alerts(3, 0, [])).toBe(false);
+  });
+
+  it('counts the alerts of a flowAlerts check with a text when its step opens', async () => {
+    const baseline = firstValueFrom(checks.baseline('flowAlerts:DebugFlow:Failed to start'));
+    flow('DebugFlow', 9);
+    http.expectOne(req => req.url.endsWith('api/flows/9/alerts') && req.params.get('limit') === '0').flush({ total: 4, messages: [] });
+    expect(await baseline).toBe(4);
   });
 
   it("passes flowLog when the Flow's log contains the text", async () => {

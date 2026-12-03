@@ -4,8 +4,9 @@ import { NavigationEnd, Router } from '@angular/router';
 
 import { filter } from 'rxjs';
 
-export type MenuGroup = 'flows' | 'apis' | 'mapper' | 'broker' | 'api' | 'admin' | 'account';
-const MENU_GROUPS: readonly MenuGroup[] = ['flows', 'apis', 'mapper', 'broker', 'api', 'admin', 'account'];
+/** The sidebar's expandable groups; the integration categories, such as Flows, are plain links. */
+export type MenuGroup = 'api' | 'admin' | 'account';
+const MENU_GROUPS: readonly MenuGroup[] = ['api', 'admin', 'account'];
 
 @Service()
 export class LayoutService {
@@ -24,11 +25,7 @@ export class LayoutService {
   readonly mobileOpen = this.mobileOpenState.asReadonly();
   readonly hamburgerFocusRequested = this.hamburgerFocusRequestedState.asReadonly();
   readonly iconOnly = computed(() => this.isDesktop() && this.collapsed());
-  readonly flowsExpanded = signal(false);
-  /** The APIs group; the Gateway REST API group is `api`. */
-  readonly apisExpanded = signal(false);
-  readonly mapperExpanded = signal(false);
-  readonly brokerExpanded = signal(false);
+  /** The Gateway REST API group. */
   readonly apiExpanded = signal(false);
   readonly adminExpanded = signal(false);
   readonly accountExpanded = signal(false);
@@ -92,10 +89,6 @@ export class LayoutService {
 
   syncMenuExpansion(active: Record<MenuGroup, boolean>): void {
     if (!this.menuExpansionInitialized) {
-      this.flowsExpanded.set(active.flows);
-      this.apisExpanded.set(active.apis);
-      this.mapperExpanded.set(active.mapper);
-      this.brokerExpanded.set(active.broker);
       this.apiExpanded.set(active.api);
       this.adminExpanded.set(active.admin);
       this.accountExpanded.set(active.account);
@@ -104,8 +97,9 @@ export class LayoutService {
       return;
     }
     // Only react when the route moves to another group, so a manually chosen group survives navigation within a group.
+    // Moving to a page outside every group, such as Flows, closes them, so Administration doesn't stay open beside the Flows list.
     const group = MENU_GROUPS.find(name => active[name]);
-    if (group && group !== this.activeGroup) {
+    if (group !== this.activeGroup) {
       this.openMenu(group);
     }
     this.activeGroup = group;
@@ -120,7 +114,8 @@ export class LayoutService {
     this.openMenu(group);
   }
 
-  openMenu(group: MenuGroup): void {
+  /** Opens one group and closes the others; without a group, closes them all. */
+  openMenu(group: MenuGroup | undefined): void {
     for (const name of MENU_GROUPS) {
       this.menuSignal(name).set(name === group);
     }
@@ -128,14 +123,6 @@ export class LayoutService {
 
   private menuSignal(group: MenuGroup): WritableSignal<boolean> {
     switch (group) {
-      case 'flows':
-        return this.flowsExpanded;
-      case 'apis':
-        return this.apisExpanded;
-      case 'mapper':
-        return this.mapperExpanded;
-      case 'broker':
-        return this.brokerExpanded;
       case 'api':
         return this.apiExpanded;
       case 'admin':

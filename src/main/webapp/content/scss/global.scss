@@ -1,20 +1,16 @@
-// Keep the bootstrap imports as @import to avoid dependency issues (maybe sold in bootstrap v6)
-@import 'bootstrap-variables';
-@import 'bootstrap/scss/functions';
-@import 'bootstrap/scss/variables';
+@use 'theme-tokens';
+@use 'buttons';
+@use 'tables';
+@use 'ng_select';
+@use 'send';
+@use 'tutorials';
+@use 'editor';
 
 // Import CSS files using @import (CSS files can't be used with @use)
 @import '@ng-select/ng-select/themes/default.theme.css';
 @import 'codemirror/lib/codemirror.css';
 @import 'codemirror/theme/material-darker.css';
 @import 'driver.js/dist/driver.css';
-@import 'theme-tokens';
-@import 'buttons';
-@import 'tables';
-@import 'ng_select';
-@import 'send';
-@import 'tutorials';
-@import 'editor';
 
 /* ==============================================================
 Bootstrap tweaks

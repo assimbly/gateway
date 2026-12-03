@@ -1,36 +1,21 @@
-# Tutorial 7: Create a simple route
+# Tutorial 7: Message Queueing
 
-<!-- tutorial: {"id":"tutorial7","wiki":"tutorial6-simple-route","title":"Tutorial 7: Create a simple route","minutes":10,"track":"For Camel developers"} -->
+<!-- tutorial: {"id":"tutorial7","wiki":"tutorial6-message-queueing","title":"Tutorial 7: Message Queueing","minutes":15,"track":"Messaging","fixtures":{"TestFlow":"TestFlow.xml"}} -->
 
 **What you'll learn**
 
-- Write a Camel route in XML
-- Run the route as a Flow
-- Find its message in the log
+- Send messages to a queue from a Flow
+- Read them from the queue with another Flow
+- See messages wait while no Flow reads them
 
 **What you build**
 
-The Gateway runs every Flow as an [Apache Camel](https://camel.apache.org/) route. You can also write a route yourself. In this tutorial you write this route:
+Two Flows with a queue between them:
 
-```xml
-<route>
-    <from uri="file:@{messages}/route"/>
-    <log message="Received: ${body}"/>
-    <to uri="file:@{messages}/out"/>
-</route>
-```
+- _FileToQueue_ sends files to the queue _OrdersQueue_: **File** → **Artemis**
+- _QueueToFile_ reads them from the queue and writes them as files: **Artemis** → **File**
 
-It moves files from the `route` folder to the `out` folder. It writes the content of each file to the log.
-
-> **What does each line do?**
->
-> - `<from>` reads files from the `route` folder, like a Source.
-> - `<log>` writes a line to the log. The content of the message replaces `${body}`.
-> - `<to>` writes the file to the `out` folder, like a Sink.
->
-> `@{messages}` is the Variable for your messages folder. You find it under **Flows → Variables**.
-
-It takes about 10 minutes.
+It takes about 15 minutes.
 
 <!-- web-only -->
 
@@ -38,85 +23,124 @@ It takes about 10 minutes.
 
 ## Before you start
 
-- It helps when you know Camel, but you do not need to. The page [Camel routes](https://camel.apache.org/manual/routes.html) is a good start.
+- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial7/TestFlow.xml) on the **Flows** page.
+- A running broker, such as the broker _default_. See [Tutorial 6](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker).
 
-## Step 1: Create a Camel route Flow
+## Step 1: Clone TestFlow
 
-<!-- step: {"check":"route:editor=route"} -->
+<!-- step: {"check":"route:mode=clone"} -->
 
-You create a Flow of the type **Camel route**.
+You make the first Flow, _FileToQueue_, from a copy of _TestFlow_.
 
-1. Go to **Flows → Manage**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
-3. Choose **Camel route**. <!-- show: a.flow-type-choice[href*="editor=route"] -->
+1. Go to **Flows**.
+2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+3. Choose **Clone**.
+4. In _Flow name_, at the top left, type `FileToQueue`. <!-- show: #field_flowName -->
+5. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
+6. Change **Directory Name** to `@{messages}/orders`. <!-- show: [formcontrolname="uri"] -->
 
-The route editor opens. It has a field where you write the route. The field already holds a small example route.
+The Source of _FileToQueue_ now reads files from the `orders` folder.
 
-![Add a Camel route Flow](01-add-flow.png)
+> **Why another folder?** _TestFlow_ reads from the `in` folder. Two Flows cannot read from the same folder.
 
-## Step 2: Write the route
+## Step 2: Send the files to a queue
 
-You give the Flow and the route a name. Then you replace the example with your own route.
+You change the Sink. It no longer writes files. It sends each message to a queue.
 
-1. In _Flow name_, at the top left, type `SimpleRoute`. <!-- show: #field_flowName -->
-2. In **Route name**, type `MoveFiles`. <!-- show: [formcontrolname="routeName"] -->
-3. In the **Camel route** field, replace the example with this route: <!-- show: [data-tour="route-content"] -->
+1. Click the **Sink** on the canvas. <!-- show: .flow-step-sink -->
+2. In **Component**, type `artemis`. <!-- show: [formcontrolname="componentType"] -->
+3. Choose **Artemis**.
+4. In **Destination Name**, type `OrdersQueue`. <!-- show: [formcontrolname="uri"] -->
+5. Check that **Connection** says _Gateway broker_. <!-- show: [formcontrolname="connection"] -->
 
-   ```xml
-   <route>
-       <from uri="file:@{messages}/route"/>
-       <log message="Received: ${body}"/>
-       <to uri="file:@{messages}/out"/>
-   </route>
-   ```
+The Sink now sends its messages to the queue _OrdersQueue_.
 
-The field now holds your route.
+> **Do I need to create the queue first?** No. The broker creates the queue the first time a Flow uses it.
 
-![The route](02-route.png)
+> **What is the Connection for?** It tells the Artemis component which broker to use. The Gateway has a Connection to its built-in broker, with the name _Gateway broker_. When it is the only Connection, the Gateway chooses it for you.
 
-## Step 3: Run the route and send it a message
+## Step 3: Send three messages
 
-<!-- step: {"check":"flowCompleted:SimpleRoute"} -->
+<!-- step: {"check":"queueMessages:OrdersQueue"} -->
 
-You send one test message through the route. **Run** starts the Flow first.
+You send three test messages through _FileToQueue_. **Run** starts the Flow first.
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:SimpleRoute -->
-2. Under **In**, in **Body**, type `Hello, Assimbly!`. <!-- show: [data-cy="test-in"] @ flow:SimpleRoute:test -->
-3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:SimpleRoute:test -->
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Under **In**, in **Body**, type `Order 1`. <!-- show: [data-cy="test-in"] @ flow:FileToQueue:test -->
+3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:FileToQueue:test -->
+4. Change **Body** to `Order 2`.
+5. Click **Run again**.
+6. Change **Body** to `Order 3`.
+7. Click **Run again**.
+8. Click the **Visual flow** tab. <!-- show: [data-cy="test-view-flow"] @ flow:FileToQueue:test -->
 
-The Flow is now running. The Tester shows **Passed** under **Out**. Your message is now a file in the folder `@{messages}/out`.
+The Sink shows a **3**. Three messages are now on the queue.
 
-![The route is running](03-route-running.png)
+## Step 4: See the messages wait
 
-> **When is the Flow saved?** When you click **Test** at the top of the editor. The Gateway saves the Flow and opens the **Test** panel next to the routes.
+<!-- step: {"check":"route:endpointName=OrdersQueue"} -->
 
-## Step 4: Find the log message
+No Flow reads from the queue yet. So the messages wait.
 
-<!-- step: {"check":"flowLog:SimpleRoute:Received"} -->
+1. Go to **Broker → Queues & Topics**.
+2. In the filter box, type `Orders`.
+3. Click **OrdersQueue**. <!-- show: tr[data-endpoint-name="OrdersQueue"] td a @ /queue -->
 
-Your route has a `<log>` line. You look for what it wrote.
+_OrdersQueue_ has 3 messages and 0 consumers. A consumer is a receiver that reads from the queue. You see the three messages that wait.
 
-1. Click the **Log** tab. <!-- show: [data-cy="test-view-log"] @ flow:SimpleRoute:test -->
-2. In the filter box, type `Received`. <!-- show: #flowLogSearchText -->
+![Three messages wait on the queue](05-messages-waiting.png)
 
-The log shows the line `Received: Hello, Assimbly!`. The `<log>` line of your route wrote it.
+> **How long do they wait?** Until a Flow reads them from the queue.
 
-> **Tip: see the route as Camel runs it** Click the **Camel route** tab. It shows the route that the Gateway built, with the real folder in place of `@{messages}`.
+## Step 5: Build the Flow that reads from the queue
+
+You make the second Flow, _QueueToFile_, from another copy of _TestFlow_.
+
+1. Go to **Flows**.
+2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+3. Choose **Clone**.
+4. In _Flow name_, at the top left, type `QueueToFile`. <!-- show: #field_flowName -->
+5. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
+6. In **Component**, type `artemis`. <!-- show: [formcontrolname="componentType"] -->
+7. Choose **Artemis**.
+8. In **Destination Name**, type `OrdersQueue`. <!-- show: [formcontrolname="uri"] -->
+9. Check that **Connection** says _Gateway broker_. <!-- show: [formcontrolname="connection"] -->
+
+The Source now reads messages from _OrdersQueue_. The Sink still writes files to `@{messages}/out`, as in _TestFlow_.
+
+![The Source takes messages off OrdersQueue](03-source-queue.png)
+
+## Step 6: Run the Flow and see the queue empty
+
+<!-- step: {"check":"flowCompleted:QueueToFile"} -->
+
+You run _QueueToFile_. It reads the messages that wait on the queue.
+
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:QueueToFile:test -->
+3. Go to **Broker → Queues & Topics**.
+
+The Source on the canvas shows a **3** and the Sink a **4**. _QueueToFile_ read the three waiting messages from the queue, and **Run** sent one test message of its own through the Flow. The folder `@{messages}/out` now has a file for each order, and one empty file from the test message. On **Broker → Queues & Topics**, _OrdersQueue_ is empty and has 1 consumer: _QueueToFile_.
+
+![The queue is empty](07-queue-empty.png)
+
+> **Why use a queue?** The two Flows do not know each other. They only know the queue. So you can stop or change one Flow without changing the other. And when the receiver is stopped, the messages wait. They are not lost.
 
 ## Summary
 
-**Done!** You wrote your first Camel route and ran it.
+**Done!** You connected two Flows with a queue.
 
-| What             | Where                                  | What it does                                                       |
-| ---------------- | -------------------------------------- | ------------------------------------------------------------------ |
-| Camel route Flow | **Flows → Manage → Add → Camel route** | A Flow that you write as a Camel route in XML.                     |
-| **Test**         | At the top of the editor               | Saves the Flow. Here you start, stop and test it.                  |
-| **Run**          | In the Tester                          | Saves the Flow, starts it when needed, and sends the test message. |
-| **Log** tab      | In **Test**                            | Shows what the `<log>` lines of your route wrote.                  |
+| What                        | Where                                   | What it does                                                                                       |
+| --------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Artemis** Sink            | _FileToQueue_                           | Sends every message to _OrdersQueue_.                                                              |
+| **Artemis** Source          | _QueueToFile_                           | Reads every message from _OrdersQueue_.                                                            |
+| Connection _Gateway broker_ | **Connection** field of an Artemis Step | Tells the Artemis component which broker to use. The Gateway comes with it. Every Flow can use it. |
+| _OrdersQueue_               | **Broker → Queues & Topics**            | Keeps the messages until a Flow reads them.                                                        |
 
 **Clean up:**
 
-1. Click the **Routes** tab.
-2. Click **■** (Stop) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:SimpleRoute:test -->
+1. Go to **Flows**.
+2. In the row of _FileToQueue_, click **■** (Stop). <!-- show: tr[data-flow-name="FileToQueue"] [aria-label="Stop"] @ / -->
+3. In the row of _QueueToFile_, click **■** (Stop). <!-- show: tr[data-flow-name="QueueToFile"] [aria-label="Stop"] @ / -->
 
-**Next:** [Tutorial 8: A route with queues and a split](https://github.com/assimbly/gateway/wiki/tutorial6-routes-with-split)
+**Next:** The Advanced tutorials, starting with [Advanced tutorial 1: Create a simple route](https://github.com/assimbly/gateway/wiki/tutorial6-simple-route). Advanced tutorials 1 to 3 are for readers who know Apache Camel, or who want to learn it.

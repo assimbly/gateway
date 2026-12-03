@@ -139,118 +139,56 @@ describe('Navbar Component', () => {
     expect(comp.sidebarVisible()).toBe(false);
   });
 
-  it('should treat flows and admin child routes as active', () => {
-    expect(comp.isFlowsActive()).toBe(true);
-    expect(comp.isFlowListActive()).toBe(true);
-    expect(comp.isAdminActive()).toBe(false);
-    expect(comp.isActivePath('/broker')).toBe(false);
-    expect(comp.isActivePath('/queue')).toBe(false);
-    expect(comp.isActivePath('/admin/metrics')).toBe(false);
-  });
-
-  it('should treat both queue and topic routes as the Queues & Topics entry', () => {
-    const currentPath = jest.spyOn(comp as any, 'currentPath');
-
-    currentPath.mockReturnValue('/queue');
-    expect(comp.isEndpointsActive()).toBe(true);
-
-    currentPath.mockReturnValue('/topic/new');
-    expect(comp.isEndpointsActive()).toBe(true);
-
-    currentPath.mockReturnValue('/broker');
-    expect(comp.isEndpointsActive()).toBe(false);
-  });
-
-  it('should highlight only one broker submenu item per route', () => {
-    const currentPath = jest.spyOn(comp as any, 'currentPath');
-    const active = () => [comp.isBrokerManageActive(), comp.isBrokerSendActive(), comp.isEndpointsActive()];
-
-    currentPath.mockReturnValue('/broker');
-    expect(active()).toEqual([true, false, false]);
-
-    currentPath.mockReturnValue('/broker/1/edit');
-    expect(active()).toEqual([true, false, false]);
-
-    currentPath.mockReturnValue('/broker/sender/message-sender');
-    expect(active()).toEqual([false, true, false]);
-
-    currentPath.mockReturnValue('/broker/browser/message-browser');
-    expect(active()).toEqual([false, false, true]);
-
-    currentPath.mockReturnValue('/queue');
-    expect(active()).toEqual([false, false, true]);
-  });
-
-  it('should show Manage, Send and Queues & Topics in the broker menu in that order', () => {
+  it('should link each integration category straight to its page, without submenus', () => {
     accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
     fixture.detectChanges();
 
-    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#broker-menu-items span')).map((span: HTMLElement) =>
-      span.textContent?.trim(),
+    const categories = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('nav > a.app-sidebar__link')).map(link => [
+      link.textContent?.trim(),
+      link.getAttribute('href'),
+    ]);
+    expect(categories).toEqual([
+      ['Flows', '/'],
+      ['APIs', '/rest-apis'],
+      ['Mapper', '/mappers'],
+      ['Broker', '/broker'],
+    ]);
+    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
+      link.textContent?.trim(),
     );
-    expect(labels).toEqual(['Manage', 'Send', 'Queues & Topics']);
-
-    const sendLink: HTMLAnchorElement = fixture.nativeElement.querySelectorAll('#broker-menu-items a')[1];
-    expect(sendLink.getAttribute('href')).toBe('/broker/sender/message-sender');
+    for (const subPage of ['Manage', 'Send', 'Variables', 'Queues & Topics']) {
+      expect(labels).not.toContain(subPage);
+    }
   });
 
-  it('should show a single Queues & Topics entry instead of Queues and Topics in the broker menu', () => {
-    accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
-    fixture.detectChanges();
+  it('should keep a category highlighted on the pages that its page opens', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+    const highlighted = (url: string): string[] => {
+      currentUrl.mockReturnValue(url);
+      return comp.categories.filter(category => category.active()).map(category => category.label);
+    };
 
-    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#broker-menu-items span')).map((span: HTMLElement) =>
-      span.textContent?.trim(),
-    );
-    expect(labels).toContain('Queues & Topics');
-    expect(labels).not.toContain('Queues');
-    expect(labels).not.toContain('Topics');
+    for (const url of ['/', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
+      expect(highlighted(url)).toEqual(['Flows']);
+    }
+    for (const url of ['/rest-apis', '/rest-apis/send']) {
+      expect(highlighted(url)).toEqual(['APIs']);
+    }
+    expect(highlighted('/mappers/3/edit')).toEqual(['Mapper']);
+    for (const url of ['/broker', '/broker/sender/message-sender', '/queue', '/topic/new', '/broker/browser/message-browser']) {
+      expect(highlighted(url)).toEqual(['Broker']);
+    }
+    expect(highlighted('/admin/metrics')).toEqual([]);
   });
 
-  it('should highlight the Manage submenu item on the home route', () => {
+  it('should name a category in a tooltip instead of a label when the sidebar shows icons only', () => {
     accountService.authenticate(account);
+    layoutService.toggleCollapsed();
     fixture.detectChanges();
 
-    const flowsLink: HTMLElement = fixture.nativeElement.querySelector('#flows-menu-items a');
-    expect(flowsLink.textContent).toContain('Manage');
-    expect(flowsLink.classList.contains('active')).toBe(true);
-  });
-
-  it('should label the environment variables submenu item as Variables', () => {
-    accountService.authenticate(account);
-    fixture.detectChanges();
-
-    fixture.nativeElement.querySelector('#flows-menu').click();
-    fixture.detectChanges();
-
-    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#flows-menu-items span')).map((span: HTMLElement) =>
-      span.textContent?.trim(),
-    );
-    expect(labels).toContain('Variables');
-    expect(labels).not.toContain('Environment Variables');
-  });
-
-  it('should label the message sender submenu item as Send, for admins only as its page requires', () => {
-    const labels = (): (string | undefined)[] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#flows-menu-items span')).map((span: HTMLElement) =>
-        span.textContent?.trim(),
-      );
-
-    accountService.authenticate(account);
-    fixture.detectChanges();
-    expect(labels()).not.toContain('Send');
-
-    accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
-    fixture.detectChanges();
-    expect(labels()).toContain('Send');
-    expect(labels()).not.toContain('Test message');
-  });
-
-  it('should keep the flows submenu expanded on the Flows list route', () => {
-    expect(comp.flowsExpanded()).toBe(true);
-    expect(comp.isFlowListActive()).toBe(true);
-    expect(comp.brokerExpanded()).toBe(false);
-    expect(comp.adminExpanded()).toBe(false);
-    expect(comp.accountExpanded()).toBe(false);
+    const flows: HTMLAnchorElement = fixture.nativeElement.querySelector('#flows-menu');
+    expect(flows.getAttribute('aria-label')).toBe('Flows');
+    expect(flows.querySelector('.app-sidebar__label')).toBeNull();
   });
 
   it('should keep the manually opened menu open when the navbar is recreated', () => {
@@ -260,19 +198,11 @@ describe('Navbar Component', () => {
     fixture = TestBed.createComponent(Navbar);
     comp = fixture.componentInstance;
 
-    expect(comp.flowsExpanded()).toBe(false);
     expect(comp.adminExpanded()).toBe(true);
   });
 
   it('should collapse the other submenus when one opens', () => {
-    expect(comp.flowsExpanded()).toBe(true);
-
-    comp.toggleBroker();
-    expect(comp.flowsExpanded()).toBe(false);
-    expect(comp.brokerExpanded()).toBe(true);
-
     comp.toggleAdmin();
-    expect(comp.brokerExpanded()).toBe(false);
     expect(comp.adminExpanded()).toBe(true);
 
     comp.toggleAccount();
@@ -320,6 +250,19 @@ describe('Navbar Component', () => {
     expect(fixture.nativeElement.querySelector('#admin-menu-items a[href="/admin/docs"]')).toBeNull();
   });
 
+  it('should show the Gateway REST API below the divider, after Administration, apart from the integration categories', () => {
+    jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
+    accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+    fixture.detectChanges();
+
+    const nav: HTMLElement = fixture.nativeElement.querySelector('nav');
+    const items = Array.from<HTMLElement>(nav.children as HTMLCollectionOf<HTMLElement>).map(
+      item => item.dataset['cy'] ?? item.textContent?.trim(),
+    );
+    expect(items).toEqual(['Flows', 'APIs', 'Mapper', 'Broker', 'adminMenu', 'apiMenu']);
+    expect(nav.querySelector('[data-cy="adminMenu"]')!.classList.contains('app-sidebar__group--divided')).toBe(true);
+  });
+
   it('should show API Explorer only to admins with the api-docs profile', () => {
     jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
     accountService.authenticate(account);
@@ -346,8 +289,9 @@ describe('Navbar Component', () => {
   });
 
   it('should collapse the other submenus when API Explorer opens', () => {
+    comp.toggleAdmin();
     comp.toggleApi();
-    expect(comp.flowsExpanded()).toBe(false);
+    expect(comp.adminExpanded()).toBe(false);
     expect(comp.apiExpanded()).toBe(true);
 
     comp.toggleAdmin();
@@ -358,42 +302,17 @@ describe('Navbar Component', () => {
     accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
     fixture.detectChanges();
 
-    const flowsMenu: HTMLElement = fixture.nativeElement.querySelector('#flows-menu-items');
-    const brokerMenu: HTMLElement = fixture.nativeElement.querySelector('#broker-menu-items');
     const adminMenu: HTMLElement = fixture.nativeElement.querySelector('#admin-menu-items');
     const accountMenu: HTMLElement = fixture.nativeElement.querySelector('#account-menu-items');
 
-    expect(flowsMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(false);
-    expect(brokerMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
     expect(adminMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
     expect(accountMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
 
     fixture.nativeElement.querySelector('#admin-menu').click();
     fixture.detectChanges();
 
-    expect(flowsMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
-    expect(brokerMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
     expect(adminMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(false);
     expect(accountMenu.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
-  });
-
-  it('should have an APIs group with Manage and Send, like Flows and Broker, and no Import entry in the sidebar', () => {
-    accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
-    fixture.detectChanges();
-
-    expect(fixture.nativeElement.querySelector('#apis-menu').textContent.trim()).toBe('APIs');
-    const apiLinks = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('#apis-menu-items a')).map(link => [
-      link.textContent?.trim(),
-      link.getAttribute('href'),
-    ]);
-    expect(apiLinks).toEqual([
-      ['Manage', '/rest-apis'],
-      ['Send', '/rest-apis/send'],
-    ]);
-    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
-      link.textContent?.trim(),
-    );
-    expect(labels).not.toContain('Import');
   });
 
   it('should show every signed-in user the Upgrade to Fluxygen link', () => {

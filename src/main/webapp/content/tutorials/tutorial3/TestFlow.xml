@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- TestFlow, as Tutorial 1 builds it: it moves files from @{messages}/in to @{messages}/out. Import it on Flows > Manage when your Gateway doesn't have it. -->
+<!-- TestFlow, as Tutorial 1 builds it: it moves files from @{messages}/in to @{messages}/out. Import it on the Flows page when your Gateway doesn't have it. -->
 <dil>
   <integrations>
     <integration>

@@ -97,6 +97,7 @@
                   placeholder="/{id}"
                   [ngModel]="draft.path"
                   (ngModelChange)="onPathChange($event)"
+                  (blur)="tidyDraftPath()"
                 />
               </div>
             </div>

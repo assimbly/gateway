@@ -47,16 +47,26 @@
   },
   {
     "id": "tutorial5",
+    "wiki": "tutorial6-mapping-data",
+    "title": "Tutorial 5: Mapping data",
+    "minutes": 10,
+    "track": "Connect systems",
+    "fixtures": {
+      "TestFlow": "TestFlow.xml"
+    }
+  },
+  {
+    "id": "tutorial6",
     "wiki": "tutorial6-create-a-new-broker",
-    "title": "Tutorial 5: Manage the broker",
+    "title": "Tutorial 6: Manage the broker",
     "minutes": 10,
     "track": "Messaging",
     "fixtures": {}
   },
   {
-    "id": "tutorial6",
+    "id": "tutorial7",
     "wiki": "tutorial6-message-queueing",
-    "title": "Tutorial 6: Message Queueing",
+    "title": "Tutorial 7: Message Queueing",
     "minutes": 15,
     "track": "Messaging",
     "fixtures": {
@@ -64,35 +74,35 @@
     }
   },
   {
-    "id": "tutorial7",
+    "id": "advanced1",
     "wiki": "tutorial6-simple-route",
-    "title": "Tutorial 7: Create a simple route",
+    "title": "Advanced tutorial 1: Create a simple route",
     "minutes": 10,
-    "track": "For Camel developers",
+    "track": "Advanced",
     "fixtures": {}
   },
   {
-    "id": "tutorial8",
+    "id": "advanced2",
     "wiki": "tutorial6-routes-with-split",
-    "title": "Tutorial 8: A route with queues and a split",
+    "title": "Advanced tutorial 2: A route with queues and a split",
     "minutes": 15,
-    "track": "For Camel developers",
+    "track": "Advanced",
     "fixtures": {}
   },
   {
-    "id": "tutorial9",
+    "id": "advanced3",
     "wiki": "tutorial6-running-scripts",
-    "title": "Tutorial 9: Running scripts",
+    "title": "Advanced tutorial 3: Running scripts",
     "minutes": 10,
-    "track": "For Camel developers",
+    "track": "Advanced",
     "fixtures": {}
   },
   {
-    "id": "tutorial10",
+    "id": "advanced4",
     "wiki": "tutorial6-using-the-api",
-    "title": "Tutorial 10: Using the API",
+    "title": "Advanced tutorial 4: Using the API",
     "minutes": 5,
-    "track": "Automation",
+    "track": "Advanced",
     "fixtures": {}
   }
 ]

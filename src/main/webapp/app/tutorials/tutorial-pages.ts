@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpContext } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
 import { Router, UrlTree } from '@angular/router';
@@ -11,6 +12,16 @@ import { FlowService } from 'app/entities/flow/flow.service';
 /** A Flow or API the user hasn't made yet is an answer, not an error to show. */
 const QUIET = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 
+/** The routes the tutorials send the user to, by the name the user knows them by. */
+const ROUTE_NAMES: Record<string, string> = {
+  '/': 'Flows',
+  '/rest-apis': 'APIs',
+  '/rest-apis/new': 'new API',
+  '/mappers': 'Mapper',
+  '/broker': 'Broker',
+  '/queue': 'Queues',
+};
+
 /**
  * The page a Show me button points into, as the tutorial names it after its selector, in
  * `<!-- show: selector @ page -->`:
@@ -22,6 +33,7 @@ const QUIET = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 @Service()
 export class TutorialPages {
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
   private readonly flowService = inject(FlowService);
   private readonly apiService = inject(ApiService);
 
@@ -58,10 +70,25 @@ export class TutorialPages {
     return of(undefined);
   }
 
-  /** Whether the user is on that page already, whatever its query, such as the Design or Test view of an editor. */
+  /**
+   * Whether the user is on that page already, whatever its query, such as the Design or Test view of an editor. The
+   * address bar says so, not the router: an editor that saved a new Flow puts the Flow's id in the address itself.
+   */
   isCurrent(url: UrlTree): boolean {
-    return pathOf(this.router.parseUrl(this.router.url)) === pathOf(url);
+    return pathOf(this.router.parseUrl(this.location.path())) === pathOf(url);
   }
+}
+
+/**
+ * What the user calls a page: the name of its Flow or API, as in `flow:TestFlow:test`, or of a route the tutorials
+ * use. Undefined for a page without a name.
+ */
+export function pageName(page: string): string | undefined {
+  if (page.startsWith('/')) {
+    return ROUTE_NAMES[page];
+  }
+  const [kind, name] = page.split(':');
+  return (kind === 'flow' || kind === 'api') && name ? name : undefined;
 }
 
 function pathOf(url: UrlTree): string {

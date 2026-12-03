@@ -51,32 +51,40 @@ describe('LayoutService', () => {
     it('collapses the other menus when a later route moves to another section', () => {
       const service = TestBed.inject(LayoutService);
 
-      service.syncMenuExpansion({ flows: true, apis: false, mapper: false, broker: false, api: false, admin: false, account: false });
-      service.syncMenuExpansion({ flows: false, apis: false, mapper: false, broker: true, api: false, admin: false, account: false });
+      service.syncMenuExpansion({ api: true, admin: false, account: false });
+      service.syncMenuExpansion({ api: false, admin: true, account: false });
 
-      expect(service.flowsExpanded()).toBe(false);
-      expect(service.brokerExpanded()).toBe(true);
-      expect(service.adminExpanded()).toBe(false);
+      expect(service.apiExpanded()).toBe(false);
+      expect(service.adminExpanded()).toBe(true);
       expect(service.accountExpanded()).toBe(false);
     });
 
-    it('keeps a manually opened menu when the route stays in the same section', () => {
+    it('closes the open menu when the route leaves it for a page outside every menu, such as Flows', () => {
       const service = TestBed.inject(LayoutService);
 
-      service.syncMenuExpansion({ flows: true, apis: false, mapper: false, broker: false, api: false, admin: false, account: false });
-      service.toggleMenu('admin');
-      service.syncMenuExpansion({ flows: true, apis: false, mapper: false, broker: false, api: false, admin: false, account: false });
+      service.syncMenuExpansion({ api: false, admin: true, account: false });
+      expect(service.adminExpanded()).toBe(true);
 
-      expect(service.flowsExpanded()).toBe(false);
+      service.syncMenuExpansion({ api: false, admin: false, account: false });
+      expect(service.adminExpanded()).toBe(false);
+    });
+
+    it('keeps a manually opened menu while the route stays outside every menu', () => {
+      const service = TestBed.inject(LayoutService);
+
+      service.syncMenuExpansion({ api: false, admin: false, account: false });
+      service.toggleMenu('admin');
+      service.syncMenuExpansion({ api: false, admin: false, account: false });
+
       expect(service.adminExpanded()).toBe(true);
     });
 
     it('opens one menu at a time and closes the open one when toggled again', () => {
       const service = TestBed.inject(LayoutService);
 
-      service.toggleMenu('broker');
+      service.toggleMenu('api');
       service.toggleMenu('admin');
-      expect(service.brokerExpanded()).toBe(false);
+      expect(service.apiExpanded()).toBe(false);
       expect(service.adminExpanded()).toBe(true);
 
       service.toggleMenu('admin');

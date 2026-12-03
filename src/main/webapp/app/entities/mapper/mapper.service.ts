@@ -16,8 +16,8 @@ export class MapperService {
   private readonly resourceUrl = `${serverApiUrl}api/mappers`;
   private readonly previewUrl = `${serverApiUrl}api/mapper/preview`;
 
-  query(): Observable<IDataMapping[]> {
-    return this.http.get<IDataMapping[]>(this.resourceUrl);
+  query(context?: HttpContext): Observable<IDataMapping[]> {
+    return this.http.get<IDataMapping[]>(this.resourceUrl, { context });
   }
 
   find(id: number): Observable<IDataMapping> {
