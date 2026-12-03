@@ -115,6 +115,9 @@ Thumbs.db
 # Folder config file
 Desktop.ini
 
+# File that a "> nul" redirect leaves behind in Git Bash; git add fails on it
+nul
+
 ######################
 # Mac OSX
 ######################
