@@ -129,7 +129,7 @@
     "globals": "17.14.0",
     "husky": "9.1.7",
     "jest": "30.5.2",
-    "jest-date-mock": "1.0.11",
+    "jest-date-mock": "1.0.10",
     "jest-environment-jsdom": "30.5.2",
     "jest-junit": "17.0.0",
     "jest-preset-angular": "17.0.3",
