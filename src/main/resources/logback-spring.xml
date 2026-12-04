@@ -71,6 +71,8 @@
 
     <!-- Silence compact notation WARN messages from YAML DSL -->
     <logger name="org.apache.camel.dsl.yaml.common.YamlDeserializerBase" level="ERROR" />
+    <!-- The Smooks 1.7.1 jars (smooksnoxml) list Camel 2 type converters that Camel 4 skips; users can't act on the warning -->
+    <logger name="org.apache.camel.impl.converter.DefaultTypeConverter" level="ERROR" />
 
     <springProperty name="log.level" source="logging.level.root" defaultValue="INFO" />
 

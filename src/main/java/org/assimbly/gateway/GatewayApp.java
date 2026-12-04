@@ -3,6 +3,7 @@ package org.assimbly.gateway;
 import jakarta.annotation.PostConstruct;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
+import java.lang.reflect.Field;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.nio.file.Files;
@@ -78,6 +79,8 @@ public class GatewayApp {
      * @param args the command line arguments
      */
     public static void main(String[] args) {
+        markUnsafeWarningShown();
+
         boolean startApplication = CommandsUtil.parseParameters(args);
 
         if (startApplication) {
@@ -108,6 +111,22 @@ public class GatewayApp {
                 tray.running(localUrl);
             }
             openBrowserIfEnabled(env, localUrl);
+        }
+    }
+
+    /**
+     * Ehcache 3 still calls sun.misc.Unsafe (reported upstream, no fixed release yet). The launchers pass
+     * --sun-misc-unsafe-memory-access=allow, but a plain `java -jar` can't, and users can't act on the JDK's
+     * deprecation warning. Marking that one-time warning as already shown keeps it out of the log;
+     * --sun-misc-unsafe-memory-access=debug still reports every call.
+     */
+    private static void markUnsafeWarningShown() {
+        try {
+            Field warned = Class.forName("sun.misc.Unsafe").getDeclaredField("memoryAccessWarned");
+            warned.setAccessible(true);
+            warned.setBoolean(null, true);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            log.debug("Could not mark the sun.misc.Unsafe warning as shown: {}", e.toString());
         }
     }
 

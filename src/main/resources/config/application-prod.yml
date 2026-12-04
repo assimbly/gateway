@@ -48,7 +48,6 @@ spring:
       minimum-idle: 0
       connection-init-sql: SET WRITE_DELAY 0
   jpa:
-    database: H2
     show-sql: false
     properties:
       hibernate.connection.provider_disables_autocommit: true
@@ -155,4 +154,3 @@ springdoc:
 application:
   gateway:
     cache: true
-
