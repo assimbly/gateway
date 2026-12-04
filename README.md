@@ -20,6 +20,15 @@ on a canvas, without writing code. Powered by [Apache Camel](https://camel.apach
 - **Tutorials inside the Gateway**: learn by doing, with each step checked for you.
 - **Secure by default**: its own keys on first start, encrypted secrets, no open registration.
 
+## When to use Assimbly
+
+Apache Camel is usually used as a library inside **Spring Boot**, **Quarkus**, or **Camel Main**. Assimbly turns it into
+a ready-to-run integration server:
+
+- **Use Assimbly** when you want to build, test, and operate multiple Flows, REST APIs, and ActiveMQ queues from one
+  server — without coding and redeploying a new app for every integration.
+- **Use Spring Boot, Quarkus, or Camel Main** when you want code-first Java microservices managed through Git and CI/CD.
+
 ## Quick start
 
 1. **Download and click (Windows & Mac — no Java install needed)**:
