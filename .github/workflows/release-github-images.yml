@@ -120,12 +120,21 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GHCR_TOKEN }}
           # build.gradle reads GITHUB_ACTOR/GITHUB_TOKEN to resolve dependencies from maven.pkg.github.com
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # Pushes to ghcr.io sometimes fail with "blob unknown to registry" and then succeed on a retry
+        # (https://github.com/GoogleContainerTools/jib/issues/4301). Retries skip 'clean', so jib only pushes what is missing.
         run: |
-          ./gradlew clean bootJar jib \
-            -Djib.to.image="ghcr.io/assimbly/${IMAGE}:${VERSION_TAG}" \
-            -Djib.from.platforms=linux/amd64,linux/arm64 \
-            -Djib.container.format=Docker \
-            -Djib.container.user=root \
-            -Djib.to.auth.username="$REGISTRY_USER" \
-            -Djib.to.auth.password="$REGISTRY_TOKEN" \
-            -Papi-docs -Pprod -Pfull "-P${MODULE}"
+          tasks="clean bootJar jib"
+          for attempt in 1 2 3; do
+            ./gradlew $tasks \
+              -Djib.to.image="ghcr.io/assimbly/${IMAGE}:${VERSION_TAG}" \
+              -Djib.from.platforms=linux/amd64,linux/arm64 \
+              -Djib.container.format=Docker \
+              -Djib.container.user=root \
+              -Djib.to.auth.username="$REGISTRY_USER" \
+              -Djib.to.auth.password="$REGISTRY_TOKEN" \
+              -Papi-docs -Pprod -Pfull "-P${MODULE}" && exit 0
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            echo "::warning::Build or push failed (attempt ${attempt}/3), retrying in 30 seconds"
+            sleep 30
+            tasks="bootJar jib"
+          done
