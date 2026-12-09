@@ -421,7 +421,8 @@ public class ExportXML {
         if (confOptions != null && !confOptions.isEmpty()) {
             Element options = setElement("options", null, step);
 
-            String[] confOptionsSplitted = confOptions.split("&");
+            // Only an & before the next key= starts an option, so a value may contain &, as parseOptions in step-form.ts reads it
+            String[] confOptionsSplitted = confOptions.split("&(?=[^=&]+=)");
 
             for (String confOption : confOptionsSplitted) {
                 String confOptionKey = confOption.split("=")[0];

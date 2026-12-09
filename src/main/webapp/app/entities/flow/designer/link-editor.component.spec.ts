@@ -55,6 +55,16 @@ describe('Branch panel', () => {
     expect(choices('condition-language')[0]).toBe('Not set');
   });
 
+  it('offers the languages a Split cuts a message by', () => {
+    const offered = [...select('condition-language').options].map(option => [option.value, option.textContent?.trim()]);
+    expect(offered).toEqual(
+      expect.arrayContaining([
+        ['tokenize', 'Separator text'],
+        ['xtokenize', 'XML element path'],
+      ]),
+    );
+  });
+
   it('still saves the ids Camel knows, not the names shown', () => {
     const changed = jest.fn();
     fixture.componentInstance.linkChange.subscribe(changed);
