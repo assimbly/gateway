@@ -59,8 +59,9 @@ export function newStepFor(editor: string, stepType?: StepType): Step {
 }
 
 /**
- * The Options in a Step's options string (`key=value&key=value`). A value may hold `&` and `=`: only an `&` followed by
- * a key and `=` starts the next Option. A part without `=` gives an Option without key and value.
+ * The Options in a Step's options string (`key=value&key=value`). Only an `&` followed by a key and `=` starts the next
+ * Option, and a value keeps its own `&` as `%26` (see encodeOptionValue), so a value may hold any text. A part without
+ * `=` gives an Option without key and value.
  */
 export function parseOptions(options: string): Option[] {
   const parts = options.includes('&') ? options.split(/&(?=[^=&]+=)/) : [options];
@@ -69,6 +70,19 @@ export function parseOptions(options: string): Option[] {
       return new Option(null!, null!);
     }
     const [key, ...value] = part.split('=');
-    return new Option(key, value.join('='));
+    return new Option(key, decodeOptionValue(value.join('=')));
   });
+}
+
+/**
+ * An Option's value as the options string keeps it: `&` as `%26`, so it can't be read as the start of the next Option.
+ * A value that holds the text `%25` or `%26` itself gets that `%` written as `%25`. Anything else stays as it is, so
+ * values saved before this rule read the same. The export and import follow the same rule (ExportXML.java).
+ */
+export function encodeOptionValue(value: string): string {
+  return value.replaceAll('%25', '%2525').replaceAll('%26', '%2526').replaceAll('&', '%26');
+}
+
+function decodeOptionValue(value: string): string {
+  return value.replaceAll('%26', '&').replaceAll('%25', '%');
 }

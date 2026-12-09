@@ -9,6 +9,7 @@ import { EditResult, loadFlowGraph } from '../designer/flow-graph';
 import { FlowGraphHistory } from '../designer/flow-graph-history';
 import { StepRun } from '../test/flow-test-run';
 import { FlowEditorEsbComponent } from './flow-editor-esb.component';
+import { Option, optionForm, parseOptions } from './step-form';
 
 describe('Flow editor Connection of a Step', () => {
   function stepForm(connection: number | null): FormGroup {
@@ -98,6 +99,19 @@ describe('Flow editor integer Options', () => {
     component.checkForm();
 
     expect(component.savingFlowFailed).toBeFalsy();
+  });
+});
+
+describe('Flow editor Option values', () => {
+  it('stores an & in a value so that it stays part of that value', () => {
+    const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
+    const step = Object.assign(new Step(7, StepType.ACTION), { options: '' });
+    const rows = new FormArray([optionForm('expression', 'a=1&b=2'), optionForm('language', 'simple')]);
+
+    component.setStepOptions([new Option(), new Option()], step, rows);
+
+    expect(step.options).toBe('expression=a=1%26b=2&language=simple');
+    expect(parseOptions(step.options).map(option => option.value)).toEqual(['a=1&b=2', 'simple']);
   });
 });
 

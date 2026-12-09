@@ -311,7 +311,7 @@ public class ImportXMLFlows {
 
         for (Map.Entry<String, String> entry : optionsMap.entrySet()) {
             String key = entry.getKey();
-            String value = entry.getValue();
+            String value = ExportXML.encodeOptionValue(entry.getValue());
 
             if (!options.isEmpty()) {
                 options.append('&').append(key).append('=').append(value);

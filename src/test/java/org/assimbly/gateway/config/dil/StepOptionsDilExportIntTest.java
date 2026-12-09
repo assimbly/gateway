@@ -13,6 +13,7 @@ import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathFactory;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.exporting.Export;
+import org.assimbly.gateway.config.importing.Import;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Step;
@@ -43,6 +44,9 @@ class StepOptionsDilExportIntTest {
 
     @Autowired
     private Export dilExport;
+
+    @Autowired
+    private Import dilImport;
 
     @Autowired
     private IntegrationRepository integrationRepository;
@@ -82,6 +86,36 @@ class StepOptionsDilExportIntTest {
         assertThat(options(export(flow))).containsExactly(Map.entry("key", "value"), Map.entry("key2", "value2"));
     }
 
+    @Test
+    void anEscapedAmpersandIsExportedAsTheAmpersandItStandsFor() throws Exception {
+        Flow flow = flow("EscapedFlow");
+        action(flow, "setbody", "expression=a=1%26b=2 at 100%2525&language=simple");
+
+        assertThat(options(export(flow))).containsExactly(Map.entry("expression", "a=1&b=2 at 100%25"), Map.entry("language", "simple"));
+    }
+
+    @Test
+    void aValueWithAnAmpersandComesBackAsItWasStored() throws Exception {
+        Flow flow = flow("RoundTripFlow");
+        action(flow, "setbody", "expression=a=1%26b=2&language=simple");
+        String xml = exportXml(flow);
+
+        flowRepository.delete(flow);
+        flowRepository.flush();
+        dilImport.convertConfigurationToDB(integration.getId(), "application/xml", xml);
+
+        Step imported = flowRepository
+            .findByName("RoundTripFlow")
+            .orElseThrow()
+            .getSteps()
+            .stream()
+            .filter(step -> step.getStepType() == StepType.ACTION)
+            .findFirst()
+            .orElseThrow();
+        // The import doesn't keep the order of a Step's options
+        assertThat(imported.getOptions().split("&")).containsExactlyInAnyOrder("expression=a=1%26b=2", "language=simple");
+    }
+
     private Flow flow(String name) {
         Flow flow = new Flow();
         flow.setName(name);
@@ -104,11 +138,14 @@ class StepOptionsDilExportIntTest {
         stepRepository.save(step);
     }
 
+    private String exportXml(Flow flow) throws Exception {
+        return dilExport.convertDBToFlowConfiguration(flow.getId(), "application/xml", false);
+    }
+
     private Document export(Flow flow) throws Exception {
-        String xml = dilExport.convertDBToFlowConfiguration(flow.getId(), "application/xml", false);
         return DocumentBuilderFactory.newInstance()
             .newDocumentBuilder()
-            .parse(new InputSource(new StringReader(xml)));
+            .parse(new InputSource(new StringReader(exportXml(flow))));
     }
 
     /** The action's options in order, as element name and text, so a split value shows up as extra elements. */

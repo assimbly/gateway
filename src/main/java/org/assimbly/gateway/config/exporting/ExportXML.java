@@ -452,7 +452,7 @@ public class ExportXML {
 
             for (String confOption : confOptionsSplitted) {
                 String confOptionKey = confOption.split("=")[0];
-                String confOptionValue = StringUtils.substringAfter(confOption, "=");
+                String confOptionValue = decodeOptionValue(StringUtils.substringAfter(confOption, "="));
 
                 setElement(confOptionKey, confOptionValue, options);
             }
@@ -485,6 +485,20 @@ public class ExportXML {
             componentType != null &&
             CONTENT_STEPS.contains(componentType.toLowerCase(Locale.ROOT))
         );
+    }
+
+    /**
+     * An option's value as a Step's options keep it: {@code &} as {@code %26}, so it can't be read as the start of the
+     * next option. A value that holds the text {@code %25} or {@code %26} itself gets that {@code %} written as
+     * {@code %25}. Anything else stays as it is, so values saved before this rule read the same. The step form follows
+     * the same rule (step-form.ts).
+     */
+    public static String encodeOptionValue(String value) {
+        return value.replace("%25", "%2525").replace("%26", "%2526").replace("&", "%26");
+    }
+
+    public static String decodeOptionValue(String value) {
+        return value.replace("%26", "&").replace("%25", "%");
     }
 
     /** In a Handler Flow, a setmessage Sink without a message of its own is a Response. */
