@@ -30,8 +30,7 @@ export const SCRIPT_LANGUAGES: readonly ScriptLanguageInfo[] = [
     value: 'jslt',
     label: 'JSLT',
     starter: '{\n  "message": "Hello world"\n}',
-    hint:
-      'Transforms the JSON body into the result: . is the incoming JSON and .name one of its fields. Give the Source a JSON body, or put a script before it that makes one.',
+    hint: 'Transforms the JSON body into the result: . is the incoming JSON and .name one of its fields. Give the Source a JSON body, or put a script before it that makes one.',
   },
   { value: 'python', label: 'Python', starter: `f"Hello {body or 'world'}"`, hint: BODY_AND_HEADERS },
   {
@@ -50,12 +49,51 @@ export const SCRIPT_LANGUAGES: readonly ScriptLanguageInfo[] = [
       '  </xsl:template>',
       '</xsl:stylesheet>',
     ].join('\n'),
-    hint:
-      'Transforms the XML body with this stylesheet; its output becomes the new message body. Give the Source an XML body, or put a script before it that makes one.',
+    hint: 'Transforms the XML body with this stylesheet; its output becomes the new message body. Give the Source an XML body, or put a script before it that makes one.',
   },
 ];
 
 export const DEFAULT_SCRIPT_LANGUAGE: string = 'groovy';
+
+/** A Step whose Kamelet reads its path as a resource, so the Step can hold its script, stylesheet, template or schema. */
+export interface ContentStepInfo {
+  /** The Step's componentType. */
+  readonly value: string;
+  /** What its content is called, such as Stylesheet. */
+  readonly label: string;
+  /** The CodeMirror mode the content is shown in. */
+  readonly mode: string;
+  /** Whether a location such as file: or https: works too; the Groovy sandbox only looks up ref:. */
+  readonly takesLocation: boolean;
+}
+
+// The backend keeps the same list as ExportXML.CONTENT_STEPS.
+export const CONTENT_STEPS: readonly ContentStepInfo[] = [
+  { value: 'groovy', label: 'Script', mode: 'text/x-groovy', takesLocation: false },
+  { value: 'xslt', label: 'Stylesheet', mode: 'application/xml', takesLocation: true },
+  { value: 'jolt', label: 'Specification', mode: 'application/json', takesLocation: true },
+  { value: 'jslt', label: 'Stylesheet', mode: 'text', takesLocation: true },
+  { value: 'jsonata', label: 'Expression', mode: 'javascript', takesLocation: true },
+  { value: 'velocity', label: 'Template', mode: 'text', takesLocation: true },
+  { value: 'mustache', label: 'Template', mode: 'text', takesLocation: true },
+  { value: 'schematron', label: 'Schema', mode: 'application/xml', takesLocation: true },
+  { value: 'xmlvalidator', label: 'Schema', mode: 'application/xml', takesLocation: true },
+  { value: 'jsonvalidator', label: 'Schema', mode: 'application/json', takesLocation: true },
+];
+
+const LOCATION_PREFIXES: readonly string[] = ['ref:', 'bean:', 'classpath:', 'file:', 'http:', 'https:'];
+
+/** The content Step a component is; undefined for any other component. */
+export function contentStep(componentType: string | null | undefined): ContentStepInfo | undefined {
+  const value = (componentType ?? '').toLowerCase();
+  return CONTENT_STEPS.find(info => info.value === value);
+}
+
+/** Whether a content Step's path says where its content is; anything else is the content itself. */
+export function isContentLocation(path: string | null | undefined): boolean {
+  const text = (path ?? '').trimStart().toLowerCase();
+  return LOCATION_PREFIXES.some(prefix => text.startsWith(prefix));
+}
 
 /** A new Script Flow's Source: the starter, with a body the starter script greets. */
 export const SCRIPT_STARTER_SOURCE = { ...STARTER_SOURCE, options: 'body=world' } as const;
@@ -102,7 +140,7 @@ export function scriptEditorMode(language: string | null | undefined): string {
     case 'xslt':
       return 'application/xml';
     default:
-      return 'text';
+      return contentStep(language)?.mode ?? 'text';
   }
 }
 

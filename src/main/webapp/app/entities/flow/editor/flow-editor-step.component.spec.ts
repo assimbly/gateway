@@ -259,6 +259,42 @@ describe('Flow editor Component Step', () => {
     expect(field().querySelector('#field_uri_syntax_1')).toBeNull();
   });
 
+  describe('a content Step', () => {
+    function contentField(): HTMLElement | null {
+      return fixture.nativeElement.querySelector('ngx-codemirror')?.closest('.step-field') ?? null;
+    }
+
+    it('edits a Groovy Action’s script in a code editor instead of the Path', () => {
+      render('groovy', '', []);
+
+      expect(pathField()).toBeNull();
+      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Script');
+      expect(contentField()?.querySelector('.step-field__hint')?.textContent).not.toContain('file:');
+    });
+
+    it('names an XSLT Action’s content and says a location works too', () => {
+      render('xslt', 'xslt:resourceUri', []);
+
+      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Stylesheet');
+      expect(contentField()?.querySelector('.step-field__hint')?.textContent).toContain('file:');
+    });
+
+    it('keeps the Path for a File Action', () => {
+      render('file', 'file:directoryName', []);
+
+      expect(pathField()).not.toBeNull();
+      expect(contentField()).toBeNull();
+    });
+
+    it('keeps the Path in a Script Flow, whose own Scripts have their editor', () => {
+      render('xslt', 'xslt:resourceUri', []);
+      fixture.componentRef.setInput('activeEditor', 'script');
+      fixture.detectChanges();
+
+      expect(pathField()).not.toBeNull();
+    });
+  });
+
   it('offers the Common Options first, the others once asked for or searched, and always the Option a row holds', () => {
     render('file', 'file:directoryName', [
       { key: 'bufferSize', value: '1' },

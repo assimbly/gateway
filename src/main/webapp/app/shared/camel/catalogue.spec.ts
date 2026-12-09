@@ -145,6 +145,7 @@ describe('Camel catalogue', () => {
       ['xmlvalidator', MESSAGE_ACTION],
       ['simplevalidator', MESSAGE_ACTION],
       ['jactl', MESSAGE_ACTION],
+      ['groovy', MESSAGE_ACTION],
       ['aggregate', MESSAGE_ACTION],
       ['repeater', SOURCE],
       ['counter', SOURCE],

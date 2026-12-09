@@ -118,13 +118,17 @@
           } @else if (shownName(step); as name) {
             <div
               class="flow-step-caption flow-step-name"
-              [title]="step.uri ? name + ' — ' + step.uri : name"
+              [title]="uriTitle(step) ? name + ' — ' + uriTitle(step) : name"
               (dblclick)="!readOnly() && editName(step.key); $event.stopPropagation()"
             >
               {{ name }}
             </div>
           } @else if (caption(step); as path) {
-            <div class="flow-step-caption" [title]="step.uri" (dblclick)="!readOnly() && editName(step.key); $event.stopPropagation()">
+            <div
+              class="flow-step-caption"
+              [title]="uriTitle(step)"
+              (dblclick)="!readOnly() && editName(step.key); $event.stopPropagation()"
+            >
               {{ path }}
             </div>
           }

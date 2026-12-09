@@ -1,11 +1,15 @@
 import { StepType } from 'app/shared/model/step.model';
 
 import {
+  CONTENT_STEPS,
   SCRIPT_LANGUAGES,
   SCRIPT_STARTER_SOURCE,
+  contentStep,
   defaultResultLogStep,
+  isContentLocation,
   isStarterScript,
   nextSchedulerName,
+  scriptEditorMode,
   scriptFlowSummary,
   scriptHint,
   scriptTrialError,
@@ -56,6 +60,47 @@ describe('Script Flow', () => {
       componentType: 'log',
       uri: '',
       options: 'showBody=true',
+    });
+  });
+
+  describe('content Steps', () => {
+    it('names what each content Step holds', () => {
+      expect(CONTENT_STEPS.map(step => [step.value, step.label])).toEqual([
+        ['groovy', 'Script'],
+        ['xslt', 'Stylesheet'],
+        ['jolt', 'Specification'],
+        ['jslt', 'Stylesheet'],
+        ['jsonata', 'Expression'],
+        ['velocity', 'Template'],
+        ['mustache', 'Template'],
+        ['schematron', 'Schema'],
+        ['xmlvalidator', 'Schema'],
+        ['jsonvalidator', 'Schema'],
+      ]);
+    });
+
+    it('finds a content Step whatever its case, and no other component', () => {
+      expect(contentStep('XSLT')?.label).toBe('Stylesheet');
+      expect(contentStep('file')).toBeUndefined();
+      expect(contentStep(undefined)).toBeUndefined();
+    });
+
+    it('shows each content in a mode the editor has', () => {
+      expect(scriptEditorMode('xmlvalidator')).toBe('application/xml');
+      expect(scriptEditorMode('jsonvalidator')).toBe('application/json');
+      expect(scriptEditorMode('velocity')).toBe('text');
+    });
+
+    it('reads a path with a known scheme as a location', () => {
+      ['ref:order', 'bean:order', 'classpath:order.xsl', 'file:/data/order.xsl', 'http://example.com/a', ' HTTPS://example.com/a'].forEach(
+        path => expect(isContentLocation(path)).toBe(true),
+      );
+    });
+
+    it('reads anything else as the content itself', () => {
+      ['order.xsl', '<xsl:stylesheet version="3.0"/>', "'Hello ' + body", 'files: none', ''].forEach(path =>
+        expect(isContentLocation(path)).toBe(false),
+      );
     });
   });
 

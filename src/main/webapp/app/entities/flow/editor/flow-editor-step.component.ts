@@ -74,7 +74,16 @@ import { KnownVariable, VariableKeysService } from 'app/entities/environment-var
 import { isRouteStep, missingRouteFields } from './route-step';
 import { Subscription } from 'rxjs';
 import { FlowService } from '../flow.service';
-import { ScriptLanguageInfo, ScriptTrial, isStarterScript, scriptEditorMode, scriptHint, starterScript } from './script-flow';
+import {
+  ContentStepInfo,
+  ScriptLanguageInfo,
+  ScriptTrial,
+  contentStep,
+  isStarterScript,
+  scriptEditorMode,
+  scriptHint,
+  starterScript,
+} from './script-flow';
 
 import 'codemirror/mode/javascript/javascript';
 import 'codemirror/mode/groovy/groovy';
@@ -848,6 +857,23 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
       step.componentType = split.componentType;
       this.schemeChange.emit({ step: step, index: this.index() });
     }
+  }
+
+  /** An Action or Sink of a Visual Flow that can hold its script, stylesheet, template or schema; it gets a code editor. */
+  get contentStep(): ContentStepInfo | undefined {
+    const visual = (this.stepType === 'ACTION' || this.stepType === 'SINK') && this.activeEditor() !== 'script';
+    return visual ? contentStep(this.componentType) : undefined;
+  }
+
+  get contentHint(): string {
+    const content = this.contentStep;
+    if (!content) {
+      return '';
+    }
+    const what = content.label.toLowerCase();
+    return content.takesLocation
+      ? `Type the ${what} here, or its location, such as file:/path/to/it or https://host/path.`
+      : `Type the ${what} here.`;
   }
 
   /** How a script in the chosen language reads the message. */
