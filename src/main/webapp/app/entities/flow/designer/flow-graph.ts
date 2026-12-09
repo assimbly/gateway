@@ -827,6 +827,9 @@ export const COMPONENTS_WITH_CONNECTION: readonly string[] = [
   'sql',
   'ibmmq',
   'spring-rabbitmq',
+  'queue',
+  'rabbitmq',
+  'rabbitmqenrich',
 ];
 
 export function needsConnection(componentType: string | undefined): boolean {

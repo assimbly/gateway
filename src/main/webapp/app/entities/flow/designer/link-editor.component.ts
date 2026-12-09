@@ -38,6 +38,9 @@ export class LinkEditorComponent {
     { value: 'xpath', label: 'XPath' },
     { value: 'groovy', label: 'Groovy' },
     { value: 'javascript', label: 'JavaScript' },
+    // A Split cuts the message at each occurrence of the Condition text, or around each XML element the path finds.
+    { value: 'tokenize', label: 'Separator text' },
+    { value: 'xtokenize', label: 'XML element path' },
   ];
   readonly transports = [
     { value: 'sync', label: 'Direct' },

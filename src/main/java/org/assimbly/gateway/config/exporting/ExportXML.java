@@ -38,6 +38,26 @@ public class ExportXML {
 
     private final Logger log = LoggerFactory.getLogger(ExportXML.class);
 
+    /**
+     * The components whose Kamelet reads its path as a resource, so an Action or Sink of a Visual Flow may hold its
+     * script, stylesheet, template or schema in its uri. The import reads them back; the editor has its own copy in
+     * script-flow.ts.
+     */
+    public static final Set<String> CONTENT_STEPS = Set.of(
+        "groovy",
+        "xslt",
+        "jolt",
+        "jslt",
+        "jsonata",
+        "velocity",
+        "mustache",
+        "schematron",
+        "xmlvalidator",
+        "jsonvalidator"
+    );
+
+    private static final String[] LOCATION_PREFIXES = { "ref:", "bean:", "classpath:", "file:", "http:", "https:" };
+
     private final ApplicationProperties applicationProperties;
 
     @Autowired
@@ -411,6 +431,12 @@ public class ExportXML {
             } else {
                 confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
             }
+        } else if (holdsContent(stepDB) && !"script".equalsIgnoreCase(flowTypeAsString)) {
+            // A Script Flow's Sink has a one-line Path, not content. The runtime binds resources in one registry for
+            // all Flows; Step ids are unique across them.
+            String resourceId = "resource-" + confId;
+            addResource(resourceId, stepDB.getName(), confUri);
+            confUri = confComponentType.toLowerCase(Locale.ROOT) + ":ref:" + resourceId;
         } else {
             confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
         }
@@ -421,11 +447,12 @@ public class ExportXML {
         if (confOptions != null && !confOptions.isEmpty()) {
             Element options = setElement("options", null, step);
 
-            String[] confOptionsSplitted = confOptions.split("&");
+            // Only an & before the next key= starts an option, so a value may contain &, as parseOptions in step-form.ts reads it
+            String[] confOptionsSplitted = confOptions.split("&(?=[^=&]+=)");
 
             for (String confOption : confOptionsSplitted) {
                 String confOptionKey = confOption.split("=")[0];
-                String confOptionValue = StringUtils.substringAfter(confOption, "=");
+                String confOptionValue = decodeOptionValue(StringUtils.substringAfter(confOption, "="));
 
                 setElement(confOptionKey, confOptionValue, options);
             }
@@ -438,6 +465,40 @@ public class ExportXML {
         }
 
         setLinks(stepDB, step);
+    }
+
+    /** Whether an Action or Sink holds its content in its uri; a path such as file: or ref: says where the content is. */
+    private static boolean holdsContent(Step stepDB) {
+        String uri = stepDB.getUri();
+        return (
+            isContentStep(stepDB.getStepType(), stepDB.getComponentType()) &&
+            uri != null &&
+            !uri.isBlank() &&
+            !StringUtils.startsWithAny(uri.stripLeading().toLowerCase(Locale.ROOT), LOCATION_PREFIXES)
+        );
+    }
+
+    /** Whether a Step is an Action or Sink of a content component; a Script Flow's Scripts are of type script. */
+    public static boolean isContentStep(StepType stepType, String componentType) {
+        return (
+            (stepType == StepType.ACTION || stepType == StepType.SINK) &&
+            componentType != null &&
+            CONTENT_STEPS.contains(componentType.toLowerCase(Locale.ROOT))
+        );
+    }
+
+    /**
+     * An option's value as a Step's options keep it: {@code &} as {@code %26}, so it can't be read as the start of the
+     * next option. A value that holds the text {@code %25} or {@code %26} itself gets that {@code %} written as
+     * {@code %25}. Anything else stays as it is, so values saved before this rule read the same. The step form follows
+     * the same rule (step-form.ts).
+     */
+    public static String encodeOptionValue(String value) {
+        return value.replace("%25", "%2525").replace("%26", "%2526").replace("&", "%26");
+    }
+
+    public static String decodeOptionValue(String value) {
+        return value.replace("%26", "&").replace("%25", "%");
     }
 
     /** In a Handler Flow, a setmessage Sink without a message of its own is a Response. */
@@ -794,25 +855,21 @@ public class ExportXML {
 
             setElement("name", messageDB.getName(), message);
 
+            // A setmessage Step keeps its body as its uri; the runtime reads it from the message.
             if (stepDB.getComponentType().equalsIgnoreCase("setmessage")) {
-                setElement("body", stepDB.getUri(), message);
+                Element body = setElement("body", null, message);
+                setElement("content", stepDB.getUri(), body);
+                setElement("language", StringUtils.defaultIfBlank(messageDB.getLanguage(), "constant"), body);
             }
 
-            Element keys = setElement("headers", null, message);
+            Element headers = setElement("headers", null, message);
 
-            Set<Header> headers = messageDB.getHeaders();
-
-            for (Header header : headers) {
-                String parameterName = header.getKey();
-                String parameterValue = header.getValue();
-                String parameterType = header.getType();
-                String parameterLanguage = header.getLanguage();
-
-                Element headerParameter = doc.createElement(parameterName);
-                headerParameter.setTextContent(parameterValue);
-                headerParameter.setAttribute("type", parameterType);
-                headerParameter.setAttribute("language", parameterLanguage);
-                keys.appendChild(headerParameter);
+            for (Header headerDB : messageDB.getHeaders()) {
+                Element header = setElement("header", null, headers);
+                setElement("name", headerDB.getKey(), header);
+                setElement("value", headerDB.getValue(), header);
+                setElement("language", StringUtils.defaultIfBlank(headerDB.getLanguage(), "constant"), header);
+                setElement("type", StringUtils.defaultIfBlank(headerDB.getType(), "header"), header);
             }
         }
     }
@@ -883,11 +940,9 @@ public class ExportXML {
 
         componentType = setDefaultComponentType(componentType, stepType);
 
-        if (
-            (componentType.startsWith("setheaders") || componentType.startsWith("setmessage")) &&
-            (confUri == null || !confUri.startsWith("message"))
-        ) {
-            confUri = "message:" + confMessage.getId().toString();
+        // The runtime looks up the message by its name
+        if ((componentType.startsWith("setheaders") || componentType.startsWith("setmessage")) && confMessage != null) {
+            confUri = "message:" + confMessage.getName();
         }
 
         if (confUri != null && !confUri.isEmpty()) {

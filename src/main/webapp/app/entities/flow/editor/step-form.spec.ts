@@ -1,6 +1,6 @@
 import { Step, StepType } from 'app/shared/model/step.model';
 
-import { newStepFor, optionForm, parseOptions, stepForm } from './step-form';
+import { encodeOptionValue, newStepFor, optionForm, parseOptions, stepForm } from './step-form';
 
 describe('Step forms', () => {
   describe('parseOptions', () => {
@@ -23,6 +23,36 @@ describe('Step forms', () => {
     it('gives an Option without key and value for a part without =, and for no options at all', () => {
       expect(pairs('verbose')).toEqual([[null, null]]);
       expect(pairs('')).toEqual([[null, null]]);
+    });
+
+    it('reads %26 in a value as &, so a value can hold an & before a key and =', () => {
+      expect(pairs('url=x?a=1%26b=2&method=GET')).toEqual([
+        ['url', 'x?a=1&b=2'],
+        ['method', 'GET'],
+      ]);
+    });
+  });
+
+  describe('encodeOptionValue', () => {
+    const pairs = (options: string) => parseOptions(options).map(option => [option.key, option.value]);
+
+    it('writes & as %26', () => {
+      expect(encodeOptionValue('a=1&b=2')).toBe('a=1%26b=2');
+    });
+
+    it('leaves a value without & as it is', () => {
+      for (const value of ['INFO', '50% off', 'a=b', 'x%20y', '${header.x}', '%']) {
+        expect(encodeOptionValue(value)).toBe(value);
+      }
+    });
+
+    it('gives the value back when the options are read, also one with a literal %25 or %26', () => {
+      for (const value of ['a=1&b=2', 'q=A%26B', '100%25', '%%26&%2526', 'a & b &amp; c=d', '&', '%&']) {
+        expect(pairs(`key=${encodeOptionValue(value)}&other=1`)).toEqual([
+          ['key', value],
+          ['other', '1'],
+        ]);
+      }
     });
   });
 

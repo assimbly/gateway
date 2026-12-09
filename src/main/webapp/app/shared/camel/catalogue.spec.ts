@@ -8,6 +8,7 @@ import {
   roleMismatch,
   searchCatalogue,
 } from './catalogue';
+import { Components } from './component-type';
 
 const file: CatalogueEntry = { name: 'file', title: 'File', description: 'Read and write files.', label: 'file,core' };
 const sftp: CatalogueEntry = { name: 'sftp', title: 'SFTP', description: 'Upload and download files to/from SFTP servers.', label: 'file' };
@@ -112,5 +113,80 @@ describe('Camel catalogue', () => {
     it('lists the Essentials first and keeps the order of the rest', () => {
       expect(essentialsFirst([file, kafka, setbody])).toEqual([setbody, file, kafka]);
     });
+  });
+
+  describe("the runtime's Kamelet steps", () => {
+    interface Roles {
+      source: boolean;
+      action: boolean;
+      essential: boolean;
+    }
+    const MESSAGE_ACTION: Roles = { source: false, action: true, essential: true };
+    const ENDPOINT_ACTION: Roles = { source: false, action: true, essential: false };
+    const SOURCE: Roles = { source: true, action: false, essential: false };
+    const SOURCE_AND_ACTION: Roles = { source: true, action: true, essential: false };
+
+    const KAMELET_STEPS: [string, Roles][] = [
+      ['settenantvariable', MESSAGE_ACTION],
+      ['gettenantvariable', MESSAGE_ACTION],
+      ['removetenantvariable', MESSAGE_ACTION],
+      ['jsontoxmlsimple', MESSAGE_ACTION],
+      ['xmltojsonsimple', MESSAGE_ACTION],
+      ['encoder', MESSAGE_ACTION],
+      ['encrypt', MESSAGE_ACTION],
+      ['decrypt', MESSAGE_ACTION],
+      ['setrequestreply', MESSAGE_ACTION],
+      ['setoneway', MESSAGE_ACTION],
+      ['setbodyasstring', MESSAGE_ACTION],
+      ['setbodybyheader', MESSAGE_ACTION],
+      ['setheaderbybody', MESSAGE_ACTION],
+      ['headerstopdf', MESSAGE_ACTION],
+      ['jsonvalidator', MESSAGE_ACTION],
+      ['xmlvalidator', MESSAGE_ACTION],
+      ['simplevalidator', MESSAGE_ACTION],
+      ['jactl', MESSAGE_ACTION],
+      ['groovy', MESSAGE_ACTION],
+      ['aggregate', MESSAGE_ACTION],
+      ['repeater', SOURCE],
+      ['counter', SOURCE],
+      ['flowlink-async', SOURCE_AND_ACTION],
+      ['googledrive', SOURCE_AND_ACTION],
+      ['restopenapi', SOURCE_AND_ACTION],
+      ['aws-s3', SOURCE_AND_ACTION],
+      ['sftpenrich', ENDPOINT_ACTION],
+      ['smbenrich', ENDPOINT_ACTION],
+      ['fileenrich', ENDPOINT_ACTION],
+      ['ftpenrich', ENDPOINT_ACTION],
+      ['ftpsenrich', ENDPOINT_ACTION],
+      ['soap', ENDPOINT_ACTION],
+      ['oauth2token', MESSAGE_ACTION],
+      ['queue', SOURCE_AND_ACTION],
+      ['rabbitmq', SOURCE_AND_ACTION],
+      ['rabbitmqenrich', ENDPOINT_ACTION],
+    ];
+
+    const catalogue = new Map<string, CatalogueEntry>(new Components().types.map(type => [type.name, type]));
+
+    it.each(KAMELET_STEPS)('offers %s in the roles its Kamelets play', (name, roles) => {
+      const entry = catalogue.get(name);
+
+      expect(entry).toBeDefined();
+      // The editor lists a Source only when producerOnly is false, and an Action or Sink only when consumerOnly is false.
+      expect([entry!.producerOnly, entry!.consumerOnly]).not.toContain(undefined);
+      expect({
+        source: roleMismatch(entry!, 'consumer') === null,
+        action: roleMismatch(entry!, 'producer') === null,
+        essential: isEssential(entry!),
+      }).toEqual(roles);
+    });
+  });
+
+  it("keeps the runtime's failedexchange Error handler out of every list of Sources, Actions and Sinks", () => {
+    const failedExchange: CatalogueEntry | undefined = new Components().types.find(type => type.name === 'failedexchange');
+
+    expect(failedExchange?.title).toBe('Failed exchange');
+    // Those lists take only the components whose producerOnly or consumerOnly is false.
+    expect([failedExchange?.producerOnly, failedExchange?.consumerOnly]).not.toContain(false);
+    expect(isEssential(failedExchange!)).toBe(false);
   });
 });

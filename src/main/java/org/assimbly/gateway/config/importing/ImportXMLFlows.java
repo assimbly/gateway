@@ -11,6 +11,7 @@ import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 import org.apache.commons.lang3.StringUtils;
+import org.assimbly.gateway.config.exporting.ExportXML;
 import org.assimbly.gateway.domain.*;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.domain.enumeration.StepType;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 @Service
@@ -303,9 +305,13 @@ public class ImportXMLFlows {
             }
         }
 
+        if (ExportXML.isContentStep(stepType, componentType) && uri.startsWith("ref:")) {
+            uri = resourceContent(doc, uri.substring("ref:".length()), uri);
+        }
+
         for (Map.Entry<String, String> entry : optionsMap.entrySet()) {
             String key = entry.getKey();
-            String value = entry.getValue();
+            String value = ExportXML.encodeOptionValue(entry.getValue());
 
             if (!options.isEmpty()) {
                 options.append('&').append(key).append('=').append(value);
@@ -347,6 +353,14 @@ public class ImportXMLFlows {
             }
         } catch (NumberFormatException _) {
             message = null;
+        }
+
+        // The export moves a setmessage Step's body, which the Step keeps as its uri, into its message
+        if (response == null && "setmessage".equals(componentType) && StringUtils.isNumeric(messageId)) {
+            Node body = (Node) xPath.evaluate("/dil/core/messages/message[id=" + messageId + "]/body/content", doc, XPathConstants.NODE);
+            if (body != null) {
+                uri = body.getTextContent();
+            }
         }
 
         // get route if configured
@@ -395,6 +409,20 @@ public class ImportXMLFlows {
         }
 
         return step;
+    }
+
+    /**
+     * The content of the resource the runtime binds under this key: the one with this id, or without an id, this name.
+     * Without such a resource the path stays as it is, a reference to something outside this file.
+     */
+    private static String resourceContent(Document doc, String key, String path) throws XPathExpressionException {
+        // XPath 1.0 can't escape a quote inside a literal; resource keys have none.
+        if (key.contains("'")) {
+            return path;
+        }
+        String resource = "/dil/core/resources/resource[id='" + key + "' or (not(id) and name='" + key + "')]/content";
+        Node content = (Node) XPathFactory.newInstance().newXPath().evaluate(resource, doc, XPathConstants.NODE);
+        return content != null ? content.getTextContent() : path;
     }
 
     /**

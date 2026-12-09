@@ -60,7 +60,7 @@ import { CamelRouteDrawerComponent } from '../camel-route-drawer.component';
 import { FlowTestRun, StepRun, StepRunMark, graphShape, runResultsByStepKey, shortDuration, stepRunsById } from '../test/flow-test-run';
 import { automaticErrorHandlerPath, defaultErrorHandlerStep, errorHandlerPath, errorHandlerPathOnSave } from './error-handler';
 import { chainLinks } from './step-links';
-import { Option, newStepFor, optionForm, parseOptions, stepForm } from './step-form';
+import { Option, encodeOptionValue, newStepFor, optionForm, parseOptions, stepForm } from './step-form';
 import { isRouteConfiguration, isRouteStep, missingRouteFields, nextRouteName, routeToSave } from './route-step';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import {
@@ -1488,7 +1488,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       option.value = (<FormGroup>formOptions.controls[i]).controls.value.value;
 
       if (option.key && option.value) {
-        step.options += index > 0 ? `&${option.key}=${option.value}` : `${option.key}=${option.value}`;
+        // A switch or number row gives its value as a boolean or number
+        const value = encodeOptionValue(String(option.value));
+        step.options += index > 0 ? `&${option.key}=${value}` : `${option.key}=${value}`;
         index++;
       }
     });

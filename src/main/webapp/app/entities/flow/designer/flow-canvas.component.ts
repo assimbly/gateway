@@ -51,6 +51,7 @@ import { IFlowCounts } from '../flow.service';
 import { compactCount } from '../flow-stats';
 import { StepRun, StepRunMark, shortDuration } from '../test/flow-test-run';
 import { PickedKind, StepComponents, StepPickerComponent } from './step-picker.component';
+import { contentStep, isContentLocation } from '../editor/script-flow';
 
 /** What is selected on the canvas: a Step, several Steps, the Link leading to a Step, or nothing (the Flow). */
 export type DesignerSelection =
@@ -139,7 +140,13 @@ export class FlowCanvasComponent {
    * Routers, Responses, Call Flows and the Operation have none.
    */
   caption(step: DesignStep): string {
-    return shortened(stepPath(this.graph(), step), CAPTION_LENGTH);
+    return shortened(stepPath(this.graph(), step) && this.uriTitle(step), CAPTION_LENGTH);
+  }
+
+  /** The Step's uri in full, for its tooltip; a script or other content the Step holds is named instead of shown. */
+  uriTitle(step: DesignStep): string {
+    const content = contentStep(step.componentType);
+    return content && step.uri && !isContentLocation(step.uri) ? content.label : (step.uri ?? '');
   }
 
   /** What the step kind shows: a Handler Flow's Source is its Operation, and a Response is named as such. */

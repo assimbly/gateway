@@ -112,6 +112,48 @@ describe('Flow canvas', () => {
     expect(captions[1].title).toBe('C:/a/very/long/folder/name/for/outgoing/orders');
   });
 
+  it('names the content a Step holds under it instead of showing it, and shows a location as a path', () => {
+    const stylesheet = '<xsl:stylesheet version="3.0">\n  <xsl:template match="/"/>\n</xsl:stylesheet>';
+    const graph = loadFlowGraph({
+      id: 4,
+      steps: [
+        { id: 30, stepType: 'SOURCE', componentType: 'file', uri: 'in', links: [{ name: '4-31', bound: 'out' }] },
+        {
+          id: 31,
+          stepType: 'ACTION',
+          componentType: 'xslt',
+          uri: stylesheet,
+          links: [
+            { name: '4-31', bound: 'in' },
+            { name: '4-32', bound: 'out' },
+          ],
+        },
+        {
+          id: 32,
+          stepType: 'ACTION',
+          name: 'Orders',
+          componentType: 'groovy',
+          uri: 'body',
+          links: [
+            { name: '4-32', bound: 'in' },
+            { name: '4-33', bound: 'out' },
+          ],
+        },
+        { id: 33, stepType: 'SINK', componentType: 'xslt', uri: 'file:/data/order.xsl', links: [{ name: '4-33', bound: 'in' }] },
+      ],
+    } as IFlow);
+    fixture.componentRef.setInput('graph', graph);
+    fixture.detectChanges();
+
+    const captions: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.flow-step-caption'));
+    expect(captions.map(c => [c.textContent!.trim(), c.title])).toEqual([
+      ['in', 'in'],
+      ['Stylesheet', 'Stylesheet'],
+      ['Orders', 'Orders — Script'],
+      ['file:/data/order.xsl', 'file:/data/order.xsl'],
+    ]);
+  });
+
   it('shows no path under a Router', () => {
     const router = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.flow-step'))[1];
 

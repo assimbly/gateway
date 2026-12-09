@@ -314,79 +314,117 @@
           }
         </div>
 
-        <div class="step-field step-field--bounded">
-          <div class="step-field__head">
-            <label class="step-field__label" for="field_uri_{{ index() }}">
-              {{ pathFieldLabel }}
-              @if (pathRequired && !pathUnused) {
-                <span class="option-row__required" title="Required">*</span>
-              }
-            </label>
-            @if (!pathUnused) {
-              <button
-                type="button"
-                class="btn btn-fx btn-fx-ghost btn-fx-icon btn-fx-sm"
-                triggers="hover focus click"
-                popoverTitle="Info"
-                placement="right"
-                container="body"
-                [ngbPopover]="pathPopover"
-                aria-label="About Path"
-              >
-                <fa-icon icon="info-circle"></fa-icon>
-              </button>
+        @if (contentStep; as content) {
+          <div class="step-field">
+            <div class="step-field__head">
+              <span class="step-field__label">
+                {{ content.label }}
+                @if (pathRequired) {
+                  <span class="option-row__required" title="Required">*</span>
+                }
+              </span>
               <div class="step-field__actions">
-                <ng-container *ngTemplateOutlet="variableMenu; context: { control: stepForm().get('uri'), input: uriInput }"></ng-container>
                 <button
                   type="button"
                   class="btn btn-fx btn-fx-ghost btn-fx-icon btn-fx-sm"
-                  title="Edit the path in a larger editor"
-                  aria-label="Edit the path in a larger editor"
-                  (click)="openPathModal(uriEditor)"
+                  title="Enlarge"
+                  aria-label="Enlarge"
+                  (click)="openFullScreenModal(uriFullscreenEditor)"
                 >
                   <fa-icon icon="up-right-and-down-left-from-center"></fa-icon>
                 </button>
               </div>
+            </div>
+            <ngx-codemirror
+              #scriptEditor
+              class="script-codemirror"
+              formControlName="uri"
+              [options]="scriptEditorOptions(componentType)"
+              (codeMirrorLoaded)="refreshCodeMirror($event)"
+            >
+            </ngx-codemirror>
+            <small class="step-field__hint">{{ contentHint }}</small>
+            @if (formSubmitted() && uriErrors?.required) {
+              <div class="invalid-field-message">*{{ content.label }} is required.</div>
             }
           </div>
-          <input
-            #uriInput
-            type="text"
-            class="form-control"
-            id="field_uri_{{ index() }}"
-            [attr.list]="'urilist_' + index()"
-            formControlName="uri"
-            [value]="uriValue"
-            (blur)="normalizeHttpUrl()"
-            [readonly]="pathUnused"
-            [class.step-field__unused]="pathUnused"
-            [attr.title]="variablesTitle(stepForm().get('uri')?.value)"
-            [attr.placeholder]="pathUnused ? componentLabel + ' has no path' : (autoPath() ?? null)"
-            [attr.aria-describedby]="
-              autoPath() ? 'field_uri_auto_' + index() + ' field_uri_syntax_' + index() : 'field_uri_syntax_' + index()
-            "
-          />
-          <datalist id="urilist_{{ index() }}">
-            @for (uriStep of uriList(); track uriStep) {
-              <option [value]="uriStep.uri">{{ uriStep.uri }}</option>
+        } @else {
+          <div class="step-field step-field--bounded">
+            <div class="step-field__head">
+              <label class="step-field__label" for="field_uri_{{ index() }}">
+                {{ pathFieldLabel }}
+                @if (pathRequired && !pathUnused) {
+                  <span class="option-row__required" title="Required">*</span>
+                }
+              </label>
+              @if (!pathUnused) {
+                <button
+                  type="button"
+                  class="btn btn-fx btn-fx-ghost btn-fx-icon btn-fx-sm"
+                  triggers="hover focus click"
+                  popoverTitle="Info"
+                  placement="right"
+                  container="body"
+                  [ngbPopover]="pathPopover"
+                  aria-label="About Path"
+                >
+                  <fa-icon icon="info-circle"></fa-icon>
+                </button>
+                <div class="step-field__actions">
+                  <ng-container
+                    *ngTemplateOutlet="variableMenu; context: { control: stepForm().get('uri'), input: uriInput }"
+                  ></ng-container>
+                  <button
+                    type="button"
+                    class="btn btn-fx btn-fx-ghost btn-fx-icon btn-fx-sm"
+                    title="Edit the path in a larger editor"
+                    aria-label="Edit the path in a larger editor"
+                    (click)="openPathModal(uriEditor)"
+                  >
+                    <fa-icon icon="up-right-and-down-left-from-center"></fa-icon>
+                  </button>
+                </div>
+              }
+            </div>
+            <input
+              #uriInput
+              type="text"
+              class="form-control"
+              id="field_uri_{{ index() }}"
+              [attr.list]="'urilist_' + index()"
+              formControlName="uri"
+              [value]="uriValue"
+              (blur)="normalizeHttpUrl()"
+              [readonly]="pathUnused"
+              [class.step-field__unused]="pathUnused"
+              [attr.title]="variablesTitle(stepForm().get('uri')?.value)"
+              [attr.placeholder]="pathUnused ? componentLabel + ' has no path' : (autoPath() ?? null)"
+              [attr.aria-describedby]="
+                autoPath() ? 'field_uri_auto_' + index() + ' field_uri_syntax_' + index() : 'field_uri_syntax_' + index()
+              "
+            />
+            <datalist id="urilist_{{ index() }}">
+              @for (uriStep of uriList(); track uriStep) {
+                <option [value]="uriStep.uri">{{ uriStep.uri }}</option>
+              }
+            </datalist>
+            @if (autoPath() && stepType === 'SINK') {
+              <small class="step-field__hint" id="field_uri_auto_{{ index() }}"> Writes each result to Administration → Log viewer. </small>
+            } @else if (autoPath(); as autoPath) {
+              <small class="step-field__hint" id="field_uri_auto_{{ index() }}">
+                Automatic: logs to <span class="font-monospace">{{ autoPath }}</span>. Type a logger name to use your own.
+              </small>
             }
-          </datalist>
-          @if (autoPath() && stepType === 'SINK') {
-            <small class="step-field__hint" id="field_uri_auto_{{ index() }}"> Writes each result to Administration → Log viewer. </small>
-          } @else if (autoPath(); as autoPath) {
-            <small class="step-field__hint" id="field_uri_auto_{{ index() }}">
-              Automatic: logs to <span class="font-monospace">{{ autoPath }}</span>. Type a logger name to use your own.
-            </small>
-          }
-          @if (pathFormat && !pathUnused) {
-            <small class="step-field__hint" id="field_uri_syntax_{{ index() }}">
-              Format: <span class="font-monospace">{{ pathFormat }}</span>
-            </small>
-          }
-          @if (formSubmitted() && uriErrors?.required) {
-            <div class="invalid-field-message">*{{ pathFieldLabel }} is required.</div>
-          }
-        </div>
+            @if (pathFormat && !pathUnused) {
+              <small class="step-field__hint" id="field_uri_syntax_{{ index() }}">
+                Format: <span class="font-monospace">{{ pathFormat }}</span>
+              </small>
+            }
+            @if (formSubmitted() && uriErrors?.required) {
+              <div class="invalid-field-message">*{{ pathFieldLabel }} is required.</div>
+            }
+          </div>
+        }
 
         <div class="step-field step-field--options" formArrayName="options">
           <div class="step-field__head">

@@ -74,7 +74,16 @@ import { KnownVariable, VariableKeysService } from 'app/entities/environment-var
 import { isRouteStep, missingRouteFields } from './route-step';
 import { Subscription } from 'rxjs';
 import { FlowService } from '../flow.service';
-import { ScriptLanguageInfo, ScriptTrial, isStarterScript, scriptEditorMode, scriptHint, starterScript } from './script-flow';
+import {
+  ContentStepInfo,
+  ScriptLanguageInfo,
+  ScriptTrial,
+  contentStep,
+  isStarterScript,
+  scriptEditorMode,
+  scriptHint,
+  starterScript,
+} from './script-flow';
 
 import 'codemirror/mode/javascript/javascript';
 import 'codemirror/mode/groovy/groovy';
@@ -86,6 +95,9 @@ import 'codemirror/addon/edit/closetag';
 
 /** The Options that make up a Condition. */
 const CONDITION_OPTIONS: readonly string[] = [LANGUAGE_OPTION, 'expression'];
+
+/** No component runs it: the runtime's error handler reads it as "log the failed message", with redelivery from its Options. */
+const FAILED_EXCHANGE = 'failedexchange';
 
 @Injectable()
 export class StepEditorRegistry {
@@ -318,6 +330,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   private choicesCache?: { options: unknown[]; length: number; role: EndpointRole; branch?: string; choices: OptionSchema[] };
   private pathPartsCache?: { syntax: string; options: unknown[]; parts: PathPart[] };
   private componentChoicesCache?: { names: unknown[]; role: EndpointRole; search: string; choices: ComponentChoice[] };
+  private errorNamesCache?: { sinks: unknown[]; names: string[] };
 
   /** What is typed in the component list; while searching it also shows the components this Step can't use. */
   componentSearch = '';
@@ -444,7 +457,9 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
         ? this.sourceComponentsNames()
         : this.stepType === 'ACTION'
           ? this.actionComponentsNames()
-          : this.sinkComponentsNames();
+          : this.stepType === 'ERROR'
+            ? this.errorComponentsNames()
+            : this.sinkComponentsNames();
     const cache = this.componentChoicesCache;
     if (cache && cache.names === names && cache.role === this.role && cache.search === this.componentSearch) {
       return cache.choices;
@@ -465,6 +480,15 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     }
     this.componentChoicesCache = { names, role: this.role, search: this.componentSearch, choices };
     return choices;
+  }
+
+  /** The Sink components plus the failed exchange; kept while the Sinks stay the same, as the choices cache compares them by identity. */
+  private errorComponentsNames(): string[] {
+    const sinks = this.sinkComponentsNames();
+    if (this.errorNamesCache?.sinks !== sinks) {
+      this.errorNamesCache = { sinks, names: [...sinks, FAILED_EXCHANGE].sort() };
+    }
+    return this.errorNamesCache.names;
   }
 
   readonly matchesComponent = (term: string, item: ComponentChoice): boolean => matchRank(item, term) < NO_MATCH;
@@ -833,6 +857,23 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
       step.componentType = split.componentType;
       this.schemeChange.emit({ step: step, index: this.index() });
     }
+  }
+
+  /** An Action or Sink of a Visual Flow that can hold its script, stylesheet, template or schema; it gets a code editor. */
+  get contentStep(): ContentStepInfo | undefined {
+    const visual = (this.stepType === 'ACTION' || this.stepType === 'SINK') && this.activeEditor() !== 'script';
+    return visual ? contentStep(this.componentType) : undefined;
+  }
+
+  get contentHint(): string {
+    const content = this.contentStep;
+    if (!content) {
+      return '';
+    }
+    const what = content.label.toLowerCase();
+    return content.takesLocation
+      ? `Type the ${what} here, or its location, such as file:/path/to/it or https://host/path.`
+      : `Type the ${what} here.`;
   }
 
   /** How a script in the chosen language reads the message. */
