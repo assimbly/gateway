@@ -9,6 +9,12 @@ services:
       - MANAGEMENT_PROMETHEUS_METRICS_EXPORT_ENABLED=true
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgresql:5432/gateway
       - SPRING_LIQUIBASE_URL=jdbc:postgresql://postgresql:5432/gateway
+      # Optional: enable embedded MCP endpoints (disabled by default; require ROLE_ADMIN Bearer JWT)
+      # - ASSIMBLY_MCP_INTEGRATION_ENABLED=true
+      # - ASSIMBLY_MCP_BROKER_ENABLED=true
+      # - ASSIMBLY_MCP_READ_ONLY=false
+      # - ASSIMBLY_MCP_INTEGRATION_PROTOCOL=streamable
+      # - ASSIMBLY_MCP_BROKER_PROTOCOL=streamable
     ports:
       - 127.0.0.1:8080:8080
       - 127.0.0.1:61616:61616

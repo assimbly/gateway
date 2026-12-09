@@ -2,6 +2,8 @@ package org.assimbly.gateway.config;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
+import java.util.Set;
+import org.assimbly.gateway.config.security.McpOriginValidationFilter;
 import org.assimbly.gateway.config.security.PasswordChangeFilter;
 import org.assimbly.gateway.config.security.PasswordChangeGate;
 import org.assimbly.gateway.security.AuthoritiesConstants;
@@ -84,6 +86,8 @@ public class SecurityConfiguration {
     private final ApplicationProperties.Security security;
     private final JwtAuthenticationConverter jwtAuthenticationConverter;
     private final PasswordChangeGate passwordChangeGate;
+    private final Set<String> mcpPrefixes;
+    private final String[] mcpPatterns;
 
     private final boolean development;
     // Outside dev, the Gateway is locked down unless its configuration opens something up. Headless too: its API
@@ -101,6 +105,8 @@ public class SecurityConfiguration {
         this.security = applicationProperties.getSecurity();
         this.jwtAuthenticationConverter = jwtAuthenticationConverter;
         this.passwordChangeGate = passwordChangeGate;
+        this.mcpPrefixes = McpConfiguration.endpointPrefixes(env);
+        this.mcpPatterns = McpConfiguration.requestMatcherPatterns(env);
         this.development = env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT));
         this.secured = !development;
     }
@@ -127,11 +133,15 @@ public class SecurityConfiguration {
                     .authenticationEntryPoint(new BearerTokenAuthenticationEntryPoint())
                     .accessDeniedHandler(new BearerTokenAccessDeniedHandler())
             )
-            .addFilterAfter(new SpaWebFilter(), BasicAuthenticationFilter.class);
+            .addFilterBefore(
+                new McpOriginValidationFilter(mcpPrefixes, jHipsterProperties.getCors(), development),
+                BearerTokenAuthenticationFilter.class
+            )
+            .addFilterAfter(new SpaWebFilter(mcpPrefixes), BasicAuthenticationFilter.class);
 
         if (secured) {
             // A user with a default password can only choose a new one
-            http.addFilterAfter(new PasswordChangeFilter(passwordChangeGate), BearerTokenAuthenticationFilter.class);
+            http.addFilterAfter(new PasswordChangeFilter(passwordChangeGate, mcpPrefixes), BearerTokenAuthenticationFilter.class);
         }
 
         return http.build();
@@ -186,6 +196,9 @@ public class SecurityConfiguration {
             .authenticated()
             // Configuration, environment, threads, JMX (Jolokia): administrators only
             .requestMatchers(MANAGEMENT)
+            .hasAuthority(AuthoritiesConstants.ADMIN)
+            // MCP endpoints control live integrations and message brokers: administrators only
+            .requestMatchers(mcpPatterns)
             .hasAuthority(AuthoritiesConstants.ADMIN);
     }
 
@@ -199,6 +212,14 @@ public class SecurityConfiguration {
                 .requestMatchers("/api/account", "/api/account/**")
                 .authenticated();
         }
-        authz.requestMatchers(API).permitAll().requestMatchers(OPEN_MODE_ENDPOINTS).permitAll().requestMatchers(MANAGEMENT).authenticated();
+        authz
+            .requestMatchers(API)
+            .permitAll()
+            .requestMatchers(mcpPatterns)
+            .permitAll()
+            .requestMatchers(OPEN_MODE_ENDPOINTS)
+            .permitAll()
+            .requestMatchers(MANAGEMENT)
+            .authenticated();
     }
 }

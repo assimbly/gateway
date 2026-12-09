@@ -89,8 +89,35 @@ A server (or its deployment tooling) can set these environment variables on the 
 | `ASSIMBLY_ADMIN_PASSWORD` | with a database | The password of `admin`. |
 | `ASSIMBLY_BROKER_TYPE` | with a database | `activemq` or `artemis` (anything else stops the start): the type of the broker. Without a broker, one is created that starts with the Gateway. |
 | `ASSIMBLY_BROKER_CONFIGURATION` | with a database | The broker's configuration type, such as `file` (`activemq.xml` or `broker.xml` in `.assimbly/broker`). |
+| `ASSIMBLY_MCP_INTEGRATION_ENABLED` | full, integration, headless | `true` to expose the Integration MCP server at `/mcp/integration` (default: `false`; `true` in `dev`). |
+| `ASSIMBLY_MCP_BROKER_ENABLED` | full, broker | `true` to expose the Broker MCP server at `/mcp/broker` (default: `false`; `true` in `dev`). |
+| `ASSIMBLY_MCP_READ_ONLY` | all | `true` to expose only read, browse, diagnostic, and validation MCP tools (default: `false`). |
+| `ASSIMBLY_MCP_INTEGRATION_PROTOCOL`, `ASSIMBLY_MCP_BROKER_PROTOCOL` | all | `streamable` (default, Streamable HTTP + SSE) or `stateless` (recommended behind multi-replica load balancers without sticky sessions). |
 
 A password set this way doesn't have to be changed at sign-in.
+
+### MCP endpoints (AI agents)
+
+Assimbly Gateway embeds optional Model Context Protocol (MCP) servers for live integrations (`/mcp/integration`) and brokers (`/mcp/broker`). They are disabled by default outside `dev` and share the same live Camel and broker runtimes as the REST API.
+
+- **Authentication**: outside `dev`, `/mcp/**` requires a Gateway JWT Bearer token (`Authorization: Bearer <token>` from `POST /api/authenticate`) with `ROLE_ADMIN`, and validates the `Origin` header for DNS rebinding protection.
+- **Reverse proxies & load balancers**: in `streamable` mode, disable response buffering for `/mcp/**` (for example `proxy_buffering off;` in Nginx / Ingress) so Server-Sent Events (`text/event-stream`) stream cleanly. When running multiple Gateway replicas without sticky sessions, set `ASSIMBLY_MCP_INTEGRATION_PROTOCOL=stateless` and `ASSIMBLY_MCP_BROKER_PROTOCOL=stateless`.
+- **Client configuration** (MCP Inspector `npx @modelcontextprotocol/inspector` or an agent client):
+
+```json
+{
+  "mcpServers": {
+    "assimbly-integration": {
+      "url": "http://localhost:8080/mcp/integration",
+      "headers": { "Authorization": "Bearer <GATEWAY_JWT>" }
+    },
+    "assimbly-broker": {
+      "url": "http://localhost:8080/mcp/broker",
+      "headers": { "Authorization": "Bearer <GATEWAY_JWT>" }
+    }
+  }
+}
+```
 
 ---
 

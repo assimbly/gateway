@@ -264,3 +264,30 @@ camel:
     enabled: true
     port: 9876
     # port: ${server.port:8088}
+
+# Embedded MCP servers (opt-in; disabled by default outside dev).
+# Protected by ROLE_ADMIN JWT authentication outside the dev profile.
+assimbly:
+  mcp:
+    integration:
+      enabled: ${ASSIMBLY_MCP_INTEGRATION_ENABLED:false}
+      endpoint: /mcp/integration
+      protocol: ${ASSIMBLY_MCP_INTEGRATION_PROTOCOL:streamable} # streamable | stateless
+      read-only: ${ASSIMBLY_MCP_READ_ONLY:false}
+      server-name: assimbly-integration-mcp
+      server-version: 6.1.0
+      keep-alive-interval: 30s
+      default-timeout-ms: 3000
+      default-max-entries: 100
+      max-entries-limit: 500
+    broker:
+      enabled: ${ASSIMBLY_MCP_BROKER_ENABLED:false}
+      endpoint: /mcp/broker
+      protocol: ${ASSIMBLY_MCP_BROKER_PROTOCOL:streamable} # streamable | stateless
+      read-only: ${ASSIMBLY_MCP_READ_ONLY:false}
+      default-type: activemq # activemq | artemis
+      server-name: assimbly-broker-mcp
+      server-version: 6.1.0
+      keep-alive-interval: 30s
+      default-browse-messages: 20
+      max-browse-messages: 100

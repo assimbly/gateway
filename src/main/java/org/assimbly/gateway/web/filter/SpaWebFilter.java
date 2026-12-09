@@ -4,33 +4,51 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.web.filter.OncePerRequestFilter;
-
 import java.io.IOException;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.Set;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 public class SpaWebFilter extends OncePerRequestFilter {
 
     // Pre-compiled exclusion prefixes for faster lookup
-    private static final Set<String> EXCLUDED_PREFIXES = Set.of(
+    private static final Set<String> DEFAULT_EXCLUDED_PREFIXES = Set.of(
         "/api",
         "/health",
         "/management",
         "/v3/api-docs",
-        "/h2-console"
+        "/h2-console",
+        "/mcp"
     );
+
+    private final Set<String> excludedPrefixes;
+
+    public SpaWebFilter() {
+        this.excludedPrefixes = DEFAULT_EXCLUDED_PREFIXES;
+    }
+
+    public SpaWebFilter(Collection<String> additionalExcludedPrefixes) {
+        if (additionalExcludedPrefixes == null || additionalExcludedPrefixes.isEmpty()) {
+            this.excludedPrefixes = DEFAULT_EXCLUDED_PREFIXES;
+        } else {
+            Set<String> merged = new LinkedHashSet<>(DEFAULT_EXCLUDED_PREFIXES);
+            merged.addAll(additionalExcludedPrefixes);
+            this.excludedPrefixes = Set.copyOf(merged);
+        }
+    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String requestURI = request.getRequestURI();
+        String path = getPathWithoutContext(request, requestURI);
 
         // Skip filter entirely for excluded paths - no filterChain.doFilter() overhead
-        if (isExcludedPath(requestURI)) {
+        if (isExcludedPath(path)) {
             return true;
         }
 
         // Skip for static resources
-        String path = getPathWithoutContext(request, requestURI);
         return path.indexOf('.') != -1;
     }
 
@@ -39,17 +57,17 @@ public class SpaWebFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-        throws ServletException, IOException {
-
+        throws ServletException, IOException
+    {
         // If we reach here, it's a SPA route - forward directly
         request.getRequestDispatcher("/index.html").forward(request, response);
         // Note: No filterChain.doFilter() call needed here since we're forwarding
     }
 
-    private boolean isExcludedPath(String requestURI) {
+    private boolean isExcludedPath(String path) {
         // Check exclusions without substring operations first
-        for (String prefix : EXCLUDED_PREFIXES) {
-            if (requestURI.startsWith(prefix)) {
+        for (String prefix : excludedPrefixes) {
+            if (path.startsWith(prefix)) {
                 return true;
             }
         }

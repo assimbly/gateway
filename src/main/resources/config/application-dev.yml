@@ -130,3 +130,10 @@ jhipster:
 # ===================================================================
 
 # application:
+
+assimbly:
+  mcp:
+    integration:
+      enabled: ${ASSIMBLY_MCP_INTEGRATION_ENABLED:true}
+    broker:
+      enabled: ${ASSIMBLY_MCP_BROKER_ENABLED:true}

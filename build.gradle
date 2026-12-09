@@ -297,11 +297,15 @@ dependencies {
 
     if (project.hasProperty("integration") || project.hasProperty("headless")) {
         implementation("org.assimbly:integration-rest:${version}") { changing = true }
+        implementation("org.assimbly:integration-mcp:${version}") { changing = true }
     }else if (project.hasProperty("broker")) {
         implementation("org.assimbly:broker-rest:${version}") { changing = true }
+        implementation("org.assimbly:broker-mcp:${version}") { changing = true }
     }else{
         implementation("org.assimbly:integration-rest:${version}") { changing = true }
+        implementation("org.assimbly:integration-mcp:${version}") { changing = true }
         implementation("org.assimbly:broker-rest:${version}") { changing = true }
+        implementation("org.assimbly:broker-mcp:${version}") { changing = true }
     }
 
     if (!project.hasProperty("integration") && !project.hasProperty("headless")) {
