@@ -122,6 +122,9 @@ describe('Camel catalogue', () => {
       essential: boolean;
     }
     const MESSAGE_ACTION: Roles = { source: false, action: true, essential: true };
+    const ENDPOINT_ACTION: Roles = { source: false, action: true, essential: false };
+    const SOURCE: Roles = { source: true, action: false, essential: false };
+    const SOURCE_AND_ACTION: Roles = { source: true, action: true, essential: false };
 
     const KAMELET_STEPS: [string, Roles][] = [
       ['settenantvariable', MESSAGE_ACTION],
@@ -143,6 +146,19 @@ describe('Camel catalogue', () => {
       ['simplevalidator', MESSAGE_ACTION],
       ['jactl', MESSAGE_ACTION],
       ['aggregate', MESSAGE_ACTION],
+      ['repeater', SOURCE],
+      ['counter', SOURCE],
+      ['flowlink-async', SOURCE_AND_ACTION],
+      ['googledrive', SOURCE_AND_ACTION],
+      ['restopenapi', SOURCE_AND_ACTION],
+      ['aws-s3', SOURCE_AND_ACTION],
+      ['sftpenrich', ENDPOINT_ACTION],
+      ['smbenrich', ENDPOINT_ACTION],
+      ['fileenrich', ENDPOINT_ACTION],
+      ['ftpenrich', ENDPOINT_ACTION],
+      ['ftpsenrich', ENDPOINT_ACTION],
+      ['soap', ENDPOINT_ACTION],
+      ['oauth2token', MESSAGE_ACTION],
     ];
 
     const catalogue = new Map<string, CatalogueEntry>(new Components().types.map(type => [type.name, type]));
