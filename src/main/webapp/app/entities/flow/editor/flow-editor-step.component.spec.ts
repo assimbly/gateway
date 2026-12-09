@@ -750,4 +750,20 @@ describe('Flow editor Route Step', () => {
   it('offers the Error handler of a visual Flow only the Connections of its Component', () => {
     expect(render(StepType.ERROR, 'flow').connectionChoices).toEqual([]);
   });
+
+  it('offers the Error handler the failed exchange too, which the runtime can redeliver', () => {
+    const errorHandler = render(StepType.ERROR, 'flow');
+    fixture.componentRef.setInput('sinkComponentsNames', ['file', 'log']);
+
+    expect(errorHandler.componentChoices.map(choice => choice.name)).toEqual(['failedexchange', 'file', 'log']);
+    expect(errorHandler.componentChoices[0].label).toBe('Failed exchange');
+    expect(errorHandler.componentChoices).toBe(errorHandler.componentChoices);
+  });
+
+  it("doesn't offer a Sink the failed exchange, which no component runs", () => {
+    const sink = render(StepType.SINK, 'flow');
+    fixture.componentRef.setInput('sinkComponentsNames', ['file', 'log']);
+
+    expect(sink.componentChoices.map(choice => choice.name)).toEqual(['file', 'log']);
+  });
 });

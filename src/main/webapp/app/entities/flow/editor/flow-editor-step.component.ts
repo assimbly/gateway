@@ -87,6 +87,9 @@ import 'codemirror/addon/edit/closetag';
 /** The Options that make up a Condition. */
 const CONDITION_OPTIONS: readonly string[] = [LANGUAGE_OPTION, 'expression'];
 
+/** No component runs it: the runtime's error handler reads it as "log the failed message", with redelivery from its Options. */
+const FAILED_EXCHANGE = 'failedexchange';
+
 @Injectable()
 export class StepEditorRegistry {
   readonly editors: FlowEditorStepComponent[] = [];
@@ -318,6 +321,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   private choicesCache?: { options: unknown[]; length: number; role: EndpointRole; branch?: string; choices: OptionSchema[] };
   private pathPartsCache?: { syntax: string; options: unknown[]; parts: PathPart[] };
   private componentChoicesCache?: { names: unknown[]; role: EndpointRole; search: string; choices: ComponentChoice[] };
+  private errorNamesCache?: { sinks: unknown[]; names: string[] };
 
   /** What is typed in the component list; while searching it also shows the components this Step can't use. */
   componentSearch = '';
@@ -444,7 +448,9 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
         ? this.sourceComponentsNames()
         : this.stepType === 'ACTION'
           ? this.actionComponentsNames()
-          : this.sinkComponentsNames();
+          : this.stepType === 'ERROR'
+            ? this.errorComponentsNames()
+            : this.sinkComponentsNames();
     const cache = this.componentChoicesCache;
     if (cache && cache.names === names && cache.role === this.role && cache.search === this.componentSearch) {
       return cache.choices;
@@ -465,6 +471,15 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     }
     this.componentChoicesCache = { names, role: this.role, search: this.componentSearch, choices };
     return choices;
+  }
+
+  /** The Sink components plus the failed exchange; kept while the Sinks stay the same, as the choices cache compares them by identity. */
+  private errorComponentsNames(): string[] {
+    const sinks = this.sinkComponentsNames();
+    if (this.errorNamesCache?.sinks !== sinks) {
+      this.errorNamesCache = { sinks, names: [...sinks, FAILED_EXCHANGE].sort() };
+    }
+    return this.errorNamesCache.names;
   }
 
   readonly matchesComponent = (term: string, item: ComponentChoice): boolean => matchRank(item, term) < NO_MATCH;

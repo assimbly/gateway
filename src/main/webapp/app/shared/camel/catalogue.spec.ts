@@ -176,4 +176,13 @@ describe('Camel catalogue', () => {
       }).toEqual(roles);
     });
   });
+
+  it("keeps the runtime's failedexchange Error handler out of every list of Sources, Actions and Sinks", () => {
+    const failedExchange: CatalogueEntry | undefined = new Components().types.find(type => type.name === 'failedexchange');
+
+    expect(failedExchange?.title).toBe('Failed exchange');
+    // Those lists take only the components whose producerOnly or consumerOnly is false.
+    expect([failedExchange?.producerOnly, failedExchange?.consumerOnly]).not.toContain(false);
+    expect(isEssential(failedExchange!)).toBe(false);
+  });
 });
