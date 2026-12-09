@@ -11,6 +11,7 @@ import javax.xml.xpath.XPathConstants;
 import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 import org.apache.commons.lang3.StringUtils;
+import org.assimbly.gateway.config.exporting.ExportXML;
 import org.assimbly.gateway.domain.*;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.domain.enumeration.StepType;
@@ -304,6 +305,10 @@ public class ImportXMLFlows {
             }
         }
 
+        if (ExportXML.isContentStep(stepType, componentType) && uri.startsWith("ref:")) {
+            uri = resourceContent(doc, uri.substring("ref:".length()), uri);
+        }
+
         for (Map.Entry<String, String> entry : optionsMap.entrySet()) {
             String key = entry.getKey();
             String value = entry.getValue();
@@ -404,6 +409,20 @@ public class ImportXMLFlows {
         }
 
         return step;
+    }
+
+    /**
+     * The content of the resource the runtime binds under this key: the one with this id, or without an id, this name.
+     * Without such a resource the path stays as it is, a reference to something outside this file.
+     */
+    private static String resourceContent(Document doc, String key, String path) throws XPathExpressionException {
+        // XPath 1.0 can't escape a quote inside a literal; resource keys have none.
+        if (key.contains("'")) {
+            return path;
+        }
+        String resource = "/dil/core/resources/resource[id='" + key + "' or (not(id) and name='" + key + "')]/content";
+        Node content = (Node) XPathFactory.newInstance().newXPath().evaluate(resource, doc, XPathConstants.NODE);
+        return content != null ? content.getTextContent() : path;
     }
 
     /**

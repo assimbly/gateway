@@ -38,6 +38,26 @@ public class ExportXML {
 
     private final Logger log = LoggerFactory.getLogger(ExportXML.class);
 
+    /**
+     * The components whose Kamelet reads its path as a resource, so an Action or Sink of a Visual Flow may hold its
+     * script, stylesheet, template or schema in its uri. The import reads them back; the editor has its own copy in
+     * script-flow.ts.
+     */
+    public static final Set<String> CONTENT_STEPS = Set.of(
+        "groovy",
+        "xslt",
+        "jolt",
+        "jslt",
+        "jsonata",
+        "velocity",
+        "mustache",
+        "schematron",
+        "xmlvalidator",
+        "jsonvalidator"
+    );
+
+    private static final String[] LOCATION_PREFIXES = { "ref:", "bean:", "classpath:", "file:", "http:", "https:" };
+
     private final ApplicationProperties applicationProperties;
 
     @Autowired
@@ -411,6 +431,12 @@ public class ExportXML {
             } else {
                 confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
             }
+        } else if (holdsContent(stepDB) && !"script".equalsIgnoreCase(flowTypeAsString)) {
+            // A Script Flow's Sink has a one-line Path, not content. The runtime binds resources in one registry for
+            // all Flows; Step ids are unique across them.
+            String resourceId = "resource-" + confId;
+            addResource(resourceId, stepDB.getName(), confUri);
+            confUri = confComponentType.toLowerCase(Locale.ROOT) + ":ref:" + resourceId;
         } else {
             confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
         }
@@ -439,6 +465,26 @@ public class ExportXML {
         }
 
         setLinks(stepDB, step);
+    }
+
+    /** Whether an Action or Sink holds its content in its uri; a path such as file: or ref: says where the content is. */
+    private static boolean holdsContent(Step stepDB) {
+        String uri = stepDB.getUri();
+        return (
+            isContentStep(stepDB.getStepType(), stepDB.getComponentType()) &&
+            uri != null &&
+            !uri.isBlank() &&
+            !StringUtils.startsWithAny(uri.stripLeading().toLowerCase(Locale.ROOT), LOCATION_PREFIXES)
+        );
+    }
+
+    /** Whether a Step is an Action or Sink of a content component; a Script Flow's Scripts are of type script. */
+    public static boolean isContentStep(StepType stepType, String componentType) {
+        return (
+            (stepType == StepType.ACTION || stepType == StepType.SINK) &&
+            componentType != null &&
+            CONTENT_STEPS.contains(componentType.toLowerCase(Locale.ROOT))
+        );
     }
 
     /** In a Handler Flow, a setmessage Sink without a message of its own is a Response. */
