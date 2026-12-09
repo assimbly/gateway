@@ -8,6 +8,7 @@ import {
   roleMismatch,
   searchCatalogue,
 } from './catalogue';
+import { Components } from './component-type';
 
 const file: CatalogueEntry = { name: 'file', title: 'File', description: 'Read and write files.', label: 'file,core' };
 const sftp: CatalogueEntry = { name: 'sftp', title: 'SFTP', description: 'Upload and download files to/from SFTP servers.', label: 'file' };
@@ -111,6 +112,52 @@ describe('Camel catalogue', () => {
 
     it('lists the Essentials first and keeps the order of the rest', () => {
       expect(essentialsFirst([file, kafka, setbody])).toEqual([setbody, file, kafka]);
+    });
+  });
+
+  describe("the runtime's Kamelet steps", () => {
+    interface Roles {
+      source: boolean;
+      action: boolean;
+      essential: boolean;
+    }
+    const MESSAGE_ACTION: Roles = { source: false, action: true, essential: true };
+
+    const KAMELET_STEPS: [string, Roles][] = [
+      ['settenantvariable', MESSAGE_ACTION],
+      ['gettenantvariable', MESSAGE_ACTION],
+      ['removetenantvariable', MESSAGE_ACTION],
+      ['jsontoxmlsimple', MESSAGE_ACTION],
+      ['xmltojsonsimple', MESSAGE_ACTION],
+      ['encoder', MESSAGE_ACTION],
+      ['encrypt', MESSAGE_ACTION],
+      ['decrypt', MESSAGE_ACTION],
+      ['setrequestreply', MESSAGE_ACTION],
+      ['setoneway', MESSAGE_ACTION],
+      ['setbodyasstring', MESSAGE_ACTION],
+      ['setbodybyheader', MESSAGE_ACTION],
+      ['setheaderbybody', MESSAGE_ACTION],
+      ['headerstopdf', MESSAGE_ACTION],
+      ['jsonvalidator', MESSAGE_ACTION],
+      ['xmlvalidator', MESSAGE_ACTION],
+      ['simplevalidator', MESSAGE_ACTION],
+      ['jactl', MESSAGE_ACTION],
+      ['aggregate', MESSAGE_ACTION],
+    ];
+
+    const catalogue = new Map<string, CatalogueEntry>(new Components().types.map(type => [type.name, type]));
+
+    it.each(KAMELET_STEPS)('offers %s in the roles its Kamelets play', (name, roles) => {
+      const entry = catalogue.get(name);
+
+      expect(entry).toBeDefined();
+      // The editor lists a Source only when producerOnly is false, and an Action or Sink only when consumerOnly is false.
+      expect([entry!.producerOnly, entry!.consumerOnly]).not.toContain(undefined);
+      expect({
+        source: roleMismatch(entry!, 'consumer') === null,
+        action: roleMismatch(entry!, 'producer') === null,
+        essential: isEssential(entry!),
+      }).toEqual(roles);
     });
   });
 });
