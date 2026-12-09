@@ -159,6 +159,9 @@ describe('Camel catalogue', () => {
       ['ftpsenrich', ENDPOINT_ACTION],
       ['soap', ENDPOINT_ACTION],
       ['oauth2token', MESSAGE_ACTION],
+      ['queue', SOURCE_AND_ACTION],
+      ['rabbitmq', SOURCE_AND_ACTION],
+      ['rabbitmqenrich', ENDPOINT_ACTION],
     ];
 
     const catalogue = new Map<string, CatalogueEntry>(new Components().types.map(type => [type.name, type]));

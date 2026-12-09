@@ -23,6 +23,7 @@ import {
   loadFlowGraph,
   moveStep,
   moveSteps,
+  needsConnection,
   openEnds,
   problemPlace,
   problems,
@@ -105,7 +106,16 @@ describe('Flow graph', () => {
       const graph = loadFlowGraph(
         flow([
           step(10, 'SOURCE', [outbound('1-11')]),
-          step(11, 'ROUTER', [inbound('1-11'), outbound('1-12', { pattern: 'InOut' }), outbound('1-13', { rule: 'check', language: 'simple', expression: "${body} contains 'x'" })], { componentType: '', uri: 'content' }),
+          step(
+            11,
+            'ROUTER',
+            [
+              inbound('1-11'),
+              outbound('1-12', { pattern: 'InOut' }),
+              outbound('1-13', { rule: 'check', language: 'simple', expression: "${body} contains 'x'" }),
+            ],
+            { componentType: '', uri: 'content' },
+          ),
           step(12, 'SINK', [inbound('1-12')]),
           step(13, 'SINK', [inbound('1-13')]),
         ]),
@@ -220,10 +230,15 @@ describe('Flow graph', () => {
       const graph = loadFlowGraph(
         flow([
           step(10, 'SOURCE', [outbound('1-10')]),
-          step(11, 'ROUTER', [inbound('1-10'), outbound('1-11'), outbound('1-11', { rule: 'check', language: 'simple', expression: 'x' })], {
-            componentType: '',
-            uri: 'content',
-          }),
+          step(
+            11,
+            'ROUTER',
+            [inbound('1-10'), outbound('1-11'), outbound('1-11', { rule: 'check', language: 'simple', expression: 'x' })],
+            {
+              componentType: '',
+              uri: 'content',
+            },
+          ),
           step(12, 'SINK', [inbound('1-11')]),
           step(13, 'SINK', [inbound('1-11')]),
         ]),
@@ -256,7 +271,9 @@ describe('Flow graph', () => {
       const graph = loadFlowGraph(
         flow([
           step(10, 'SOURCE', [outbound('1-11')]),
-          step(11, 'ROUTER', [inbound('1-11'), outbound('1-12'), outbound('1-13', { rule: namedBranch, expression: 'x' })], { componentType: kind }),
+          step(11, 'ROUTER', [inbound('1-11'), outbound('1-12'), outbound('1-13', { rule: namedBranch, expression: 'x' })], {
+            componentType: kind,
+          }),
           step(12, 'SINK', [inbound('1-12')]),
           step(13, 'SINK', [inbound('1-13')]),
         ]),
@@ -302,7 +319,12 @@ describe('Flow graph', () => {
       const graph = edited(insertStep(contentRouterFlow(), 'step-13', 'ACTION', 'setbody'));
 
       const action = graph.steps.find(s => s.kind === 'ACTION')!;
-      expect(graph.links.find(l => l.to === action.key)).toMatchObject({ from: 'step-11', rule: 'check', language: 'simple', expression: 'x' });
+      expect(graph.links.find(l => l.to === action.key)).toMatchObject({
+        from: 'step-11',
+        rule: 'check',
+        language: 'simple',
+        expression: 'x',
+      });
       const afterAction = graph.links.find(l => l.to === 'step-13')!;
       expect(afterAction.from).toBe(action.key);
       expect(afterAction.rule).toBeUndefined();
@@ -530,7 +552,10 @@ describe('Flow graph', () => {
     });
 
     it('refuses to delete the Sink of a Default branch', () => {
-      expect(deleteStep(contentRouterFlow(), 'step-12')).toEqual({ outcome: 'rejected', reason: expect.stringContaining('Default branch') });
+      expect(deleteStep(contentRouterFlow(), 'step-12')).toEqual({
+        outcome: 'rejected',
+        reason: expect.stringContaining('Default branch'),
+      });
     });
 
     it('refuses to delete the Sink of the last Branch of a Recipient list Router', () => {
@@ -657,7 +682,13 @@ describe('Flow graph', () => {
 
     it("edits a Branch's name, Condition and settings", () => {
       const graph = edited(
-        updateLink(contentRouterFlow(), 'step-13', { rule: 'big', language: 'jsonpath', expression: '$.size', pattern: 'InOnly', transport: 'async' }),
+        updateLink(contentRouterFlow(), 'step-13', {
+          rule: 'big',
+          language: 'jsonpath',
+          expression: '$.size',
+          pattern: 'InOnly',
+          transport: 'async',
+        }),
       );
 
       expect(graph.links.find(l => l.to === 'step-13')).toMatchObject({
@@ -703,7 +734,9 @@ describe('Flow graph', () => {
     });
 
     it('is a Draft while a Step has no component', () => {
-      const graph = loadFlowGraph(flow([step(10, 'SOURCE', [outbound('1-11')]), step(11, 'SINK', [inbound('1-11')], { componentType: '', uri: '' })]));
+      const graph = loadFlowGraph(
+        flow([step(10, 'SOURCE', [outbound('1-11')]), step(11, 'SINK', [inbound('1-11')], { componentType: '', uri: '' })]),
+      );
 
       expect(isDraft(graph)).toBe(true);
       expect(problems(graph)).toEqual([{ stepKey: 'step-11', message: expect.stringContaining('component') }]);
@@ -748,11 +781,33 @@ describe('Flow graph', () => {
 
     it('is a Draft while a Step whose Component needs a Connection has none', () => {
       const withSjmsSink = (connectionId?: number): FlowGraph =>
-        loadFlowGraph(flow([step(10, 'SOURCE', [outbound('1-11')]), step(11, 'SINK', [inbound('1-11')], { componentType: 'sjms', uri: 'queue', connectionId })]));
+        loadFlowGraph(
+          flow([
+            step(10, 'SOURCE', [outbound('1-11')]),
+            step(11, 'SINK', [inbound('1-11')], { componentType: 'sjms', uri: 'queue', connectionId }),
+          ]),
+        );
 
       expect(problems(withSjmsSink())).toEqual([{ stepKey: 'step-11', message: 'Choose a Connection for this Step.' }]);
       expect(isDraft(withSjmsSink(3))).toBe(false);
     });
+
+    it.each(['queue', 'rabbitmq', 'rabbitmqenrich'])(
+      "asks a Connection of a %s Step, whose Kamelet reads the Step's Connection",
+      componentType => {
+        const withSink = (connectionId?: number): FlowGraph =>
+          loadFlowGraph(
+            flow([
+              step(10, 'SOURCE', [outbound('1-11')]),
+              step(11, 'SINK', [inbound('1-11')], { componentType, uri: undefined, connectionId }),
+            ]),
+          );
+
+        expect(needsConnection(componentType)).toBe(true);
+        expect(problems(withSink())).toEqual([{ stepKey: 'step-11', message: 'Choose a Connection for this Step.' }]);
+        expect(isDraft(withSink(3))).toBe(false);
+      },
+    );
 
     it('names where a problem is: the Step by its kind and Component, a Branch by its name', () => {
       const graph = edited(addBranch(contentRouterFlow(), 'step-11'));
@@ -767,7 +822,11 @@ describe('Flow graph', () => {
   describe('Handler Flows', () => {
     const operation: HandlerInfo = { method: 'GET', fullPath: '/customers/{id}', declaredStatuses: ['200', '404'] };
     const operationSource = (links: ILink[] = []): IStep =>
-      step(10, 'SOURCE', links, { componentType: 'rest', uri: undefined, options: 'method=get&path=/customers/{id}&exchangePattern=InOut' });
+      step(10, 'SOURCE', links, {
+        componentType: 'rest',
+        uri: undefined,
+        options: 'method=get&path=/customers/{id}&exchangePattern=InOut',
+      });
     const response = (id: number, links: ILink[], status = '200'): IStep =>
       step(id, 'SINK', links, { componentType: 'setmessage', uri: undefined, options: `status=${status}` });
 
@@ -804,7 +863,10 @@ describe('Flow graph', () => {
       const graph = newHandlerFlow();
 
       expect(changeComponent(graph, 'step-10', 'file')).toEqual({ outcome: 'rejected', reason: expect.stringContaining('Operation') });
-      expect(updateStep(graph, 'step-10', { options: 'method=post' })).toEqual({ outcome: 'rejected', reason: expect.stringContaining('Operation') });
+      expect(updateStep(graph, 'step-10', { options: 'method=post' })).toEqual({
+        outcome: 'rejected',
+        reason: expect.stringContaining('Operation'),
+      });
       expect(deleteStep(graph, 'step-10').outcome).toBe('rejected');
       expect(isLockedSource(graph, 'step-10')).toBe(true);
       expect(isLockedSource(sourceToSink(), 'step-10')).toBe(false);
@@ -813,9 +875,19 @@ describe('Flow graph', () => {
     it('knows its Responses, and only in a Handler Flow', () => {
       const graph = newHandlerFlow('201');
 
-      expect(isResponse(graph, graph.steps.find(s => s.key === 'step-11')!)).toBe(true);
+      expect(
+        isResponse(
+          graph,
+          graph.steps.find(s => s.key === 'step-11')!,
+        ),
+      ).toBe(true);
       const plain = loadFlowGraph(flow([operationSource([outbound('1-11')]), response(11, [inbound('1-11')])]));
-      expect(isResponse(plain, plain.steps.find(s => s.key === 'step-11')!)).toBe(false);
+      expect(
+        isResponse(
+          plain,
+          plain.steps.find(s => s.key === 'step-11')!,
+        ),
+      ).toBe(false);
     });
 
     it('is a Draft while a Branch that ends the request ends in an ordinary Sink', () => {
@@ -824,15 +896,20 @@ describe('Flow graph', () => {
       expect(problems(graph)).toEqual([{ stepKey: 'step-11', message: expect.stringContaining('Response') }]);
     });
 
-    it.each(['enrich', 'wiretap', 'loop'])('lets the Branch of an %s Router, which returns to its Router, end in an ordinary Sink', kind => {
-      const { graph, branchEnd } = routedTo(newHandlerFlow(), kind);
-      const routed = edited(changeComponent(graph, branchEnd, 'log'));
-      const complete = takesCondition(routed, branchEnd) ? edited(updateLink(routed, branchEnd, { language: 'simple', expression: 'true' })) : routed;
+    it.each(['enrich', 'wiretap', 'loop'])(
+      'lets the Branch of an %s Router, which returns to its Router, end in an ordinary Sink',
+      kind => {
+        const { graph, branchEnd } = routedTo(newHandlerFlow(), kind);
+        const routed = edited(changeComponent(graph, branchEnd, 'log'));
+        const complete = takesCondition(routed, branchEnd)
+          ? edited(updateLink(routed, branchEnd, { language: 'simple', expression: 'true' }))
+          : routed;
 
-      expect(problems(complete)).toEqual([]);
-      expect(endsRequest(complete, branchEnd)).toBe(false);
-      expect(endsRequest(complete, 'step-11')).toBe(true);
-    });
+        expect(problems(complete)).toEqual([]);
+        expect(endsRequest(complete, branchEnd)).toBe(false);
+        expect(endsRequest(complete, 'step-11')).toBe(true);
+      },
+    );
 
     it('lets content and if Routers answer differently per Branch', () => {
       const { graph, branchEnd } = routedTo(newHandlerFlow(), 'if');
@@ -841,7 +918,9 @@ describe('Flow graph', () => {
       const ordinary = edited(changeComponent(withCondition, branchEnd, 'log'));
       expect(problems(ordinary)).toEqual([{ stepKey: branchEnd, message: expect.stringContaining('Response') }]);
 
-      const notFound = edited(updateStep(edited(changeComponent(withCondition, branchEnd, 'setmessage')), branchEnd, { options: 'status=404' }));
+      const notFound = edited(
+        updateStep(edited(changeComponent(withCondition, branchEnd, 'setmessage')), branchEnd, { options: 'status=404' }),
+      );
       expect(problems(notFound)).toEqual([]);
     });
 
@@ -861,7 +940,10 @@ describe('Flow graph', () => {
       const action = withAction.steps.find(s => s.kind === 'ACTION')!;
       const openEnd = edited(deleteStep(withAction, branchEnd));
 
-      expect(appendStep(openEnd, action.key, 'SINK', RESPONSE_COMPONENT)).toEqual({ outcome: 'rejected', reason: expect.stringContaining('returns') });
+      expect(appendStep(openEnd, action.key, 'SINK', RESPONSE_COMPONENT)).toEqual({
+        outcome: 'rejected',
+        reason: expect.stringContaining('returns'),
+      });
       expect(appendStep(openEnd, action.key, 'SINK', 'log').outcome).toBe('accepted');
 
       const plain = loadFlowGraph(flow([step(10, 'SOURCE')]));
@@ -911,8 +993,19 @@ describe('Flow graph', () => {
 
       const steps = stepsToSave(graph, 1);
 
-      expect(steps.find(s => s.key === 'step-10')!.step).toMatchObject({ id: 10, stepType: 'SOURCE', flowId: 1, coordinateX: 40, coordinateY: 120 });
-      expect(steps.find(s => s.key === action.key)!.step).toMatchObject({ id: undefined, stepType: 'ACTION', componentType: 'setbody', flowId: 1 });
+      expect(steps.find(s => s.key === 'step-10')!.step).toMatchObject({
+        id: 10,
+        stepType: 'SOURCE',
+        flowId: 1,
+        coordinateX: 40,
+        coordinateY: 120,
+      });
+      expect(steps.find(s => s.key === action.key)!.step).toMatchObject({
+        id: undefined,
+        stepType: 'ACTION',
+        componentType: 'setbody',
+        flowId: 1,
+      });
     });
 
     it("drops the copy of a split Router's Condition from its options; the split Branch holds it", () => {
