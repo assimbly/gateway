@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 @Service
@@ -347,6 +348,14 @@ public class ImportXMLFlows {
             }
         } catch (NumberFormatException _) {
             message = null;
+        }
+
+        // The export moves a setmessage Step's body, which the Step keeps as its uri, into its message
+        if (response == null && "setmessage".equals(componentType) && StringUtils.isNumeric(messageId)) {
+            Node body = (Node) xPath.evaluate("/dil/core/messages/message[id=" + messageId + "]/body/content", doc, XPathConstants.NODE);
+            if (body != null) {
+                uri = body.getTextContent();
+            }
         }
 
         // get route if configured

@@ -794,25 +794,21 @@ public class ExportXML {
 
             setElement("name", messageDB.getName(), message);
 
+            // A setmessage Step keeps its body as its uri; the runtime reads it from the message.
             if (stepDB.getComponentType().equalsIgnoreCase("setmessage")) {
-                setElement("body", stepDB.getUri(), message);
+                Element body = setElement("body", null, message);
+                setElement("content", stepDB.getUri(), body);
+                setElement("language", StringUtils.defaultIfBlank(messageDB.getLanguage(), "constant"), body);
             }
 
-            Element keys = setElement("headers", null, message);
+            Element headers = setElement("headers", null, message);
 
-            Set<Header> headers = messageDB.getHeaders();
-
-            for (Header header : headers) {
-                String parameterName = header.getKey();
-                String parameterValue = header.getValue();
-                String parameterType = header.getType();
-                String parameterLanguage = header.getLanguage();
-
-                Element headerParameter = doc.createElement(parameterName);
-                headerParameter.setTextContent(parameterValue);
-                headerParameter.setAttribute("type", parameterType);
-                headerParameter.setAttribute("language", parameterLanguage);
-                keys.appendChild(headerParameter);
+            for (Header headerDB : messageDB.getHeaders()) {
+                Element header = setElement("header", null, headers);
+                setElement("name", headerDB.getKey(), header);
+                setElement("value", headerDB.getValue(), header);
+                setElement("language", StringUtils.defaultIfBlank(headerDB.getLanguage(), "constant"), header);
+                setElement("type", StringUtils.defaultIfBlank(headerDB.getType(), "header"), header);
             }
         }
     }
@@ -883,11 +879,9 @@ public class ExportXML {
 
         componentType = setDefaultComponentType(componentType, stepType);
 
-        if (
-            (componentType.startsWith("setheaders") || componentType.startsWith("setmessage")) &&
-            (confUri == null || !confUri.startsWith("message"))
-        ) {
-            confUri = "message:" + confMessage.getId().toString();
+        // The runtime looks up the message by its name
+        if ((componentType.startsWith("setheaders") || componentType.startsWith("setmessage")) && confMessage != null) {
+            confUri = "message:" + confMessage.getName();
         }
 
         if (confUri != null && !confUri.isEmpty()) {
