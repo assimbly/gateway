@@ -100,9 +100,12 @@ configurations.configureEach {
 
 // Overrides Spring Boot's Jackson 3 BOM (3.1.8) and its matching jackson-annotations version:
 // docconverter 3.0.3 requires XmlReadFeature.WRAP_ROOT_ELEMENT_NAME (added in Jackson 3.2).
+// Spring AI BOM: integration-mcp and broker-mcp leave the Spring AI versions to the BOM their runtime parent POM imports,
+// which Gradle does not apply. Keep spring_ai_version in step with spring-ai.version in runtime.
 dependencyManagement {
     imports {
         mavenBom "tools.jackson:jackson-bom:${jackson_bom_version}"
+        mavenBom "org.springframework.ai:spring-ai-bom:${spring_ai_version}"
     }
 }
 
