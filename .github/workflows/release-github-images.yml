@@ -120,12 +120,17 @@ jobs:
           REGISTRY_TOKEN: ${{ secrets.GHCR_TOKEN }}
           # build.gradle reads GITHUB_ACTOR/GITHUB_TOKEN to resolve dependencies from maven.pkg.github.com
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # Pushes to ghcr.io sometimes fail with "blob unknown to registry" and then succeed on a retry
-        # (https://github.com/GoogleContainerTools/jib/issues/4301). Retries skip 'clean', so jib only pushes what is missing.
+        # ghcr.io can take longer than jib's default 20 s httpTimeout to commit a large layer (the ~930 MB dependencies
+        # layer). jib then re-sends the commit to a used upload session and ghcr.io answers "blob unknown to registry"
+        # (https://github.com/GoogleContainerTools/jib/issues/4301), hence the 5 minute timeout.
+        # The runtime modules are republished nightly under the same version, so the first attempt refreshes dependencies
+        # instead of using stale jars from the Gradle cache.
+        # Retries skip 'clean' and the refresh, so jib only pushes what is missing.
         run: |
-          tasks="clean bootJar jib"
+          tasks="clean bootJar jib --refresh-dependencies"
           for attempt in 1 2 3; do
             ./gradlew $tasks \
+              -Djib.httpTimeout=300000 \
               -Djib.to.image="ghcr.io/assimbly/${IMAGE}:${VERSION_TAG}" \
               -Djib.from.platforms=linux/amd64,linux/arm64 \
               -Djib.container.format=Docker \
