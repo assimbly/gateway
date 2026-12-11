@@ -144,6 +144,11 @@ spring:
     allow-bean-definition-overriding: true
     allow-circular-references: true
     lazy-initialization: true
+  mvc:
+    servlet:
+      # Initialize the DispatcherServlet at startup, not on the first request. With lazy initialization the first
+      # request otherwise creates the MVC beans while startup still runs, and the two threads can deadlock (#934).
+      load-on-startup: 1
   threads:
     virtual:
       enabled: true
