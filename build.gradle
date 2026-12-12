@@ -136,8 +136,13 @@ jib {
                 into = '/data'
             }
         }
+        // src/main/jib/etc/passwd is the base image's /etc/passwd plus a user for uid 1000
+        // (the container's user, see gradle/docker.gradle). Without a name for its uid the JVM
+        // can't create /tmp/hsperfdata_<user>, so jstat and monitoring agents see no JVM numbers.
+        // Keep the other lines in step with the base image when it changes.
         permissions = [
             '/entrypoint.sh': '755',
+            '/etc/passwd': '644',
             '/data/**': '775',
             '/data/**/*': '775',
         ]
