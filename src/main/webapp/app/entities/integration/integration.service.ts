@@ -5,9 +5,11 @@ import { Observable } from 'rxjs';
 import { serverApiUrl } from 'app/config';
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 
+import { NewFlow } from 'app/entities/flow/templates/role-flow';
 import { createRequestOption } from 'app/shared/util/request-util';
+import { IFlow } from 'app/shared/model/flow.model';
 import { IGatewaySettings, IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
-import { ChangedFlow, PlacementToSave } from './integration-save';
+import { ChangedFlow, PlacementToSave, RoleToSave } from './integration-save';
 
 type EntityResponseType = HttpResponse<IIntegration>;
 type EntityArrayResponseType = HttpResponse<IIntegration[]>;
@@ -54,16 +56,25 @@ export class IntegrationService {
   /**
    * Stores where the Flows of an Integration stand on its canvas and the Flows the canvas changed, which may belong to
    * other Integrations: all of it, or nothing when one part can't be stored. Without `systems` the Systems on the
-   * canvas stay as they are; with it they become exactly those.
+   * canvas stay as they are; with it they become exactly those. `roles` gives Flows of this Integration a role.
    */
   saveCanvas(
     id: number,
     flows: { id: number; x: number; y: number }[],
     changedFlows: ChangedFlow[],
     systems?: PlacementToSave[],
+    roles: RoleToSave[] = [],
   ): Observable<void> {
-    const body = systems ? { flows, changedFlows, systems } : { flows, changedFlows };
+    const body = { flows, changedFlows, ...(systems ? { systems } : {}), ...(roles.length ? { roles } : {}) };
     return this.http.put<void>(`${this.resourceUrl}/${id}/canvas`, body, { context: OWN_ERRORS });
+  }
+
+  /**
+   * Creates a Flow on an Integration's canvas at once, with the Steps it starts with (role-flow.ts), and returns it with
+   * its id and Steps. Refused, creating nothing, when the name is taken or a Step or Link breaks a rule.
+   */
+  createFlow(integrationId: number, newFlow: NewFlow): Observable<IFlow> {
+    return this.http.post<IFlow>(`${this.resourceUrl}/${integrationId}/flows`, newFlow, { context: OWN_ERRORS });
   }
 
   /** The Systems on an Integration's canvas, each with where it stands and its lines to Flows. */

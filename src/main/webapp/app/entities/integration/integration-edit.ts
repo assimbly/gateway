@@ -494,7 +494,8 @@ function addHandOver(graph: FlowGraph, end: DesignStep, { componentType, ...sett
   return applyAll(withSink.graph, [g => changeComponent(g, sink.key, componentType), g => updateStep(g, sink.key, settings)]);
 }
 
-type HandOverSink = { componentType: string } & Partial<StepSettings>;
+/** A Step's Component and the settings it gets, for a hand-over Sink or a receiving Source. */
+export type HandOverSink = { componentType: string } & Partial<StepSettings>;
 
 /** The Sink that hands over to the receiver in the form the runtime takes; on the Broker its Source listens on. */
 function handOverSink({ kind, source }: Receiving, to: number): HandOverSink {
@@ -926,9 +927,9 @@ function brokerQuestion(receiver: IFlow, kind: SwitchableKind, sentences: string
 
 /**
  * The Source a receiver of the kind takes Channels in with: a queue Source listens on the queue named after its Flow,
- * an activemq one on the Topic of that name.
+ * an activemq one on the Topic of that name. A Flow added on the canvas starts with it too (role-flow.ts).
  */
-function receiverSource(kind: SwitchableKind, connectionId: number | undefined, topic?: string): HandOverSink {
+export function receiverSource(kind: SwitchableKind, connectionId: number | undefined, topic?: string): HandOverSink {
   if (kind === 'Queue') {
     return { componentType: 'queue', options: undefined, connectionId };
   }
@@ -1102,8 +1103,14 @@ export function drawSystemLine(placements: ISystemPlacement[], line: SystemLine,
   };
 }
 
-/** Turns a line around, unless the line the other way is there already: a System and a Flow have at most one each way. */
+/**
+ * Turns a line around, unless the line the other way is there already: a System and a Flow have at most one each way.
+ * A line that enriches already goes both ways, so it has no other way round.
+ */
 export function reverseSystemLine(placements: ISystemPlacement[], line: SystemLine, flowName: string): SystemLineEditResult {
+  if (line.direction === 'ENRICH') {
+    return { outcome: 'refused', reason: 'A line that enriches goes both ways.' };
+  }
   const direction: LineDirection = line.direction === 'TO_FLOW' ? 'FROM_FLOW' : 'TO_FLOW';
   const already = alreadyLined(placements, { ...line, direction }, flowName);
   if (already) {
@@ -1137,9 +1144,14 @@ function alreadyLined(placements: ISystemPlacement[], line: SystemLine, flowName
   if (!placement?.lines.some(other => isLine(other, line))) {
     return undefined;
   }
-  return line.direction === 'TO_FLOW'
-    ? `${placement.name} already sends to ${flowName}.`
-    : `${flowName} already sends to ${placement.name}.`;
+  switch (line.direction) {
+    case 'TO_FLOW':
+      return `${placement.name} already sends to ${flowName}.`;
+    case 'FROM_FLOW':
+      return `${flowName} already sends to ${placement.name}.`;
+    case 'ENRICH':
+      return `${placement.name} already enriches ${flowName}.`;
+  }
 }
 
 function isLine(saved: { flowId: number; direction: LineDirection }, line: SystemLine): boolean {

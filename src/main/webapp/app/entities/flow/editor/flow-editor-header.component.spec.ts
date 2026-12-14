@@ -148,47 +148,74 @@ describe('Flow editor header', () => {
     expect(fixture.nativeElement.querySelector('#field_flowName_hint').textContent).toContain('Name the Flow to save it.');
   });
 
-  it('has no back arrow when opened from the Flows, which the sidebar leads to', () => {
+  /** The links of the breadcrumb, as their text and where they lead. */
+  const breadcrumb = (): string[][] =>
+    Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')).map(link => [
+      link.textContent!.trim(),
+      link.getAttribute('href')!,
+    ]);
+
+  it("leads to the Flow's Integration by a breadcrumb when opened from the Flows, without a back arrow", () => {
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
     fixture.detectChanges();
 
+    expect(breadcrumb()).toEqual([
+      ['Integrations', '/integrations'],
+      ['default', '/integrations/1'],
+    ]);
+    expect(fixture.nativeElement.querySelector('[data-cy="breadcrumb-integration"]').title).toBe('default');
     expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
   });
 
-  it('goes back to the API it was opened from, with the Operation open', () => {
+  it("leads back to the Integration's canvas it was opened from by the breadcrumb only", () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3');
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()).toEqual([
+      ['Integrations', '/integrations'],
+      ['Order process', '/integrations/3'],
+    ]);
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+  });
+
+  it('goes back to the API it was opened from, with the Operation open, next to the breadcrumb', () => {
     fixture.componentRef.setInput('returnTo', '/rest-apis/5?operationId=8');
     fixture.componentRef.setInput('returnName', 'Greetings');
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
     fixture.detectChanges();
 
     const back: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="back-to-api"]');
     expect(back.getAttribute('aria-label')).toBe("Back to API 'Greetings'");
     expect(back.getAttribute('href')).toBe('/rest-apis/5?operationId=8');
-    expect(fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
-  });
-
-  it("leads back to the Integration's canvas it was opened from by a breadcrumb", () => {
-    fixture.componentRef.setInput('returnTo', '/integrations/3');
-    fixture.componentRef.setInput('returnName', 'Order process');
-    fixture.detectChanges();
-
-    const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('nav[aria-label="Breadcrumb"] a'));
-    expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([
+    expect(breadcrumb()).toEqual([
       ['Integrations', '/integrations'],
-      ['Order process', '/integrations/3'],
+      ['default', '/integrations/1'],
     ]);
-    expect(links[1].title).toBe('Order process');
-    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
-    expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
   });
 
-  it('goes back to the Integration by the arrow until its name is known', () => {
+  it("shows no breadcrumb until the Integration's name is known", () => {
     fixture.componentRef.setInput('returnTo', '/integrations/3');
     fixture.detectChanges();
 
-    const back: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="back-to-api"]');
-    expect(back.getAttribute('aria-label')).toBe('Back to the Integration');
-    expect(back.getAttribute('href')).toBe('/integrations/3');
-    expect(fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="editor-breadcrumb"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3']);
+  });
+
+  it('shows the other Integration once the Flow moves there', () => {
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3']);
   });
 
   it('offers Save & close', () => {

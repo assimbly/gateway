@@ -680,16 +680,24 @@ describe('Flow editor modes', () => {
     expect(navigateByUrl).toHaveBeenCalledWith('/rest-apis/5');
   });
 
-  it("names the Integration whose canvas it was opened from, or else the Flow's API", () => {
+  it('knows the Integration of the Flow wherever it was opened from, once the Integrations arrive', () => {
     const { component } = editor();
-    Object.assign(component, { integrations: [{ id: 3, name: 'Order process' }], handler: { apiName: 'Orders' } });
+    Object.assign(component, { flow: { id: 7, integrationId: 3 } });
+    expect(component.flowIntegration).toBeUndefined();
 
-    (component as any).location.replaceState('/flow/editor/7?returnTo=%2Fintegrations%2F3');
-    expect(component.returnName).toBe('Order process');
-    (component as any).location.replaceState('/flow/editor/7?returnTo=%2Fintegrations%2F4');
-    expect(component.returnName).toBeUndefined();
-    (component as any).location.replaceState('/flow/editor/7?returnTo=%2Frest-apis%2F5');
-    expect(component.returnName).toBe('Orders');
+    Object.assign(component, {
+      integrations: [
+        { id: 1, name: 'default' },
+        { id: 3, name: 'Order process' },
+      ],
+    });
+    for (const returnTo of ['%2F', '%2Fintegrations%2F3', '%2Frest-apis%2F5']) {
+      (component as any).location.replaceState(`/flow/editor/7?returnTo=${returnTo}`);
+      expect(component.flowIntegration?.name).toBe('Order process');
+    }
+
+    component.flow.integrationId = 1;
+    expect(component.flowIntegration?.name).toBe('default');
   });
 });
 
@@ -1114,6 +1122,7 @@ describe('Flow editor loading', () => {
     expect(load).toHaveBeenCalledWith(7);
     expect(component.flow).toBe(flow);
     expect(component.flow.integrationId).toBe(3);
+    expect(component.flowIntegration?.name).toBe('default');
     expect(component.handler).toEqual({ apiId: 1 });
     expect(component.callableFlows.map(callable => callable.id)).toEqual([8]);
     expect(component.active).toBe('1');
@@ -1208,6 +1217,7 @@ describe('Flow editor Integration of a new Flow', () => {
 
     params.next({ mode: 'edit', editor: 'flow', integration: '4' });
     expect(component.flow.integrationId).toBe(4);
+    expect(component.flowIntegration?.name).toBe('Invoice process');
     expect(component.editFlowForm.controls.integration.value).toBe(4);
 
     component.setDataFromForm();
@@ -1238,6 +1248,7 @@ describe('Flow editor Integration of a new Flow', () => {
     params.next({ mode: 'edit', editor: 'flow', ...link });
 
     expect(component.flow.integrationId).toBe(3);
+    expect(component.flowIntegration?.name).toBe('Order process');
   });
 
   it('keeps the Integration of a new Flow when its Flow type changes', () => {
@@ -1291,6 +1302,40 @@ describe('Flow editor Integration of a new Flow', () => {
 
     expect(component.flow.editorType).toBe(editorType);
     expect(component.flow.type).toBeUndefined();
+  });
+
+  it.each([
+    [{ editor: 'flow' }, 'visual'],
+    [{ editor: 'flow', template: 'mapper' }, 'mapper'],
+    [{ editor: 'script' }, 'script'],
+    [{ editor: 'route' }, 'route'],
+  ])('starts a new Flow from %j with the role of the link, and saves it with it', (link, editorType) => {
+    const { component, params, create } = editor();
+
+    params.next({ mode: 'edit', role: 'sink', ...link });
+    expect(component.flow.type).toBe('sink');
+    expect(component.flow.editorType).toBe(editorType);
+
+    component.setDataFromForm();
+    component.createFlow();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: 'sink', editorType }));
+  });
+
+  it('ignores a role in the link that is not one', () => {
+    const { component, params } = editor();
+
+    params.next({ mode: 'edit', editor: 'flow', role: 'esb' });
+
+    expect(component.flow.type).toBeUndefined();
+  });
+
+  it('keeps the role of a Flow it opened, whatever the link says', () => {
+    const opened = Object.assign(new Flow(7, 'Orders'), { integrationId: 4, type: 'source', editorType: 'visual' } as const);
+    const { component, params } = editor({ flow: opened });
+
+    params.next({ mode: 'edit', editor: 'flow', id: '7', role: 'sink' });
+
+    expect(component.flow.type).toBe('source');
   });
 
   it('saves a Flow it opened with its role and editor type unchanged', () => {

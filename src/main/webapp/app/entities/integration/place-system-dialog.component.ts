@@ -9,9 +9,16 @@ import { IntegrationService } from './integration.service';
 /** What the dialog closes with: the System to place, or 'new' when the user wants to create one instead. */
 export type PlaceSystemChoice = ISystem | 'new';
 
+/** Set when the dialog attaches a System to a Flow: its title and the button that adds the System. */
+export interface AttachSystem {
+  title: string;
+  action: string;
+}
+
 /**
  * Picks a System of the Gateway that is not on this canvas yet, to place it there. A System that is placed nowhere can
- * be deleted here too: this is the one place that lists the Systems.
+ * be deleted here too: this is the one place that lists the Systems. To attach a System to a Flow it also offers the
+ * Systems on this canvas already, which only get the line.
  */
 @Component({
   selector: 'jhi-place-system-dialog',
@@ -22,9 +29,13 @@ export type PlaceSystemChoice = ISystem | 'new';
 export class PlaceSystemDialogComponent implements OnInit {
   /** The ids of the Systems on the canvas, with its unsaved changes; set by the canvas that opens the dialog. */
   placedIds: number[] = [];
+  /** Set by the canvas to attach a System to a Flow. */
+  attach?: AttachSystem;
 
   /** The Systems not on the canvas, by name; undefined while they load. */
   readonly candidates = signal<ISystem[] | undefined>(undefined);
+  /** The Systems on the canvas, by name, offered only to attach one to a Flow. */
+  readonly onCanvas = signal<ISystem[]>([]);
   readonly loadFailed = signal(false);
   readonly systemId = signal<number | undefined>(undefined);
   /** The System whose Delete waits for a yes, as deleting can't be undone. */
@@ -38,7 +49,10 @@ export class PlaceSystemDialogComponent implements OnInit {
 
   ngOnInit(): void {
     this.integrationService.querySystems().subscribe({
-      next: systems => this.candidates.set(systems.filter(system => !this.placedIds.includes(system.id!))),
+      next: systems => {
+        this.onCanvas.set(this.attach ? systems.filter(system => this.placedIds.includes(system.id!)) : []);
+        this.candidates.set(systems.filter(system => !this.placedIds.includes(system.id!)));
+      },
       error: () => this.loadFailed.set(true),
     });
   }
@@ -50,7 +64,7 @@ export class PlaceSystemDialogComponent implements OnInit {
   }
 
   place(): void {
-    const chosen = this.candidates()?.find(system => system.id === this.systemId());
+    const chosen = [...this.onCanvas(), ...(this.candidates() ?? [])].find(system => system.id === this.systemId());
     if (chosen) {
       this.activeModal.close(chosen);
     }
@@ -89,9 +103,13 @@ export class PlaceSystemDialogComponent implements OnInit {
 }
 
 /** Opens the dialog and resolves with what the user chose, or undefined on Cancel. */
-export function placeASystem(modal: NgbModal, placedIds: number[]): Promise<PlaceSystemChoice | undefined> {
+export function placeASystem(modal: NgbModal, placedIds: number[], attach?: AttachSystem): Promise<PlaceSystemChoice | undefined> {
   const ref = modal.open(PlaceSystemDialogComponent, { backdrop: 'static', ariaLabelledBy: 'place-system-title' });
-  (ref.componentInstance as PlaceSystemDialogComponent).placedIds = placedIds;
+  const dialog = ref.componentInstance as PlaceSystemDialogComponent;
+  dialog.placedIds = placedIds;
+  if (attach) {
+    dialog.attach = attach;
+  }
   return ref.result.then(
     (choice: PlaceSystemChoice) => choice,
     (): undefined => undefined,

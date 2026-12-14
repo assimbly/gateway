@@ -1,5 +1,6 @@
 package org.assimbly.gateway.service.impl;
 
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,6 +16,7 @@ import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
 import org.assimbly.gateway.domain.Step;
+import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.LinkRepository;
@@ -23,12 +25,16 @@ import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.IntegrationService;
 import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.ChangedFlowDTO;
+import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.FlowPositionDTO;
+import org.assimbly.gateway.service.dto.FlowRoleDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
 import org.assimbly.gateway.service.dto.KeyedLinkDTO;
 import org.assimbly.gateway.service.dto.KeyedStepDTO;
+import org.assimbly.gateway.service.dto.NewFlowDTO;
+import org.assimbly.gateway.service.mapper.FlowMapper;
 import org.assimbly.gateway.service.mapper.IntegrationMapper;
 import org.assimbly.gateway.service.mapper.StepMapper;
 import org.slf4j.Logger;
@@ -59,6 +65,15 @@ public class IntegrationServiceImpl implements IntegrationService {
 
     private final ExternalSystemService externalSystemService;
 
+    private final FlowMapper flowMapper;
+
+    private final EntityManager entityManager;
+
+    /** The editor types a Flow added on the canvas can have: those built on the canvas from the Steps it starts with. */
+    private static final Set<String> CANVAS_EDITOR_TYPES = Set.of("visual", "mapper");
+
+    private static final String NEW_FLOW = "The new Flow";
+
     public IntegrationServiceImpl(
         IntegrationRepository integrationRepository,
         IntegrationMapper integrationMapper,
@@ -66,7 +81,9 @@ public class IntegrationServiceImpl implements IntegrationService {
         StepRepository stepRepository,
         StepMapper stepMapper,
         LinkRepository linkRepository,
-        ExternalSystemService externalSystemService
+        ExternalSystemService externalSystemService,
+        FlowMapper flowMapper,
+        EntityManager entityManager
     ) {
         this.integrationRepository = integrationRepository;
         this.integrationMapper = integrationMapper;
@@ -75,6 +92,8 @@ public class IntegrationServiceImpl implements IntegrationService {
         this.stepMapper = stepMapper;
         this.linkRepository = linkRepository;
         this.externalSystemService = externalSystemService;
+        this.flowMapper = flowMapper;
+        this.entityManager = entityManager;
     }
 
     /**
@@ -223,6 +242,7 @@ public class IntegrationServiceImpl implements IntegrationService {
         }
         List<FlowPositionDTO> positions = orEmpty(canvas.flows());
         List<ChangedFlowDTO> changes = orEmpty(canvas.changedFlows());
+        List<FlowRoleDTO> roles = orEmpty(canvas.roles());
         Map<Long, Flow> flows = flowRepository
             .findAllByIntegrationId(integrationId)
             .stream()
@@ -230,6 +250,7 @@ public class IntegrationServiceImpl implements IntegrationService {
 
         // Everything is checked before anything is written, so a refused canvas leaves every Flow as it was
         checkPositions(positions, flows);
+        checkRoles(roles, flows);
         Map<Long, Flow> changedFlows = checkChangedFlows(changes);
         // Last, because it writes its part as soon as that is checked; the positions and changed Flows are checked by now
         if (canvas.systems() != null) {
@@ -246,8 +267,81 @@ public class IntegrationServiceImpl implements IntegrationService {
             })
             .toList();
         flowRepository.saveAll(moved);
+        List<Flow> withRole = roles
+            .stream()
+            .map(role -> {
+                Flow flow = flows.get(role.id());
+                flow.setType(role.type());
+                return flow;
+            })
+            .toList();
+        flowRepository.saveAll(withRole);
         changes.forEach(change -> saveChangedFlow(changedFlows.get(change.id()), change));
         return true;
+    }
+
+    @Override
+    public Optional<FlowDTO> createFlow(Long integrationId, NewFlowDTO newFlow) {
+        log.debug("Request to create a Flow in Integration {} : {}", integrationId, newFlow);
+        Optional<Integration> integration = integrationRepository.findById(integrationId);
+        if (integration.isEmpty()) {
+            return Optional.empty();
+        }
+        // Written as the canvas save writes a changed Flow, which a new Flow is with only new Steps
+        ChangedFlowDTO change = new ChangedFlowDTO(null, null, newFlow.steps(), null, newFlow.links());
+
+        // Everything is checked before anything is written, so a refused Flow leaves nothing behind
+        checkNewFlow(newFlow);
+        Set<String> keys = checkSteps(NEW_FLOW, Set.of(), change);
+        checkLinks(NEW_FLOW, orEmpty(change.links()), keys);
+
+        Flow flow = flowRepository.save(newFlow(newFlow, integration.get()));
+        saveChangedFlow(flow, change);
+        // The Steps and Links were saved on their own, so the Flow in memory doesn't hold them: read it back whole
+        entityManager.flush();
+        entityManager.clear();
+        return flowRepository.findById(flow.getId()).map(flowMapper::toDto);
+    }
+
+    private void checkNewFlow(NewFlowDTO newFlow) {
+        if (newFlow.name() == null || newFlow.name().isBlank()) {
+            throw new ApiRuleException(NEW_FLOW + " needs a name.");
+        }
+        // A DIL import finds the Flow it replaces by its name
+        if (flowRepository.findFirstByNameOrderByIdAsc(newFlow.name()).isPresent()) {
+            throw new ApiRuleException("There already is a Flow named \"" + newFlow.name() + "\". Choose another name.");
+        }
+        if (newFlow.type() != null && !Flow.ROLES.contains(newFlow.type())) {
+            throw new ApiRuleException(NEW_FLOW + " needs a role of source, action or sink.");
+        }
+        if (newFlow.editorType() != null && !CANVAS_EDITOR_TYPES.contains(newFlow.editorType())) {
+            throw new ApiRuleException(
+                "A Flow added on the canvas is a Visual or Mapper Flow. A Script, Camel route or API Flow is made in its editor."
+            );
+        }
+        if ((newFlow.x() == null) != (newFlow.y() == null)) {
+            throw new ApiRuleException(NEW_FLOW + " needs both an x and a y, or neither.");
+        }
+    }
+
+    // As the Flow editor starts a new Flow (startNewFlow in flow-editor-esb.component.ts). saveChangedFlow then gives it
+    // version 1 and its last-modified date.
+    private static Flow newFlow(NewFlowDTO newFlow, Integration integration) {
+        Flow flow = new Flow()
+            .name(newFlow.name())
+            .editorType(orElse(newFlow.editorType(), "visual"))
+            .type(newFlow.type())
+            .notes("")
+            .autoStart(false)
+            .parallelProcessing(false)
+            .maximumRedeliveries(0)
+            .redeliveryDelay(3000)
+            .logLevel(LogLevelType.OFF)
+            .created(Instant.now())
+            .integration(integration);
+        flow.setCoordinateX(newFlow.x());
+        flow.setCoordinateY(newFlow.y());
+        return flow;
     }
 
     private static void checkPositions(List<FlowPositionDTO> positions, Map<Long, Flow> flows) {
@@ -257,6 +351,17 @@ public class IntegrationServiceImpl implements IntegrationService {
             }
             if (position.x() == null || position.y() == null) {
                 throw new ApiRuleException("Flow " + position.id() + " needs both an x and a y.");
+            }
+        }
+    }
+
+    private static void checkRoles(List<FlowRoleDTO> roles, Map<Long, Flow> flows) {
+        for (FlowRoleDTO role : roles) {
+            if (!flows.containsKey(role.id())) {
+                throw new ApiRuleException("Flow " + role.id() + " is not in this Integration.");
+            }
+            if (role.type() == null || !Flow.ROLES.contains(role.type())) {
+                throw new ApiRuleException("Flow " + role.id() + " needs a role of source, action or sink.");
             }
         }
     }
@@ -271,33 +376,33 @@ public class IntegrationServiceImpl implements IntegrationService {
             if (flows.put(flow.getId(), flow) != null) {
                 throw new ApiRuleException("Flow " + flow.getId() + " is changed twice in one save.");
             }
-            Set<String> keys = checkSteps(flow.getId(), change);
-            checkLinks(flow.getId(), orEmpty(change.links()), keys);
+            Set<Long> stepIds = stepRepository.findByFlowId(flow.getId()).stream().map(Step::getId).collect(Collectors.toSet());
+            Set<String> keys = checkSteps("Flow " + flow.getId(), stepIds, change);
+            checkLinks("Flow " + flow.getId(), orEmpty(change.links()), keys);
         }
         return flows;
     }
 
-    /** Checks the Steps of a changed Flow and returns their keys. */
-    private Set<String> checkSteps(Long flowId, ChangedFlowDTO change) {
-        Set<Long> stepIds = stepRepository.findByFlowId(flowId).stream().map(Step::getId).collect(Collectors.toSet());
+    /** Checks the Steps of a changed Flow, which has the Steps {@code stepIds}, and returns their keys. */
+    private static Set<String> checkSteps(String flow, Set<Long> stepIds, ChangedFlowDTO change) {
         List<Long> deleted = orEmpty(change.deletedStepIds());
         Set<String> keys = new HashSet<>();
         for (KeyedStepDTO keyed : orEmpty(change.steps())) {
             Long id = keyed.step() == null ? null : keyed.step().getId();
             if (keyed.key() == null || keyed.key().isBlank()) {
-                throw new ApiRuleException("Flow " + flowId + " has a Step without a key.");
+                throw new ApiRuleException(flow + " has a Step without a key.");
             }
             if (!keys.add(keyed.key())) {
-                throw new ApiRuleException("Flow " + flowId + " has two Steps with the key \"" + keyed.key() + "\".");
+                throw new ApiRuleException(flow + " has two Steps with the key \"" + keyed.key() + "\".");
             }
             if (keyed.step() == null || keyed.step().getStepType() == null) {
-                throw new ApiRuleException("Flow " + flowId + " needs a Step type for Step \"" + keyed.key() + "\".");
+                throw new ApiRuleException(flow + " needs a Step type for Step \"" + keyed.key() + "\".");
             }
             if (id != null && !stepIds.contains(id)) {
-                throw new ApiRuleException("Flow " + flowId + " has no Step " + id + ".");
+                throw new ApiRuleException(flow + " has no Step " + id + ".");
             }
             if (id != null && deleted.contains(id)) {
-                throw new ApiRuleException("Flow " + flowId + " both changes and deletes Step " + id + ".");
+                throw new ApiRuleException(flow + " both changes and deletes Step " + id + ".");
             }
         }
         deleted
@@ -305,16 +410,16 @@ public class IntegrationServiceImpl implements IntegrationService {
             .filter(id -> !stepIds.contains(id))
             .findFirst()
             .ifPresent(id -> {
-                throw new ApiRuleException("Flow " + flowId + " has no Step " + id + " to delete.");
+                throw new ApiRuleException(flow + " has no Step " + id + " to delete.");
             });
         return keys;
     }
 
-    private static void checkLinks(Long flowId, List<KeyedLinkDTO> links, Set<String> keys) {
+    private static void checkLinks(String flow, List<KeyedLinkDTO> links, Set<String> keys) {
         for (KeyedLinkDTO link : links) {
             String end = !keys.contains(link.from()) ? "from \"" + link.from() : !keys.contains(link.to()) ? "to \"" + link.to() : null;
             if (end != null) {
-                throw new ApiRuleException("Flow " + flowId + " has a Link " + end + "\", which is not the key of one of its Steps.");
+                throw new ApiRuleException(flow + " has a Link " + end + "\", which is not the key of one of its Steps.");
             }
         }
     }

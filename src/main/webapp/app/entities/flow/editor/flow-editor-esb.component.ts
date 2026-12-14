@@ -30,7 +30,7 @@ import { Components } from 'app/shared/camel/component-type';
 import { Connections } from 'app/shared/camel/connections';
 import { notAnInteger, splitHttpUrl } from 'app/shared/camel/endpoint';
 import { Step, StepType, IStep } from 'app/shared/model/step.model';
-import { Flow, IFlow, LogLevelType } from 'app/shared/model/flow.model';
+import { FLOW_ROLES, Flow, FlowRole, IFlow, LogLevelType } from 'app/shared/model/flow.model';
 import { Integration } from 'app/shared/model/integration.model';
 import { IMessage } from 'app/shared/model/message.model';
 import { IRoute, Route } from 'app/shared/model/route.model';
@@ -51,7 +51,7 @@ import { SaveShortcutDirective, isTypingTarget } from 'app/shared/keyboard';
 import { CodemirrorModule } from '@ctrl/ngx-codemirror';
 import { ThemeService } from 'app/core/theme';
 import { FlowCanvasComponent, DesignerSelection } from '../designer/flow-canvas.component';
-import { DraftProblem, EditorMode, FlowEditorHeaderComponent, integrationCanvasOf, returnPath } from './flow-editor-header.component';
+import { DraftProblem, EditorMode, FlowEditorHeaderComponent, returnPath } from './flow-editor-header.component';
 import { FlowFailure, failureProblems, firstRouteStepOf, routeSourceOf, sourceStepOf } from '../flow-status';
 import { FlowTestPanelComponent } from '../test/flow-test-panel.component';
 import { FlowRunStatsComponent } from '../stats/flow-run-stats.component';
@@ -297,6 +297,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   private newFlowIntegrationId?: number;
   /** The name typed when the new Flow was added, if any; it goes before an Example Flow's title. */
   private newFlowName?: string;
+  /** The `role` query parameter: the role chosen for the new Flow on an Integration's canvas, if any. */
+  private newFlowRole?: FlowRole;
 
   createRoute!: number;
   predicate: any;
@@ -393,6 +395,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.applyMode(params['id'] && hasModes(nextEditor) && params['view'] === 'test' ? 'test' : 'design');
       this.template = nextTemplate;
       this.newFlowName = params['id'] ? undefined : params['name'];
+      this.newFlowRole = params['id'] ? undefined : FLOW_ROLES.find(role => role === params['role']);
       // Kept until the Integrations arrive; another Flow type or Example Flow for the new Flow keeps its Integration.
       if (params['integration'] || !editorChanged) {
         this.newFlowIntegrationId = params['integration'] ? Number(params['integration']) : undefined;
@@ -521,7 +524,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   private startNewFlow(): void {
     // create new flow object
     this.flow = new Flow();
-    // `type` is the Flow's role in an Integration, which a new Flow doesn't have yet.
+    // `type` is the Flow's role in an Integration: a new Flow has one only when it was added for one on the canvas.
+    if (this.newFlowRole) {
+      this.flow.type = this.newFlowRole;
+    }
     const editor = editorParam(this.activeEditor);
     this.flow.editorType = editor !== 'flow' ? editor : this.template === MAPPER_FLOW ? 'mapper' : 'visual';
     this.flow.notes = '';
@@ -2615,10 +2621,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     return returnPath(this.returnToParam);
   }
 
-  /** The name of the page back leads to: the Integration whose canvas it is, or the API the Flow handles an Operation of. */
-  get returnName(): string | undefined {
-    const integrationId = integrationCanvasOf(this.returnPath);
-    return integrationId === null ? this.handler?.apiName : this.integrations?.find(integration => integration.id === integrationId)?.name;
+  /** The Integration the Flow belongs to, or a new Flow goes to; undefined until the Integrations arrive. */
+  get flowIntegration(): Integration | undefined {
+    return this.integrations?.find(integration => integration.id === this.flow?.integrationId);
   }
 
   /** The `returnTo` query parameter of the current URL, which a switch of mode keeps. */

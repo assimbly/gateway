@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.domain.Flow;
@@ -17,6 +18,7 @@ import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.ConnectorType;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
 import org.assimbly.gateway.domain.enumeration.GatewayType;
+import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
@@ -26,11 +28,13 @@ import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.ChangedFlowDTO;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.FlowPositionDTO;
+import org.assimbly.gateway.service.dto.FlowRoleDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
 import org.assimbly.gateway.service.dto.KeyedLinkDTO;
 import org.assimbly.gateway.service.dto.KeyedStepDTO;
+import org.assimbly.gateway.service.dto.NewFlowDTO;
 import org.assimbly.gateway.service.dto.StepDTO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -295,6 +299,68 @@ class IntegrationServiceIntTest {
 
         assertPosition(receive, 10.0, 20.0);
         assertPosition(send, 30.0, 40.0);
+    }
+
+    @Test
+    void rolesAreSavedWithThePositionsAndChangedFlows() {
+        Integration orders = integration("Orders");
+        SimpleFlow send = simpleFlow(orders);
+        Flow receive = flow(orders);
+        Flow archive = flowWithRole(orders, "sink");
+
+        boolean saved = save(
+            orders,
+            new IntegrationCanvasDTO(
+                List.of(new FlowPositionDTO(receive.getId(), 400.0, 160.0)),
+                List.of(toFlowlink(send)),
+                null,
+                List.of(new FlowRoleDTO(send.flow().getId(), "source"), new FlowRoleDTO(receive.getId(), "action"))
+            )
+        );
+
+        assertThat(saved).isTrue();
+        assertThat(found(send.flow()).getType()).isEqualTo("source");
+        assertThat(found(receive).getType()).isEqualTo("action");
+        assertThat(found(archive).getType()).as("a Flow without a role in the save keeps its own").isEqualTo("sink");
+        assertThat(stepOf(send.flow(), "flowlink")).as("the changed Flow is saved too").isNotNull();
+        assertPosition(receive, 400.0, 160.0);
+    }
+
+    @Test
+    void aRoleForAFlowOutsideTheIntegrationOrNotARoleIsRefusedAsAWhole() {
+        Integration orders = integration("Orders");
+        SimpleFlow earlier = simpleFlow(orders);
+        Flow receive = flowWithRole(orders, "sink");
+        Flow invoice = flow(integration("Invoices"));
+        List<String> before = picture(earlier.flow(), receive, invoice);
+
+        assertRolesRefused(
+            orders,
+            earlier,
+            new FlowRoleDTO(invoice.getId(), "action"),
+            "Flow " + invoice.getId() + " is not in this Integration."
+        );
+        assertRolesRefused(orders, earlier, new FlowRoleDTO(-1L, "action"), "Flow -1 is not in this Integration.");
+        String notARole = "Flow " + receive.getId() + " needs a role of source, action or sink.";
+        assertRolesRefused(orders, earlier, new FlowRoleDTO(receive.getId(), "start"), notARole);
+        assertRolesRefused(orders, earlier, new FlowRoleDTO(receive.getId(), null), notARole);
+
+        assertThat(picture(earlier.flow(), receive, invoice)).isEqualTo(before);
+        assertThat(Stream.of(earlier.flow(), receive, invoice).map(flow -> found(flow).getType())).containsExactly(null, "sink", null);
+    }
+
+    // With a valid role, position and changed Flow before the faulty role, none of which may be stored
+    private void assertRolesRefused(Integration orders, SimpleFlow earlier, FlowRoleDTO faulty, String message) {
+        IntegrationCanvasDTO canvas = new IntegrationCanvasDTO(
+            List.of(new FlowPositionDTO(earlier.flow().getId(), 400.0, 160.0)),
+            List.of(toFlowlink(earlier)),
+            null,
+            List.of(new FlowRoleDTO(earlier.flow().getId(), "source"), faulty)
+        );
+
+        assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), canvas))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(message);
     }
 
     @Test
@@ -686,6 +752,159 @@ class IntegrationServiceIntTest {
         );
     }
 
+    @Test
+    void aNewFlowIsCreatedWithItsStepsLinksRoleEditorTypeAndPosition() {
+        Integration orders = integration("Orders");
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+
+        FlowDTO created = create(
+            orders.getId(),
+            new NewFlowDTO(
+                "Deliver orders",
+                "mapper",
+                "sink",
+                400.0,
+                160.0,
+                List.of(
+                    keyed("a", null, StepType.SOURCE, "flowlink", null, "transport=sync"),
+                    keyed("b", null, StepType.ACTION, "mapper", null, null),
+                    keyed("c", null, StepType.SINK, "log", "hello", "showBody=true")
+                ),
+                List.of(sync("a", "b"), sync("b", "c"))
+            )
+        ).orElseThrow();
+
+        assertThat(created.getId()).isNotNull();
+        assertThat(created.getSteps()).extracting(StepDTO::getComponentType).containsExactlyInAnyOrder("flowlink", "mapper", "log");
+        Flow flow = flowRepository.findById(created.getId()).orElseThrow();
+        assertThat(flow.getName()).isEqualTo("Deliver orders");
+        assertThat(flow.getIntegration().getId()).isEqualTo(orders.getId());
+        assertThat(flow.getEditorType()).isEqualTo("mapper");
+        assertThat(flow.getType()).isEqualTo("sink");
+        assertPosition(flow, 400.0, 160.0);
+        // As the Flow editor starts a new Flow
+        assertThat(flow.getVersion()).isEqualTo(1);
+        assertThat(flow.getCreated()).isAfterOrEqualTo(before);
+        assertThat(flow.getLastModified()).isAfterOrEqualTo(before);
+        assertThat(flow.isAutoStart()).isFalse();
+        assertThat(flow.isParallelProcessing()).isFalse();
+        assertThat(flow.getMaximumRedeliveries()).isZero();
+        assertThat(flow.getRedeliveryDelay()).isEqualTo(3000);
+        assertThat(flow.getLogLevel()).isEqualTo(LogLevelType.OFF);
+        assertThat(flow.getNotes()).isEmpty();
+        Step source = stepOf(flow, "flowlink");
+        Step mapper = stepOf(flow, "mapper");
+        Step sink = stepOf(flow, "log");
+        assertThat(source.getStepType()).isEqualTo(StepType.SOURCE);
+        assertThat(source.getOptions()).isEqualTo("transport=sync");
+        assertThat(sink.getUri()).isEqualTo("hello");
+        assertThat(linksOf(source)).containsExactly("out " + flow.getId() + "-" + mapper.getId() + " sync null null null null");
+        assertThat(linksOf(sink)).containsExactly("in " + flow.getId() + "-" + sink.getId() + " sync null null null null");
+        assertThat(created.getSteps())
+            .filteredOn(step -> step.getId().equals(mapper.getId()))
+            .singleElement()
+            .satisfies(step -> assertThat(step.getLinks()).as("the new Flow comes back with its Links").hasSize(2));
+    }
+
+    @Test
+    void aNewFlowWithoutAnEditorTypeIsVisualAndNeedsNoRoleOrPosition() {
+        FlowDTO created = create(
+            integration("Orders").getId(),
+            new NewFlowDTO("Take orders", null, null, null, null, List.of(keyed("a", null, StepType.SOURCE, "once", "hello", null)), null)
+        ).orElseThrow();
+
+        Flow flow = flowRepository.findById(created.getId()).orElseThrow();
+        assertThat(flow.getEditorType()).isEqualTo("visual");
+        assertThat(flow.getType()).isNull();
+        assertPosition(flow, null, null);
+        assertThat(stepRepository.findByFlowId(flow.getId())).extracting(Step::getComponentType).containsExactly("once");
+    }
+
+    @Test
+    void aNewFlowInAMissingIntegrationIsNotFound() {
+        assertThat(create(-1L, newFlow("Take orders", List.of(keyed("a", null, StepType.SOURCE, "once", null, null))))).isEmpty();
+        assertThat(flowRepository.findFirstByNameOrderByIdAsc("Take orders")).isEmpty();
+    }
+
+    @Test
+    void aNewFlowWithABadStepOrLinkLeavesNothingBehind() {
+        Integration orders = integration("Orders");
+        Step stranger = simpleFlow(orders).sink();
+        KeyedStepDTO source = keyed("a", null, StepType.SOURCE, "once", null, null);
+
+        assertNewFlowRefused(
+            orders,
+            new NewFlowDTO("Take orders", null, null, null, null, List.of(source), List.of(sync("a", "x"))),
+            "The new Flow has a Link to \"x\", which is not the key of one of its Steps."
+        );
+        assertNewFlowRefused(
+            orders,
+            newFlow("Take orders", List.of(source, keyed("b", stranger))),
+            "The new Flow has no Step " + stranger.getId() + "."
+        );
+        assertNewFlowRefused(
+            orders,
+            newFlow("Take orders", List.of(source, keyed("b", null, null, "log", null, null))),
+            "The new Flow needs a Step type for Step \"b\"."
+        );
+        assertNewFlowRefused(orders, newFlow("Take orders", List.of(source, source)), "The new Flow has two Steps with the key \"a\".");
+    }
+
+    @Test
+    void aNewFlowThatBreaksARuleIsRefused() {
+        Integration orders = integration("Orders");
+        List<KeyedStepDTO> steps = List.of(keyed("a", null, StepType.SOURCE, "once", null, null));
+        flow(orders);
+
+        assertNewFlowRefused(orders, newFlow(" ", steps), "The new Flow needs a name.");
+        assertNewFlowRefused(
+            orders,
+            newFlow("Receive orders", steps),
+            "There already is a Flow named \"Receive orders\". Choose another name."
+        );
+        assertNewFlowRefused(
+            orders,
+            new NewFlowDTO("Take orders", null, "esb", null, null, steps, null),
+            "The new Flow needs a role of source, action or sink."
+        );
+        assertNewFlowRefused(
+            orders,
+            new NewFlowDTO("Take orders", "script", null, null, null, steps, null),
+            "A Flow added on the canvas is a Visual or Mapper Flow. A Script, Camel route or API Flow is made in its editor."
+        );
+        assertNewFlowRefused(
+            orders,
+            new NewFlowDTO("Take orders", null, null, 400.0, null, steps, null),
+            "The new Flow needs both an x and a y, or neither."
+        );
+    }
+
+    private static NewFlowDTO newFlow(String name, List<KeyedStepDTO> steps) {
+        return new NewFlowDTO(name, "visual", "source", 10.0, 20.0, steps, List.of());
+    }
+
+    // Creates as a request does: from a fresh persistence context, and written to the database before anything is read back
+    private Optional<FlowDTO> create(Long integrationId, NewFlowDTO newFlow) {
+        entityManager.flush();
+        entityManager.clear();
+        Optional<FlowDTO> created = integrationService.createFlow(integrationId, newFlow);
+        entityManager.flush();
+        entityManager.clear();
+        return created;
+    }
+
+    private void assertNewFlowRefused(Integration integration, NewFlowDTO newFlow, String message) {
+        long flows = flowRepository.count();
+        long steps = stepRepository.count();
+
+        assertThatThrownBy(() -> integrationService.createFlow(integration.getId(), newFlow))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(message);
+        entityManager.flush();
+        assertThat(flowRepository.count()).isEqualTo(flows);
+        assertThat(stepRepository.count()).isEqualTo(steps);
+    }
+
     // A Flow of one Source and one Sink, joined as the Flow editor saves them
     private record SimpleFlow(Flow flow, Step source, Step sink) {}
 
@@ -872,6 +1091,12 @@ class IntegrationServiceIntTest {
         flow.setEditorType("visual");
         flow.setIntegration(integration);
         return flowRepository.save(flow);
+    }
+
+    private Flow flowWithRole(Integration integration, String role) {
+        Flow flow = flow(integration);
+        flow.setType(role);
+        return flowRepository.saveAndFlush(flow);
     }
 
     private Flow placedFlow(Integration integration, Double x, Double y) {

@@ -46,8 +46,11 @@ export interface ISystem {
   integrations?: { id: number; name: string }[];
 }
 
-/** Which way messages go on a line between a System and a Flow: TO_FLOW when the System sends to the Flow. */
-export type LineDirection = 'TO_FLOW' | 'FROM_FLOW';
+/**
+ * Which way messages go on a line between a System and a Flow: TO_FLOW when the System sends to the Flow, FROM_FLOW when
+ * the Flow sends to the System, ENRICH when the Flow asks the System and carries on with its answer.
+ */
+export type LineDirection = 'TO_FLOW' | 'FROM_FLOW' | 'ENRICH';
 
 /** A line between a System on an Integration's canvas and a Flow. */
 export interface ISystemLine {

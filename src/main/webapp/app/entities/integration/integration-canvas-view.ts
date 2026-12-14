@@ -4,7 +4,8 @@ import { IApiHandler } from 'app/entities/api/api.model';
 import { editorParam } from 'app/entities/flow/designer/flow-graph';
 import { flowTypeLabel, sourceStepOf } from 'app/entities/flow/flow-status';
 import { parseMapperIdOption } from 'app/entities/flow/editor/mapper-step-editor.component';
-import { IFlow } from 'app/shared/model/flow.model';
+import { FlowRole, IFlow } from 'app/shared/model/flow.model';
+import { LineDirection } from 'app/shared/model/integration.model';
 import {
   Channel,
   ChannelKind,
@@ -14,11 +15,13 @@ import {
   NodePosition,
   SystemLine,
   SystemLineRoute,
+  SystemSide,
   TOPIC_PREFIX,
   isRouteFlow,
   nameOf,
   systemLineHalf,
   receivingKind,
+  roleOf,
   topicName,
 } from './integration-graph';
 import { RouteRead } from './integration-route';
@@ -28,6 +31,9 @@ export interface NodeView {
   id: number;
   name: string;
   type: string;
+  role: FlowRole;
+  /** The Flow has no stored role, so `role` is the one its Channels suggest. */
+  roleSuggested: boolean;
   draft: boolean;
   foreign: boolean;
   /** The name of the Integration a Flow of another Integration belongs to. */
@@ -108,13 +114,15 @@ export interface SystemView {
   inConnectorId: string;
 }
 
-/** A line between a System and a Flow, from the one that sends to the one that receives. */
+/** A line between a System and a Flow, from the one that sends to the one that receives, or from the Flow that asks. */
 export interface SystemLineView {
   key: string;
   from: string;
   to: string;
-  /** Who sends to whom, such as "SAP sends to Order intake"; the line's accessible name. */
+  /** Who sends to whom, such as "SAP sends to Order intake", or "SAP enriches Order check"; the line's accessible name. */
   label: string;
+  /** The Flow asks the System and carries on with its answer, so the line has an arrowhead at both ends. */
+  enrich: boolean;
   sourceSide: SystemLineRoute['sourceSide'];
   targetSide: SystemLineRoute['targetSide'];
   /** Every bend of the line, so Foblex draws the route the model chose around the boxes. */
@@ -139,10 +147,13 @@ export function nodeViews(
 ): NodeView[] {
   return graph.nodes.map(node => {
     const { flow, foreign, handler } = node;
+    const { role, suggested } = roleOf(node, graph);
     return {
       id: flow.id!,
       name: flow.name || `Flow ${flow.id}`,
       type: flowTypeLabel(flow.editorType),
+      role,
+      roleSuggested: suggested,
       draft: drafts.has(flow.id!),
       foreign,
       integrationName: foreign ? integrationNames.get(flow.integrationId!) || 'another Integration' : undefined,
@@ -269,6 +280,17 @@ export function touchesSystem(sourceId: string, targetId: string | undefined): b
   return sourceId.startsWith(SYSTEM_OUT) || !!targetId?.startsWith(SYSTEM_IN);
 }
 
+/**
+ * How a Flow's role attaches a System to it: a Source Flow takes messages in from its System, an Action Flow asks its
+ * System and carries on with the answer, a Sink Flow delivers to its System. The System goes where the line reads
+ * best: before the Flow, under it, or after it.
+ */
+export const SYSTEM_BY_ROLE: Record<FlowRole, { direction: LineDirection; side: SystemSide; label: string }> = {
+  source: { direction: 'TO_FLOW', side: 'left', label: 'Add a source System' },
+  action: { direction: 'ENRICH', side: 'below', label: 'Add an enrich System' },
+  sink: { direction: 'FROM_FLOW', side: 'right', label: 'Add a destination System' },
+};
+
 export function systemViews(graph: IntegrationGraph, positions: Map<number, NodePosition>): SystemView[] {
   return graph.systems.map(({ id, name, description }) => ({
     id,
@@ -292,11 +314,13 @@ function systemLineView(line: SystemLine, graph: IntegrationGraph, route: System
   const system = { id: systemConnectorId(systemId) + suffix, name: graph.systems.find(s => s.id === systemId)!.name };
   const flow = { id: flowLinesConnectorId(flowId) + suffix, name: nameOf(graph.nodes.find(node => node.flow.id === flowId)!.flow) };
   const [from, to] = direction === 'TO_FLOW' ? [system, flow] : [flow, system];
+  const enrich = direction === 'ENRICH';
   return {
     key: `${systemId}-${flowId}-${direction}`,
     from: from.id,
     to: to.id,
-    label: `${from.name} sends to ${to.name}`,
+    label: enrich ? `${system.name} enriches ${flow.name}` : `${from.name} sends to ${to.name}`,
+    enrich,
     sourceSide: route.sourceSide,
     targetSide: route.targetSide,
     waypoints: route.points.slice(1, -1),
@@ -327,4 +351,8 @@ export function warningsOf(graph: IntegrationGraph): Warning[] {
 
 export function withPlace(flow: IFlow, place: NodePosition | undefined): IFlow {
   return place ? { ...flow, coordinateX: place.x, coordinateY: place.y } : flow;
+}
+
+export function withRole(flow: IFlow, role: FlowRole | undefined): IFlow {
+  return role ? { ...flow, type: role } : flow;
 }

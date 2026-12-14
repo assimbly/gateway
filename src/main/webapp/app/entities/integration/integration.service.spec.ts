@@ -6,6 +6,8 @@ import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.intercept
 
 import { StepType } from 'app/shared/model/step.model';
 
+import { roleFlow } from 'app/entities/flow/templates/role-flow';
+
 import { IntegrationService } from './integration.service';
 import { ChangedFlow } from './integration-save';
 
@@ -47,6 +49,27 @@ describe('Integration service', () => {
     const request = http.expectOne('api/integrations/3/canvas');
     expect(request.request.body).toStrictEqual({ flows: [], changedFlows: [], systems });
     request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('puts the roles with the canvas when there are any', () => {
+    service.saveCanvas(3, [], [], undefined, [{ id: 12, type: 'sink' }]).subscribe();
+
+    const request = http.expectOne('api/integrations/3/canvas');
+    expect(request.request.body).toStrictEqual({ flows: [], changedFlows: [], roles: [{ id: 12, type: 'sink' }] });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('posts a new Flow to its Integration, returns it as created, and says itself why that failed', () => {
+    const newFlow = roleFlow({ name: 'Deliver orders', role: 'sink', position: { x: 400, y: 160 } });
+    let created: unknown;
+    service.createFlow(3, newFlow).subscribe(flow => (created = flow));
+
+    const request = http.expectOne('api/integrations/3/flows');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toBe(newFlow);
+    expect(request.request.context.get(HANDLES_OWN_ERRORS)).toBe(true);
+    request.flush({ id: 21, name: 'Deliver orders', type: 'sink' }, { status: 201, statusText: 'Created' });
+    expect(created).toEqual({ id: 21, name: 'Deliver orders', type: 'sink' });
   });
 
   it('lists, creates, updates and deletes Systems, and says itself why that failed', () => {

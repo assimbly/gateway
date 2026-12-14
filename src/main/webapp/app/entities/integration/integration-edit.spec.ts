@@ -2263,6 +2263,36 @@ describe('Lines to Systems', () => {
     });
   });
 
+  it('adds a line that enriches next to the lines each way, and refuses it twice', () => {
+    const result = drawSystemLine(placements, { systemId: 2, flowId: 3, direction: 'ENRICH' }, 'Order store');
+
+    expect(result).toEqual({
+      outcome: 'done',
+      placements: [
+        shop,
+        {
+          ...sap,
+          lines: [
+            { id: 6, flowId: 3, direction: 'FROM_FLOW' },
+            { flowId: 3, direction: 'ENRICH' },
+          ],
+        },
+      ],
+    });
+    expect(
+      drawSystemLine(result.outcome === 'done' ? result.placements : [], { systemId: 2, flowId: 3, direction: 'ENRICH' }, 'Order store'),
+    ).toEqual({ outcome: 'refused', reason: 'SAP already enriches Order store.' });
+  });
+
+  it('does not reverse a line that enriches, which goes both ways', () => {
+    const enriching = [shop, { ...sap, lines: [{ flowId: 3, direction: 'ENRICH' as const }] }];
+
+    expect(reverseSystemLine(enriching, { systemId: 2, flowId: 3, direction: 'ENRICH' }, 'Order store')).toEqual({
+      outcome: 'refused',
+      reason: 'A line that enriches goes both ways.',
+    });
+  });
+
   it('deletes only the line in that direction', () => {
     const bothWays = [shop, { ...sap, lines: [...sap.lines, { flowId: 3, direction: 'TO_FLOW' as const }] }];
 

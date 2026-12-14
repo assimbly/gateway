@@ -3,6 +3,7 @@ package org.assimbly.gateway.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.assimbly.gateway.domain.enumeration.LineDirection.ENRICH;
 import static org.assimbly.gateway.domain.enumeration.LineDirection.FROM_FLOW;
 import static org.assimbly.gateway.domain.enumeration.LineDirection.TO_FLOW;
 
@@ -172,6 +173,24 @@ class ExternalSystemServiceIntTest {
         assertThat(picture(orders)).containsExactly(
             "SAP 10.0,20.0 " + receive.getId() + " TO_FLOW, " + send.getId() + " FROM_FLOW",
             "Shop 30.0,40.0 "
+        );
+    }
+
+    @Test
+    void aCanvasSaveKeepsALineThatEnrichesNextToTheLinesEachWay() {
+        Integration orders = integration("Orders");
+        Flow enrich = flow(orders);
+        ExternalSystemDTO rates = system("Rates");
+
+        save(orders, placements(placement(null, rates, 10.0, 20.0, line(enrich, TO_FLOW), line(enrich, ENRICH), line(enrich, FROM_FLOW))));
+
+        assertThat(picture(orders)).containsExactly(
+            "Rates 10.0,20.0 " + enrich.getId() + " TO_FLOW, " + enrich.getId() + " ENRICH, " + enrich.getId() + " FROM_FLOW"
+        );
+        assertRefused(
+            orders,
+            "Rates has two lines to Flow " + enrich.getId() + " in the same direction.",
+            placement(null, rates, 1.0, 1.0, line(enrich, ENRICH), line(enrich, ENRICH))
         );
     }
 

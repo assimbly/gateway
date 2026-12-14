@@ -124,7 +124,8 @@
           #editorHeader
           [nameControl]="nameControl"
           [returnTo]="returnPath"
-          [returnName]="returnName"
+          [returnName]="handler?.apiName"
+          [integration]="flowIntegration"
           [flowId]="flow?.id"
           [draftReason]="draftReason"
           [draftProblems]="draftProblems"

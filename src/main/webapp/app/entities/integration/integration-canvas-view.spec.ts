@@ -1,8 +1,15 @@
 import { IFlow } from 'app/shared/model/flow.model';
 import { IStep } from 'app/shared/model/step.model';
 
-import { channelView, nodeViews, warningsOf } from './integration-canvas-view';
-import { IntegrationGraph, layoutIntegrationGraph, loadIntegrationGraph, routeChannels } from './integration-graph';
+import { channelView, nodeViews, systemLineViews, warningsOf } from './integration-canvas-view';
+import {
+  IntegrationGraph,
+  layoutIntegrationGraph,
+  layoutSystems,
+  loadIntegrationGraph,
+  routeChannels,
+  routeSystemLines,
+} from './integration-graph';
 
 const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
   ({ id, stepType, componentType, ...extra }) as IStep;
@@ -72,6 +79,34 @@ describe('Integration canvas view', () => {
       ['Order route', 'Order store', true, false, '<to uri="async:1?size=10000"/>'],
       ['Order intake', 'Order route', false, true, '<from uri="async:2?size=10000"/>'],
       ['Order intake', 'Order mail', false, false, undefined],
+    ]);
+  });
+
+  it('names a line that enriches after the System and the Flow it enriches, from the Flow, with an arrowhead at both ends', () => {
+    const withSystems = loadIntegrationGraph(
+      1,
+      flows,
+      {},
+      [
+        {
+          systemId: 9,
+          name: 'Rates',
+          x: 20,
+          y: 136,
+          lines: [
+            { flowId: 1, direction: 'ENRICH' },
+            { flowId: 5, direction: 'TO_FLOW' },
+          ],
+        },
+      ],
+      routes,
+    );
+    const positions = layoutIntegrationGraph(withSystems);
+    const views = systemLineViews(withSystems, routeSystemLines(withSystems, positions, layoutSystems(withSystems, positions)));
+
+    expect(views.map(({ key, from, to, label, enrich }) => [key, from, to, label, enrich])).toEqual([
+      ['9-1-ENRICH', 'flow-lines-1', 'system-lines-9', 'Rates enriches Order store', true],
+      ['9-5-TO_FLOW', 'system-lines-9', 'flow-lines-5', 'Rates sends to Order intake', false],
     ]);
   });
 

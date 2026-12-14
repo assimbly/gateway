@@ -8,7 +8,7 @@ import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { ISystem } from 'app/shared/model/integration.model';
 
 import { IntegrationService } from './integration.service';
-import { PlaceSystemDialogComponent } from './place-system-dialog.component';
+import { AttachSystem, PlaceSystemDialogComponent } from './place-system-dialog.component';
 
 describe('Place a System dialog', () => {
   const systems: ISystem[] = [
@@ -30,6 +30,7 @@ describe('Place a System dialog', () => {
   async function open(
     placedIds: number[],
     all: Observable<ISystem[]> = of(systems),
+    attach?: AttachSystem,
   ): Promise<ComponentFixture<PlaceSystemDialogComponent>> {
     activeModal = { close: jest.fn(), dismiss: jest.fn() };
     integrationService = { querySystems: jest.fn(() => all), deleteSystem: jest.fn(() => of(undefined)) };
@@ -42,6 +43,7 @@ describe('Place a System dialog', () => {
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const fixture = TestBed.createComponent(PlaceSystemDialogComponent);
     fixture.componentInstance.placedIds = placedIds;
+    fixture.componentInstance.attach = attach;
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -94,6 +96,43 @@ describe('Place a System dialog', () => {
 
     const full = await open([1, 2, 3]);
     expect(text(full)).toContain('Every System of this Gateway is on this canvas already.');
+  });
+
+  describe('attaching a System to a Flow', () => {
+    const attach = { title: 'Add a source System to Order intake', action: 'Add' };
+    const onCanvas = (fixture: ComponentFixture<PlaceSystemDialogComponent>): HTMLElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('[data-cy="place-system-on-canvas-option"]'));
+
+    it('offers the Systems on this canvas first, then the others, under its own title and button', async () => {
+      const fixture = await open([2], of(systems), attach);
+
+      expect(fixture.nativeElement.querySelector('#place-system-title').textContent.trim()).toBe('Add a source System to Order intake');
+      expect(onCanvas(fixture).map(option => option.textContent!.trim())).toEqual(['SAP']);
+      expect(options(fixture).map(option => option.querySelector('[data-cy="place-system-name"]')!.textContent)).toEqual(['CRM', 'Shop']);
+      expect(text(fixture)).toContain('On this canvas');
+      expect(text(fixture)).toContain('Other Systems');
+      expect(button(fixture, 'place-system-place').textContent!.trim()).toBe('Add');
+    });
+
+    it("closes with a System on this canvas, which can't be deleted here", async () => {
+      const fixture = await open([1, 2, 3], of(systems), attach);
+      expect(onCanvas(fixture)[0].querySelector('[data-cy="place-system-delete"]')).toBeNull();
+      expect(text(fixture)).not.toContain('Every System of this Gateway is on this canvas already.');
+
+      onCanvas(fixture)[1].querySelector('input')!.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      button(fixture, 'place-system-place').click();
+
+      expect(activeModal.close).toHaveBeenCalledWith(systems[1]);
+    });
+
+    it('offers no System on this canvas when only placing one', async () => {
+      const fixture = await open([2]);
+
+      expect(onCanvas(fixture)).toEqual([]);
+      expect(fixture.nativeElement.querySelector('#place-system-title').textContent.trim()).toBe('Place a System');
+      expect(button(fixture, 'place-system-place').textContent!.trim()).toBe('Place');
+    });
   });
 
   it('says so when the Systems cannot be read', async () => {

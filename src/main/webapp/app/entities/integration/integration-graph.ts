@@ -1,7 +1,7 @@
 import { IApiHandler } from 'app/entities/api/api.model';
 import { DesignStep, FlowGraph, defaultBranch, loadFlowGraph, routerKind, routerOf } from 'app/entities/flow/designer/flow-graph';
 import { sourceStepOf } from 'app/entities/flow/flow-status';
-import { IFlow } from 'app/shared/model/flow.model';
+import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { ISystemPlacement, LineDirection } from 'app/shared/model/integration.model';
 import { IStep, StepType } from 'app/shared/model/step.model';
 import { RouteRead, endpointElement, handOverUri, readRouteFlow } from './integration-route';
@@ -84,20 +84,27 @@ export interface SystemNode {
 export interface SystemLine {
   systemId: number;
   flowId: number;
-  /** TO_FLOW: the System sends to the Flow; FROM_FLOW: the Flow sends to the System. */
+  /**
+   * TO_FLOW: the System sends to the Flow; FROM_FLOW: the Flow sends to the System; ENRICH: the Flow asks the System and
+   * carries on with its answer.
+   */
   direction: LineDirection;
 }
 
 /**
  * How a line to a System is drawn: from the right side of the sending box to the left side of the receiving one, along
  * axis-aligned segments through `points`, which start and end at the middle of those sides, or of their halves for a
- * line with its reverse (see `systemLineHalf`). Points are in canvas pixels.
+ * line with its reverse (see `systemLineHalf`). A line that enriches may also go from the bottom of its Flow to the top
+ * of a System below it. Points are in canvas pixels.
  */
 export interface SystemLineRoute {
-  sourceSide: 'left' | 'right';
-  targetSide: 'left' | 'right';
+  sourceSide: 'right' | 'bottom';
+  targetSide: 'left' | 'top';
   points: NodePosition[];
 }
+
+/** Where a System attached to a Flow by the Flow's role goes: left of a Source, below an Action, right of a Sink. */
+export type SystemSide = 'left' | 'below' | 'right';
 
 interface Box {
   x: number;
@@ -147,6 +154,13 @@ const SYSTEM_WIDTH = 180;
 const SYSTEM_HEIGHT = 56;
 /** Systems the layout places are stacked this far apart. */
 export const SYSTEM_ROW_HEIGHT = 100;
+
+// How far from its Flow a System attached by the Flow's role goes: beside it, room for the line and its arrowhead past
+// the + of the card; below it, room for the line without reaching far into the gap under the row. A spot closer than
+// the margin to another box is taken.
+const SYSTEM_BESIDE_GAP = 80;
+const SYSTEM_BELOW_GAP = 40;
+const SYSTEM_SPOT_MARGIN = 16;
 
 /** The boxes of a Flow's card and a System's node, in canvas pixels; lines to Systems must not cross them. */
 export const FLOW_CARD_SIZE = { width: CARD_WIDTH, height: CARD_HEIGHT };
@@ -251,6 +265,22 @@ function systemsOf(placements: ISystemPlacement[], nodes: FlowNode[]): Pick<Inte
 }
 
 /**
+ * The role a Flow plays in the Integration: the one stored on it, else the one its Channels suggest. A Handler Flow,
+ * whose Source is its Operation, and a Flow nothing sends to are where a process starts, so a Source; so is a Flow
+ * without any Channel. A Flow that sends to no other is a Sink, any other an Action.
+ */
+export function roleOf(node: FlowNode, graph: IntegrationGraph): { role: FlowRole; suggested: boolean } {
+  const stored = node.flow.type;
+  if (stored && FLOW_ROLES.includes(stored)) {
+    return { role: stored, suggested: false };
+  }
+  const id = node.flow.id;
+  const receives = graph.channels.some(channel => channel.to === id);
+  const sends = graph.channels.some(channel => channel.from === id);
+  return { role: node.handler || !receives ? 'source' : sends ? 'action' : 'sink', suggested: true };
+}
+
+/**
  * Where each System stands, by System id. A System the user placed stands where it was placed. The others go a column
  * beside the Flows, from the top down: on the left a System that only sends to them, on the right one that receives
  * from them or has no line yet.
@@ -276,16 +306,59 @@ export function layoutSystems(graph: IntegrationGraph, flowPositions: Map<number
 }
 
 /**
+ * Where a System attached to a Flow by the Flow's role goes: left of the Flow, below it or right of it, its middle in
+ * line with the Flow's so the line can go straight. A spot that another Flow or System takes moves on, down for one
+ * beside the Flow, right for one below it, until it is free.
+ */
+export function systemSpotBeside(
+  flow: NodePosition,
+  side: SystemSide,
+  flowPositions: Map<number, NodePosition>,
+  systemPositions: Map<number, NodePosition>,
+): NodePosition {
+  const boxes: Box[] = [
+    ...[...flowPositions.values()].map(at => ({ ...at, ...FLOW_CARD_SIZE })),
+    ...[...systemPositions.values()].map(at => ({ ...at, ...SYSTEM_NODE_SIZE })),
+  ];
+  const spots: Record<SystemSide, NodePosition> = {
+    left: { x: flow.x - SYSTEM_BESIDE_GAP - SYSTEM_WIDTH, y: flow.y + (CARD_HEIGHT - SYSTEM_HEIGHT) / 2 },
+    below: { x: flow.x + (CARD_WIDTH - SYSTEM_WIDTH) / 2, y: flow.y + CARD_HEIGHT + SYSTEM_BELOW_GAP },
+    right: { x: flow.x + CARD_WIDTH + SYSTEM_BESIDE_GAP, y: flow.y + (CARD_HEIGHT - SYSTEM_HEIGHT) / 2 },
+  };
+  const spot = { ...spots[side] };
+  const taken = (): boolean =>
+    boxes.some(
+      box =>
+        spot.x - SYSTEM_SPOT_MARGIN < box.x + box.width &&
+        box.x < spot.x + SYSTEM_WIDTH + SYSTEM_SPOT_MARGIN &&
+        spot.y - SYSTEM_SPOT_MARGIN < box.y + box.height &&
+        box.y < spot.y + SYSTEM_HEIGHT + SYSTEM_SPOT_MARGIN,
+    );
+  while (taken()) {
+    if (side === 'below') {
+      spot.x += SYSTEM_WIDTH + SYSTEM_SPOT_MARGIN;
+    } else {
+      spot.y += SYSTEM_ROW_HEIGHT;
+    }
+  }
+  return spot;
+}
+
+/**
  * Which half of both its boxes a line ends on. A System and a Flow with a line each way would have both lines meet the
  * same side middles and run on top of each other, so the line into the Flow takes the top halves and the other the
- * bottom halves. Undefined for a line without its reverse: it ends on the middle of a side.
+ * bottom halves; a line that enriches takes the half the line into the Flow leaves, else the top. Undefined for a line
+ * without another between the same two: it ends on the middle of a side.
  */
 export function systemLineHalf(line: SystemLine, lines: SystemLine[]): 'top' | 'bottom' | undefined {
-  const reversed = lines.some(
+  const others = lines.filter(
     other => other.systemId === line.systemId && other.flowId === line.flowId && other.direction !== line.direction,
   );
-  if (!reversed) {
+  if (!others.length) {
     return undefined;
+  }
+  if (line.direction === 'ENRICH') {
+    return others.some(other => other.direction === 'TO_FLOW') ? 'bottom' : 'top';
   }
   return line.direction === 'TO_FLOW' ? 'top' : 'bottom';
 }
@@ -309,15 +382,17 @@ export function routeSystemLines(
   return graph.systemLines.map(line => {
     const system = systemBoxes.get(line.systemId)!;
     const flow = flowBoxes.get(line.flowId)!;
+    // A line that enriches goes from the Flow, which asks, to the System, as one from the Flow does.
     const [source, target] = line.direction === 'TO_FLOW' ? [system, flow] : [flow, system];
     const others = boxes.filter(box => box !== source && box !== target);
     const half = systemLineHalf(line, graph.systemLines);
     const ends = half ? ([halfOf(source, half), halfOf(target, half)] as const) : undefined;
+    const downward = line.direction === 'ENRICH' && !half ? downwardCandidates(source, target) : [];
     const crossings = (route: SystemLineRoute): number =>
       others.filter(box => crosses(route.points, box, SYSTEM_LINE_CLEARANCE)).length +
       [source, target].filter(box => crosses(route.points, box, 0)).length;
     let best: { route: SystemLineRoute; crossed: number; cost: number } | undefined;
-    for (const route of systemLineCandidates(source, target, others, ends)) {
+    for (const route of [...systemLineCandidates(source, target, others, ends), ...downward]) {
       const crossed = crossings(route);
       const cost =
         routeCost(route.points) +
@@ -397,6 +472,21 @@ function systemLineCandidates(
     }
   }
   return routes;
+}
+
+/**
+ * For a line that enriches, every route out of the bottom of the Flow, along a horizontal lane and into the top of a
+ * System below it: straight down when the System stands under the Flow, where it is attached. None to a System that
+ * is not below the Flow.
+ */
+function downwardCandidates(source: Box, target: Box): SystemLineRoute[] {
+  const a = { x: source.x + source.width / 2, y: source.y + source.height };
+  const b = { x: target.x + target.width / 2, y: target.y };
+  const lanes = [...SYSTEM_LINE_STUBS.flatMap(stub => [a.y + stub, b.y - stub]), (a.y + b.y) / 2].filter(lane => a.y < lane && lane < b.y);
+  return [...new Set(lanes)].flatMap(lane => {
+    const points = simplified([a, { x: a.x, y: lane }, { x: b.x, y: lane }, b]);
+    return points ? [{ sourceSide: 'bottom' as const, targetSide: 'top' as const, points }] : [];
+  });
 }
 
 /** Straight on from either end, halfway, and just above or below the boxes between the two legs, or all boxes. */
@@ -522,16 +612,44 @@ function overlap(a: NodePosition, b: NodePosition): boolean {
 }
 
 /**
+ * Where a Flow added on the canvas goes: a column after or before the Flow it is added from, at its height, as the
+ * layout puts a receiver or sender; otherwise right of the right-most Flow, or at `centre` when no Flow is drawn yet.
+ * A row lower while a card stands there.
+ */
+export function newFlowPosition(
+  taken: NodePosition[],
+  beside?: { of: NodePosition; side: 'after' | 'before' },
+  centre: NodePosition = { x: 0, y: 0 },
+): NodePosition {
+  let spot: NodePosition;
+  if (beside) {
+    spot = { x: beside.of.x + (beside.side === 'after' ? LAYOUT_COLUMN_WIDTH : -LAYOUT_COLUMN_WIDTH), y: beside.of.y };
+  } else if (taken.length) {
+    const rightMost = taken.reduce((right, other) => (other.x > right.x ? other : right));
+    spot = { x: rightMost.x + LAYOUT_COLUMN_WIDTH, y: rightMost.y };
+  } else {
+    spot = { ...centre };
+  }
+  while (taken.some(other => overlap(spot, other))) {
+    spot = { ...spot, y: spot.y + LAYOUT_ROW_HEIGHT };
+  }
+  return spot;
+}
+
+/**
  * Lays the Flows out from left to right: a Flow sits one column right of the Flows that send to it, Flows in one
- * column are stacked in node order, and Flows without a Channel go in rows below them.
+ * column are stacked in node order, and Flows without a Channel go in rows below them. A Source Flow stands in the
+ * first column and a Sink Flow in the last, so the picture reads from where messages come in to where they leave.
  */
 function gridLayout(graph: IntegrationGraph): Map<number, NodePosition> {
   const ids = graph.nodes.map(node => node.flow.id!);
   const forward = forwardChannels(ids, graph.channels);
+  const roles = new Map(graph.nodes.map(node => [node.flow.id!, roleOf(node, graph).role]));
   const columns = new Map<number, number>();
   const columnOf = (id: number): number => {
     if (!columns.has(id)) {
-      columns.set(id, Math.max(0, ...forward.filter(channel => channel.to === id).map(channel => columnOf(channel.from) + 1)));
+      const after = forward.filter(channel => channel.to === id).map(channel => columnOf(channel.from) + 1);
+      columns.set(id, roles.get(id) === 'source' ? 0 : Math.max(0, ...after));
     }
     return columns.get(id)!;
   };
@@ -543,8 +661,9 @@ function gridLayout(graph: IntegrationGraph): Map<number, NodePosition> {
   const positions = new Map<number, NodePosition>();
   const rowsUsed = new Map<number, number>();
   const connected = ids.filter(id => graph.channels.some(channel => channel.from === id || channel.to === id));
+  const last = Math.max(0, ...connected.map(columnOf));
   for (const id of connected) {
-    const column = columnOf(id);
+    const column = roles.get(id) === 'sink' ? last : columnOf(id);
     const row = rowsUsed.get(column) ?? 0;
     rowsUsed.set(column, row + 1);
     positions.set(id, at(column, row));

@@ -1,0 +1,102 @@
+.add-flow-group {
+  margin-bottom: 1rem;
+
+  .form-control {
+    max-width: 24rem;
+  }
+
+  .form-select {
+    width: auto;
+    min-width: 16rem;
+    max-width: 100%;
+  }
+}
+
+.add-flow-legend {
+  margin-bottom: 0.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.add-flow-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.75rem;
+}
+
+// A choice as a card, like the Flow type cards of the Flows list; the radio button in it keeps it a form field.
+.add-flow-card {
+  display: flex;
+  gap: 0.625rem;
+  align-items: flex-start;
+  padding: 0.75rem 0.875rem;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--app-primary);
+    background: var(--app-hover);
+  }
+
+  &:focus-within {
+    outline: 2px solid var(--app-focus);
+    outline-offset: 2px;
+  }
+
+  .form-check-input {
+    flex: none;
+    margin-top: 0.2rem;
+  }
+
+  // The accent of the role, as on the Flow's card on the canvas.
+  &[data-role='source'] {
+    border-left: 4px solid var(--app-success, #198754);
+  }
+
+  &[data-role='action'] {
+    border-left: 4px solid var(--app-primary, #2e90fa);
+  }
+
+  &[data-role='sink'] {
+    border-left: 4px solid var(--app-warning, #b58105);
+  }
+}
+
+.add-flow-card-chosen {
+  border-color: var(--app-primary);
+  box-shadow: 0 0 0 1px var(--app-primary);
+}
+
+.add-flow-card-icon {
+  margin-top: 0.125rem;
+  color: var(--app-primary-accessible);
+}
+
+.add-flow-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.add-flow-card-title {
+  font-weight: 600;
+}
+
+.add-flow-card-description {
+  font-size: 0.875rem;
+  color: var(--app-text-muted);
+}
+
+.add-flow-editors {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  color: var(--app-text-muted);
+}
+
+.add-flow-kind-detail {
+  margin-top: 0.75rem;
+}

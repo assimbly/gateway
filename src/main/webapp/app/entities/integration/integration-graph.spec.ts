@@ -17,9 +17,12 @@ import {
   layoutIntegrationGraph,
   layoutSystems,
   loadIntegrationGraph,
+  newFlowPosition,
+  roleOf,
   routeChannels,
   routeSystemLines,
   systemLineHalf,
+  systemSpotBeside,
 } from './integration-graph';
 
 const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
@@ -651,6 +654,58 @@ describe('Integration graph', () => {
     });
   });
 
+  describe('Roles', () => {
+    const rolesOf = (flows: IFlow[], handlers: Record<number, IApiHandler> = {}): [number, string, boolean][] => {
+      const graph = graphOf(flows, handlers);
+      return graph.nodes.map(node => {
+        const { role, suggested } = roleOf(node, graph);
+        return [node.flow.id!, role, suggested];
+      });
+    };
+
+    it('suggests Source for a Flow nothing sends to, Sink for one that sends to none, and Action for one in between', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
+        flow(2, 'Order check', [callFlowSource(20), queue(21, 'SINK', 3)]),
+        flow(3, 'Order store', [queueSource(30)]),
+      ];
+
+      expect(rolesOf(flows)).toEqual([
+        [1, 'source', true],
+        [2, 'action', true],
+        [3, 'sink', true],
+      ]);
+    });
+
+    it('suggests Source for a Handler Flow, whose Source is its Operation, also when another Flow sends to it', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
+        flow(2, 'Create order', [callFlowSource(20), callFlow(21, 'SINK', 3)]),
+        flow(3, 'Order store', [callFlowSource(30)]),
+      ];
+
+      expect(rolesOf(flows, { 2: handler })[1]).toEqual([2, 'source', true]);
+    });
+
+    it('suggests Source for a Flow without any Channel: a process starts there', () => {
+      expect(rolesOf([flow(1, 'Order report', [timer(10)])])).toEqual([[1, 'source', true]]);
+    });
+
+    it('keeps a stored role over the one the Channels suggest, also on a Flow of another Integration', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)], { type: 'action' }),
+        flow(2, 'Order store', [callFlowSource(20)], { type: 'source' }),
+        flow(3, 'Webshop feed', [timer(30), callFlow(31, 'SINK', 2)], { integrationId: 2, type: 'sink' }),
+      ];
+
+      expect(rolesOf(flows)).toEqual([
+        [1, 'action', false],
+        [2, 'source', false],
+        [3, 'sink', false],
+      ]);
+    });
+  });
+
   describe('Layout', () => {
     /** Each Flow's column and row, in node order. Flows without a Channel stand closer together, so their columns are narrower. */
     const cellsOf = (flows: IFlow[]): number[][] => {
@@ -731,6 +786,38 @@ describe('Integration graph', () => {
         [1, 0, 0],
         [2, 1, 0],
         [3, 2, 0],
+      ]);
+    });
+
+    it('puts a Sink Flow in the last column, under the Flows already there', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'ACTION', 2), callFlow(12, 'SINK', 4)]),
+        flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'SINK', 3)]),
+        flow(3, 'Order store', [callFlowSource(30), step(31, 'SINK', 'file', { uri: 'out' })], { type: 'action' }),
+        flow(4, 'Order audit', [callFlowSource(40)]),
+      ];
+
+      expect(cellsOf(flows)).toEqual([
+        [1, 0, 0],
+        [2, 1, 0],
+        [3, 2, 0],
+        [4, 2, 1],
+      ]);
+    });
+
+    it('puts a Source Flow in the first column, also one that another Flow sends to, and the Flows after it from there', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
+        flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'SINK', 3)], { type: 'source' }),
+        flow(3, 'Order store', [callFlowSource(30), callFlow(31, 'SINK', 4)]),
+        flow(4, 'Order audit', [callFlowSource(40)]),
+      ];
+
+      expect(cellsOf(flows)).toEqual([
+        [1, 0, 0],
+        [2, 0, 1],
+        [3, 1, 0],
+        [4, 2, 0],
       ]);
     });
 
@@ -897,6 +984,32 @@ describe('Integration graph', () => {
     });
   });
 
+  describe('Where a Flow added on the canvas goes', () => {
+    const intake = { x: 400, y: 160 };
+
+    it('goes a column after or before the Flow it is added from, at its height', () => {
+      expect(newFlowPosition([intake], { of: intake, side: 'after' })).toEqual({ x: 400 + LAYOUT_COLUMN_WIDTH, y: 160 });
+      expect(newFlowPosition([intake], { of: intake, side: 'before' })).toEqual({ x: 400 - LAYOUT_COLUMN_WIDTH, y: 160 });
+    });
+
+    it('goes right of the right-most Flow, else in the centre of the view', () => {
+      expect(newFlowPosition([intake, { x: 0, y: 480 }])).toEqual({ x: 800, y: 160 });
+      expect(newFlowPosition([], undefined, { x: 120, y: 90 })).toEqual({ x: 120, y: 90 });
+      expect(newFlowPosition([])).toEqual({ x: 0, y: 0 });
+    });
+
+    it('steps a row down while a card stands there, also one that only partly covers the spot', () => {
+      const taken = [intake, { x: 800, y: 160 }, { x: 800 + FLOW_CARD_SIZE.width - 1, y: 160 + LAYOUT_ROW_HEIGHT + 10 }];
+
+      expect(newFlowPosition(taken, { of: intake, side: 'after' })).toEqual({ x: 800, y: 160 + 2 * LAYOUT_ROW_HEIGHT });
+      // Beside a card, not on it, is free.
+      expect(newFlowPosition([intake, { x: 800 + FLOW_CARD_SIZE.width, y: 160 }], { of: intake, side: 'after' })).toEqual({
+        x: 800,
+        y: 160,
+      });
+    });
+  });
+
   describe('Channel routes at free positions', () => {
     const flows = [
       flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
@@ -1057,6 +1170,47 @@ describe('Integration graph', () => {
       expect(positions.get(2)).toEqual({ x: 500 + LAYOUT_COLUMN_WIDTH, y: SYSTEM_ROW_HEIGHT });
     });
 
+    describe('attached to a Flow by its role', () => {
+      const flowAt = { x: 400, y: 0 };
+
+      it('goes left of a Source Flow, below an Action Flow and right of a Sink Flow, its middle in line with the Flow', () => {
+        const flowPositions = new Map([[1, flowAt]]);
+        const inLine = (FLOW_CARD_SIZE.height - SYSTEM_NODE_SIZE.height) / 2;
+
+        expect(systemSpotBeside(flowAt, 'left', flowPositions, new Map())).toEqual({
+          x: 400 - 80 - SYSTEM_NODE_SIZE.width,
+          y: inLine,
+        });
+        expect(systemSpotBeside(flowAt, 'below', flowPositions, new Map())).toEqual({
+          x: 400 + (FLOW_CARD_SIZE.width - SYSTEM_NODE_SIZE.width) / 2,
+          y: FLOW_CARD_SIZE.height + 40,
+        });
+        expect(systemSpotBeside(flowAt, 'right', flowPositions, new Map())).toEqual({
+          x: 400 + FLOW_CARD_SIZE.width + 80,
+          y: inLine,
+        });
+      });
+
+      it('steps aside from a Flow or System in the way: down beside the Flow, right below it', () => {
+        const flowPositions = new Map([
+          [1, flowAt],
+          [2, { x: 400, y: LAYOUT_ROW_HEIGHT }],
+        ]);
+        const systemPositions = new Map([
+          [7, { x: 140, y: 20 }],
+          [8, { x: 700, y: 20 }],
+        ]);
+
+        expect(systemSpotBeside(flowAt, 'left', flowPositions, systemPositions)).toEqual({ x: 140, y: 20 + SYSTEM_ROW_HEIGHT });
+        expect(systemSpotBeside(flowAt, 'right', flowPositions, systemPositions)).toEqual({ x: 700, y: 20 + SYSTEM_ROW_HEIGHT });
+        // The Flow under it, then still that Flow, then free.
+        expect(systemSpotBeside(flowAt, 'below', flowPositions, systemPositions)).toEqual({
+          x: 420 + 2 * (SYSTEM_NODE_SIZE.width + 16),
+          y: 136,
+        });
+      });
+    });
+
     describe('lines', () => {
       type Box = { x: number; y: number; width: number; height: number };
       type Point = { x: number; y: number };
@@ -1204,6 +1358,54 @@ describe('Integration graph', () => {
         expect(crossed).toEqual([[]]);
         expect([routes[0].sourceSide, routes[0].targetSide]).toEqual(['right', 'left']);
         expect(routes[0].points.at(-1)).toEqual({ x: 400, y: 100 + FLOW_CARD_SIZE.height / 2 });
+      });
+
+      it('draws a line that enriches straight down from its Flow into a System below it, from the Flow that asks', () => {
+        const graph = withSystems([placement(1, 'Rates', [{ flowId: 1, direction: 'ENRICH' }], { x: 20, y: 136 })]);
+        const flowPositions = new Map([
+          [1, { x: 0, y: 0 }],
+          [2, { x: 400, y: 0 }],
+        ]);
+
+        const [route] = routeSystemLines(graph, flowPositions, layoutSystems(graph, flowPositions));
+
+        expect(route).toEqual({
+          sourceSide: 'bottom',
+          targetSide: 'top',
+          points: [
+            { x: FLOW_CARD_SIZE.width / 2, y: FLOW_CARD_SIZE.height },
+            { x: FLOW_CARD_SIZE.width / 2, y: 136 },
+          ],
+        });
+      });
+
+      it('draws a line that enriches a System not below its Flow out of the Flow on the right, as a line from the Flow', () => {
+        const graph = withSystems([placement(1, 'Rates', [{ flowId: 2, direction: 'ENRICH' }], { x: 800, y: 20 })]);
+        const flowPositions = new Map([
+          [1, { x: 0, y: 0 }],
+          [2, { x: 400, y: 0 }],
+        ]);
+
+        const [route] = routeSystemLines(graph, flowPositions, layoutSystems(graph, flowPositions));
+
+        expect([route.sourceSide, route.targetSide]).toEqual(['right', 'left']);
+        expect(route.points).toEqual([
+          { x: 400 + FLOW_CARD_SIZE.width, y: 48 },
+          { x: 800, y: 48 },
+        ]);
+      });
+
+      it('gives a line that enriches the half of the nodes another line between the same two leaves', () => {
+        const lines = (other: 'TO_FLOW' | 'FROM_FLOW'): ReturnType<typeof loadIntegrationGraph>['systemLines'] =>
+          withSystems([
+            placement(1, 'Rates', [
+              { flowId: 1, direction: 'ENRICH' },
+              { flowId: 1, direction: other },
+            ]),
+          ]).systemLines;
+
+        expect(lines('FROM_FLOW').map((line, _, all) => systemLineHalf(line, all))).toEqual(['top', 'bottom']);
+        expect(lines('TO_FLOW').map((line, _, all) => systemLineHalf(line, all))).toEqual(['bottom', 'top']);
       });
 
       it('routes around a card when a System the user placed would have its line go straight through one', () => {

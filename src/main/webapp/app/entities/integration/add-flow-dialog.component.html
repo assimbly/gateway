@@ -1,0 +1,172 @@
+<form (submit)="$event.preventDefault(); add()">
+  <div class="modal-header">
+    <h4 class="modal-title" id="add-flow-title">Add a Flow</h4>
+    <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss()"></button>
+  </div>
+  <div class="modal-body">
+    <fieldset class="add-flow-group">
+      <legend class="add-flow-legend">Role</legend>
+      <div class="add-flow-cards">
+        @for (choice of roleChoices; track choice.role) {
+          <label class="add-flow-card" [class.add-flow-card-chosen]="role() === choice.role" [attr.data-role]="choice.role">
+            <input
+              type="radio"
+              class="form-check-input"
+              name="role"
+              [value]="choice.role"
+              [checked]="role() === choice.role"
+              [attr.data-cy]="'add-flow-role-' + choice.role"
+              (change)="chooseRole(choice.role)"
+            />
+            <span class="add-flow-card-text">
+              <span class="add-flow-card-title">{{ choice.title }}</span>
+              <span class="add-flow-card-description">{{ choice.description }}</span>
+            </span>
+          </label>
+        }
+      </div>
+    </fieldset>
+
+    @let problem = nameProblem();
+    <div class="add-flow-group">
+      <label class="form-label fw-bold" for="add-flow-name">Name</label>
+      <input
+        type="text"
+        class="form-control"
+        id="add-flow-name"
+        name="name"
+        autocomplete="off"
+        required
+        ngbAutofocus
+        [value]="name()"
+        [class.is-invalid]="!!problem"
+        [attr.aria-invalid]="!!problem"
+        [attr.aria-describedby]="problem ? 'add-flow-name-problem' : null"
+        data-cy="add-flow-name"
+        (input)="onName($event)"
+      />
+      @if (problem) {
+        <div class="invalid-feedback" id="add-flow-name-problem" data-cy="add-flow-name-problem">{{ problem }}</div>
+      }
+    </div>
+
+    <fieldset class="add-flow-group">
+      <legend class="add-flow-legend">Flow type</legend>
+      <div class="add-flow-cards">
+        @for (type of canvasTypes; track type.editorType) {
+          <label class="add-flow-card" [class.add-flow-card-chosen]="editorType() === type.editorType">
+            <input
+              type="radio"
+              class="form-check-input"
+              name="editorType"
+              [value]="type.editorType"
+              [checked]="editorType() === type.editorType"
+              [attr.data-cy]="'add-flow-type-' + type.editorType"
+              (change)="editorType.set(type.editorType)"
+            />
+            <fa-icon class="add-flow-card-icon" [icon]="type.icon" [fixedWidth]="true" />
+            <span class="add-flow-card-text">
+              <span class="add-flow-card-title">{{ type.title }}</span>
+              <span class="add-flow-card-description">{{ type.description }}</span>
+            </span>
+          </label>
+        }
+      </div>
+      <p class="add-flow-editors">
+        Or build it in its own editor:
+        <a routerLink="/flow/editor" [queryParams]="editorQuery('script')" data-cy="add-flow-editor-script" (click)="activeModal.dismiss()"
+          ><fa-icon icon="file-alt"></fa-icon> Script</a
+        >
+        ·
+        <a routerLink="/flow/editor" [queryParams]="editorQuery('route')" data-cy="add-flow-editor-route" (click)="activeModal.dismiss()"
+          ><fa-icon icon="code"></fa-icon> Camel route</a
+        >
+        ·
+        <a routerLink="/rest-apis/new" [queryParams]="apiQuery()" data-cy="add-flow-editor-api" (click)="activeModal.dismiss()"
+          ><fa-icon icon="plug"></fa-icon> API</a
+        >
+      </p>
+    </fieldset>
+
+    @if (fixedKind; as fixed) {
+      <div class="add-flow-group" data-cy="add-flow-kind-fixed">
+        <div class="form-label fw-bold">Channel kind</div>
+        <div data-cy="add-flow-kind-fixed-kind">{{ fixed.kind }}</div>
+        <div class="form-text" data-cy="add-flow-kind-fixed-reason">{{ fixed.reason }}</div>
+      </div>
+    } @else if (askKind) {
+      <fieldset class="add-flow-group">
+        <legend class="add-flow-legend">Channel kind</legend>
+        <div class="add-flow-kinds">
+          @for (kind of kinds; track kind) {
+            @let reason = (kind === 'Queue' || kind === 'Topic') && !brokers.length ? noBrokerReason : undefined;
+            <label class="form-check form-check-inline" [class.text-muted]="!!reason" [attr.title]="reason ?? null">
+              <input
+                type="radio"
+                class="form-check-input"
+                name="kind"
+                [value]="kind"
+                [checked]="chosenKind() === kind"
+                [disabled]="!!reason"
+                [attr.aria-describedby]="reason ? 'add-flow-broker-reason' : null"
+                [attr.data-cy]="'add-flow-kind-' + kind.toLowerCase()"
+                (change)="chosenKind.set(kind)"
+              />
+              <span class="form-check-label">{{ kind }}</span>
+            </label>
+          }
+        </div>
+        @if (!brokers.length) {
+          <div class="form-text" id="add-flow-broker-reason" data-cy="add-flow-broker-reason">{{ noBrokerReason }}</div>
+        }
+        @if (onBroker()) {
+          <div class="add-flow-kind-detail">
+            <label class="form-label" for="add-flow-broker">Connection to a Broker</label>
+            <select class="form-select" id="add-flow-broker" name="connectionId" data-cy="add-flow-broker" (change)="onConnection($event)">
+              <option value="" disabled [selected]="chosenConnection() === undefined">Choose a Connection…</option>
+              @for (broker of brokers; track broker.id) {
+                <option [value]="broker.id" [selected]="broker.id === chosenConnection()">{{ broker.name }}</option>
+              }
+            </select>
+          </div>
+        }
+        @if (chosenKind() === 'Topic') {
+          @let topicIssue = topicProblem();
+          <div class="add-flow-kind-detail">
+            <label class="form-label" for="add-flow-topic">Topic name</label>
+            <input
+              type="text"
+              class="form-control"
+              id="add-flow-topic"
+              name="topic"
+              list="add-flow-topics"
+              autocomplete="off"
+              [value]="topicName()"
+              [class.is-invalid]="!!topicIssue"
+              [attr.aria-invalid]="!!topicIssue"
+              [attr.aria-describedby]="topicIssue ? 'add-flow-topic-problem' : null"
+              data-cy="add-flow-topic"
+              (input)="onTopic($event)"
+            />
+            <datalist id="add-flow-topics">
+              @for (suggestion of topics; track suggestion) {
+                <option [value]="suggestion"></option>
+              }
+            </datalist>
+            @if (topicIssue) {
+              <div class="invalid-feedback" id="add-flow-topic-problem" data-cy="add-flow-topic-problem">{{ topicIssue }}</div>
+            }
+          </div>
+        }
+      </fieldset>
+    }
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-fx btn-fx-secondary" data-cy="add-flow-cancel" (click)="activeModal.dismiss()">
+      <span>Cancel</span>
+    </button>
+    <button type="submit" class="btn btn-fx btn-fx-primary" [disabled]="!ready()" data-cy="add-flow-submit">
+      <fa-icon icon="plus"></fa-icon><span>Add</span>
+    </button>
+  </div>
+</form>

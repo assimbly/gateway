@@ -194,6 +194,35 @@ class IntegrationCanvasDilIntTest {
     }
 
     @Test
+    void aLineThatEnrichesIsExportedWithItsDirectionAndImportedAgain() throws Exception {
+        ExternalSystemPlacement shop = placementRepository
+            .findAll()
+            .stream()
+            .filter(placement -> placement.getSystem().getName().equals("Shop"))
+            .findFirst()
+            .orElseThrow();
+        line(shop, positioned, LineDirection.ENRICH);
+
+        Document dil = exportIntegration();
+        NodeList lines = (NodeList) xPath.evaluate(
+            "/dil/integrations/integration/properties/systems/system[name='Shop']/lines/line",
+            dil,
+            XPathConstants.NODESET
+        );
+        assertThat(lines.getLength()).isEqualTo(3);
+        assertLine((Element) lines.item(1), positioned, "ENRICH");
+
+        externalSystemService.deletePlacements(integration.getId());
+        dilImport.convertConfigurationToDB(integration.getId(), "application/xml", toXml(dil));
+
+        assertThat(linesByFlowName(placements().getFirst())).containsExactlyInAnyOrder(
+            "receive TO_FLOW",
+            "receive ENRICH",
+            "deliver FROM_FLOW"
+        );
+    }
+
+    @Test
     void anOlderExportWithoutNotesSystemsOrPositionsLeavesThemAlone() throws Exception {
         Document dil = exportIntegration();
         remove(dil, "/dil/integrations/integration/notes");

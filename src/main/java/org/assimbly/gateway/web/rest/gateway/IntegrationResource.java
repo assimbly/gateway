@@ -10,9 +10,11 @@ import java.util.List;
 import java.util.Optional;
 import org.assimbly.gateway.security.AuthoritiesConstants;
 import org.assimbly.gateway.service.IntegrationService;
+import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
+import org.assimbly.gateway.service.dto.NewFlowDTO;
 import org.assimbly.gateway.web.rest.errors.BadRequestAlertException;
 import org.assimbly.gateway.web.rest.util.FlowLogFilter;
 import org.assimbly.gateway.web.rest.util.HeaderUtil;
@@ -142,18 +144,47 @@ public class IntegrationResource {
      *
      * @param id the id of the integration
      * @param canvas the positions of the Flows that moved and, optionally, the Steps and Links of the Flows that changed
+     * and the roles chosen for Flows of this integration
      * @return the ResponseEntity with status 204 (No Content), with status 400 (Bad Request) when a position names a
-     * Flow that is not in this integration or lacks x or y, or a changed Flow does not exist, is named twice or names a
+     * Flow that is not in this integration or lacks x or y, a role names a Flow that is not in this integration or is
+     * not source, action or sink, or a changed Flow does not exist, is named twice or names a
      * Step, deleted Step or key it does not have or a Step without a key or Step type, or with status 404 (Not Found) when there is no such integration
      */
     @Operation(
         summary = "Save an integration's canvas",
-        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
+        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type, or when a role names a Flow that is not in this integration or is not source, action or sink. With roles, those Flows get that role. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
     )
     @PutMapping("/integrations/{id}/canvas")
     public ResponseEntity<Void> saveCanvas(@PathVariable("id") Long id, @RequestBody IntegrationCanvasDTO canvas) {
         log.debug("REST request to save the canvas of Integration {} : {}", id, canvas);
         return integrationService.saveCanvas(id, canvas) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+    /**
+     * POST  /integrations/:id/flows : creates a Flow on the "id" integration's canvas, with its Steps and Links, all or nothing.
+     *
+     * @param id the id of the integration
+     * @param newFlow the Flow's name, editor type, role, position, Steps and Links
+     * @return the ResponseEntity with status 201 (Created) and with body the new Flow with its Steps, with status 400
+     * (Bad Request) when the Flow or one of its Steps or Links breaks a rule, or with status 404 (Not Found) when there
+     * is no such integration
+     * @throws URISyntaxException if the Location URI syntax is incorrect
+     */
+    @Operation(
+        summary = "Create a Flow on an integration's canvas",
+        description = "Creates a Visual or Mapper Flow at once, with the Steps it starts with, as a new Flow from the Flow editor starts: version 1, no auto-start, log level off. Refused (400), creating nothing, without a name or with the name of another Flow, with a role (type) that is not source, action or sink, an editor type other than visual or mapper, only one of x and y, or a Step or Link the canvas save refuses: a Step with an id, without a key or Step type, two Steps with one key, or a Link between keys that are not its Steps'."
+    )
+    @PostMapping("/integrations/{id}/flows")
+    public ResponseEntity<FlowDTO> createFlow(@PathVariable("id") Long id, @RequestBody NewFlowDTO newFlow) throws URISyntaxException {
+        log.debug("REST request to create a Flow in Integration {} : {}", id, newFlow);
+        Optional<FlowDTO> created = integrationService.createFlow(id, newFlow);
+        if (created.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        FlowDTO result = created.get();
+        return ResponseEntity.created(new URI("/api/flows/" + result.getId()))
+            .headers(HeaderUtil.createEntityCreationAlert("flow", result.getId().toString()))
+            .body(result);
     }
 
     /**

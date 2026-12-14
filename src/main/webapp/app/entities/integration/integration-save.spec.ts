@@ -6,7 +6,7 @@ import { IStep } from 'app/shared/model/step.model';
 
 import { ChannelEditResult, deleteChannel, drawChannel } from './integration-edit';
 import { loadIntegrationGraph } from './integration-graph';
-import { ChangedFlow, changedFlowsToSave, systemsChanged, systemsToSave } from './integration-save';
+import { ChangedFlow, changedFlowsToSave, rolesToSave, systemsChanged, systemsToSave } from './integration-save';
 
 const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
   ({ id, stepType, componentType, ...extra }) as IStep;
@@ -242,5 +242,26 @@ describe('What Save sends for the Systems', () => {
 
   it('counts a System removed and placed again as changed: it has no placement id any more', () => {
     expect(systemsChanged(saved, [shop, { ...sap, id: undefined, lines: [] }])).toBe(true);
+  });
+});
+
+describe('What Save sends for the roles', () => {
+  const saved: IFlow[] = [{ ...intake, type: 'source' }, store, check];
+
+  it('sends the roles chosen that differ from the one the Flow was read with, a first role included', () => {
+    const chosen = new Map([
+      [1, 'action' as const],
+      [2, 'sink' as const],
+    ]);
+
+    expect(rolesToSave(saved, chosen)).toEqual([
+      { id: 1, type: 'action' },
+      { id: 2, type: 'sink' },
+    ]);
+  });
+
+  it('leaves out a role chosen that the Flow already has, and sends nothing when no role was chosen', () => {
+    expect(rolesToSave(saved, new Map([[1, 'source' as const]]))).toEqual([]);
+    expect(rolesToSave(saved, new Map())).toEqual([]);
   });
 });

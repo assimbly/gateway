@@ -129,13 +129,7 @@
   <p role="alert">The Integration could not be loaded. Click Refresh to try again.</p>
 } @else if (!graph()) {
   <p class="text-muted" role="status">Loading the Integration…</p>
-} @else if (!nodes().length && !systems().length) {
-  <p data-cy="integration-empty">This Integration has no Flows yet. Click <strong>Add</strong> to create one or move one in.</p>
 } @else {
-  <!-- Its Systems are still drawn, so they can be moved, edited or taken off. -->
-  @if (!nodes().length) {
-    <p data-cy="integration-empty">This Integration has no Flows yet. Click <strong>Add</strong> to create one or move one in.</p>
-  }
   @if (warnings().length) {
     <div class="alert alert-warning py-2" role="status" data-cy="integration-warnings">
       <ul class="integration-canvas-warnings">
@@ -251,6 +245,24 @@
                 (keydown.space)="$event.preventDefault(); selectLine(line.key)"
               >
                 <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
+                <!-- On a line that enriches, the arrow of f-connection-marker-arrow turned back at the start: the Flow asks and the System answers. -->
+                @if (line.enrich) {
+                  <ng-container ngProjectAs="svg[fMarker]">
+                    <svg
+                      fMarker
+                      [type]="startMarker"
+                      orient="auto-start-reverse"
+                      [width]="6"
+                      [height]="7"
+                      [refX]="5.5"
+                      [refY]="3.5"
+                      viewBox="0 0 6 6"
+                      data-cy="system-line-start-marker"
+                    >
+                      <path d="M0,0 L6,3 0,6Z" />
+                    </svg>
+                  </ng-container>
+                }
                 <f-connection-waypoints [waypoints]="line.waypoints" [visibility]="false"></f-connection-waypoints>
               </f-connection>
             }
@@ -269,6 +281,8 @@
                 class="integration-node"
                 [class.integration-node-foreign]="node.foreign"
                 [class.integration-node-selected]="node.id === selectedId()"
+                [attr.data-role]="node.role"
+                [attr.data-suggested]="node.roleSuggested || null"
                 tabindex="0"
                 role="button"
                 [attr.aria-label]="'Flow ' + node.name"
@@ -285,6 +299,25 @@
                   [fConnectorId]="'in-' + node.id"
                   class="integration-connector integration-connector-in"
                 ></div>
+                <!-- The + buttons beside the card add a Flow; they neither drag nor select the card, nor open its editor. -->
+                @if (addsBefore(node) && !saving()) {
+                  <button
+                    type="button"
+                    fDragBlocker
+                    class="integration-node-add integration-node-add-before"
+                    [class.integration-node-add-quiet]="joinedConnectors().has('in-' + node.id)"
+                    [attr.aria-label]="'Add a Flow that sends to ' + node.name"
+                    [title]="'Add a Flow that sends to ' + node.name"
+                    data-cy="node-add-before"
+                    (pointerdown)="$event.stopPropagation()"
+                    (click)="$event.stopPropagation(); addBefore(node)"
+                    (dblclick)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()"
+                  >
+                    <fa-icon icon="plus"></fa-icon>
+                  </button>
+                }
                 @for (half of lineHalves; track half) {
                   <div
                     fConnector
@@ -294,9 +327,17 @@
                     [class]="'integration-connector-lines' + half"
                   ></div>
                 }
-                <!-- The badge takes room from the name, which has its title, so the card keeps its size. -->
+                <!-- The badges take room from the name, which has its title, so the card keeps its size. -->
                 <div class="integration-node-head">
                   <div class="integration-node-name" [title]="node.name" data-cy="node-name">{{ node.name }}</div>
+                  <span
+                    class="integration-node-role"
+                    [attr.data-role]="node.role"
+                    [attr.data-suggested]="node.roleSuggested || null"
+                    [title]="node.roleSuggested ? suggestedRoleTitle : roleLabels[node.role] + ' Flow'"
+                    data-cy="node-role"
+                    >{{ roleLabels[node.role] }}</span
+                  >
                   @if (restartNeeded().has(node.id)) {
                     <span class="badge text-bg-warning integration-node-restart" [title]="restartTitle" data-cy="node-restart"
                       >Restart to apply</span
@@ -331,6 +372,25 @@
                     in {{ node.integrationName }}
                   </div>
                 }
+                <!-- Attaches a System by the Flow's role; like the + buttons it neither drags nor selects the card. -->
+                @if (!node.foreign && !saving()) {
+                  @let attachLabel = systemByRole[node.role].label + ' to ' + node.name;
+                  <button
+                    type="button"
+                    fDragBlocker
+                    class="integration-node-add integration-node-add-system integration-node-add-quiet"
+                    [attr.aria-label]="attachLabel"
+                    [title]="attachLabel"
+                    data-cy="node-add-system"
+                    (pointerdown)="$event.stopPropagation()"
+                    (click)="$event.stopPropagation(); attachSystem(node)"
+                    (dblclick)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()"
+                  >
+                    <fa-icon icon="desktop"></fa-icon>
+                  </button>
+                }
                 <!-- Not self-connectable: a line dropped back on its own Flow is no drop, as a Flow can't send to itself. -->
                 @for (connector of node.connectors; track connector.id) {
                   @let wayOut = connector.wayOutId !== undefined;
@@ -351,6 +411,26 @@
                       <span class="integration-way-out" [title]="'Way out: ' + connector.name" data-cy="way-out">{{ connector.name }}</span>
                     }
                   </div>
+                  @if (wayOut && addsAfter(node) && !saving()) {
+                    @let addLabel = 'Add a Flow that receives from ' + node.name + (connector.name ? ', way out ' + connector.name : '');
+                    <button
+                      type="button"
+                      fDragBlocker
+                      class="integration-node-add integration-node-add-after"
+                      [class.integration-node-add-quiet]="joinedConnectors().has(connector.id)"
+                      [style.top.%]="connector.top"
+                      [attr.aria-label]="addLabel"
+                      [title]="addLabel"
+                      data-cy="node-add-after"
+                      (pointerdown)="$event.stopPropagation()"
+                      (click)="$event.stopPropagation(); addAfter(node, connector)"
+                      (dblclick)="$event.stopPropagation()"
+                      (keydown.enter)="$event.stopPropagation()"
+                      (keydown.space)="$event.stopPropagation()"
+                    >
+                      <fa-icon icon="plus"></fa-icon>
+                    </button>
+                  }
                 }
               </div>
             }
@@ -410,6 +490,24 @@
         </f-canvas>
       </f-flow>
 
+      <!-- Over the canvas of an Integration without Flows, whose Systems are still drawn, so they can be moved, edited or taken off. -->
+      @if (!nodes().length) {
+        <div class="integration-canvas-add-first">
+          <button
+            type="button"
+            class="integration-canvas-add-first-button"
+            aria-label="Add a Flow"
+            aria-describedby="canvas-add-first-caption"
+            [disabled]="saving()"
+            data-cy="canvas-add-first"
+            (click)="openNewFlow()"
+          >
+            <fa-icon icon="plus"></fa-icon>
+          </button>
+          <span class="integration-canvas-add-first-caption" id="canvas-add-first-caption">Add the first Flow</span>
+        </div>
+      }
+
       <div class="integration-canvas-zoom">
         <button type="button" class="btn btn-fx btn-fx-ghost" title="Zoom in" aria-label="Zoom in" (click)="zoomIn()">
           <fa-icon icon="plus"></fa-icon>
@@ -439,6 +537,29 @@
           </button>
         </div>
         <dl class="integration-flow-panel-facts">
+          <dt>Role</dt>
+          <dd data-cy="panel-role">
+            <div class="btn-group integration-role" role="group" aria-label="Role">
+              @for (role of roles; track role) {
+                @let current = flow.role === role;
+                <button
+                  type="button"
+                  class="btn btn-fx btn-fx-secondary btn-fx-sm"
+                  [class.active]="current"
+                  [attr.aria-pressed]="current"
+                  [attr.data-suggested]="(current && flow.roleSuggested) || null"
+                  [disabled]="saving() || flow.foreign"
+                  [attr.data-cy]="'panel-role-' + role"
+                  (click)="chooseRole(flow, role)"
+                >
+                  {{ roleLabels[role] }}
+                </button>
+              }
+            </div>
+            @if (flow.roleSuggested) {
+              <div class="integration-channel-panel-hint" data-cy="panel-role-suggested">{{ suggestedRoleTitle }}.</div>
+            }
+          </dd>
           <dt>Flow type</dt>
           <dd data-cy="panel-type">{{ flow.type }}</dd>
           <dt>Flow status</dt>
@@ -590,6 +711,17 @@
               {{ flow.mapperIds.length > 1 ? 'Open Mapper ' + ($index + 1) : 'Open Mapper' }}
             </a>
           }
+          @if (!flow.foreign) {
+            <button
+              type="button"
+              class="btn btn-fx btn-fx-secondary"
+              [disabled]="saving()"
+              data-cy="panel-add-system"
+              (click)="attachSystem(flow)"
+            >
+              <fa-icon icon="desktop"></fa-icon> {{ systemByRole[flow.role].label }}
+            </button>
+          }
         </div>
       </aside>
     }
@@ -672,20 +804,28 @@
         </div>
         <p class="mb-0" data-cy="system-line-label">{{ line.label }}</p>
         <p class="integration-channel-panel-hint" data-cy="system-line-hint">
-          A line shows who sends to whom. It does nothing at runtime and is not checked against the Flow's Steps.
+          @if (line.enrich) {
+            The Flow asks the System and carries on with its answer. A line does nothing at runtime and is not checked against the Flow's
+            Steps.
+          } @else {
+            A line shows who sends to whom. It does nothing at runtime and is not checked against the Flow's Steps.
+          }
         </p>
-        @let reverseReason = reverseRefusal();
+        <!-- A line that enriches goes both ways, so it has nothing to reverse. -->
+        @let reverseReason = line.enrich ? undefined : reverseRefusal();
         <div class="integration-flow-panel-actions">
-          <button
-            type="button"
-            class="btn btn-fx btn-fx-secondary"
-            [disabled]="saving() || !!reverseReason"
-            [attr.aria-describedby]="reverseReason ? 'system-line-reverse-reason' : null"
-            data-cy="system-line-reverse"
-            (click)="reverseSelectedLine()"
-          >
-            <fa-icon icon="exchange-alt"></fa-icon> Reverse
-          </button>
+          @if (!line.enrich) {
+            <button
+              type="button"
+              class="btn btn-fx btn-fx-secondary"
+              [disabled]="saving() || !!reverseReason"
+              [attr.aria-describedby]="reverseReason ? 'system-line-reverse-reason' : null"
+              data-cy="system-line-reverse"
+              (click)="reverseSelectedLine()"
+            >
+              <fa-icon icon="exchange-alt"></fa-icon> Reverse
+            </button>
+          }
           <button
             type="button"
             class="btn btn-fx btn-fx-danger"

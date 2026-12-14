@@ -88,6 +88,30 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 38. As an operator, I want an Integration's export to carry its description, each Flow's position and its Systems, and its import to restore them.
 
+### Slice 10: Editor type and Flow role
+
+39. As an architect, I want a Flow's role (Source, Action or Sink) stored with the Flow and carried by its export, so that the process reads the same everywhere.
+40. As a user, I want the editor a Flow is made in (Visual, Mapper, Script, Camel route, API) kept apart from its role, so that a Mapper or API Flow shows as such.
+
+### Slice 11: Roles on the canvas
+
+41. As an architect, I want every Flow card to show its role, and a Flow without one to show the role its Channels suggest, drawn dashed, so that I see where the process starts and ends.
+42. As a user, I want to pick a Flow's role in the side panel and store it with Save.
+
+### Slice 12: Adding Flows on the canvas
+
+43. As a user, I want an empty Integration to show the canvas with a big +, so that I start building right away.
+44. As a user, I want a + after a Source or Action Flow and before an Action or Sink Flow, offering the roles that fit there and the Channel kind, so that I build the process step by step.
+45. As a user, I want a Flow I add to be created on the canvas at once, and only a double click to open its editor.
+
+### Slice 13: Systems by role
+
+46. As an architect, I want to add a source System to a Source Flow, an enrich System to an Action Flow and a destination System to a Sink Flow from the Flow itself, placed beside it, so that the outside world is part of the picture.
+
+### Slice 14: The path everywhere
+
+47. As a user, I want every Flow editor to show `Integrations / <Integration> / <Flow>`, also for a Flow in the `default` Integration, so that I can always navigate back.
+
 ## Implementation Decisions
 
 ### Domain rules
@@ -114,7 +138,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **A Camel route Flow is read, never rewritten.**
 - **Integration status is computed, never stored:** a summary of its Flows' Flow statuses, with Drafts counted separately.
 - **Start** starts every Flow that isn't a Draft, receivers before senders. **Stop** goes the other way. With a loop there is no such order, and any order is used.
-- **A System** has a name and an optional description. Its line to a Flow has a direction. Neither is checked against the Flow's Steps.
+- **A System** has a name and an optional description. Its line to a Flow has a direction: the System sends to the Flow, the Flow sends to the System, or the Flow **enriches** from the System (asks it and carries on with its answer, drawn with two arrowheads). Neither is checked against the Flow's Steps. Added from a Flow, the role picks the direction: Source → sends to the Flow, Action → enrich, Sink → the Flow sends to it.
 - **Gateway settings** (stage, type, environment name, default components) stay columns on each Integration. One form writes the same values to all of them, and a new Integration starts with them.
 - **Variables, Mappers, Connections and APIs are Gateway-wide.** A new Handler Flow starts in the Integration its API points to.
 
@@ -125,6 +149,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **Flow:** its position on the Integration canvas. Moving a Flow is an update of its Integration.
 - **A new save endpoint** stores an Integration, its Flows' positions and the changed Steps and Links of several Flows in one transaction. The Flow designer saves through the existing Step and Link resources; that can't be all or nothing across Flows.
 - **Systems:** CRUD, placement on an Integration's canvas, and lines to Flows.
+- **A Flow added on the canvas** is created by its own endpoint (`POST /api/integrations/{id}/flows`) with its role, editor type (Visual or Mapper), position and first Steps, in one transaction. Its Channel is saved with the canvas Save, which also stores picked roles.
 - **Roles:** any signed-in user may create and edit Integrations and Systems, as with Flows.
 
 ### Runtime mapping (no runtime change)
@@ -149,11 +174,13 @@ Each changeset is shown for approval before it goes in, with its slice.
 - **Slice 1:** `integration` gets a description column.
 - **Slice 4:** `flow` gets two nullable columns for its position on the Integration canvas.
 - **Slice 7:** three tables: the System, its placement on an Integration's canvas, and its lines to Flows.
+- **Slice 10:** `flow.type` is renamed to `editor_type` (values mapped to `visual`, `mapper`, `route`, `script`, `api`), and a new nullable `flow.type` holds the role.
 
 ### DIL export and import
 
 - **Description** is written as the integration's `notes`, **a Flow's position** as `coordinates` on the flow, and **Systems** in the integration's `properties`. The runtime's `dil.xsd` already allows all three at those levels.
 - **Channels are not exported as such.** They are the Flows' Steps, which are exported as today.
+- **A Flow's role** is written as the flow's `type`, its **editor type** under the flow's `options`. An old export, whose `type` is the editor type, still imports.
 
 ## Testing Decisions
 

@@ -14,6 +14,7 @@ import { Components } from 'app/shared/camel/component-type';
 import { EditorMode, EditorName, ModeToggle } from 'app/shared/editor';
 import { isRunShortcut, isStopShortcut } from 'app/shared/keyboard';
 import { StatusControlsTone } from 'app/shared/table';
+import { IIntegration } from 'app/shared/model/integration.model';
 
 import { DesignerSelection } from '../designer/flow-canvas.component';
 import { FlowService } from '../flow.service';
@@ -70,7 +71,7 @@ export function returnPath(param: string | null | undefined): string {
   return param?.startsWith('/') && !param.startsWith('//') && !param.includes('\\') ? param : '/';
 }
 
-/** The id of the Integration whose canvas `path` is, or null for any other page, which keeps the plain back arrow. */
+/** The id of the Integration whose canvas `path` is, or null for any other page. */
 export function integrationCanvasOf(path: string): number | null {
   const match = /^\/integrations\/(\d+)$/.exec(path);
   return match ? Number(match[1]) : null;
@@ -88,24 +89,19 @@ export function integrationCanvasOf(path: string): number | null {
 export class FlowEditorHeaderComponent {
   readonly nameControl = input.required<FormControl<string>>();
   /**
-   * Where the back arrow leads: the page the editor was opened from, such as an API, or else the Flows. Only a page
-   * other than the Flows gets the arrow; the sidebar already leads to the Flows.
+   * The page the editor was opened from: the Flows, an Integration's canvas or an API. Only an API gets a back arrow;
+   * the breadcrumb already leads to the Integration and the sidebar to the Flows.
    */
   readonly returnTo = input('/');
-  /** The name of the page `returnTo` is: the API the Flow handles an Operation of, or the Integration whose canvas it is. */
+  /** The name of the API `returnTo` is, which the Flow handles an Operation of. */
   readonly returnName = input<string | undefined>();
   /**
-   * Opened from an Integration's canvas: a breadcrumb leads back once the Integration's name is known; until then the
-   * back arrow does.
+   * The Integration the Flow belongs to, or a new Flow goes to, which the breadcrumb leads to. The breadcrumb shows once
+   * its name is known.
    */
-  readonly breadcrumb = computed(() => integrationCanvasOf(this.returnTo()) !== null && !!this.returnName());
+  readonly integration = input<IIntegration | undefined>();
+  readonly backToApi = computed(() => this.returnTo() !== '/' && integrationCanvasOf(this.returnTo()) === null);
   readonly backLabel = computed(() => {
-    if (this.returnTo() === '/') {
-      return 'Back to Flows';
-    }
-    if (integrationCanvasOf(this.returnTo()) !== null) {
-      return 'Back to the Integration';
-    }
     const name = this.returnName();
     return name ? `Back to API '${name}'` : 'Back to the API';
   });

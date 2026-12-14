@@ -2,9 +2,11 @@ package org.assimbly.gateway.service;
 
 import java.util.List;
 import java.util.Optional;
+import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
+import org.assimbly.gateway.service.dto.NewFlowDTO;
 
 /**
  * Service Interface for managing Integration.
@@ -64,4 +66,17 @@ public interface IntegrationService {
      * @return false when there is no such integration
      */
     boolean saveCanvas(Long integrationId, IntegrationCanvasDTO canvas);
+
+    /**
+     * Creates a Flow in the "id" integration with its Steps and Links, all or nothing. It starts as a new Flow the Flow
+     * editor makes: version 1, no auto-start, log level off, no notes. Its Steps and Links are checked and written as
+     * the canvas save writes a changed Flow's. Refused, creating nothing, without a name or with the name of another
+     * Flow, with a role that is not source, action or sink, an editor type other than visual or mapper, only one of x
+     * and y, or a Step or Link the canvas save refuses (and any Step with an id).
+     *
+     * @param integrationId the id of the integration
+     * @param newFlow the Flow to create
+     * @return the new Flow with its Steps, or empty when there is no such integration
+     */
+    Optional<FlowDTO> createFlow(Long integrationId, NewFlowDTO newFlow);
 }

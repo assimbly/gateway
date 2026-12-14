@@ -7,6 +7,9 @@ export type EditorType = 'visual' | 'mapper' | 'route' | 'script' | 'api';
 /** The part a Flow plays in its Integration. */
 export type FlowRole = 'source' | 'action' | 'sink';
 
+/** Every Flow role, in the order a message passes them. */
+export const FLOW_ROLES: readonly FlowRole[] = ['source', 'action', 'sink'];
+
 export interface IFlow {
   id?: number;
   name?: string;

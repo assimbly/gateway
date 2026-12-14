@@ -51,7 +51,6 @@ import { IApiHandler } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { FlowService } from 'app/entities/flow/flow.service';
-import { NewFlowDialogComponent } from 'app/entities/flow/new-flow-dialog.component';
 import {
   FlowFailure,
   FlowStatusView,
@@ -62,26 +61,32 @@ import {
   flowStatusView,
   polledStatus,
   runtimeStatusOf,
+  sourceStepOf,
 } from 'app/entities/flow/flow-status';
 import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
+import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
 import { IConnection } from 'app/shared/model/connection.model';
-import { IFlow } from 'app/shared/model/flow.model';
+import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
 import { IRoute } from 'app/shared/model/route.model';
 import { StatusControls } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
+import { AddFlowChoice, AddFlowSetup, addAFlow } from './add-flow-dialog.component';
 import { IntegrationFlowsService } from './integration-flows.service';
 import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
 import { placeASystem } from './place-system-dialog.component';
 import { openSystemDialog } from './system-dialog.component';
 import {
+  FLOW_CARD_SIZE,
   NodePosition,
   layoutIntegrationGraph,
   layoutSystems,
   loadIntegrationGraph,
+  newFlowPosition,
   routeChannels,
   routeSystemLines,
+  systemSpotBeside,
 } from './integration-graph';
 import {
   ChannelDraw,
@@ -102,9 +107,19 @@ import {
 } from './integration-edit';
 import { chooseBroker } from './broker-choice-dialog.component';
 import { askTopicName } from './topic-name-dialog.component';
-import { ChangedFlow, PlacementToSave, changedFlowsToSave, systemsChanged, systemsToSave } from './integration-save';
 import {
+  ChangedFlow,
+  PlacementToSave,
+  RoleToSave,
+  changedFlowsToSave,
+  rolesToSave,
+  systemsChanged,
+  systemsToSave,
+} from './integration-save';
+import {
+  ConnectorView,
   NodeView,
+  SYSTEM_BY_ROLE,
   SystemView,
   channelView,
   droppedSystemLine,
@@ -115,6 +130,7 @@ import {
   touchesSystem,
   warningsOf,
   withPlace,
+  withRole,
 } from './integration-canvas-view';
 
 /** Every Flow of the Gateway at once, as the Flows list reads them: a Channel may lead to a Flow of any Integration. */
@@ -131,6 +147,15 @@ const CLICK_SLACK = 4;
 const COPIED_FOR = 2000;
 
 type PanelAction = 'start' | 'resume' | 'stop';
+
+/** Where a + on a Flow's card adds a Flow: after one of its ways out, to receive from it, or before it, to send to it. */
+type AddedFrom = { side: 'after'; node: NodeView; wayOutId: number } | { side: 'before'; node: NodeView };
+
+/** The kind change a Flow added before a receiver needs; `first` when the receiver has a kind to change before the Channel is drawn. */
+interface AddedKindChange {
+  change: KindChange;
+  first: boolean;
+}
 
 /** The panel's Flow status while an action on the Flow runs. */
 const DOING: Record<PanelAction, string> = { start: 'Starting…', resume: 'Resuming…', stop: 'Stopping…' };
@@ -180,6 +205,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly restartNeeded = signal<Set<number>>(new Set());
   readonly restartTitle = 'This Flow changed while it was running. Stop and start it to apply the change.';
   readonly switchableKinds: SwitchableKind[] = ['Sync', 'Async', 'Queue', 'Topic'];
+  readonly roles = FLOW_ROLES;
+  readonly roleLabels: Record<FlowRole, string> = { source: 'Source', action: 'Action', sink: 'Sink' };
+  readonly suggestedRoleTitle = 'Suggested from its Channels; pick a role to keep it';
+  readonly systemByRole = SYSTEM_BY_ROLE;
   readonly doing = DOING;
 
   /** The Connections a Queue or Topic Channel can go over, read with the Flows. */
@@ -188,8 +217,6 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly noBroker = computed(() => (this.brokers().length ? undefined : NO_BROKER));
 
   private readonly integrationNames = signal<Map<number, string>>(new Map());
-  /** Every Integration of the Gateway, for a new Flow to go to. */
-  private integrations: IIntegration[] = [];
 
   /** The id of the Integration read last; unset until it has been read. */
   private readonly shownId = signal<number | undefined>(undefined);
@@ -211,8 +238,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Where the user moved Flows of this Integration to since the last save, by Flow id. */
   private readonly moves = signal<Map<number, NodePosition>>(new Map());
-  readonly unsaved = computed(() => this.moves().size > 0 || this.flowsChanged() || this.systemsChanged());
-  /** Changes that reading everything again would lose; moved Flows survive it. */
+  /** The roles the user chose for Flows of this Integration since the last save, by Flow id. */
+  private readonly chosenRoles = signal<Map<number, FlowRole>>(new Map());
+  private readonly rolesChanged = computed(() => rolesToSave(this.savedFlows(), this.chosenRoles()).length > 0);
+  readonly unsaved = computed(() => this.moves().size > 0 || this.rolesChanged() || this.flowsChanged() || this.systemsChanged());
+  /** Changes that reading everything again would lose; moved Flows and chosen roles survive it. */
   readonly lostOnReload = computed(() => this.flowsChanged() || this.systemsChanged());
   readonly saving = signal(false);
   readonly saveError = signal<string | undefined>(undefined);
@@ -224,9 +254,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** The Endpoint whose Copy button was clicked last, for a moment, so the button can say it was copied. */
   readonly copied = signal<string | undefined>(undefined);
 
+  /**
+   * The Flows with the roles chosen since the last save. Kept apart from `flows`, which only Channel changes touch, so
+   * a Flow that only got a role isn't saved as a changed Flow.
+   */
+  private readonly shownFlows = computed(() => {
+    const chosen = this.chosenRoles();
+    return chosen.size ? this.flows().map(flow => (chosen.has(flow.id!) ? { ...flow, type: chosen.get(flow.id!) } : flow)) : this.flows();
+  });
   readonly graph = computed(() => {
     const id = this.shownId();
-    return id === undefined ? undefined : loadIntegrationGraph(id, this.flows(), this.handlers(), this.placements(), this.routes());
+    return id === undefined ? undefined : loadIntegrationGraph(id, this.shownFlows(), this.handlers(), this.placements(), this.routes());
   });
   private readonly drafts = computed(
     () =>
@@ -278,6 +316,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const graph = this.graph();
     return graph ? warningsOf(graph) : [];
   });
+  /** The connectors a Channel leaves from or arrives at: a + there would lie on its line, so it shows only on the card in use. */
+  readonly joinedConnectors = computed(() => new Set(this.channels().flatMap(channel => [channel.from, channel.to])));
 
   /** The Flow whose side panel is open. Its panel closes by itself when a Refresh no longer draws it. */
   readonly selectedId = signal<number | undefined>(undefined);
@@ -309,6 +349,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   );
 
   readonly endMarker = EFMarkerType.END_ALL_STATES;
+  /** A line that enriches has an arrowhead at its start too, turned to point back at the Flow that asks. */
+  readonly startMarker = EFMarkerType.START_ALL_STATES;
 
   @ViewChild(FFlowComponent) private flow?: FFlowComponent;
   @ViewChild(FCanvasComponent) private canvas?: FCanvasComponent;
@@ -341,6 +383,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (changes['id'] && !changes['id'].firstChange) {
       this.closePanel();
       this.moves.set(new Map());
+      this.chosenRoles.set(new Map());
       // Shows "Loading" meanwhile, so the new picture is drawn, and fitted into view, from scratch.
       this.shownId.set(undefined);
       this.integration.set(undefined);
@@ -360,17 +403,20 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.loads = this.read().subscribe(() => this.pinned.set(new Map()));
   }
 
-  /** Channel and System changes are dropped by reading everything again, so that asks first; moved Flows stay where they are. */
+  /**
+   * Channel and System changes are dropped by reading everything again, so that asks first; moved Flows stay where they
+   * are and chosen roles stay too.
+   */
   async refresh(): Promise<void> {
     if (this.lostOnReload()) {
       const [title, message] = this.systemsChanged()
         ? [
             'Discard the unsaved changes?',
-            'Refresh reads every Flow and System again, so the Channels you drew or deleted, the kinds you changed, the Systems you placed, moved or removed and the lines you drew, reversed or deleted since the last save are lost. Where you moved Flows to is kept.',
+            'Refresh reads every Flow and System again, so the Channels you drew or deleted, the kinds you changed, the Systems you placed, moved or removed and the lines you drew, reversed or deleted since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
           ]
         : [
             'Discard the unsaved Channel changes?',
-            'Refresh reads every Flow again, so the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to is kept.',
+            'Refresh reads every Flow again, so the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
           ];
       const choice = await confirmChoice(this.modalService, title, message, [
         { value: 'stay', label: 'Keep editing', style: 'secondary' },
@@ -438,7 +484,6 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     handlers: Record<number, IApiHandler>,
   ): void {
     this.integration.set(integration.body ?? undefined);
-    this.integrations = integrations;
     this.integrationNames.set(new Map(integrations.map(other => [other.id!, other.name ?? ''])));
     this.handlers.set(handlers);
     this.savedFlows.set(flows.body ?? []);
@@ -446,8 +491,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.shownId.set(id);
     this.refusal.set(undefined);
     const nodes = this.graph()!.nodes;
-    // Unsaved moves survive a Refresh, except of a Flow that is no longer a Flow of this Integration.
-    this.moves.update(moves => new Map([...moves].filter(([flowId]) => nodes.some(n => !n.foreign && n.flow.id === flowId))));
+    // Unsaved moves and roles survive a Refresh, except of a Flow that is no longer a Flow of this Integration.
+    const own = (flowId: number): boolean => nodes.some(n => !n.foreign && n.flow.id === flowId);
+    this.moves.update(moves => new Map([...moves].filter(([flowId]) => own(flowId))));
+    this.chosenRoles.update(roles => new Map([...roles].filter(([flowId]) => own(flowId))));
     this.loading.set(false);
     this.readStatuses();
   }
@@ -553,11 +600,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  select(id: number, card: HTMLElement): void {
+  /** Without its card, as for a Flow just added, the card is looked up once it is drawn. */
+  select(id: number, card?: HTMLElement): void {
     this.closePanel();
     this.selectedId.set(id);
     // Measured once the panel is drawn: only then is the canvas as narrow as it gets.
-    afterNextRender({ read: () => this.reveal(`flow-${id}`, card) }, { injector: this.injector });
+    afterNextRender(
+      {
+        read: () => this.reveal(`flow-${id}`, card ?? this.area?.nativeElement.querySelector<HTMLElement>(`[data-f-node-id="flow-${id}"]`)),
+      },
+      { injector: this.injector },
+    );
   }
 
   selectSystem(id: number, card: HTMLElement): void {
@@ -567,10 +620,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   /** Centres a node the panel or a pan left partly out of sight, at the zoom the user chose; one in full view stays put. */
-  private reveal(nodeId: string, card: HTMLElement): void {
+  private reveal(nodeId: string, card: HTMLElement | null | undefined): void {
     const area = this.area?.nativeElement.getBoundingClientRect();
-    const box = card.getBoundingClientRect();
-    if (area && (box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom)) {
+    const box = card?.getBoundingClientRect();
+    if (area && box && (box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom)) {
       this.canvas?.centerGroupOrNode(nodeId, true);
     }
   }
@@ -751,17 +804,188 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     return choice === 'change' ? {} : undefined;
   }
 
+  /**
+   * Gives a Flow of this Integration a role, until Save; choosing the role it was suggested keeps that one. A new role
+   * changes where the layout puts a Flow that was never placed, but no card should move under the user.
+   */
+  chooseRole(node: NodeView, role: FlowRole): void {
+    if (node.foreign || this.saving() || (node.role === role && !node.roleSuggested)) {
+      return;
+    }
+    this.pinned.set(this.positions());
+    this.chosenRoles.update(roles => new Map(roles).set(node.id, role));
+    this.refusal.set(undefined);
+  }
+
   openEditor(node: NodeView): void {
     this.router.navigate(['/flow/editor', node.id], { queryParams: node.editorQuery });
   }
 
-  /** Opens the dialog of the Flows list for a new Flow in this Integration, whose editor leads back to this canvas. */
+  /** Adds a Flow of any role, joined to no other Flow yet. */
   openNewFlow(): void {
-    const id = this.integration()?.id;
-    const dialog = this.modalService.open(NewFlowDialogComponent, { size: 'lg', ariaLabelledBy: 'new-flow-title' });
-    dialog.componentInstance.integrations = this.integrations;
-    dialog.componentInstance.integrationId = id;
-    dialog.componentInstance.returnTo = `/integrations/${id}`;
+    void this.addFlow();
+  }
+
+  addAfter(node: NodeView, connector: ConnectorView): void {
+    void this.addFlow({ side: 'after', node, wayOutId: connector.wayOutId! });
+  }
+
+  addBefore(node: NodeView): void {
+    void this.addFlow({ side: 'before', node });
+  }
+
+  /** A Source or Action Flow sends on, so it gets a + after each way out; a Camel route sends where its route says. */
+  addsAfter(node: NodeView): boolean {
+    return !node.foreign && !node.route && node.role !== 'sink';
+  }
+
+  /** An Action or Sink Flow receives, so it gets a + before it; a Handler Flow receives from its Operation instead. */
+  addsBefore(node: NodeView): boolean {
+    return !node.foreign && !node.route && !node.handler && node.role !== 'source';
+  }
+
+  /**
+   * Asks for a new Flow and creates it at once: Visual and Mapper Flows are made here, the other editor types open their
+   * editor from the dialog. A Flow added from a + is joined to that Flow by a Channel drawn as a dragged one is, until
+   * Save; its card is selected.
+   */
+  private async addFlow(from?: AddedFrom): Promise<void> {
+    const id = this.shownId();
+    if (id === undefined || this.saving()) {
+      return;
+    }
+    const choice = await addAFlow(this.modalService, this.addFlowSetup(id, from));
+    if (!choice) {
+      return;
+    }
+    const change = from?.side === 'before' ? this.kindChangeFor(from.node, choice.channel) : undefined;
+    // Tried before the Flow is created, so a kind the receiver can't take creates nothing.
+    const tried = change?.first ? changeKind(this.flows(), this.handlers(), change.change, this.brokers(), this.routes()) : undefined;
+    if (tried?.outcome === 'refused') {
+      this.edited(tried);
+      return;
+    }
+    const created = await this.createFlow(id, choice, from);
+    if (!created) {
+      return;
+    }
+    this.addCreated(created);
+    if (from) {
+      await this.joinAdded(created, from, change);
+    }
+    this.select(created.id!);
+  }
+
+  private addFlowSetup(id: number, from?: AddedFrom): AddFlowSetup {
+    const base = {
+      takenNames: this.flows().map(flow => flow.name ?? ''),
+      brokers: this.brokers(),
+      topics: topicsInUse(this.flows()),
+      integrationId: id,
+      returnTo: `/integrations/${id}`,
+    };
+    if (!from) {
+      return { ...base, roles: [...FLOW_ROLES] };
+    }
+    if (from.side === 'after') {
+      return { ...base, roles: ['action', 'sink'], askKind: true };
+    }
+    const { node } = from;
+    const receives = node.receives;
+    const before: AddFlowSetup = { ...base, roles: ['source', 'action'], askKind: true };
+    // Every Channel into a Flow has the kind it receives, so with senders the new one has it too.
+    if (receives && this.channels().some(shown => shown.channel.to === node.id)) {
+      const reason = `Every Channel into ${node.name} is ${receives.kind}: the receiving Flow sets the kind.`;
+      return { ...before, fixedKind: { kind: receives.kind, reason } };
+    }
+    const source = sourceStepOf(this.flows().find(flow => flow.id === node.id)?.steps);
+    return { ...before, kind: receives?.kind ?? 'Sync', topic: receives?.topic, connectionId: source?.connectionId ?? undefined };
+  }
+
+  /**
+   * The kind change the receiver of a Flow added before it needs for the kind chosen; none when it stays. A receiver
+   * whose Source takes nothing from Flows gets a Sync one from the Channel, so it changes kind after that.
+   */
+  private kindChangeFor(node: NodeView, channel: ReceivingChannel | undefined): AddedKindChange | undefined {
+    if (!channel) {
+      return undefined;
+    }
+    const current = node.receives;
+    const stays = current
+      ? current.kind === channel.kind && (channel.kind !== 'Topic' || current.topic === channel.topic)
+      : channel.kind === 'Sync';
+    if (stays) {
+      return undefined;
+    }
+    const broker = channel.kind === 'Queue' || channel.kind === 'Topic' ? { connectionId: channel.connectionId } : {};
+    const topic = channel.kind === 'Topic' ? { topic: channel.topic } : {};
+    return { change: { flow: node.id, kind: channel.kind, ...broker, ...topic }, first: !!current };
+  }
+
+  /** Creates the Flow with the Steps of its role where it goes; a refusal is shown as a Channel's is. */
+  private async createFlow(id: number, { name, role, editorType, channel }: AddFlowChoice, from?: AddedFrom): Promise<IFlow | undefined> {
+    const shown = this.positions();
+    const beside = from && { of: shown.get(from.node.id)!, side: from.side };
+    const position = newFlowPosition([...shown.values()], beside, this.visibleCentre());
+    // Only a Flow added after another receives from it; one added before has no sender yet, so it receives Sync.
+    const receiving = from?.side === 'after' ? channel : undefined;
+    this.refusal.set(undefined);
+    try {
+      return await firstValueFrom(this.integrationService.createFlow(id, roleFlow({ name, role, editorType, receiving, position })));
+    } catch (error) {
+      const detail: unknown = error instanceof HttpErrorResponse ? error.error?.detail : undefined;
+      this.refusal.set({ reason: typeof detail === 'string' && detail ? detail : `The Flow ${name} could not be created.` });
+      return undefined;
+    }
+  }
+
+  /**
+   * The created Flow is saved, so it joins the saved Flows as well as the shown ones, and the unsaved changes elsewhere
+   * stay unsaved; nothing is read again. No other card moves under the user.
+   */
+  private addCreated(created: IFlow): void {
+    if (this.flows().some(flow => flow.id === created.id)) {
+      return;
+    }
+    this.pinned.set(this.positions());
+    const unchanged = this.flows() === this.savedFlows();
+    this.savedFlows.update(all => [...all, created]);
+    this.flows.set(unchanged ? this.savedFlows() : [...this.flows(), created]);
+    this.readStatuses();
+  }
+
+  /**
+   * Joins a Flow added from a + by the Channel a drag would draw: after, from the way out to the new Flow; before, from
+   * the new Flow to the receiver, whose kind is switched to the one chosen with the Broker and Topic given in the dialog.
+   */
+  private async joinAdded(created: IFlow, from: AddedFrom, change: AddedKindChange | undefined): Promise<void> {
+    if (from.side === 'after') {
+      await this.drawChannelOf({ from: from.node.id, wayOutId: from.wayOutId, to: created.id! });
+      return;
+    }
+    const wayOut = this.graph()?.nodes.find(node => node.flow.id === created.id)?.waysOut[0];
+    if (!wayOut) {
+      return;
+    }
+    const switchKind = (): void =>
+      this.edited(changeKind(this.flows(), this.handlers(), { ...change!.change, confirmed: true }, this.brokers(), this.routes()));
+    if (change?.first) {
+      switchKind();
+    }
+    const drawn = await this.drawChannelOf({ from: created.id!, wayOutId: wayOut.id, to: from.node.id });
+    if (drawn && change && !change.first) {
+      switchKind();
+    }
+  }
+
+  /** The middle of what the canvas shows, in canvas coordinates, where a card is centred. */
+  private visibleCentre(): NodePosition | undefined {
+    const area = this.area?.nativeElement.getBoundingClientRect();
+    const middle = area && this.flow?.getPositionInFlow({ x: area.left + area.width / 2, y: area.top + area.height / 2 });
+    if (!middle || !Number.isFinite(middle.x) || !Number.isFinite(middle.y)) {
+      return undefined;
+    }
+    return { x: Math.round(middle.x - FLOW_CARD_SIZE.width / 2), y: Math.round(middle.y - FLOW_CARD_SIZE.height / 2) };
   }
 
   /** A Flow moved in is read again with everything else; Cancel changes nothing. */
@@ -798,15 +1022,40 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   /**
-   * Places a System where the layout puts one without lines, right of the Flows, and keeps that spot for Save. One taken
-   * off since the last save comes back as it was saved, with its place and its lines.
+   * Attaches a System to a Flow of this Integration by the Flow's role, until Save: a Source Flow's System sends to it, an
+   * Action Flow asks its System, a Sink Flow sends to its System. The System is picked from the Gateway's, those on the
+   * canvas included, or created; one not on the canvas yet is placed beside the Flow, where the line reads best.
    */
-  private place(system: ISystem): void {
+  async attachSystem(node: NodeView): Promise<void> {
+    if (node.foreign || this.saving()) {
+      return;
+    }
+    const { direction, side, label } = SYSTEM_BY_ROLE[node.role];
+    const placedIds = this.placements().map(placement => placement.systemId);
+    const choice = await placeASystem(this.modalService, placedIds, { title: `${label} to ${node.name}`, action: 'Add' });
+    const system = choice === 'new' ? await openSystemDialog(this.modalService) : choice;
+    const flowPosition = this.positions().get(node.id);
+    if (!system || !flowPosition || this.saving()) {
+      return;
+    }
+    this.allSystems.update(all => new Map(all).set(system.id!, system));
+    if (!this.placements().some(placement => placement.systemId === system.id)) {
+      this.place(system, systemSpotBeside(flowPosition, side, this.positions(), this.systemPositions()));
+    }
+    this.editedLines(drawSystemLine(this.placements(), { systemId: system.id!, flowId: node.id, direction }, node.name));
+  }
+
+  /**
+   * Places a System at `at` or, without it, where the layout puts one without lines, right of the Flows, and keeps
+   * that spot for Save. One taken off since the last save comes back as it was saved, with its lines, and its place
+   * unless `at` says otherwise.
+   */
+  private place(system: ISystem, at?: NodePosition): void {
     const id = system.id!;
     const saved = this.savedPlacements().find(placement => placement.systemId === id);
     const drawn = new Set(this.graph()!.nodes.map(node => node.flow.id!));
     this.placements.update(all => [...all, systemToPlace(system, saved, drawn)]);
-    const spot = this.systemPositions().get(id)!;
+    const spot = at ?? this.systemPositions().get(id)!;
     this.placements.update(all => all.map(placement => (placement.systemId === id ? { ...placement, ...spot } : placement)));
     this.refusal.set(undefined);
   }
@@ -889,19 +1138,24 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (from?.wayOutId === undefined || !from.drawable || to === undefined) {
       return;
     }
+    await this.drawChannelOf({ from: from.flowId, wayOutId: from.wayOutId, to });
+  }
+
+  /** Draws a Channel, after a yes where it needs one, or shows why it can't be drawn; whether it was drawn. */
+  private async drawChannelOf(draw: ChannelDraw): Promise<boolean> {
     this.refusal.set(undefined);
-    const draw: ChannelDraw = { from: from.flowId, wayOutId: from.wayOutId, to };
     const drawn = (given: ChannelDraw): ChannelEditResult =>
       drawChannel(this.flows(), this.handlers(), given, this.routes(), this.brokers());
-    const result = this.outsideThisIntegration(draw) ?? drawn(draw);
-    if (result.outcome !== 'question') {
-      this.edited(result);
-      return;
+    let result = this.outsideThisIntegration(draw) ?? drawn(draw);
+    if (result.outcome === 'question') {
+      const answer = await this.askDraw(result);
+      if (!answer) {
+        return false;
+      }
+      result = drawn({ ...draw, ...answer, confirmed: true });
     }
-    const answer = await this.askDraw(result);
-    if (answer) {
-      this.edited(drawn({ ...draw, ...answer, confirmed: true }));
-    }
+    this.edited(result);
+    return result.outcome === 'done';
   }
 
   /** What the user answered to the question of a draw; undefined when they said no. With Connections, they pick one. */
@@ -956,7 +1210,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   /**
-   * Saves where every Flow of this Integration is shown, every Flow a Channel change touched and, once Systems were
+   * Saves where every Flow of this Integration is shown, the roles chosen, every Flow a Channel change touched and, once Systems were
    * placed, moved or removed or lines changed, every System on the canvas with its lines, in one request, so the picture that comes back is the one the
    * user sees. After a save that changed Flows or Systems everything is read again, still as part of the save, so new
    * Steps and placements get their real ids before the next edit.
@@ -967,10 +1221,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const flows = graph.nodes.filter(node => !node.foreign).map(({ flow }) => ({ id: flow.id!, ...shown.get(flow.id!)! }));
     const changedFlows = changedFlowsToSave(this.savedFlows(), this.flows(), this.handlers());
     const systems = systemsToSave(this.savedPlacements(), this.placements(), this.systemPositions());
+    const roles = rolesToSave(this.savedFlows(), this.chosenRoles());
     this.saving.set(true);
-    return this.integrationService.saveCanvas(graph.integrationId, flows, changedFlows, systems).pipe(
+    return this.integrationService.saveCanvas(graph.integrationId, flows, changedFlows, systems, roles).pipe(
       tap({
-        next: () => this.saved(flows, changedFlows, systems),
+        next: () => this.saved(flows, changedFlows, roles, systems),
         error: (error: HttpErrorResponse) => {
           const detail: unknown = error.error?.detail;
           this.saveError.set(`The changes could not be saved.${typeof detail === 'string' && detail ? ` ${detail}` : ''}`);
@@ -986,12 +1241,19 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * running Flow keeps running what it was started with, so a changed one is marked until it is stopped; a move
    * changes nothing it runs.
    */
-  private saved(places: { id: number; x: number; y: number }[], changedFlows: ChangedFlow[], systems?: PlacementToSave[]): void {
+  private saved(
+    places: { id: number; x: number; y: number }[],
+    changedFlows: ChangedFlow[],
+    roles: RoleToSave[],
+    systems?: PlacementToSave[],
+  ): void {
     const placed = new Map(places.map(place => [place.id, place]));
-    const flows = this.flows().map(flow => withPlace(flow, placed.get(flow.id!)));
+    const chosen = new Map(roles.map(({ id, type }) => [id, type]));
+    const flows = this.flows().map(flow => withRole(withPlace(flow, placed.get(flow.id!)), chosen.get(flow.id!)));
     this.savedFlows.set(flows);
     this.flows.set(flows);
     this.moves.set(new Map());
+    this.chosenRoles.set(new Map());
     if (systems) {
       this.savedPlacements.set(this.placements());
     }
@@ -1007,7 +1269,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  /** Leaving with Flows moved, Channels changed or Systems or their lines changed but not saved asks first, as the editors do. */
+  /** Leaving with Flows moved, roles chosen, Channels changed or Systems or their lines changed but not saved asks first, as the editors do. */
   async canDeactivate(): Promise<boolean> {
     if (!this.unsaved()) {
       return true;
