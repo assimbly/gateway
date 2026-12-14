@@ -1,0 +1,184 @@
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { IconProp } from '@fortawesome/fontawesome-svg-core';
+import { NgbDropdownModule, NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
+import { Subscription, finalize, of, switchMap } from 'rxjs';
+
+import { EventManager } from 'app/core/util/event-manager.service';
+import { FlowService } from 'app/entities/flow/flow.service';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
+import { EmptyState } from 'app/shared/empty-state';
+import { SearchToolbar } from 'app/shared/filter';
+import { IIntegration } from 'app/shared/model/integration.model';
+import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
+import { IntegrationService } from './integration.service';
+import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
+import { integrationStatus } from './integration-status';
+import { IntegrationAction, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
+import { IntegrationDialogComponent } from './integration-dialog.component';
+import { IntegrationDeleteDialogComponent } from './integration-delete-dialog.component';
+import { IntegrationImportDialogComponent } from './integration-import-dialog.component';
+
+/** What a tile shows of its Integration's Flows: the Integration status, its actions and its Alerts. */
+function tileOf(flows: IntegrationFlowState[]) {
+  const withAlerts = flows.filter(flow => flow.alerts > 0);
+  return {
+    status: integrationStatus(flows),
+    main: mainAction(flows),
+    menu: menuActions(flows),
+    alerts: withAlerts.reduce((total, flow) => total + flow.alerts, 0),
+    alertsTitle: withAlerts.map(flow => `${flow.name} · ${flow.alerts}`).join(', '),
+  };
+}
+
+const MENU_ITEMS: Record<'stop' | 'pause' | 'restart', { icon: IconProp; label: string }> = {
+  stop: { icon: 'stop', label: 'Stop' },
+  pause: { icon: 'pause', label: 'Pause' },
+  restart: { icon: 'sync', label: 'Restart' },
+};
+
+/** Integrations → every Integration as a tile, with its Integration status summarised from its Flows. */
+@Component({
+  selector: 'jhi-integration-overview',
+  templateUrl: './integration-overview.component.html',
+  styleUrl: './integration-overview.component.scss',
+  imports: [
+    RouterLink,
+    FontAwesomeModule,
+    NgbDropdownModule,
+    NgbTooltip,
+    HasAnyAuthorityDirective,
+    EmptyState,
+    SearchToolbar,
+    RowActions,
+    PrimaryActionDirective,
+    OverflowActionDirective,
+    StatusControls,
+  ],
+})
+export class IntegrationOverviewComponent implements OnInit, OnDestroy {
+  private readonly integrationService = inject(IntegrationService);
+  private readonly integrationFlows = inject(IntegrationFlowsService);
+  private readonly flowService = inject(FlowService);
+  private readonly modalService = inject(NgbModal);
+  private readonly eventManager = inject(EventManager);
+  private changes?: Subscription;
+
+  readonly integrations = signal<IIntegration[]>([]);
+  /** The Flows of each Integration, by Integration id. */
+  readonly flows = signal<Map<number, IntegrationFlowState[]>>(new Map());
+  readonly tiles = computed(() => new Map([...this.flows()].map(([id, flows]) => [id, tileOf(flows)])));
+  /** The progress of the action that runs on an Integration, by Integration id. */
+  readonly running = signal<Map<number, string>>(new Map());
+  /** What the last action did; it stays until it is closed. */
+  readonly message = signal<{ text: string; failed: boolean } | undefined>(undefined);
+  readonly menuItems = MENU_ITEMS;
+  readonly loading = signal(true);
+  readonly loadFailed = signal(false);
+  searchText = '';
+
+  /** With no Integration at all, the overview gives way to an explanation of Integrations. */
+  get showEmptyState(): boolean {
+    return !this.loading() && !this.loadFailed() && !this.integrations().length;
+  }
+
+  get filteredIntegrations(): IIntegration[] {
+    const text = this.searchText.trim().toLowerCase();
+    return this.integrations().filter(
+      integration =>
+        !text || (integration.name ?? '').toLowerCase().includes(text) || (integration.description ?? '').toLowerCase().includes(text),
+    );
+  }
+
+  ngOnInit(): void {
+    this.load();
+    // New, Edit, Delete and Import all announce a change, wherever they were opened.
+    this.changes = this.eventManager.subscribe('integrationListModification', () => this.load());
+  }
+
+  ngOnDestroy(): void {
+    this.changes?.unsubscribe();
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.integrationService
+      .query()
+      .pipe(
+        switchMap(response => {
+          const integrations = response.body ?? [];
+          this.integrations.set(integrations);
+          this.loading.set(false);
+          return integrations.length ? this.integrationFlows.states(integrations.map(integration => integration.id!)) : of(new Map());
+        }),
+      )
+      .subscribe({
+        next: states => this.flows.set(states),
+        error: () => {
+          this.loading.set(false);
+          this.loadFailed.set(true);
+        },
+      });
+  }
+
+  create(): void {
+    this.modalService.open(IntegrationDialogComponent, { backdrop: 'static', ariaLabelledBy: 'integration-dialog-title' });
+  }
+
+  edit(integration: IIntegration): void {
+    const dialog = this.modalService.open(IntegrationDialogComponent, { backdrop: 'static', ariaLabelledBy: 'integration-dialog-title' });
+    dialog.componentInstance.integration = integration;
+  }
+
+  exportIntegration(integration: IIntegration): void {
+    this.flowService.exportIntegrationConfiguration(integration);
+  }
+
+  delete(integration: IIntegration): void {
+    const dialog = this.modalService.open(IntegrationDeleteDialogComponent, { size: 'lg', backdrop: 'static' });
+    dialog.componentInstance.integration = integration;
+    dialog.componentInstance.flowCount = this.flows().get(integration.id!)?.length;
+    dialog.componentInstance.only = this.integrations().length === 1;
+  }
+
+  /** Runs the action on the Integration's Flows, then reads them again and says what was done. */
+  run(integration: IIntegration, action: IntegrationAction): void {
+    const id = integration.id!;
+    const flows = this.flows().get(id);
+    if (!flows || this.running().has(id)) {
+      return;
+    }
+    this.integrationFlows.run(action, flows).subscribe(progress => {
+      if (!progress.outcome) {
+        this.setRunning(id, progressLabel(action, progress.done, progress.total));
+        return;
+      }
+      this.message.set({
+        text: outcomeMessage(integration.name ?? '', action, progress.outcome),
+        failed: !!progress.outcome.failed.length,
+      });
+      this.integrationFlows
+        .states([id])
+        .pipe(finalize(() => this.setRunning(id, undefined)))
+        .subscribe(states => this.flows.update(all => new Map(all).set(id, states.get(id) ?? [])));
+    });
+  }
+
+  private setRunning(id: number, progress: string | undefined): void {
+    this.running.update(all => {
+      const next = new Map(all);
+      if (progress) {
+        next.set(id, progress);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  openImport(): void {
+    this.modalService.open(IntegrationImportDialogComponent, { size: 'lg', backdrop: 'static', ariaLabelledBy: 'import-backup-title' });
+  }
+}

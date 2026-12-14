@@ -12,6 +12,9 @@
     </a>
   }
 </td>
+@if (integrationName() !== undefined) {
+  <td class="text-muted" data-cy="flow-row-integration"><jhi-truncate [text]="integrationName()" /></td>
+}
 <td class="text-muted">{{ typeLabel }}</td>
 <td>
   <div class="d-flex align-items-center gap-2 text-nowrap">
@@ -103,6 +106,18 @@
     <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportFlow()">
       <fa-icon icon="file-export"></fa-icon>
       <span>Export</span>
+    </button>
+    <button
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      [disabled]="moveBlocked !== null"
+      [title]="moveBlocked ?? ''"
+      (click)="moveToIntegration()"
+    >
+      <fa-icon icon="exchange-alt"></fa-icon>
+      <span>Move to Integration</span>
     </button>
     <button
       jhiOverflowAction

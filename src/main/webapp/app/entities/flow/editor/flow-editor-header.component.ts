@@ -70,9 +70,16 @@ export function returnPath(param: string | null | undefined): string {
   return param?.startsWith('/') && !param.startsWith('//') && !param.includes('\\') ? param : '/';
 }
 
+/** The id of the Integration whose canvas `path` is, or null for any other page, which keeps the plain back arrow. */
+export function integrationCanvasOf(path: string): number | null {
+  const match = /^\/integrations\/(\d+)$/.exec(path);
+  return match ? Number(match[1]) : null;
+}
+
 @Component({
   selector: 'jhi-flow-editor-header',
   templateUrl: './flow-editor-header.component.html',
+  styleUrl: './flow-editor-header.component.scss',
   imports: [NgClass, RouterLink, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts, EditorName, ModeToggle],
   host: {
     '(document:keydown)': 'onKeydown($event)',
@@ -85,11 +92,19 @@ export class FlowEditorHeaderComponent {
    * other than the Flows gets the arrow; the sidebar already leads to the Flows.
    */
   readonly returnTo = input('/');
-  /** The name of the API the Flow handles an Operation of, to say where the back arrow goes. */
+  /** The name of the page `returnTo` is: the API the Flow handles an Operation of, or the Integration whose canvas it is. */
   readonly returnName = input<string | undefined>();
+  /**
+   * Opened from an Integration's canvas: a breadcrumb leads back once the Integration's name is known; until then the
+   * back arrow does.
+   */
+  readonly breadcrumb = computed(() => integrationCanvasOf(this.returnTo()) !== null && !!this.returnName());
   readonly backLabel = computed(() => {
     if (this.returnTo() === '/') {
       return 'Back to Flows';
+    }
+    if (integrationCanvasOf(this.returnTo()) !== null) {
+      return 'Back to the Integration';
     }
     const name = this.returnName();
     return name ? `Back to API '${name}'` : 'Back to the API';

@@ -1,0 +1,769 @@
+<header class="integration-canvas-header">
+  <div class="integration-canvas-header__title">
+    <nav aria-label="Breadcrumb">
+      <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a routerLink="/integrations">Integrations</a></li>
+        @if (integration(); as shown) {
+          <li class="breadcrumb-item active" aria-current="page" data-cy="integration-name">{{ shown.name }}</li>
+        }
+      </ol>
+    </nav>
+    @if (integration()?.description; as description) {
+      <p class="integration-canvas-header__description">{{ description }}</p>
+    }
+  </div>
+  <div class="integration-canvas-header__actions">
+    <span class="flow-editor-header__save-state" role="status" data-cy="canvas-save-state">
+      @if (saving()) {
+        Saving…
+      } @else if (unsaved()) {
+        <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+      }
+    </span>
+    <div ngbDropdown class="d-inline-block" placement="bottom-end">
+      <button
+        type="button"
+        class="btn btn-fx btn-fx-secondary"
+        id="canvas-add"
+        ngbDropdownToggle
+        [disabled]="!integration()"
+        aria-label="Add"
+        data-cy="canvas-add"
+      >
+        <fa-icon icon="plus"></fa-icon>
+        <span class="d-none d-md-inline"> Add</span>
+      </button>
+      <div ngbDropdownMenu aria-labelledby="canvas-add">
+        <button type="button" ngbDropdownItem class="btn-fx-dropdown-item" data-cy="canvas-new-flow" (click)="openNewFlow()">
+          <fa-icon icon="plus"></fa-icon>
+          <span>New Flow</span>
+        </button>
+        <!-- A direct child of the menu, so the arrow keys reach it. -->
+        <button
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item integration-canvas-move-here"
+          [disabled]="lostOnReload()"
+          [title]="lostOnReload() ? 'Save or discard the Channel and System changes first: moving a Flow here reads every Flow again.' : ''"
+          data-cy="canvas-move-flow-here"
+          (click)="openMoveFlowHere()"
+        >
+          <fa-icon icon="exchange-alt"></fa-icon>
+          <span>Move a Flow here</span>
+        </button>
+        <div class="dropdown-divider"></div>
+        <button
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [disabled]="saving()"
+          data-cy="canvas-new-system"
+          (click)="openNewSystem()"
+        >
+          <fa-icon icon="desktop"></fa-icon>
+          <span>New System…</span>
+        </button>
+        <button
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [disabled]="saving()"
+          data-cy="canvas-place-system"
+          (click)="openPlaceSystem()"
+        >
+          <fa-icon icon="desktop"></fa-icon>
+          <span>Place a System…</span>
+        </button>
+      </div>
+    </div>
+    <button
+      class="btn btn-fx"
+      [class.btn-fx-primary]="unsaved()"
+      [class.btn-fx-secondary]="!unsaved()"
+      type="button"
+      [disabled]="!unsaved() || saving()"
+      (click)="save()"
+      aria-label="Save"
+      data-cy="canvas-save"
+    >
+      <fa-icon icon="save"></fa-icon>
+      <span class="d-none d-md-inline"> Save</span>
+    </button>
+    <button
+      class="btn btn-fx btn-fx-secondary"
+      type="button"
+      [disabled]="saving()"
+      (click)="refresh()"
+      aria-label="Refresh"
+      data-cy="refresh"
+    >
+      <fa-icon icon="sync"></fa-icon>
+      <span class="d-none d-md-inline"> Refresh</span>
+    </button>
+  </div>
+</header>
+
+<!-- The Endpoint a Camel route needs, which the user puts in the route in its editor; the canvas never rewrites one. -->
+<ng-template #endpointToCopy let-endpoint>
+  <span class="integration-endpoint">
+    <code data-cy="endpoint">{{ endpoint }}</code>
+    <button
+      type="button"
+      class="btn btn-fx btn-fx-secondary btn-fx-sm"
+      [attr.aria-label]="'Copy ' + endpoint"
+      data-cy="endpoint-copy"
+      (click)="copy(endpoint)"
+    >
+      <fa-icon icon="copy"></fa-icon> {{ copied() === endpoint ? 'Copied' : 'Copy' }}
+    </button>
+  </span>
+</ng-template>
+
+@if (saveError(); as error) {
+  <p class="alert alert-danger py-2" role="alert" data-cy="canvas-save-error">{{ error }}</p>
+}
+
+@if (notFound()) {
+  <p role="alert">There is no Integration with this id. <a routerLink="/integrations">Back to the Integrations</a></p>
+} @else if (loadFailed()) {
+  <p role="alert">The Integration could not be loaded. Click Refresh to try again.</p>
+} @else if (!graph()) {
+  <p class="text-muted" role="status">Loading the Integration…</p>
+} @else if (!nodes().length && !systems().length) {
+  <p data-cy="integration-empty">This Integration has no Flows yet. Click <strong>Add</strong> to create one or move one in.</p>
+} @else {
+  <!-- Its Systems are still drawn, so they can be moved, edited or taken off. -->
+  @if (!nodes().length) {
+    <p data-cy="integration-empty">This Integration has no Flows yet. Click <strong>Add</strong> to create one or move one in.</p>
+  }
+  @if (warnings().length) {
+    <div class="alert alert-warning py-2" role="status" data-cy="integration-warnings">
+      <ul class="integration-canvas-warnings">
+        @for (warning of warnings(); track $index) {
+          <li [attr.data-cy]="'warning-' + warning.kind">
+            <span data-cy="warning-text">{{ warning.text }}</span>
+            @if (warning.endpoint; as endpoint) {
+              <ng-container *ngTemplateOutlet="endpointToCopy; context: { $implicit: endpoint }"></ng-container>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  }
+  <!-- The second click of a double click on a Flow can land on the panel its first click opened, or on the background. -->
+  <div class="integration-canvas-body" (click)="onBodyClick($event)" (dblclick)="onDoubleClick()">
+    <div #area class="integration-canvas-area">
+      @if (refusal(); as shownRefusal) {
+        <div class="alert alert-warning alert-dismissible py-2 integration-canvas-refusal" role="alert" data-cy="canvas-refusal">
+          <span data-cy="canvas-refusal-reason">{{ shownRefusal.reason }}</span>
+          @if (shownRefusal.endpoint; as endpoint) {
+            <ng-container *ngTemplateOutlet="endpointToCopy; context: { $implicit: endpoint }"></ng-container>
+          }
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Close"
+            data-cy="canvas-refusal-close"
+            (click)="refusal.set(undefined)"
+          ></button>
+        </div>
+      }
+      <f-flow
+        fDraggable
+        fInitialView
+        class="integration-canvas"
+        (fFullRendered)="onFullRendered()"
+        (fMoveNodes)="onMoveNodes($event)"
+        (fCreateConnection)="onCreateConnection($event)"
+        (fSelectionChange)="onSelectionChange($event)"
+      >
+        <f-background>
+          <f-circle-pattern></f-circle-pattern>
+        </f-background>
+        <f-canvas fZoom>
+          <!-- The line that follows the pointer while the user draws a Channel. -->
+          <f-connection-for-create class="integration-channel-new">
+            <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
+          </f-connection-for-create>
+          <ng-container ngProjectAs="[fConnections]">
+            @for (channel of channels(); track channel.key) {
+              <f-connection
+                [fConnectionId]="'channel-' + channel.key"
+                [fSourceId]="channel.from"
+                [fTargetId]="channel.to"
+                fType="segment"
+                fBehavior="fixed"
+                [fRadius]="12"
+                [fReassignDisabled]="true"
+                class="integration-channel"
+                [class.integration-channel-problem]="!!channel.problem"
+                [class.integration-channel-loop]="channel.inLoop"
+                [class.integration-channel-selected]="channel.key === selectedChannelKey()"
+              >
+                <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
+                <!-- Always there, so it reaches its slot; without waypoints Foblex draws the Channel as before. -->
+                <f-connection-waypoints [waypoints]="channel.waypoints" [visibility]="false"></f-connection-waypoints>
+                <div fConnectionContent [position]="channel.labelAt">
+                  <button
+                    type="button"
+                    class="integration-channel-label"
+                    data-cy="channel-label"
+                    [title]="channel.problem ?? (channel.inLoop ? 'Part of a loop of Sync Channels' : '')"
+                    [attr.aria-label]="'Channel ' + channel.label + ' from ' + channel.fromName + ' to ' + channel.toName"
+                    (click)="selectChannel(channel.key)"
+                  >
+                    @if (channel.problem || channel.inLoop) {
+                      <fa-icon icon="exclamation-triangle"></fa-icon>
+                    }
+                    <span data-cy="channel-kind">{{ channel.label }}</span>
+                    @if (channel.reply) {
+                      <!-- U+FE0E asks for the text form of the arrow; without it Windows draws a colour emoji. -->
+                      <span
+                        class="integration-channel-reply"
+                        data-cy="channel-reply"
+                        title="The sending Flow waits for the answer and carries on with it."
+                        >&#x21A9;&#xFE0E;</span
+                      >
+                    }
+                  </button>
+                </div>
+              </f-connection>
+            }
+            <!-- Lines to Systems take the sides and bends the model routed around the boxes. They have no label, so the line itself takes the focus. -->
+            @for (line of systemLines(); track line.key) {
+              <f-connection
+                [fConnectionId]="'system-line-' + line.key"
+                [fSourceId]="line.from"
+                [fTargetId]="line.to"
+                fType="segment"
+                fBehavior="fixed"
+                [fSourceSide]="line.sourceSide"
+                [fTargetSide]="line.targetSide"
+                [fRadius]="12"
+                [fReassignDisabled]="true"
+                class="integration-system-line"
+                [class.integration-system-line-selected]="line.key === selectedLineKey()"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="line.label"
+                data-cy="system-line"
+                (keydown.enter)="selectLine(line.key)"
+                (keydown.space)="$event.preventDefault(); selectLine(line.key)"
+              >
+                <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
+                <f-connection-waypoints [waypoints]="line.waypoints" [visibility]="false"></f-connection-waypoints>
+              </f-connection>
+            }
+          </ng-container>
+
+          <ng-container ngProjectAs="[fNodes]">
+            @for (node of nodes(); track node.id) {
+              <div
+                #card
+                fNode
+                fDragHandle
+                [fNodeId]="'flow-' + node.id"
+                [fNodePosition]="node.position"
+                [fNodeDraggingDisabled]="node.foreign || saving()"
+                [fNodeSelectionDisabled]="true"
+                class="integration-node"
+                [class.integration-node-foreign]="node.foreign"
+                [class.integration-node-selected]="node.id === selectedId()"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="'Flow ' + node.name"
+                data-cy="integration-node"
+                (pointerdown)="onPress($event)"
+                (click)="onClick($event, node.id, card)"
+                (keydown.enter)="select(node.id, card)"
+                (keydown.space)="$event.preventDefault(); select(node.id, card)"
+              >
+                <!-- Foblex also gives a drop anywhere on the card to this connector, so a Channel is drawn onto the whole Flow. -->
+                <div
+                  fConnector
+                  fConnectorType="target"
+                  [fConnectorId]="'in-' + node.id"
+                  class="integration-connector integration-connector-in"
+                ></div>
+                @for (half of lineHalves; track half) {
+                  <div
+                    fConnector
+                    [fConnectorId]="flowLinesConnectorId(node.id) + half"
+                    [fConnectorDisabled]="true"
+                    class="integration-connector-lines"
+                    [class]="'integration-connector-lines' + half"
+                  ></div>
+                }
+                <!-- The badge takes room from the name, which has its title, so the card keeps its size. -->
+                <div class="integration-node-head">
+                  <div class="integration-node-name" [title]="node.name" data-cy="node-name">{{ node.name }}</div>
+                  @if (restartNeeded().has(node.id)) {
+                    <span class="badge text-bg-warning integration-node-restart" [title]="restartTitle" data-cy="node-restart"
+                      >Restart to apply</span
+                    >
+                  }
+                </div>
+                <div class="integration-node-line">
+                  <span data-cy="node-type">{{ node.type }}</span>
+                  @if (statuses().get(node.id); as status) {
+                    @let view = statusView(status);
+                    <span class="integration-node-status" data-cy="node-status">
+                      <span class="table-fx-state__dot" [attr.data-tone]="view.tone" aria-hidden="true"></span>{{ view.label }}
+                    </span>
+                  }
+                  @if (node.draft) {
+                    <span class="badge text-bg-secondary" title="This Flow is a Draft. Finish its design to start it." data-cy="node-draft"
+                      >Draft</span
+                    >
+                  }
+                </div>
+                @if (node.handler; as handler) {
+                  <div
+                    class="integration-node-line"
+                    [title]="'Serves ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
+                    data-cy="node-operation"
+                  >
+                    <span class="integration-node-operation">{{ handler.method }} {{ handler.fullPath }}</span> · {{ handler.apiName }}
+                  </div>
+                }
+                @if (node.foreign) {
+                  <div class="integration-node-line" [title]="'in ' + node.integrationName" data-cy="node-integration">
+                    in {{ node.integrationName }}
+                  </div>
+                }
+                <!-- Not self-connectable: a line dropped back on its own Flow is no drop, as a Flow can't send to itself. -->
+                @for (connector of node.connectors; track connector.id) {
+                  @let wayOut = connector.wayOutId !== undefined;
+                  <div
+                    fConnector
+                    fConnectorType="source"
+                    [fConnectorId]="connector.id"
+                    [fConnectorMultiple]="true"
+                    [fConnectorSelfConnectable]="false"
+                    [fConnectorDisabled]="!connector.drawable || saving()"
+                    class="integration-connector integration-connector-out"
+                    [class.integration-connector-call]="!wayOut"
+                    [style.top.%]="connector.top"
+                    [title]="connector.title"
+                    [attr.data-cy]="wayOut ? 'way-out-connector' : 'call-connector'"
+                  >
+                    @if (connector.name) {
+                      <span class="integration-way-out" [title]="'Way out: ' + connector.name" data-cy="way-out">{{ connector.name }}</span>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            @for (system of systems(); track system.id) {
+              <div
+                #systemCard
+                fNode
+                fDragHandle
+                [fNodeId]="'system-' + system.id"
+                [fNodePosition]="system.position"
+                [fNodeDraggingDisabled]="saving()"
+                [fNodeSelectionDisabled]="true"
+                class="integration-system"
+                [class.integration-system-selected]="system.id === selectedSystemId()"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="'System ' + system.name"
+                data-cy="system-node"
+                (pointerdown)="onPress($event)"
+                (click)="onSystemClick($event, system.id, systemCard)"
+                (keydown.enter)="selectSystem(system.id, systemCard)"
+                (keydown.space)="$event.preventDefault(); selectSystem(system.id, systemCard)"
+              >
+                @for (half of lineHalves; track half) {
+                  <div
+                    fConnector
+                    [fConnectorId]="system.connectorId + half"
+                    [fConnectorDisabled]="true"
+                    class="integration-connector-lines"
+                    [class]="'integration-connector-lines' + half"
+                  ></div>
+                }
+                <!-- Foblex also gives a drop anywhere on the node to this connector, so a line from a Flow is drawn onto the whole System. -->
+                <div
+                  fConnector
+                  fConnectorType="target"
+                  [fConnectorId]="system.inConnectorId"
+                  class="integration-connector integration-connector-in"
+                ></div>
+                <!-- Not self-connectable, so a line dropped back on its own System is no drop. -->
+                <div
+                  fConnector
+                  fConnectorType="source"
+                  [fConnectorId]="system.outConnectorId"
+                  [fConnectorMultiple]="true"
+                  [fConnectorSelfConnectable]="false"
+                  [fConnectorDisabled]="saving()"
+                  class="integration-connector integration-connector-out integration-system-connector"
+                  title="Drag to a Flow to draw a line: this System sends to it"
+                  data-cy="system-connector"
+                ></div>
+                <span class="integration-system-kind"><fa-icon icon="desktop"></fa-icon> System</span>
+                <span class="integration-system-name" [title]="system.name" data-cy="system-name">{{ system.name }}</span>
+              </div>
+            }
+          </ng-container>
+        </f-canvas>
+      </f-flow>
+
+      <div class="integration-canvas-zoom">
+        <button type="button" class="btn btn-fx btn-fx-ghost" title="Zoom in" aria-label="Zoom in" (click)="zoomIn()">
+          <fa-icon icon="plus"></fa-icon>
+        </button>
+        <button type="button" class="btn btn-fx btn-fx-ghost" title="Zoom out" aria-label="Zoom out" (click)="zoomOut()">
+          <fa-icon icon="minus"></fa-icon>
+        </button>
+        <button type="button" class="btn btn-fx btn-fx-ghost" title="Fit the picture into view" aria-label="Fit" (click)="fit()">
+          <fa-icon icon="up-right-and-down-left-from-center"></fa-icon>
+        </button>
+      </div>
+    </div>
+
+    @if (selected(); as flow) {
+      <aside class="integration-flow-panel" [attr.aria-label]="'Flow ' + flow.name" data-cy="flow-panel">
+        <div class="integration-flow-panel-head">
+          <h2 class="integration-flow-panel-name" [title]="flow.name" data-cy="panel-name">{{ flow.name }}</h2>
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost btn-fx-icon"
+            aria-label="Close"
+            title="Close (Esc)"
+            data-cy="panel-close"
+            (click)="closePanel()"
+          >
+            <fa-icon icon="times"></fa-icon>
+          </button>
+        </div>
+        <dl class="integration-flow-panel-facts">
+          <dt>Flow type</dt>
+          <dd data-cy="panel-type">{{ flow.type }}</dd>
+          <dt>Flow status</dt>
+          @let status = statuses().get(flow.id);
+          @let action = acting().get(flow.id);
+          <dd class="integration-flow-panel-status">
+            @if (action) {
+              <span class="text-muted" role="status" data-cy="panel-status">{{ doing[action] }}</span>
+            } @else if (status) {
+              @let view = statusView(status);
+              <span class="integration-node-status" data-cy="panel-status">
+                <span class="table-fx-state__dot" [attr.data-tone]="view.tone" aria-hidden="true"></span>{{ view.label }}
+              </span>
+            } @else {
+              <span class="text-muted">Not known yet</span>
+            }
+            @if (flow.draft) {
+              <span class="badge text-bg-secondary" title="This Flow is a Draft. Finish its design to start it." data-cy="panel-draft"
+                >Draft</span
+              >
+            }
+            @if (restartNeeded().has(flow.id)) {
+              <span class="badge text-bg-warning" [title]="restartTitle" data-cy="panel-restart">Restart to apply</span>
+            }
+          </dd>
+          @if (status) {
+            @let stopped = status === 'inactive' || status === 'inactiveError';
+            @let blocked = flow.draft && status !== 'active' ? 'This Flow is a Draft. Finish its design to start it.' : '';
+            <dd>
+              <!-- Disabled buttons get no pointer events, so the reason a Draft can't start sits on a wrapper, as on a tile. -->
+              <span class="d-inline-block" [ngbTooltip]="blocked" [disableTooltip]="!blocked" data-cy="panel-controls">
+                <jhi-status-controls
+                  [busy]="!!action"
+                  [tone]="statusView(status).tone"
+                  [showStart]="stopped"
+                  [startDisabled]="flow.draft"
+                  [showResume]="status === 'paused'"
+                  [resumeDisabled]="flow.draft"
+                  [showStop]="!stopped"
+                  (start)="act(flow.id, 'start')"
+                  (resume)="act(flow.id, 'resume')"
+                  (stop)="act(flow.id, 'stop')"
+                />
+              </span>
+            </dd>
+          }
+          @if (failures().get(flow.id); as failure) {
+            <dd>
+              <div class="alert alert-danger py-2 mb-0" role="alert" data-cy="panel-failure">
+                <div data-cy="panel-failure-summary">{{ failure.summary }}</div>
+                @for (step of failure.steps; track $index) {
+                  <div class="small" data-cy="panel-failure-step">{{ step.uri ? step.uri + ': ' : '' }}{{ step.message }}</div>
+                }
+              </div>
+            </dd>
+          }
+          @if (flow.receives; as receives) {
+            <dt>Receives</dt>
+            <dd data-cy="panel-receives">
+              @let brokerReason = noBroker();
+              <div class="btn-group integration-receives" role="group" aria-label="Channel kind">
+                @for (kind of switchableKinds; track kind) {
+                  @let reason = kind === 'Queue' || kind === 'Topic' ? brokerReason : undefined;
+                  <button
+                    type="button"
+                    class="btn btn-fx btn-fx-secondary btn-fx-sm"
+                    [class.active]="receives.kind === kind"
+                    [attr.aria-pressed]="receives.kind === kind"
+                    [disabled]="saving() || !!reason"
+                    [attr.title]="reason ?? null"
+                    [attr.aria-describedby]="reason ? 'panel-receives-broker-reason' : null"
+                    [attr.data-cy]="'panel-receives-' + kind.toLowerCase()"
+                    (click)="chooseKind(flow, kind)"
+                  >
+                    {{ kind }}
+                  </button>
+                }
+              </div>
+              @if (brokerReason) {
+                <span class="visually-hidden" id="panel-receives-broker-reason">{{ brokerReason }}</span>
+              }
+              @if (receives.kind === 'Topic') {
+                <div class="integration-receives-topic">
+                  <!-- prettier-ignore -->
+                  <span data-cy="panel-topic">Topic <code>{{ receives.topic }}</code></span>
+                  <button
+                    type="button"
+                    class="btn btn-fx btn-fx-secondary btn-fx-sm"
+                    [disabled]="saving()"
+                    data-cy="panel-topic-rename"
+                    (click)="renameTopic(flow)"
+                  >
+                    Rename Topic
+                  </button>
+                </div>
+              }
+            </dd>
+          }
+          @if (flow.route; as route) {
+            <!-- A Camel route sets the kind it receives by its <from>, in its own editor, so there is nothing to choose here. -->
+            <dt>Receives</dt>
+            <dd data-cy="panel-route-receives">
+              @if (route.receives; as receives) {
+                <span data-cy="panel-route-kind">{{ receives.label }}</span>
+                <div>
+                  <code data-cy="panel-route-from">{{ receives.uri }}</code>
+                </div>
+              } @else {
+                <span data-cy="panel-route-kind">Nothing from another Flow</span>
+              }
+              <div class="integration-channel-panel-hint" data-cy="panel-route-hint">
+                A Camel route sets the kind it receives by its &lt;from&gt;, in its own editor.
+              </div>
+            </dd>
+          }
+          @if (flow.handler; as handler) {
+            <dt>Serves</dt>
+            <dd data-cy="panel-operation">
+              <span class="integration-node-operation">{{ handler.method }} {{ handler.fullPath }}</span> · {{ handler.apiName }}
+            </dd>
+          }
+          @if (flow.foreign) {
+            <dt>Integration</dt>
+            <dd data-cy="panel-integration">in {{ flow.integrationName }}</dd>
+          }
+        </dl>
+        <div class="integration-flow-panel-actions">
+          <a
+            class="btn btn-fx btn-fx-primary"
+            [routerLink]="['/flow/editor', flow.id]"
+            [queryParams]="flow.editorQuery"
+            data-cy="panel-open-editor"
+          >
+            <fa-icon icon="pencil-alt"></fa-icon> Open editor
+          </a>
+          @if (flow.handler; as handler) {
+            <a
+              class="btn btn-fx btn-fx-secondary"
+              [routerLink]="['/rest-apis', handler.apiId]"
+              [queryParams]="{ operationId: handler.operationId }"
+              data-cy="panel-open-api"
+            >
+              <fa-icon icon="plug"></fa-icon> Open API
+            </a>
+          }
+          @for (mapperId of flow.mapperIds; track mapperId) {
+            <a class="btn btn-fx btn-fx-secondary" [routerLink]="['/mappers', mapperId]" data-cy="panel-open-mapper">
+              <fa-icon icon="arrow-up-right-from-square"></fa-icon>
+              {{ flow.mapperIds.length > 1 ? 'Open Mapper ' + ($index + 1) : 'Open Mapper' }}
+            </a>
+          }
+        </div>
+      </aside>
+    }
+    @if (selectedSystem(); as system) {
+      <aside class="integration-flow-panel" [attr.aria-label]="'System ' + system.name" data-cy="system-panel">
+        <div class="integration-flow-panel-head">
+          <h2 class="integration-flow-panel-name" [title]="system.name" data-cy="system-panel-name">{{ system.name }}</h2>
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost btn-fx-icon"
+            aria-label="Close"
+            title="Close (Esc)"
+            data-cy="system-panel-close"
+            (click)="closePanel()"
+          >
+            <fa-icon icon="times"></fa-icon>
+          </button>
+        </div>
+        @if (system.description || alsoOn().length) {
+          <dl class="integration-flow-panel-facts">
+            @if (system.description; as description) {
+              <dt>Description</dt>
+              <dd data-cy="system-panel-description">{{ description }}</dd>
+            }
+            @if (alsoOn().length) {
+              <dt>Also on</dt>
+              <dd data-cy="system-panel-also-on">
+                <ul class="list-unstyled mb-0">
+                  @for (other of alsoOn(); track other.id) {
+                    <li>
+                      <a [routerLink]="['/integrations', other.id]" data-cy="system-panel-also-on-link">{{ other.name }}</a>
+                    </li>
+                  }
+                </ul>
+              </dd>
+            }
+          </dl>
+        }
+        <p class="integration-channel-panel-hint" data-cy="system-panel-hint">
+          An application outside Assimbly. Its lines show who sends to whom; they do nothing at runtime. Drag from its dot to a Flow, or
+          from a Flow's way out to it, to draw one.
+        </p>
+        <div class="integration-flow-panel-actions">
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-secondary"
+            [disabled]="saving()"
+            data-cy="system-edit"
+            (click)="editSystem(system)"
+          >
+            <fa-icon icon="pencil-alt"></fa-icon> Edit
+          </button>
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-secondary"
+            [disabled]="saving()"
+            title="Takes the System and its lines off this canvas once you save. The System stays in the Gateway."
+            data-cy="system-remove"
+            (click)="removeSystem(system.id)"
+          >
+            <fa-icon icon="times"></fa-icon> Remove from canvas
+          </button>
+        </div>
+      </aside>
+    }
+    @if (selectedLine(); as line) {
+      <aside class="integration-flow-panel" aria-label="Line" data-cy="system-line-panel">
+        <div class="integration-flow-panel-head">
+          <h2 class="integration-flow-panel-name">Line</h2>
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost btn-fx-icon"
+            aria-label="Close"
+            title="Close (Esc)"
+            data-cy="system-line-panel-close"
+            (click)="closePanel()"
+          >
+            <fa-icon icon="times"></fa-icon>
+          </button>
+        </div>
+        <p class="mb-0" data-cy="system-line-label">{{ line.label }}</p>
+        <p class="integration-channel-panel-hint" data-cy="system-line-hint">
+          A line shows who sends to whom. It does nothing at runtime and is not checked against the Flow's Steps.
+        </p>
+        @let reverseReason = reverseRefusal();
+        <div class="integration-flow-panel-actions">
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-secondary"
+            [disabled]="saving() || !!reverseReason"
+            [attr.aria-describedby]="reverseReason ? 'system-line-reverse-reason' : null"
+            data-cy="system-line-reverse"
+            (click)="reverseSelectedLine()"
+          >
+            <fa-icon icon="exchange-alt"></fa-icon> Reverse
+          </button>
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-danger"
+            [disabled]="saving()"
+            data-cy="system-line-delete"
+            (click)="deleteSelectedLine()"
+          >
+            <fa-icon icon="trash-alt"></fa-icon> Delete line
+          </button>
+        </div>
+        @if (reverseReason) {
+          <p class="integration-channel-panel-hint" id="system-line-reverse-reason" data-cy="system-line-reverse-reason">
+            Can't reverse: {{ reverseReason }}
+          </p>
+        }
+      </aside>
+    }
+    @if (selectedChannel(); as channel) {
+      <aside class="integration-flow-panel" aria-label="Channel" data-cy="channel-panel">
+        <div class="integration-flow-panel-head">
+          <h2 class="integration-flow-panel-name">Channel</h2>
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost btn-fx-icon"
+            aria-label="Close"
+            title="Close (Esc)"
+            data-cy="channel-panel-close"
+            (click)="closePanel()"
+          >
+            <fa-icon icon="times"></fa-icon>
+          </button>
+        </div>
+        <dl class="integration-flow-panel-facts">
+          <dt>From</dt>
+          <dd data-cy="channel-from">{{ channel.fromName }}{{ channel.channel.wayOut ? ', way out ' + channel.channel.wayOut : '' }}</dd>
+          <dt>To</dt>
+          <dd data-cy="channel-to">{{ channel.toName }}</dd>
+          <dt>Kind</dt>
+          <dd data-cy="channel-kind-fact">{{ channel.label }}</dd>
+          @if (channel.reply) {
+            <dd data-cy="channel-waits">The sending Flow waits for the answer and carries on with it.</dd>
+          }
+          @if (channel.problem; as problem) {
+            <dd class="text-danger" data-cy="channel-problem">{{ problem }}</dd>
+          }
+          @if (channel.endpoint; as endpoint) {
+            <dd data-cy="channel-endpoint">
+              Endpoint to use:
+              <ng-container *ngTemplateOutlet="endpointToCopy; context: { $implicit: endpoint }"></ng-container>
+            </dd>
+          }
+        </dl>
+        <p class="integration-channel-panel-hint" data-cy="channel-kind-hint">
+          @if (channel.toRoute) {
+            The kind is set on the receiving Flow: {{ channel.toName }} is a Camel route, which sets it in its own editor.
+          } @else {
+            The kind is set on the receiving Flow: select {{ channel.toName }} to change it.
+          }
+        </p>
+        @let deleteReason = deleteRefusal();
+        <div class="integration-flow-panel-actions">
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-danger"
+            [disabled]="saving() || !!deleteReason"
+            [attr.aria-describedby]="deleteReason ? 'channel-delete-reason' : null"
+            data-cy="channel-delete"
+            (click)="deleteSelectedChannel()"
+          >
+            <fa-icon icon="trash-alt"></fa-icon> Delete Channel
+          </button>
+        </div>
+        @if (deleteReason) {
+          <p class="integration-channel-panel-hint" id="channel-delete-reason" data-cy="channel-delete-reason">
+            Can't delete: {{ deleteReason }}
+          </p>
+        }
+      </aside>
+    }
+  </div>
+}

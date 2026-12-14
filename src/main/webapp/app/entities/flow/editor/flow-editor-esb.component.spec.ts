@@ -679,6 +679,18 @@ describe('Flow editor modes', () => {
     (component as any).afterSave();
     expect(navigateByUrl).toHaveBeenCalledWith('/rest-apis/5');
   });
+
+  it("names the Integration whose canvas it was opened from, or else the Flow's API", () => {
+    const { component } = editor();
+    Object.assign(component, { integrations: [{ id: 3, name: 'Order process' }], handler: { apiName: 'Orders' } });
+
+    (component as any).location.replaceState('/flow/editor/7?returnTo=%2Fintegrations%2F3');
+    expect(component.returnName).toBe('Order process');
+    (component as any).location.replaceState('/flow/editor/7?returnTo=%2Fintegrations%2F4');
+    expect(component.returnName).toBeUndefined();
+    (component as any).location.replaceState('/flow/editor/7?returnTo=%2Frest-apis%2F5');
+    expect(component.returnName).toBe('Orders');
+  });
 });
 
 describe('Flow editor canvas', () => {
@@ -986,6 +998,79 @@ describe('Script editor', () => {
   });
 });
 
+describe('Flow editor Call Flow', () => {
+  /** The editor of one Step with an empty Option row, without rendering it. */
+  function editor(stepType: StepType, componentType: string): FlowEditorEsbComponent {
+    const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
+    component.steps = [Object.assign(new Step(7, stepType), { componentType })];
+    component.stepsOptions = [[new Option()]];
+    component.selectedOptions = [['']];
+    component.editFlowForm = new FormGroup({
+      stepsData: new FormArray([new FormGroup({ componentType: new FormControl(componentType), options: new FormArray([optionForm()]) })]),
+    });
+    // Choosing a Component clears the Step's fields and reads the Component's Options from the Gateway: left out.
+    component.setTypeLinks = jest.fn();
+    return component;
+  }
+
+  it.each(['flowlink', 'flowlink-async'])('edits a %s Action or Sink in the Call Flow panel', componentType => {
+    expect(editor(StepType.ACTION, componentType).panelFor(0)).toBe('callFlow');
+    expect(editor(StepType.SINK, componentType).panelFor(0)).toBe('callFlow');
+    expect(editor(StepType.SOURCE, componentType).panelFor(0)).toBe('step');
+  });
+
+  it('edits a Sink of another Component in the Step editor', () => {
+    expect(editor(StepType.SINK, 'file').panelFor(0)).toBe('step');
+  });
+
+  it('stores the Component with the options the Call Flow panel gives, and saves them as given', () => {
+    const component = editor(StepType.SINK, 'flowlink');
+    const options = 'transport=async&targetFlowId=4&exchangePattern=InOnly';
+
+    component.onCallFlowChange(0, { componentType: 'flowlink-async', options });
+    component.setOptions();
+
+    expect(component.steps[0]).toMatchObject({ componentType: 'flowlink-async', options });
+    expect(component.stepFormAt(0).value.componentType).toBe('flowlink-async');
+    expect(component.panelFor(0)).toBe('callFlow');
+    expect(component.editFlowForm.dirty).toBe(true);
+  });
+
+  it.each([
+    ['flowlink', 'transport=sync'],
+    ['flowlink-async', 'transport=async'],
+  ])('gives a %s Source its transport, which is saved with the Flow', (componentType, transport) => {
+    const component = editor(StepType.SOURCE, 'file');
+    const step = component.steps[0];
+
+    component.onComponentTypeChange(step, 0, componentType);
+
+    expect(component.setTypeLinks).toHaveBeenCalledWith(step, 0, componentType);
+    expect(component.selectOptions(0).value).toEqual([{ key: 'transport', value: transport.split('=')[1], defaultValue: '' }]);
+    component.setOptions();
+    expect(step.options).toBe(transport);
+  });
+
+  it('gives no transport to a Source of another Component', () => {
+    const source = editor(StepType.SOURCE, 'flowlink');
+
+    source.onComponentTypeChange(source.steps[0], 0, 'file');
+
+    expect(source.steps[0].options).toBeUndefined();
+    expect(source.selectOptions(0).value).toEqual([{ key: null, value: null, defaultValue: '' }]);
+  });
+
+  it.each([StepType.ACTION, StepType.SINK])('starts a Call Flow %s without the options of the Component the Step had', stepType => {
+    const component = editor(stepType, 'log');
+    const step = Object.assign(component.steps[0], { options: 'showBody=true' });
+
+    component.onComponentTypeChange(step, 0, 'flowlink');
+
+    expect(step.options).toBe('');
+    expect(component.selectOptions(0).value).toEqual([{ key: null, value: null, defaultValue: '' }]);
+  });
+});
+
 describe('Flow editor loading', () => {
   const reference = {
     wikiDocUrl: 'https://wiki',
@@ -998,10 +1083,10 @@ describe('Flow editor loading', () => {
     integrationName: 'default',
   };
 
-  /** The editor without rendering it: what it loads comes from `opened`, and what builds the form is left out. */
-  function editor(opened?: { flow: Flow; handler?: object; flows: Flow[] }) {
+  /** The editor without rendering it: what it loads comes from `opened` and `flows`, and what builds the form is left out. */
+  function editor(opened?: { flow: Flow; handler?: object }, flows: Flow[] = []) {
     const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
-    const load = jest.fn(() => of({ reference, opened }));
+    const load = jest.fn(() => of({ reference, opened, flows }));
     Object.assign(component, {
       editorData: { load },
       cdr: { detectChanges: jest.fn() },
@@ -1020,7 +1105,7 @@ describe('Flow editor loading', () => {
     const callable = Object.assign(new Flow(8, 'Invoices'), {
       steps: [Object.assign(new Step(21, StepType.SOURCE), { componentType: 'flowlink' })],
     });
-    const { component, load } = editor({ flow, handler: { apiId: 1 }, flows: [flow, callable] });
+    const { component, load } = editor({ flow, handler: { apiId: 1 } }, [flow, callable]);
     component.steps = [new Step(11, StepType.SOURCE), new Step(12, StepType.ACTION)];
     component.activeStep = '12';
 
@@ -1038,7 +1123,7 @@ describe('Flow editor loading', () => {
   });
 
   it('opens a clone without the Operation the Flow handles', () => {
-    const { component } = editor({ flow: new Flow(7, 'Orders'), handler: { apiId: 1 }, flows: [] });
+    const { component } = editor({ flow: new Flow(7, 'Orders'), handler: { apiId: 1 } });
     component.steps = [];
 
     component.load(7, true);
@@ -1046,6 +1131,20 @@ describe('Flow editor loading', () => {
     expect(component.handler).toBeUndefined();
     expect(component.clone).toHaveBeenCalled();
     expect(component.active).toBe('0');
+  });
+
+  it('lets a new Flow call the Flows that have a Call Flow Source, Sync or Async', () => {
+    const callable = Object.assign(new Flow(8, 'Invoices'), {
+      steps: [Object.assign(new Step(21, StepType.SOURCE), { componentType: 'flowlink' })],
+    });
+    const queued = Object.assign(new Flow(9, 'Reminders'), {
+      steps: [Object.assign(new Step(22, StepType.SOURCE), { componentType: 'flowlink-async', options: 'transport=async' })],
+    });
+    const { component } = editor(undefined, [new Flow(7, 'Orders'), callable, queued]);
+
+    component.load(undefined);
+
+    expect(component.callableFlows.map(flow => flow.id)).toEqual([8, 9]);
   });
 
   it('starts a new Flow in the only integration, on its first tab', () => {
@@ -1059,5 +1158,104 @@ describe('Flow editor loading', () => {
     expect(component.flow.type).toBe('canvas');
     expect(component.active).toBe('0');
     expect(component.finished).toBe(true);
+  });
+});
+
+describe('Flow editor Integration of a new Flow', () => {
+  const orders = { id: 3, name: 'Order process' };
+  const invoices = { id: 4, name: 'Invoice process' };
+  // No Integration is named like the Gateway, as after a rename.
+  const reference = {
+    messages: [],
+    routes: [],
+    connections: [],
+    integrations: [orders, invoices],
+    allsteps: [],
+    integrationName: 'default',
+  };
+
+  /** The editor as the router opens it, without rendering it; `params` are its query parameters. */
+  function editor(opened?: { flow: Flow }) {
+    const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
+    const params = new Subject<Record<string, string>>();
+    const create = jest.fn(() => new Subject());
+    Object.assign(component, {
+      route: { queryParams: params },
+      variableKeys: { keys: () => of([]) },
+      destroyRef: { onDestroy: () => () => undefined },
+      editorData: { load: () => of({ reference, opened, flows: [] }) },
+      flowService: { create },
+      cdr: { detectChanges: jest.fn(), markForCheck: jest.fn() },
+      setPopoverMessages: jest.fn(),
+      setComponents: jest.fn(),
+      registerChangeInFlows: jest.fn(),
+      loadDesigner: jest.fn(),
+      loadOperationUrl: jest.fn(),
+      loadSteps: jest.fn(),
+      focusFlowNameIfEmpty: jest.fn(),
+      clone: jest.fn(),
+      createNewStep: jest.fn(),
+      addStepForm: jest.fn(),
+      applyScriptFlowDefaults: jest.fn(),
+    });
+    component.ngOnInit();
+    return { component, params, create };
+  }
+
+  it('starts a new Flow in the Integration of the link, and saves it there', () => {
+    const { component, params, create } = editor();
+
+    params.next({ mode: 'edit', editor: 'flow', integration: '4' });
+    expect(component.flow.integrationId).toBe(4);
+    expect(component.editFlowForm.controls.integration.value).toBe(4);
+
+    component.setDataFromForm();
+    component.createFlow();
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 4 }));
+  });
+
+  it('saves a new Visual Flow in the Integration of the link', () => {
+    const { component, params, create } = editor();
+    params.next({ mode: 'edit', editor: 'flow', integration: '4' });
+    Object.assign(component, {
+      designer: { current: { steps: [{ key: 'step-0', kind: 'SOURCE' }], links: [] } },
+      stepKeys: ['step-0'],
+      steps: [new Step(undefined, StepType.SOURCE)],
+    });
+
+    (component as any).saveDesigner();
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 4 }));
+  });
+
+  it.each([
+    ['without an Integration in the link', {}],
+    ['with a link to an Integration that no longer exists', { integration: '9' }],
+  ])('starts a new Flow in the first Integration %s', (_, link) => {
+    const { component, params } = editor();
+
+    params.next({ mode: 'edit', editor: 'flow', ...link });
+
+    expect(component.flow.integrationId).toBe(3);
+  });
+
+  it('keeps the Integration of a new Flow when its Flow type changes', () => {
+    const { component, params } = editor();
+    params.next({ mode: 'edit', editor: 'flow', integration: '4' });
+
+    params.next({ mode: 'edit', editor: 'script' });
+
+    expect(component.flow.type).toBe('script');
+    expect(component.flow.integrationId).toBe(4);
+  });
+
+  it('saves a clone in the Integration of the Flow it was made from', () => {
+    const { component, params, create } = editor({ flow: Object.assign(new Flow(7, 'Send invoice'), { integrationId: 4 }) });
+
+    params.next({ mode: 'clone', editor: 'route', id: '7' });
+    component.setDataFromForm();
+    component.createFlow();
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 4 }));
   });
 });

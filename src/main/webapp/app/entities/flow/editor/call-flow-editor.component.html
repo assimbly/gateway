@@ -15,25 +15,41 @@
 
     <label class="form-label" for="call-flow-target">Flow to call</label>
     @if (flows().length) {
-      <select id="call-flow-target" class="form-select" [(ngModel)]="targetFlowId" (ngModelChange)="emit()" [class.is-invalid]="!targetFlowId">
+      <select
+        id="call-flow-target"
+        class="form-select"
+        [(ngModel)]="targetFlowId"
+        (ngModelChange)="emit()"
+        [class.is-invalid]="!targetFlowId"
+      >
         <option value="">Choose a Flow…</option>
         @for (flow of flows(); track flow.id) {
           <option [value]="'' + flow.id">{{ flow.name }}</option>
         }
       </select>
-      <small class="text-muted">Only Flows with a flowlink Source can be called.</small>
+      <small class="text-muted">Only Flows with a Call Flow Source can be called.</small>
     } @else {
-      <p class="small">No Flow has a flowlink Source yet. Give the Flow you want to call a flowlink Source first.</p>
+      <p class="small">No Flow has a Call Flow Source yet. Give the Flow you want to call a Call Flow Source first.</p>
     }
 
-    <label class="form-label mt-2" for="call-flow-transport">Transport</label>
-    <select id="call-flow-transport" class="form-select" [(ngModel)]="transport" (ngModelChange)="emit()">
-      <option value="sync">sync: in the same thread</option>
-      <option value="async">async: through a queue</option>
-    </select>
+    <div class="form-label mt-2">Channel kind</div>
+    <p class="small mb-0" data-cy="call-flow-kind">
+      {{ channelKind }}: {{ channelKind === 'Async' ? 'through an in-memory queue' : 'in the same thread' }}.
+      @if (target; as flow) {
+        The Source of {{ flow.name }} sets it.
+      }
+    </p>
+    @if (storedOtherwise) {
+      <div class="alert alert-warning py-1 small mt-2 mb-0" data-cy="call-flow-stored-otherwise">
+        This Step is not stored as {{ channelKind }}, so {{ target?.name }} would not get its messages.
+        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="emit()">Store it as {{ channelKind }}</button>
+      </div>
+    }
 
     @if (deletable()) {
-      <button type="button" class="btn btn-fx btn-fx-ghost text-danger mt-3" (click)="remove.emit()"><fa-icon icon="trash"></fa-icon> Delete Step</button>
+      <button type="button" class="btn btn-fx btn-fx-ghost text-danger mt-3" (click)="remove.emit()">
+        <fa-icon icon="trash"></fa-icon> Delete Step
+      </button>
     }
   </div>
 </div>

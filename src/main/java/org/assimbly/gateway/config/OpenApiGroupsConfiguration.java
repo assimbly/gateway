@@ -80,6 +80,7 @@ public class OpenApiGroupsConfiguration {
                 "FlowResource",
                 "HeaderResource",
                 "IntegrationResource",
+                "ExternalSystemResource",
                 "LinkResource",
                 "RouteResource",
                 "StepResource",

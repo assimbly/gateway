@@ -9,6 +9,7 @@ import {
   autoArrange,
   canDeleteStep,
   changeComponent,
+  clearStep,
   deleteStep,
   deleteSteps,
   EditResult,
@@ -649,6 +650,30 @@ describe('Flow graph', () => {
         outcome: 'rejected',
         reason: expect.stringContaining('delete'),
       });
+    });
+  });
+
+  describe('clearing a Step', () => {
+    it('takes away everything the Step was set to, keeping its id, place and Links, so the Flow is a Draft', () => {
+      const set = edited(updateStep(sourceToSink(), 'step-11', { options: 'fileExist=Append', connectionId: 3, messageId: 4 }));
+      const named = edited(renameStep(set, 'step-11', 'Write orders'));
+      const before = named.steps.find(s => s.key === 'step-11')!;
+
+      const graph = edited(clearStep(named, 'step-11'));
+
+      expect(graph.steps.find(s => s.key === 'step-11')).toEqual({ key: 'step-11', id: 11, kind: 'SINK', x: before.x, y: before.y });
+      expect(graph.links).toEqual(named.links);
+      expect(problems(graph)).toEqual([{ stepKey: 'step-11', message: 'Choose a component for this Step.' }]);
+      expect(isDraft(graph)).toBe(true);
+    });
+
+    it('refuses a Router, the Operation Source of a Handler Flow, and an unknown Step', () => {
+      const handler: HandlerInfo = { method: 'GET', fullPath: '/orders', declaredStatuses: [] };
+      const handlerFlow = loadFlowGraph(flow([step(10, 'SOURCE', [outbound('1-11')]), step(11, 'SINK', [inbound('1-11')])]), handler);
+
+      expect(clearStep(contentRouterFlow(), 'step-11')).toEqual({ outcome: 'rejected', reason: expect.stringContaining('Router') });
+      expect(clearStep(handlerFlow, 'step-10')).toEqual({ outcome: 'rejected', reason: expect.stringContaining('Operation') });
+      expect(clearStep(sourceToSink(), 'step-99')).toEqual({ outcome: 'rejected', reason: 'There is no such Step.' });
     });
   });
 

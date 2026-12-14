@@ -58,7 +58,9 @@
       <span class="app-sidebar__label">{{ category.label }}</span>
       }
     </a>
-    } }
+    @if (category.divided) {
+    <div class="app-sidebar__divider" role="separator"></div>
+    } } }
 
     <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
       @if (iconOnly) {
@@ -106,9 +108,9 @@
 
       <ng-template #adminLinks let-itemClass="itemClass" let-sectionClass="sectionClass">
         <div [class]="sectionClass" id="admin-system-heading">System</div>
-        <a [class]="itemClass" routerLink="/integration" [class.active]="isActivePath('/integration')" (click)="collapseNavbar()">
+        <a [class]="itemClass" routerLink="/gateway-settings" [class.active]="isActivePath('/gateway-settings')" (click)="collapseNavbar()">
           <fa-icon icon="tasks" [fixedWidth]="true" />
-          <span>Gateways</span>
+          <span>Gateway settings</span>
         </a>
         <a [class]="itemClass" routerLink="/certificate" [class.active]="isActivePath('/certificate')" (click)="collapseNavbar()">
           <fa-icon icon="certificate" [fixedWidth]="true" />

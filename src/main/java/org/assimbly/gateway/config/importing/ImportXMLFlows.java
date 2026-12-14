@@ -55,16 +55,43 @@ public class ImportXMLFlows {
 
     private Set<Step> steps;
 
-    public void setFlowsFromXML(Document doc, Long integrationId) throws Exception {
+    /**
+     * Imports every Flow of the Integration in the file, each with its position on the Integration's canvas.
+     *
+     * @return the saved Flows by their id in the file, which is not their id in the database
+     */
+    public Map<String, Flow> setFlowsFromXML(Document doc, Long integrationId) throws Exception {
         log.info("Importing flows");
 
         List<String> flowIds = ImportXMLUtil.getList(doc, "/dil/integrations/integration/flows/flow/id/text()");
 
+        Map<String, Flow> flows = new HashMap<>();
         for (String flowId : flowIds) {
-            setFlowFromXML(doc, integrationId, flowId);
+            Flow flow = setFlowFromXML(doc, integrationId, flowId);
+            if (flow != null) {
+                setPositionFromXML(doc, flowId, flow);
+                flows.put(flowId, flow);
+            }
         }
 
         log.info("Importing flows finished");
+        return flows;
+    }
+
+    /**
+     * The position is on the canvas of the Integration the file comes from, so only a whole Integration's import
+     * restores it, and a Flow without one in the file keeps the position it has.
+     */
+    private void setPositionFromXML(Document doc, String flowId, Flow flow) throws XPathExpressionException {
+        XPath xPath = XPathFactory.newInstance().newXPath();
+        String coordinatesXPath = "//flows/flow[id='" + flowId + "']/coordinates/";
+        Double x = parseCoordinate(xPath.evaluate(coordinatesXPath + "x", doc));
+        Double y = parseCoordinate(xPath.evaluate(coordinatesXPath + "y", doc));
+        if (x != null && y != null) {
+            flow.setCoordinateX(x);
+            flow.setCoordinateY(y);
+            flowRepository.save(flow);
+        }
     }
 
     /** The Flow's own Variables by key, from {@code <variables><variable><key/><value/></variable></variables>}. */

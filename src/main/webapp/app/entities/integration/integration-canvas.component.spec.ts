@@ -1,0 +1,2910 @@
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { Router, provideRouter } from '@angular/router';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import {
+  FCanvasComponent,
+  FCreateConnectionEvent,
+  FDraggableDirective,
+  FMoveNodesEvent,
+  FNodeDirective,
+  FSelectionChangeEvent,
+} from '@foblex/flow';
+import { NgbModal, NgbModalRef, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
+import { NEVER, Observable, Subject, defer, map, of, throwError } from 'rxjs';
+
+import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { ApiService } from 'app/entities/api/api.service';
+import { IApiHandler } from 'app/entities/api/api.model';
+import { ConnectionService } from 'app/entities/connection/connection.service';
+import { FlowService } from 'app/entities/flow/flow.service';
+import { NewFlowDialogComponent } from 'app/entities/flow/new-flow-dialog.component';
+import { RouteService } from 'app/entities/route/route.service';
+import { IConnection } from 'app/shared/model/connection.model';
+import { IFlow } from 'app/shared/model/flow.model';
+import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
+import { ILink } from 'app/shared/model/link.model';
+import { IRoute } from 'app/shared/model/route.model';
+import { IStep } from 'app/shared/model/step.model';
+
+import { IntegrationCanvasComponent } from './integration-canvas.component';
+import { IntegrationService } from './integration.service';
+import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
+import { PlaceSystemDialogComponent } from './place-system-dialog.component';
+import { SystemDialogComponent } from './system-dialog.component';
+import { ChangedFlow, KeyedStep } from './integration-save';
+
+const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
+  ({ id, stepType, componentType, ...extra }) as IStep;
+const timer = (id: number): IStep => step(id, 'SOURCE', 'timer', { uri: 'tick' });
+const callFlow = (id: number, kind: 'ACTION' | 'SINK', targetFlowId: number, transport = 'sync'): IStep =>
+  step(id, kind, 'flowlink', { options: `transport=${transport}&targetFlowId=${targetFlowId}` });
+const callFlowSource = (id: number, transport = 'sync'): IStep => step(id, 'SOURCE', 'flowlink', { options: `transport=${transport}` });
+const queueSink = (id: number, targetQueueId: number): IStep =>
+  step(id, 'SINK', 'queue', { options: `targetQueueId=${targetQueueId}`, connectionId: 1 });
+const fileSink = (id: number): IStep => step(id, 'SINK', 'file', { uri: 'out' });
+const flow = (id: number, name: string, steps: IStep[], extra: Partial<IFlow> = {}): IFlow => ({
+  id,
+  name,
+  integrationId: 1,
+  steps,
+  ...extra,
+});
+const inbound = (name: string): ILink => ({ name, bound: 'in', transport: 'sync' });
+const outbound = (name: string, extra: Partial<ILink> = {}): ILink => ({ name, bound: 'out', transport: 'sync', ...extra });
+/** Steps one after the other, joined by Links as the server returns them. */
+const chain = (flowId: number, steps: IStep[]): IStep[] =>
+  steps.map((s, i) => ({
+    ...s,
+    links: [...(i > 0 ? [inbound(`${flowId}-${s.id}`)] : []), ...(i < steps.length - 1 ? [outbound(`${flowId}-${steps[i + 1].id}`)] : [])],
+  }));
+/** A Flow that starts with a timer and a Router whose Branches end in the given Steps, each Branch with its Link settings. */
+const routing = (id: number, name: string, kind: string, branches: [IStep, Partial<ILink>?][], extra: Partial<IFlow> = {}): IFlow =>
+  flow(
+    id,
+    name,
+    [
+      step(id * 10, 'SOURCE', 'timer', { uri: 'tick', links: [outbound(`${id}-${id * 10 + 1}`)] }),
+      step(id * 10 + 1, 'ROUTER', kind, {
+        links: [inbound(`${id}-${id * 10 + 1}`), ...branches.map(([end, link]) => outbound(`${id}-${end.id}`, link))],
+      }),
+      ...branches.map(([end]) => ({ ...end, links: [inbound(`${id}-${end.id}`)] })),
+    ],
+    extra,
+  );
+
+const handler: IApiHandler = {
+  apiId: 7,
+  apiName: 'Orders',
+  operationId: 8,
+  method: 'POST',
+  fullPath: '/orders',
+  runtimePath: '/api/orders',
+  declaredStatuses: ['200'],
+};
+
+/** An Integration with every kind of Channel, two ways out of one Flow, a Handler Flow and a Flow of another Integration. */
+const orderFlows: IFlow[] = [
+  flow(1, 'Order intake', [
+    step(10, 'SOURCE', 'timer', { uri: 'tick', links: [outbound('1-11')] }),
+    step(11, 'ROUTER', 'if', {
+      links: [inbound('1-11'), outbound('1-12', { rule: 'if', language: 'simple', expression: 'x' }), outbound('1-13')],
+    }),
+    { ...callFlow(12, 'SINK', 2), links: [inbound('1-12')] },
+    { ...queueSink(13, 3), links: [inbound('1-13')] },
+  ]),
+  flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'ACTION', 4), step(22, 'SINK', 'activemq', { uri: 'topic:orders' })]),
+  flow(3, 'Order store', [step(30, 'SOURCE', 'queue')]),
+  flow(4, 'Order lookup', [callFlowSource(40), fileSink(41)], { integrationId: 2 }),
+  flow(5, 'Order audit', [step(50, 'SOURCE', 'activemq', { uri: 'topic:orders' }), fileSink(51)]),
+  flow(6, 'Create order', [step(60, 'SOURCE', 'rest'), callFlow(61, 'SINK', 7, 'async')]),
+  flow(7, 'Order queue', [callFlowSource(70, 'async'), fileSink(71)]),
+];
+
+const integrations: IIntegration[] = [
+  { id: 1, name: 'Order process', description: 'Takes orders from the webshop to the ERP.' },
+  { id: 2, name: 'Lookup process' },
+];
+
+describe('Integrations → canvas', () => {
+  let find: jest.Mock;
+  let query: jest.Mock;
+  let flowQuery: jest.Mock;
+  let getFlowStatus: jest.Mock;
+  let saveCanvas: jest.Mock;
+  let findSystems: jest.Mock;
+  let querySystems: jest.Mock;
+  /** The start, resume and stop calls made, such as `start 2`, and the answers to give instead of the runtime's usual one. */
+  let calls: string[];
+  let answers: Record<string, () => Observable<unknown>>;
+  const EVENTS: Record<string, string> = { start: 'started', resume: 'resumed', stop: 'stopped' };
+
+  beforeAll(() => {
+    (globalThis as any).ResizeObserver ??= class {
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    };
+  });
+
+  function open(
+    flows: IFlow[],
+    options: {
+      integration?: Observable<IIntegration>;
+      status?: (id: number) => Observable<string>;
+      connections?: IConnection[];
+      systems?: Observable<ISystemPlacement[]>;
+      allSystems?: ISystem[];
+      routes?: Observable<IRoute[]>;
+    } = {},
+  ): ComponentFixture<IntegrationCanvasComponent> {
+    find = jest.fn(() => (options.integration ?? of(integrations[0])).pipe(map(body => new HttpResponse({ body }))));
+    query = jest.fn(() => of(new HttpResponse({ body: integrations })));
+    flowQuery = jest.fn(() => of(new HttpResponse({ body: flows })));
+    const status = options.status ?? ((id: number) => of(id === 1 ? 'started' : 'stopped'));
+    getFlowStatus = jest.fn((id: number) => status(id).pipe(map(body => new HttpResponse({ body }))));
+    saveCanvas = jest.fn(() => of(undefined));
+    findSystems = jest.fn(() => options.systems ?? of([]));
+    querySystems = jest.fn(() => of(options.allSystems ?? []));
+    calls = [];
+    answers = {};
+    const call =
+      (name: string) =>
+      (id: number): Observable<unknown> =>
+        defer(() => {
+          calls.push(`${name} ${id}`);
+          return answers[`${name} ${id}`]?.() ?? of(new HttpResponse({ body: `{"flow":{"event":"${EVENTS[name] ?? ''}"}}` }));
+        });
+    const actions = Object.fromEntries(['configure', 'applyTrace', 'start', 'resume', 'stop'].map(name => [name, call(name)]));
+    TestBed.configureTestingModule({
+      imports: [IntegrationCanvasComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: IntegrationService,
+          useValue: { find, query, saveCanvas, findSystems, querySystems, removeCollector: call('removeCollector') },
+        },
+        { provide: FlowService, useValue: { query: flowQuery, getFlowStatus, ...actions } },
+        { provide: ApiService, useValue: { handlers: () => of({ 6: handler }) } },
+        { provide: ConnectionService, useValue: { getAllConnections: () => of(new HttpResponse({ body: options.connections ?? [] })) } },
+        { provide: RouteService, useValue: { query: () => (options.routes ?? of([])).pipe(map(body => new HttpResponse({ body }))) } },
+      ],
+    });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    const fixture = TestBed.createComponent(IntegrationCanvasComponent);
+    fixture.componentRef.setInput('id', '1');
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const text = (fixture: ComponentFixture<IntegrationCanvasComponent>): string => fixture.nativeElement.textContent;
+  const all = (root: HTMLElement, selector: string): HTMLElement[] => Array.from(root.querySelectorAll(selector));
+  const nodeNamed = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLElement =>
+    all(fixture.nativeElement, '[data-cy="integration-node"]').find(
+      node => node.querySelector('[data-cy="node-name"]')!.textContent!.trim() === name,
+    )!;
+  const shown = (node: HTMLElement, cy: string): string | undefined => node.querySelector(`[data-cy="${cy}"]`)?.textContent?.trim();
+
+  it('shows the breadcrumb and the description of the Integration', () => {
+    const fixture = open(orderFlows);
+    const breadcrumb = fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]');
+
+    expect(breadcrumb.querySelector('a').getAttribute('href')).toBe('/integrations');
+    expect(all(breadcrumb, 'li').map(item => item.textContent!.trim())).toEqual(['Integrations', 'Order process']);
+    expect(text(fixture)).toContain('Takes orders from the webshop to the ERP.');
+    expect(flowQuery).toHaveBeenCalledWith({ page: 0, size: 1000, sort: ['name,asc'] });
+  });
+
+  it('draws each Flow with its name, Flow type and Flow status, and marks a Draft', () => {
+    const fixture = open(orderFlows);
+    const intake = nodeNamed(fixture, 'Order intake');
+    const store = nodeNamed(fixture, 'Order store');
+
+    expect(all(fixture.nativeElement, '[data-cy="node-name"]').map(name => name.textContent!.trim())).toEqual([
+      'Order intake',
+      'Order check',
+      'Order store',
+      'Order audit',
+      'Create order',
+      'Order queue',
+      'Order lookup',
+    ]);
+    expect(intake.querySelector<HTMLElement>('[data-cy="node-name"]')!.title).toBe('Order intake');
+    expect([shown(intake, 'node-type'), shown(intake, 'node-status'), shown(intake, 'node-draft')]).toEqual([
+      'Visual',
+      'Running',
+      undefined,
+    ]);
+    expect(intake.querySelector('.table-fx-state__dot')!.getAttribute('data-tone')).toBe('started');
+    expect([shown(store, 'node-status'), shown(store, 'node-draft')]).toEqual(['Stopped', 'Draft']);
+  });
+
+  it('shows no Flow status until it has arrived', () => {
+    const fixture = open(orderFlows, { status: () => NEVER });
+
+    expect(all(fixture.nativeElement, '[data-cy="node-status"]')).toEqual([]);
+  });
+
+  it("shows a Handler Flow's Operation and API", () => {
+    const fixture = open(orderFlows);
+
+    expect(shown(nodeNamed(fixture, 'Create order'), 'node-operation')?.replace(/\s+/g, ' ')).toBe('POST /orders · Orders');
+    expect(shown(nodeNamed(fixture, 'Order intake'), 'node-operation')).toBeUndefined();
+  });
+
+  it('draws a Flow of another Integration faded, with the name of its Integration', () => {
+    const fixture = open(orderFlows);
+    const lookup = nodeNamed(fixture, 'Order lookup');
+
+    expect(lookup.classList).toContain('integration-node-foreign');
+    expect(shown(lookup, 'node-integration')).toBe('in Lookup process');
+    expect(nodeNamed(fixture, 'Order check').classList).not.toContain('integration-node-foreign');
+    expect(shown(nodeNamed(fixture, 'Order check'), 'node-integration')).toBeUndefined();
+  });
+
+  it('labels each Channel with its kind in words, a Topic with its name, and a call that waits with a reply mark', () => {
+    const fixture = open(orderFlows);
+    const labels = all(fixture.nativeElement, '[data-cy="channel-label"]').map(label => [
+      shown(label, 'channel-kind'),
+      label.querySelector<HTMLElement>('[data-cy="channel-reply"]')?.textContent?.trim(),
+    ]);
+
+    expect(labels).toEqual([
+      ['Sync', undefined],
+      ['Queue', undefined],
+      // The text form of the arrow, not the colour emoji.
+      ['Sync', '↩︎'],
+      ['Topic: orders', undefined],
+      ['Async', undefined],
+    ]);
+    expect(fixture.nativeElement.querySelector('[data-cy="channel-reply"]').title).toBe(
+      'The sending Flow waits for the answer and carries on with it.',
+    );
+  });
+
+  it('names each way out of a Flow with several ends beside its connector', () => {
+    const fixture = open(orderFlows);
+
+    expect(all(nodeNamed(fixture, 'Order intake'), '[data-cy="way-out"]').map(wayOut => wayOut.textContent!.trim())).toEqual([
+      'if',
+      'default',
+    ]);
+    expect(all(nodeNamed(fixture, 'Order check'), '[data-cy="way-out"]')).toEqual([]);
+  });
+
+  describe('connectors', () => {
+    const connectorFlows: IFlow[] = [
+      flow(1, 'Order intake', chain(1, [timer(10), callFlow(11, 'ACTION', 2), fileSink(12)])),
+      flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+      flow(3, 'Order check', chain(3, [timer(30)])),
+      routing(4, 'Order fan', 'link', [[callFlow(42, 'SINK', 2)], [callFlow(43, 'SINK', 5)]]),
+      flow(5, 'Order mail', chain(5, [callFlowSource(50), fileSink(51)])),
+      routing(7, 'Order split', 'if', [[fileSink(72), { rule: 'if', language: 'simple', expression: 'x' }], [fileSink(73)]]),
+      flow(6, 'Order lookup', chain(6, [timer(60), callFlow(61, 'SINK', 2)]), { integrationId: 2 }),
+    ];
+    /** Each connector a Channel can be drawn from, with its id, the name beside it, its title and whether it is enabled. */
+    const wayOutConnectors = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): (string | boolean | undefined)[][] =>
+      all(nodeNamed(fixture, name), '[data-cy="way-out-connector"]').map(connector => [
+        connector.getAttribute('data-f-connector-id')!,
+        shown(connector, 'way-out'),
+        connector.title,
+        !connector.classList.contains('f-connector-disabled'),
+      ]);
+    const sourcesOf = (fixture: ComponentFixture<IntegrationCanvasComponent>, to: number): string[] =>
+      fixture.componentInstance
+        .channels()
+        .filter(channel => channel.to === `in-${to}`)
+        .map(channel => channel.from);
+
+    it('offers a connector to draw from on a Flow that sends nothing yet', () => {
+      const fixture = open(connectorFlows);
+
+      expect(wayOutConnectors(fixture, 'Order check')).toEqual([['way-30', undefined, 'Drag to another Flow to draw a Channel', true]]);
+    });
+
+    it('names each way out of a Flow with several on its connector', () => {
+      const fixture = open(connectorFlows);
+
+      expect(wayOutConnectors(fixture, 'Order split')).toEqual([
+        ['way-72', 'if', 'Way out if: drag to another Flow to draw a Channel', true],
+        ['way-73', 'default', 'Way out default: drag to another Flow to draw a Channel', true],
+      ]);
+    });
+
+    it('gives a fan-out one connector, which all its Channels leave from', () => {
+      const fixture = open(connectorFlows);
+
+      expect(wayOutConnectors(fixture, 'Order fan')).toEqual([['way-41', undefined, 'Drag to another Flow to draw a Channel', true]]);
+      expect(sourcesOf(fixture, 5)).toEqual(['way-41']);
+      expect(sourcesOf(fixture, 2)).toContain('way-41');
+    });
+
+    it('lets a Channel be drawn from a Flow of another Integration too', () => {
+      const fixture = open(connectorFlows);
+
+      expect(wayOutConnectors(fixture, 'Order lookup')).toEqual([['way-61', undefined, 'Drag to another Flow to draw a Channel', true]]);
+    });
+
+    it('still draws a Channel from a Step in the middle of a Flow, from a connector nothing can be drawn from', () => {
+      const fixture = open(connectorFlows);
+      const call = nodeNamed(fixture, 'Order intake').querySelector<HTMLElement>('[data-cy="call-connector"]')!;
+
+      expect([call.getAttribute('data-f-connector-id'), call.title, call.classList.contains('f-connector-disabled')]).toEqual([
+        'call-11',
+        'A Step of this Flow calls another Flow here',
+        true,
+      ]);
+      expect(wayOutConnectors(fixture, 'Order intake').map(([id]) => id)).toEqual(['way-12']);
+      expect(sourcesOf(fixture, 2)).toEqual(['call-11', 'way-41', 'way-61']);
+    });
+  });
+
+  it('shows no warnings when there is nothing to warn about', () => {
+    const fixture = open(orderFlows);
+
+    expect(fixture.nativeElement.querySelector('[data-cy="integration-warnings"]')).toBeNull();
+  });
+
+  it('warns about a loop of Sync Channels and a Channel that will not deliver, and marks their Channels', () => {
+    const fixture = open([
+      flow(1, 'Order intake', [callFlowSource(10), callFlow(11, 'ACTION', 2)]),
+      flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'SINK', 1)]),
+      flow(3, 'Order mail', [timer(30), callFlow(31, 'SINK', 4, 'async')]),
+      flow(4, 'Order archive', [callFlowSource(40), fileSink(41)]),
+    ]);
+    const warnings = fixture.nativeElement.querySelector('[data-cy="integration-warnings"]');
+    const channels = all(fixture.nativeElement, 'f-connection');
+
+    expect(warnings.getAttribute('role')).toBe('status');
+    expect(shown(warnings, 'warning-loop')).toBe(
+      'Loop of Sync Channels between Order intake and Order check. A message that enters it never leaves.',
+    );
+    expect(shown(warnings, 'warning-problem')).toBe('Order mail sends Async messages, but Order archive receives Sync messages.');
+    expect(
+      channels.map(c => [c.classList.contains('integration-channel-loop'), c.classList.contains('integration-channel-problem')]),
+    ).toEqual([
+      [true, false],
+      [true, false],
+      [false, true],
+    ]);
+  });
+
+  it('names a Flow that calls itself in the loop warning', () => {
+    const fixture = open([flow(1, 'Retry', [callFlowSource(10), callFlow(11, 'SINK', 1)])]);
+
+    expect(shown(fixture.nativeElement, 'warning-loop')).toBe(
+      'Loop of Sync Channels: Retry calls itself. A message that enters it never leaves.',
+    );
+  });
+
+  describe('Camel route Flows', () => {
+    const routeFlows: IFlow[] = [
+      flow(1, 'Order store', chain(1, [callFlowSource(10), fileSink(11)])),
+      flow(2, 'Order route', [step(20, 'ROUTE', '', { routeId: 100 })], { type: 'route' }),
+    ];
+    const routes: IRoute[] = [
+      { id: 100, name: 'Route1', type: 'xml', content: '<route><from uri="timer:tick"/><to uri="sync:1"/></route>' },
+    ];
+
+    it('reads the Routes and draws the Channels a route sends, from one way out that a Channel can be dragged from', () => {
+      const fixture = open(routeFlows, { routes: of(routes) });
+      const route = nodeNamed(fixture, 'Order route');
+      const wayOut = route.querySelector<HTMLElement>('[data-cy="way-out-connector"]')!;
+
+      expect(shown(route, 'node-type')).toBe('Camel route');
+      expect(fixture.componentInstance.channels().map(channel => [channel.from, channel.to, channel.label, channel.problem])).toEqual([
+        ['way-20', 'in-1', 'Sync', undefined],
+      ]);
+      expect(all(fixture.nativeElement, '[data-cy="channel-kind"]').map(label => label.textContent!.trim())).toEqual(['Sync']);
+      expect([wayOut.getAttribute('data-f-connector-id'), wayOut.title, wayOut.classList.contains('f-connector-disabled')]).toEqual([
+        'way-20',
+        'The Channels of this Camel route leave here. Change where it sends to in its editor.',
+        false,
+      ]);
+    });
+
+    it('still shows the canvas, without the Channels of routes, when the Routes could not be read', () => {
+      const fixture = open(routeFlows, { routes: throwError(() => new HttpErrorResponse({ status: 500 })) });
+
+      expect(all(fixture.nativeElement, '[data-cy="node-name"]').map(name => name.textContent!.trim())).toEqual([
+        'Order store',
+        'Order route',
+      ]);
+      expect(fixture.componentInstance.channels()).toEqual([]);
+      expect(fixture.nativeElement.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
+  it('says so when there is no Integration with the id, and links back to the overview', () => {
+    const fixture = open(orderFlows, { integration: throwError(() => new HttpErrorResponse({ status: 404 })) });
+    const alert = fixture.nativeElement.querySelector('[role="alert"]');
+
+    expect(alert.textContent).toContain('There is no Integration with this id.');
+    expect(alert.querySelector('a').getAttribute('href')).toBe('/integrations');
+    expect(fixture.nativeElement.querySelector('f-flow')).toBeNull();
+  });
+
+  it('says so when the Integration could not be loaded', () => {
+    const fixture = open(orderFlows, { integration: throwError(() => new HttpErrorResponse({ status: 500 })) });
+
+    expect(fixture.nativeElement.querySelector('[role="alert"]').textContent).toContain('The Integration could not be loaded.');
+  });
+
+  it('says so while the Integration loads', () => {
+    const fixture = open(orderFlows, { integration: NEVER });
+
+    // The header's save state is a status too.
+    expect(fixture.nativeElement.querySelector('p[role="status"]').textContent).toContain('Loading the Integration');
+  });
+
+  it('says so when the Integration has no Flows, and points to Add', () => {
+    const fixture = open([flow(9, 'Invoice intake', [timer(90)], { integrationId: 2 })]);
+    const empty = fixture.nativeElement.querySelector('[data-cy="integration-empty"]');
+
+    expect(empty.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'This Integration has no Flows yet. Click Add to create one or move one in.',
+    );
+    expect(empty.querySelector('strong').textContent).toBe('Add');
+    expect(empty.querySelector('a')).toBeNull();
+    expect(fixture.nativeElement.querySelector('f-flow')).toBeNull();
+  });
+
+  it('reads everything again on Refresh', () => {
+    const fixture = open(orderFlows);
+
+    fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
+
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(query).toHaveBeenCalledTimes(2);
+    expect(flowQuery).toHaveBeenCalledTimes(2);
+    expect(getFlowStatus).toHaveBeenCalledTimes(2 * orderFlows.length);
+  });
+
+  describe('adding a Flow', () => {
+    let opened: { component: unknown; options: unknown; instance: Record<string, unknown> }[];
+    let result: Promise<unknown>;
+
+    function openToAdd(): ComponentFixture<IntegrationCanvasComponent> {
+      const fixture = open(orderFlows);
+      opened = [];
+      result = Promise.resolve(true);
+      jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation((component, options) => {
+        const instance = {};
+        opened.push({ component, options, instance });
+        return { componentInstance: instance, result } as NgbModalRef;
+      });
+      return fixture;
+    }
+
+    const menuItems = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement[] => {
+      fixture.nativeElement.querySelector('[data-cy="canvas-add"]').click();
+      fixture.detectChanges();
+      return all(fixture.nativeElement, '[ngbDropdownItem]') as HTMLButtonElement[];
+    };
+
+    it('offers New Flow, Move a Flow here, New System and Place a System from an Add menu left of Save', () => {
+      const fixture = openToAdd();
+      const actions = all(fixture.nativeElement, '.integration-canvas-header__actions [data-cy]').map(e => e.getAttribute('data-cy'));
+
+      expect(actions.indexOf('canvas-add')).toBeLessThan(actions.indexOf('canvas-save'));
+      expect(menuItems(fixture).map(item => item.textContent!.trim())).toEqual([
+        'New Flow',
+        'Move a Flow here',
+        'New System…',
+        'Place a System…',
+      ]);
+    });
+
+    it('opens the dialog for a new Flow in this Integration, whose editor leads back here', () => {
+      const fixture = openToAdd();
+
+      menuItems(fixture)[0].click();
+
+      expect(opened).toEqual([
+        {
+          component: NewFlowDialogComponent,
+          options: { size: 'lg', ariaLabelledBy: 'new-flow-title' },
+          instance: { integrations, integrationId: 1, returnTo: '/integrations/1' },
+        },
+      ]);
+    });
+
+    it('opens the dialog to move a Flow here, and reads everything again after a move', async () => {
+      const fixture = openToAdd();
+
+      menuItems(fixture)[1].click();
+      await result;
+      await Promise.resolve();
+
+      expect(opened.map(({ component, instance }) => [component, instance])).toEqual([
+        [MoveFlowHereDialogComponent, { integration: integrations[0] }],
+      ]);
+      expect(find).toHaveBeenCalledTimes(2);
+      expect(flowQuery).toHaveBeenCalledTimes(2);
+    });
+
+    it('reads nothing again when moving a Flow here is cancelled', async () => {
+      const fixture = openToAdd();
+      result = Promise.reject(new Error('cancel'));
+
+      menuItems(fixture)[1].click();
+      await result.catch(() => undefined);
+      await Promise.resolve();
+
+      expect(find).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("a Flow's side panel", () => {
+    const panel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
+      fixture.nativeElement.querySelector('[data-cy="flow-panel"]');
+    const href = (root: HTMLElement, cy: string): string | null | undefined =>
+      root.querySelector(`[data-cy="${cy}"]`)?.getAttribute('href');
+    const click = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLElement => {
+      const node = nodeNamed(fixture, name);
+      node.click();
+      fixture.detectChanges();
+      return panel(fixture)!;
+    };
+
+    it("opens on a click with the Flow's name, Flow type, Flow status and editor, and marks the Flow", () => {
+      const fixture = open(orderFlows);
+      expect(panel(fixture)).toBeNull();
+
+      const shownPanel = click(fixture, 'Order intake');
+
+      expect([shown(shownPanel, 'panel-name'), shown(shownPanel, 'panel-type'), shown(shownPanel, 'panel-status')]).toEqual([
+        'Order intake',
+        'Visual',
+        'Running',
+      ]);
+      expect(href(shownPanel, 'panel-open-editor')).toBe('/flow/editor/1?mode=edit&editor=flow&id=1&returnTo=%2Fintegrations%2F1');
+      expect([href(shownPanel, 'panel-open-api'), href(shownPanel, 'panel-open-mapper')]).toEqual([undefined, undefined]);
+      expect(nodeNamed(fixture, 'Order intake').classList).toContain('integration-node-selected');
+      expect(nodeNamed(fixture, 'Order check').classList).not.toContain('integration-node-selected');
+    });
+
+    it('switches to the Flow clicked next and marks a Draft', () => {
+      const fixture = open(orderFlows);
+      click(fixture, 'Order intake');
+
+      const shownPanel = click(fixture, 'Order store');
+
+      expect([shown(shownPanel, 'panel-name'), shown(shownPanel, 'panel-draft')]).toEqual(['Order store', 'Draft']);
+    });
+
+    it("shows a Handler Flow's Operation and opens its API at the Operation", () => {
+      const fixture = open(orderFlows);
+      const shownPanel = click(fixture, 'Create order');
+
+      expect(shown(shownPanel, 'panel-operation')?.replace(/\s+/g, ' ')).toBe('POST /orders · Orders');
+      expect(href(shownPanel, 'panel-open-api')).toBe('/rest-apis/7?operationId=8');
+    });
+
+    it('opens each Mapper the Flow uses once, numbered when there are several', () => {
+      const mapper = (id: number, mapperId: number): IStep => step(id, 'ACTION', 'Mapper', { options: `mapperId=${mapperId}` });
+      const fixture = open([
+        flow(1, 'Order mapping', [timer(10), mapper(11, 21), fileSink(12)]),
+        flow(2, 'Order mappings', [timer(20), mapper(21, 31), mapper(22, 32), mapper(23, 31), fileSink(24)]),
+      ]);
+      const links = (shownPanel: HTMLElement): string[][] =>
+        all(shownPanel, '[data-cy="panel-open-mapper"]').map(link => [link.textContent!.trim(), link.getAttribute('href')!]);
+
+      expect(links(click(fixture, 'Order mapping'))).toEqual([['Open Mapper', '/mappers/21']]);
+      expect(links(click(fixture, 'Order mappings'))).toEqual([
+        ['Open Mapper 1', '/mappers/31'],
+        ['Open Mapper 2', '/mappers/32'],
+      ]);
+    });
+
+    it('names the Integration of a Flow of another Integration, whose editor still leads back to this canvas', () => {
+      const fixture = open(orderFlows);
+      const shownPanel = click(fixture, 'Order lookup');
+
+      expect(shown(shownPanel, 'panel-integration')).toBe('in Lookup process');
+      expect(href(shownPanel, 'panel-open-editor')).toBe('/flow/editor/4?mode=edit&editor=flow&id=4&returnTo=%2Fintegrations%2F1');
+    });
+
+    const clickOnce = (target: HTMLElement): boolean => target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    const doubleClick = (target: HTMLElement): void => {
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+      target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+    };
+
+    it("opens the Flow's editor on a double click", () => {
+      const fixture = open(orderFlows);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const node = nodeNamed(fixture, 'Order check');
+
+      clickOnce(node);
+      doubleClick(node);
+
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenCalledWith(['/flow/editor', 2], {
+        queryParams: { mode: 'edit', editor: 'flow', id: 2, returnTo: '/integrations/1' },
+      });
+    });
+
+    it('opens the editor of the Flow the first click selected when the second lands on the panel it opened, or on the background', () => {
+      const fixture = open(orderFlows);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      clickOnce(nodeNamed(fixture, 'Order check'));
+      fixture.detectChanges();
+      doubleClick(panel(fixture)!.querySelector('[data-cy="panel-name"]')!);
+      expect(navigate).toHaveBeenLastCalledWith(['/flow/editor', 2], expect.anything());
+
+      clickOnce(nodeNamed(fixture, 'Order store'));
+      fixture.detectChanges();
+      doubleClick(fixture.nativeElement.querySelector('f-flow'));
+      expect(navigate).toHaveBeenLastCalledWith(['/flow/editor', 3], expect.anything());
+      expect(navigate).toHaveBeenCalledTimes(2);
+    });
+
+    it('opens no editor on a double click that started beside every Flow', () => {
+      const fixture = open(orderFlows);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      clickOnce(nodeNamed(fixture, 'Order check'));
+      fixture.detectChanges();
+      const name: HTMLElement = panel(fixture)!.querySelector('[data-cy="panel-name"]')!;
+
+      clickOnce(name);
+      doubleClick(name);
+
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('closes with its close button and with Escape', () => {
+      const fixture = open(orderFlows);
+      click(fixture, 'Order intake').querySelector<HTMLButtonElement>('[data-cy="panel-close"]')!.click();
+      fixture.detectChanges();
+      expect(panel(fixture)).toBeNull();
+
+      click(fixture, 'Order intake');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(panel(fixture)).toBeNull();
+    });
+
+    it('stays open after a Refresh while the Flow is drawn, and closes once it is gone', () => {
+      const fixture = open(orderFlows);
+      click(fixture, 'Order store');
+
+      fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
+      fixture.detectChanges();
+      expect(shown(panel(fixture)!, 'panel-name')).toBe('Order store');
+
+      flowQuery.mockReturnValue(of(new HttpResponse({ body: orderFlows.filter(other => other.id !== 3) })));
+      fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
+      fixture.detectChanges();
+      expect(panel(fixture)).toBeNull();
+    });
+
+    it('opens from the keyboard on a Flow named for screen readers', () => {
+      const fixture = open(orderFlows);
+      const node = nodeNamed(fixture, 'Order check');
+
+      expect([node.getAttribute('tabindex'), node.getAttribute('aria-label')]).toEqual(['0', 'Flow Order check']);
+      node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      fixture.detectChanges();
+
+      expect(shown(panel(fixture)!, 'panel-name')).toBe('Order check');
+    });
+
+    it('does not open when a pan started on the Flow, which moved along with the pointer', () => {
+      const fixture = open(orderFlows);
+      const node = nodeNamed(fixture, 'Order check');
+      const press = (x: number, y: number): boolean => node.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y }));
+      const release = (x: number, y: number): boolean => node.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y }));
+
+      press(100, 100);
+      release(100, 28);
+      fixture.detectChanges();
+      expect(panel(fixture)).toBeNull();
+
+      press(100, 100);
+      release(102, 101);
+      fixture.detectChanges();
+      expect(shown(panel(fixture)!, 'panel-name')).toBe('Order check');
+    });
+
+    it('brings a Flow the panel would hide into view at the same zoom, and leaves one in full view where it is', () => {
+      const fixture = open(orderFlows);
+      const canvas = fixture.debugElement.query(By.directive(FCanvasComponent)).injector.get(FCanvasComponent);
+      const center = jest.spyOn(canvas, 'centerGroupOrNode').mockImplementation(() => undefined);
+      const box = (left: number, width: number) => ({ left, right: left + width, top: 40, bottom: 136, width, height: 96 }) as DOMRect;
+      jest.spyOn(fixture.nativeElement.querySelector('.integration-canvas-area'), 'getBoundingClientRect').mockReturnValue(box(0, 455));
+      jest.spyOn(nodeNamed(fixture, 'Order intake'), 'getBoundingClientRect').mockReturnValue(box(40, 220));
+      jest.spyOn(nodeNamed(fixture, 'Order queue'), 'getBoundingClientRect').mockReturnValue(box(400, 220));
+
+      click(fixture, 'Order intake');
+      expect(center).not.toHaveBeenCalled();
+
+      click(fixture, 'Order queue');
+      expect(center).toHaveBeenCalledWith('flow-7', true);
+    });
+
+    describe('Start and Stop', () => {
+      /** The controls in the panel, each with whether it is disabled. */
+      const controls = (fixture: ComponentFixture<IntegrationCanvasComponent>): [string, boolean][] =>
+        all(panel(fixture)!, '[data-cy="panel-controls"] button').map(button => [
+          button.getAttribute('aria-label')!,
+          (button as HTMLButtonElement).disabled,
+        ]);
+      const press = (fixture: ComponentFixture<IntegrationCanvasComponent>, label: string): void => {
+        panel(fixture)!.querySelector<HTMLButtonElement>(`[data-cy="panel-controls"] button[aria-label="${label}"]`)!.click();
+        fixture.detectChanges();
+      };
+      const tooltip = (fixture: ComponentFixture<IntegrationCanvasComponent>): NgbTooltip =>
+        fixture.debugElement.query(By.css('[data-cy="panel-controls"]')).injector.get(NgbTooltip);
+      const panelStatus = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
+        shown(panel(fixture)!, 'panel-status');
+      const failure = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] | undefined => {
+        const block = panel(fixture)!.querySelector('[data-cy="panel-failure"]');
+        return block ? [block.getAttribute('role')!, ...all(block as HTMLElement, 'div').map(line => line.textContent!.trim())] : undefined;
+      };
+      const refresh = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+        fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
+        fixture.detectChanges();
+      };
+
+      it('offers Start for a stopped Flow and Stop for a running one, without Pause or Restart', () => {
+        const fixture = open(orderFlows);
+
+        click(fixture, 'Order queue');
+        expect(controls(fixture)).toEqual([['Start', false]]);
+        expect(tooltip(fixture).disableTooltip).toBe(true);
+
+        click(fixture, 'Order intake');
+        expect(controls(fixture)).toEqual([['Stop', false]]);
+      });
+
+      it('offers Resume and Stop for a paused Flow', () => {
+        const fixture = open(orderFlows, { status: () => of('suspended') });
+
+        click(fixture, 'Order queue');
+
+        expect(controls(fixture)).toEqual([
+          ['Resume', false],
+          ['Stop', false],
+        ]);
+      });
+
+      it("doesn't let a Draft start or resume, says why, and still lets it stop", () => {
+        const fixture = open(orderFlows);
+        click(fixture, 'Order store');
+        expect(controls(fixture)).toEqual([['Start', true]]);
+        expect([tooltip(fixture).ngbTooltip, tooltip(fixture).disableTooltip]).toEqual([
+          'This Flow is a Draft. Finish its design to start it.',
+          false,
+        ]);
+
+        getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'suspended' })));
+        refresh(fixture);
+        expect(controls(fixture)).toEqual([
+          ['Resume', true],
+          ['Stop', false],
+        ]);
+
+        getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'started' })));
+        refresh(fixture);
+        expect(controls(fixture)).toEqual([['Stop', false]]);
+        expect(tooltip(fixture).disableTooltip).toBe(true);
+      });
+
+      it('offers nothing while the Flow status is not known yet', () => {
+        const fixture = open(orderFlows, { status: () => NEVER });
+
+        click(fixture, 'Order queue');
+
+        expect(panel(fixture)!.querySelector('[data-cy="panel-controls"]')).toBeNull();
+      });
+
+      it('makes the calls of a Flows row, and shows the new Flow status at once in the panel and on the card', () => {
+        const fixture = open(orderFlows);
+        click(fixture, 'Order queue');
+
+        press(fixture, 'Start');
+        expect(calls).toEqual(['configure 7', 'applyTrace 7', 'start 7']);
+        expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Running', 'Running']);
+        expect(controls(fixture)).toEqual([['Stop', false]]);
+
+        press(fixture, 'Stop');
+        expect(calls.slice(3)).toEqual(['removeCollector 7', 'stop 7']);
+        expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Stopped', 'Stopped']);
+        // Only when the status is read every 10 seconds, not after an action.
+        expect(getFlowStatus).toHaveBeenCalledTimes(orderFlows.length);
+      });
+
+      it('resumes a paused Flow by configuring it first', () => {
+        const fixture = open(orderFlows, { status: () => of('suspended') });
+        click(fixture, 'Order queue');
+
+        press(fixture, 'Resume');
+
+        expect(calls).toEqual(['configure 7', 'resume 7']);
+        expect(panelStatus(fixture)).toBe('Running');
+      });
+
+      it("is busy while the call runs, ignores a status read meanwhile, and shows another Flow's own state", () => {
+        jest.useFakeTimers();
+        try {
+          const fixture = open(orderFlows);
+          const answer = new Subject<HttpResponse<string>>();
+          answers['start 7'] = () => answer;
+          click(fixture, 'Order queue');
+
+          press(fixture, 'Start');
+          expect([panelStatus(fixture), controls(fixture)]).toEqual(['Starting…', [['Start', true]]]);
+
+          getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'suspended' })));
+          jest.advanceTimersByTime(10000);
+          fixture.detectChanges();
+          expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Starting…', 'Stopped']);
+
+          click(fixture, 'Order intake');
+          expect([panelStatus(fixture), controls(fixture)]).toEqual([
+            'Paused',
+            [
+              ['Resume', false],
+              ['Stop', false],
+            ],
+          ]);
+
+          answer.next(new HttpResponse({ body: '{"flow":{"event":"started"}}' }));
+          answer.complete();
+          click(fixture, 'Order queue');
+          expect([panelStatus(fixture), controls(fixture)]).toEqual(['Running', [['Stop', false]]]);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('shows Error and why when the answer reports a failure, keeps it while the Flow is read as stopped, and clears it on Start', () => {
+        const fixture = open(orderFlows);
+        answers['start 7'] = () =>
+          of(
+            new HttpResponse({
+              body: JSON.stringify({
+                flow: {
+                  status: 'error',
+                  installed: { total: 3, failed: 2 },
+                  steps: [
+                    { id: 22, uri: 'activemq:topic:orders', status: 'error', message: 'Connection refused' },
+                    { id: 21, status: 'error', message: 'No such Flow' },
+                  ],
+                },
+              }),
+            }),
+          );
+        click(fixture, 'Order queue');
+
+        press(fixture, 'Start');
+        expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Error', 'Error']);
+        expect(failure(fixture)).toEqual([
+          'alert',
+          '2 of 3 Steps failed to start.',
+          'activemq:topic:orders: Connection refused',
+          'No such Flow',
+        ]);
+
+        refresh(fixture);
+        expect([panelStatus(fixture), failure(fixture)?.[1]]).toEqual(['Error', '2 of 3 Steps failed to start.']);
+
+        delete answers['start 7'];
+        press(fixture, 'Start');
+        expect([panelStatus(fixture), failure(fixture)]).toEqual(['Running', undefined]);
+      });
+
+      it('shows Error and why when the call fails', () => {
+        const fixture = open(orderFlows);
+        answers['configure 7'] = () => throwError(() => new HttpErrorResponse({ status: 500, error: 'The runtime is not reachable.' }));
+        click(fixture, 'Order queue');
+
+        press(fixture, 'Start');
+
+        expect(calls).toEqual(['configure 7']);
+        expect([panelStatus(fixture), failure(fixture)]).toEqual(['Error', ['alert', 'The runtime is not reachable.']]);
+        expect(controls(fixture)).toEqual([['Start', false]]);
+      });
+
+      it('starts a Flow of another Integration too', () => {
+        const fixture = open(orderFlows);
+        click(fixture, 'Order lookup');
+
+        press(fixture, 'Start');
+
+        expect(calls).toEqual(['configure 4', 'applyTrace 4', 'start 4']);
+        expect(panelStatus(fixture)).toBe('Running');
+      });
+    });
+  });
+
+  describe('moving Flows and saving where they stand', () => {
+    /** Where the automatic layout puts each Flow of this Integration in orderFlows. */
+    const grid = [
+      { id: 1, x: 0, y: 0 },
+      { id: 2, x: 400, y: 0 },
+      { id: 3, x: 400, y: 160 },
+      { id: 5, x: 800, y: 0 },
+      { id: 6, x: 0, y: 160 },
+      { id: 7, x: 400, y: 320 },
+    ];
+    const fNode = (fixture: ComponentFixture<IntegrationCanvasComponent>, id: number): FNodeDirective =>
+      fixture.debugElement
+        .queryAll(By.directive(FNodeDirective))
+        .map(element => element.injector.get(FNodeDirective))
+        .find(node => node.fId() === `flow-${id}`)!;
+    /** Drops a Flow as Foblex reports it, at a position in canvas pixels. */
+    const drop = (fixture: ComponentFixture<IntegrationCanvasComponent>, id: number, x: number, y: number): void => {
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: `flow-${id}`, position: { x, y } }]));
+      fixture.detectChanges();
+    };
+    const saveButton = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement =>
+      fixture.nativeElement.querySelector('[data-cy="canvas-save"]');
+    const saveState = (fixture: ComponentFixture<IntegrationCanvasComponent>): string =>
+      fixture.nativeElement.querySelector('[data-cy="canvas-save-state"]').textContent.trim();
+    const saveError = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
+      fixture.nativeElement.querySelector('[data-cy="canvas-save-error"]');
+    const save = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+      saveButton(fixture).click();
+      fixture.detectChanges();
+    };
+    const refresh = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+      fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
+      fixture.detectChanges();
+    };
+
+    it('lets the user drag the Flows of this Integration, and a drag on a Flow of another Integration pans', () => {
+      const fixture = open(orderFlows);
+
+      for (const { id } of grid) {
+        expect([id, fNode(fixture, id).fDraggingDisabled()]).toEqual([id, false]);
+      }
+      expect(fNode(fixture, 4).fDraggingDisabled()).toBe(true);
+      expect(nodeNamed(fixture, 'Order intake').classList).toContain('f-drag-handle');
+    });
+
+    it('shows a dropped Flow where it was dropped, in whole pixels, marks the change and offers Save', () => {
+      const fixture = open(orderFlows);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect(saveButton(fixture).classList).toContain('btn-fx-secondary');
+
+      drop(fixture, 1, 40.4, 300.6);
+
+      expect(fNode(fixture, 1).position()).toEqual({ x: 40, y: 301 });
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['Unsaved changes', false]);
+      expect(saveButton(fixture).classList).toContain('btn-fx-primary');
+      expect(fixture.nativeElement.querySelector('[data-cy="canvas-save-state"]').getAttribute('role')).toBe('status');
+    });
+
+    it('ignores a drop where the Flow already stands', () => {
+      const fixture = open(orderFlows);
+
+      drop(fixture, 2, 400.2, -0.3);
+
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+    });
+
+    it('draws the Channels again from where the Flows are shown', () => {
+      const fixture = open(orderFlows);
+      const intakeToCheck = (): number => fixture.componentInstance.channels()[0].waypoints.length;
+      expect(intakeToCheck()).toBe(0);
+
+      drop(fixture, 2, -400, 0);
+
+      expect(intakeToCheck()).toBe(2);
+    });
+
+    it('does not open the side panel when a Flow is dragged, and still does on a click', () => {
+      const fixture = open(orderFlows);
+      const node = nodeNamed(fixture, 'Order check');
+      const panel = (): HTMLElement | null => fixture.nativeElement.querySelector('[data-cy="flow-panel"]');
+
+      node.dispatchEvent(new MouseEvent('pointerdown', { clientX: 100, clientY: 100 }));
+      drop(fixture, 2, 480, 40);
+      node.dispatchEvent(new MouseEvent('click', { clientX: 180, clientY: 140 }));
+      fixture.detectChanges();
+      expect(panel()).toBeNull();
+
+      node.dispatchEvent(new MouseEvent('pointerdown', { clientX: 300, clientY: 100 }));
+      node.dispatchEvent(new MouseEvent('click', { clientX: 300, clientY: 100 }));
+      fixture.detectChanges();
+      expect(panel()).not.toBeNull();
+    });
+
+    it('saves where every Flow of this Integration is shown, none of another Integration, and keeps the picture', () => {
+      const fixture = open(orderFlows);
+      drop(fixture, 1, 40.4, 300.6);
+
+      save(fixture);
+
+      expect(saveCanvas).toHaveBeenCalledWith(1, [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)], [], undefined);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect(grid.map(({ id }) => fNode(fixture, id).position())).toEqual(
+        [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)].map(({ x, y }) => ({ x, y })),
+      );
+      // Saved without reading the Flows again.
+      expect(flowQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('says so while saving, and no Flow can be dragged meanwhile', () => {
+      const fixture = open(orderFlows);
+      const answer = new Subject<void>();
+      saveCanvas.mockReturnValue(answer);
+      drop(fixture, 1, 40, 300);
+
+      save(fixture);
+
+      expect([saveState(fixture), saveButton(fixture).disabled, fNode(fixture, 1).fDraggingDisabled()]).toEqual(['Saving…', true, true]);
+      answer.next();
+      answer.complete();
+      fixture.detectChanges();
+      expect([saveState(fixture), fNode(fixture, 1).fDraggingDisabled()]).toEqual(['', false]);
+    });
+
+    it('keeps the changes when saving fails, says why, and drops the message once a save succeeds', () => {
+      const fixture = open(orderFlows);
+      drop(fixture, 1, 40, 300);
+      saveCanvas.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Flow 12 is not in this Integration.' } })),
+      );
+
+      save(fixture);
+
+      expect(saveError(fixture)!.getAttribute('role')).toBe('alert');
+      expect(saveError(fixture)!.textContent!.trim()).toBe('The changes could not be saved. Flow 12 is not in this Integration.');
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['Unsaved changes', false]);
+      expect(fNode(fixture, 1).position()).toEqual({ x: 40, y: 300 });
+
+      saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+      save(fixture);
+      expect(saveError(fixture)!.textContent!.trim()).toBe('The changes could not be saved.');
+
+      save(fixture);
+      expect(saveError(fixture)).toBeNull();
+    });
+
+    it('keeps the moves on Refresh, except of a Flow that is no longer a Flow of this Integration', () => {
+      const fixture = open(orderFlows);
+      drop(fixture, 1, 40, 300);
+
+      refresh(fixture);
+      expect(fNode(fixture, 1).position()).toEqual({ x: 40, y: 300 });
+      expect(saveState(fixture)).toBe('Unsaved changes');
+
+      flowQuery.mockReturnValue(
+        of(new HttpResponse({ body: orderFlows.map(other => (other.id === 1 ? { ...other, integrationId: 2 } : other)) })),
+      );
+      refresh(fixture);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+    });
+
+    describe('leaving', () => {
+      let answer: string | undefined;
+      let ask: jest.SpyInstance;
+
+      function openToLeave(): ComponentFixture<IntegrationCanvasComponent> {
+        const fixture = open(orderFlows);
+        answer = undefined;
+        ask = jest
+          .spyOn(fixture.debugElement.injector.get(NgbModal), 'open')
+          .mockImplementation(
+            () =>
+              ({ componentInstance: {}, result: answer ? Promise.resolve(answer) : Promise.reject(new Error('closed')) }) as NgbModalRef,
+          );
+        return fixture;
+      }
+
+      it('leaves at once without changes', async () => {
+        const fixture = openToLeave();
+
+        expect(await fixture.componentInstance.canDeactivate()).toBe(true);
+        expect(ask).not.toHaveBeenCalled();
+      });
+
+      it('asks with changes, and stays or leaves without saving as chosen', async () => {
+        const fixture = openToLeave();
+        drop(fixture, 1, 40, 300);
+
+        answer = 'stay';
+        expect(await fixture.componentInstance.canDeactivate()).toBe(false);
+        expect(ask.mock.results[0].value.componentInstance).toEqual({
+          title: 'Unsaved changes',
+          message: 'This Integration has changes that are not saved yet.',
+          choices: [
+            { value: 'stay', label: 'Keep editing', style: 'secondary' },
+            { value: 'leave', label: 'Leave without saving', style: 'danger' },
+            { value: 'save', label: 'Save and leave', style: 'primary', icon: 'save' },
+          ],
+        });
+
+        answer = 'leave';
+        expect(await fixture.componentInstance.canDeactivate()).toBe(true);
+        expect(saveCanvas).not.toHaveBeenCalled();
+      });
+
+      it('saves and leaves, and stays when the save fails', async () => {
+        const fixture = openToLeave();
+        drop(fixture, 1, 40, 300);
+        answer = 'save';
+
+        saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Not now.' } })));
+        expect(await fixture.componentInstance.canDeactivate()).toBe(false);
+        fixture.detectChanges();
+        expect(saveError(fixture)!.textContent!.trim()).toBe('The changes could not be saved. Not now.');
+
+        expect(await fixture.componentInstance.canDeactivate()).toBe(true);
+        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined);
+        expect(fixture.componentInstance.unsaved()).toBe(false);
+      });
+
+      it('lets the browser ask before a reload with unsaved changes', () => {
+        const fixture = open(orderFlows);
+        const unchanged = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(unchanged);
+        expect(unchanged.defaultPrevented).toBe(false);
+
+        drop(fixture, 1, 40, 300);
+        const changed = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(changed);
+        expect(changed.defaultPrevented).toBe(true);
+      });
+    });
+  });
+
+  describe('drawing and changing Channels', () => {
+    /** A Sync receiver, a Flow that sends nothing yet (a Draft), one whose Source takes no messages from Flows, and a Handler Flow. */
+    const drawFlows: IFlow[] = [
+      flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+      flow(3, 'Order check', chain(3, [timer(30)])),
+      flow(4, 'Order audit', chain(4, [timer(40), fileSink(41)])),
+      flow(6, 'Create order', chain(6, [step(60, 'SOURCE', 'rest'), fileSink(61)])),
+    ];
+    /** Order check as the server returns it once the Channel to Order store is saved. */
+    const savedCheck = flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)]));
+    /** What a Refresh asks while Channel changes are unsaved. */
+    const refreshQuestion = {
+      title: 'Discard the unsaved Channel changes?',
+      message:
+        'Refresh reads every Flow again, so the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to is kept.',
+      choices: [
+        { value: 'stay', label: 'Keep editing', style: 'secondary' },
+        { value: 'discard', label: 'Discard the changes', style: 'danger' },
+      ],
+    };
+
+    /** What each dialog closes with: a choice's value, or the id of the Connection picked. */
+    let answers: (string | number | undefined)[];
+    let asked: Record<string, unknown>[];
+
+    function openToDraw(flows = drawFlows, options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> {
+      const fixture = open(flows, options);
+      answers = [];
+      asked = [];
+      jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(() => {
+        const instance = {};
+        asked.push(instance);
+        const answer = answers.shift();
+        return {
+          componentInstance: instance,
+          result: answer ? Promise.resolve(answer) : Promise.reject(new Error('closed')),
+        } as NgbModalRef;
+      });
+      return fixture;
+    }
+
+    /** Drops a line dragged from a connector as Foblex reports it: on the connector of a Flow, which it also picks for a drop on the card, or on nothing. */
+    const drop = (fixture: ComponentFixture<IntegrationCanvasComponent>, sourceId: string, targetId?: string): void => {
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fCreateConnection.emit(new FCreateConnectionEvent(sourceId, targetId, { x: 0, y: 0 }));
+      fixture.detectChanges();
+    };
+    const settle = async (fixture: ComponentFixture<IntegrationCanvasComponent>): Promise<void> => {
+      for (let i = 0; i < 5; i++) {
+        await Promise.resolve();
+      }
+      fixture.detectChanges();
+    };
+    /** Each Channel by the Flow it leaves, the Flow it reaches and its kind. */
+    const channelsShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      fixture.componentInstance.channels().map(channel => {
+        const sender = all(fixture.nativeElement, '[data-cy="integration-node"]').find(node =>
+          node.querySelector(`[data-f-connector-id="${channel.from}"]`),
+        )!;
+        return `${shown(sender, 'node-name')} → ${channel.to}: ${channel.label}`;
+      });
+    const saveState = (fixture: ComponentFixture<IntegrationCanvasComponent>): string =>
+      fixture.nativeElement.querySelector('[data-cy="canvas-save-state"]').textContent.trim();
+    const saveButton = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement =>
+      fixture.nativeElement.querySelector('[data-cy="canvas-save"]');
+    const refusal = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
+      fixture.nativeElement.querySelector('[data-cy="canvas-refusal"]');
+    const click = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): void => {
+      fixture.nativeElement.querySelector(`[data-cy="${cy}"]`).click();
+      fixture.detectChanges();
+    };
+    const fNodePositions = (fixture: ComponentFixture<IntegrationCanvasComponent>): unknown[] =>
+      fixture.debugElement.queryAll(By.directive(FNodeDirective)).map(element => element.injector.get(FNodeDirective).position());
+    /** Draws the Channel from Order check to Order store. */
+    const drawCheckToStore = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => drop(fixture, 'way-30', 'in-2');
+
+    it('draws a Channel dropped on a Flow, with its kind, marks the change and lets the sender lose its Draft badge', () => {
+      const fixture = openToDraw();
+      const positions = fNodePositions(fixture);
+      expect(shown(nodeNamed(fixture, 'Order check'), 'node-draft')).toBe('Draft');
+
+      drawCheckToStore(fixture);
+
+      expect(channelsShown(fixture)).toEqual(['Order check → in-2: Sync']);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['Unsaved changes', false]);
+      expect(shown(nodeNamed(fixture, 'Order check'), 'node-draft')).toBeUndefined();
+      // Drawing selects no Flow and moves none.
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+      expect(fNodePositions(fixture)).toEqual(positions);
+      expect(saveCanvas).not.toHaveBeenCalled();
+    });
+
+    it('draws nothing on a drop beside every Flow', () => {
+      const fixture = openToDraw();
+
+      drop(fixture, 'way-30');
+
+      expect([channelsShown(fixture), saveState(fixture), refusal(fixture)]).toEqual([[], '', null]);
+    });
+
+    it('asks before replacing a Source, and draws only after a yes', async () => {
+      const fixture = openToDraw();
+
+      answers = ['cancel'];
+      drop(fixture, 'way-30', 'in-4');
+      await settle(fixture);
+      expect(asked).toEqual([
+        {
+          title: 'Draw this Channel?',
+          message:
+            'Order audit receives from timer. Drawing this Channel replaces its Source by one that receives from Flows, and what that Source was set to is lost.',
+          choices: [
+            { value: 'cancel', label: 'Cancel', style: 'secondary' },
+            { value: 'draw', label: 'Draw the Channel', style: 'danger' },
+          ],
+        },
+      ]);
+      expect([channelsShown(fixture), saveState(fixture)]).toEqual([[], '']);
+
+      answers = ['draw'];
+      drop(fixture, 'way-30', 'in-4');
+      await settle(fixture);
+      expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order check → in-4: Sync'], 'Unsaved changes']);
+    });
+
+    it('shows why a Channel cannot be drawn until it is closed, and changes nothing', () => {
+      const fixture = openToDraw();
+
+      drop(fixture, 'way-30', 'in-6');
+
+      expect(refusal(fixture)!.getAttribute('role')).toBe('alert');
+      expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
+        'Create order is the Handler Flow of POST /orders: it receives from its Operation, not from Flows.',
+      );
+      expect([channelsShown(fixture), saveState(fixture), saveButton(fixture).disabled]).toEqual([[], '', true]);
+
+      click(fixture, 'canvas-refusal-close');
+      expect(refusal(fixture)).toBeNull();
+    });
+
+    it('drops the reason with the next edit and with a Refresh', async () => {
+      const fixture = openToDraw();
+      drop(fixture, 'way-30', 'in-6');
+
+      drawCheckToStore(fixture);
+      expect(refusal(fixture)).toBeNull();
+
+      drop(fixture, 'way-41', 'in-6');
+      expect(refusal(fixture)).not.toBeNull();
+      answers = ['discard'];
+      click(fixture, 'refresh');
+      await settle(fixture);
+      expect(refusal(fixture)).toBeNull();
+    });
+
+    it('refuses a Channel between two Flows of other Integrations, which this canvas would not show', () => {
+      const fixture = openToDraw([
+        flow(2, 'Order store', chain(2, [callFlowSource(20), callFlow(21, 'SINK', 9)])),
+        flow(8, 'Invoice intake', chain(8, [timer(80), callFlow(81, 'SINK', 2)]), { integrationId: 2 }),
+        flow(9, 'Invoice store', chain(9, [callFlowSource(90), fileSink(91)]), { integrationId: 2 }),
+      ]);
+
+      drop(fixture, 'way-81', 'in-9');
+
+      expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
+        'Both Flows belong to other Integrations, so this canvas would not show the Channel. Draw it on the canvas of an Integration either Flow belongs to.',
+      );
+      expect(fixture.componentInstance.flowsChanged()).toBe(false);
+    });
+
+    it('saves where the Flows stand and the changed Flows in one request, then reads everything again with nothing left unsaved', () => {
+      const fixture = openToDraw();
+      drawCheckToStore(fixture);
+      const reread = new Subject<HttpResponse<IFlow[]>>();
+      flowQuery.mockReturnValue(reread);
+
+      click(fixture, 'canvas-save');
+
+      expect(saveCanvas).toHaveBeenCalledTimes(1);
+      const [id, places, changedFlows] = saveCanvas.mock.calls[0];
+      expect([id, places.map((place: { id: number }) => place.id)]).toEqual([1, [2, 3, 4, 6]]);
+      expect(changedFlows.map((changed: ChangedFlow) => [changed.id, changed.draft])).toEqual([[3, false]]);
+      expect(changedFlows[0].steps.map(({ step: saved }: KeyedStep) => [saved.id, saved.componentType])).toEqual([
+        [30, 'timer'],
+        [undefined, 'flowlink'],
+      ]);
+      // Still saving while everything is read again; the drawn Channel stays and nothing shows as unsaved.
+      expect([saveState(fixture), fixture.componentInstance.unsaved()]).toEqual(['Saving…', false]);
+      expect(channelsShown(fixture)).toEqual(['Order check → in-2: Sync']);
+
+      reread.next(new HttpResponse({ body: drawFlows.map(other => (other.id === 3 ? savedCheck : other)) }));
+      reread.complete();
+      fixture.detectChanges();
+
+      expect(flowQuery).toHaveBeenCalledTimes(2);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect(fixture.componentInstance.channels().map(channel => channel.from)).toEqual(['way-31']);
+    });
+
+    it('keeps the drawn Channel when saving fails, and says why', () => {
+      const fixture = openToDraw();
+      drawCheckToStore(fixture);
+      saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Step 31 is gone.' } })));
+
+      click(fixture, 'canvas-save');
+
+      expect(fixture.nativeElement.querySelector('[data-cy="canvas-save-error"]').textContent.trim()).toBe(
+        'The changes could not be saved. Step 31 is gone.',
+      );
+      expect([channelsShown(fixture), saveState(fixture), saveButton(fixture).disabled]).toEqual([
+        ['Order check → in-2: Sync'],
+        'Unsaved changes',
+        false,
+      ]);
+      expect(flowQuery).toHaveBeenCalledTimes(1);
+    });
+
+    it('draws nothing while a save runs', () => {
+      const fixture = openToDraw();
+      fixture.debugElement
+        .query(By.directive(FDraggableDirective))
+        .injector.get(FDraggableDirective)
+        .fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-2', position: { x: 40, y: 300 } }]));
+      fixture.detectChanges();
+      saveCanvas.mockReturnValue(new Subject<void>());
+      click(fixture, 'canvas-save');
+
+      drawCheckToStore(fixture);
+
+      expect(channelsShown(fixture)).toEqual([]);
+      expect(nodeNamed(fixture, 'Order check').querySelector('[data-cy="way-out-connector"]')!.classList).toContain('f-connector-disabled');
+    });
+
+    it('asks before a Refresh drops drawn Channels, and reads again only after a yes, keeping moved Flows', async () => {
+      const fixture = openToDraw();
+      drawCheckToStore(fixture);
+
+      answers = ['stay'];
+      click(fixture, 'refresh');
+      await settle(fixture);
+      expect(asked).toEqual([refreshQuestion]);
+      expect([flowQuery.mock.calls.length, channelsShown(fixture)]).toEqual([1, ['Order check → in-2: Sync']]);
+
+      fixture.debugElement
+        .query(By.directive(FDraggableDirective))
+        .injector.get(FDraggableDirective)
+        .fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-2', position: { x: 40, y: 300 } }]));
+      answers = ['discard'];
+      click(fixture, 'refresh');
+      await settle(fixture);
+      expect([flowQuery.mock.calls.length, channelsShown(fixture), saveState(fixture)]).toEqual([2, [], 'Unsaved changes']);
+      expect(fixture.componentInstance.flowsChanged()).toBe(false);
+    });
+
+    it('asks before leaving with a drawn Channel, and saves it when asked to', async () => {
+      const fixture = openToDraw();
+      drawCheckToStore(fixture);
+      const unload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unload);
+      expect(unload.defaultPrevented).toBe(true);
+
+      answers = ['save'];
+      expect(await fixture.componentInstance.canDeactivate()).toBe(true);
+
+      expect((asked[0] as { title: string }).title).toBe('Unsaved changes');
+      expect(saveCanvas.mock.calls[0][2].map((changed: ChangedFlow) => changed.id)).toEqual([3]);
+    });
+
+    it('does not offer to move a Flow here while drawn Channels are unsaved, and says why', () => {
+      const fixture = openToDraw();
+      const moveHere = (): HTMLButtonElement => fixture.nativeElement.querySelector('[data-cy="canvas-move-flow-here"]');
+      expect([moveHere().disabled, moveHere().title]).toEqual([false, '']);
+
+      drawCheckToStore(fixture);
+
+      expect([moveHere().disabled, moveHere().title]).toEqual([
+        true,
+        'Save or discard the Channel and System changes first: moving a Flow here reads every Flow again.',
+      ]);
+    });
+
+    /**
+     * Order intake waits for the answer of Order store, Order check hands over to it, and Flows that receive in every
+     * other way: Async, as a Handler Flow, by Queue, by Topic, and a Flow the Flow designer can't edit.
+     */
+    const editFlows: IFlow[] = [
+      flow(1, 'Order intake', chain(1, [timer(10), callFlow(11, 'ACTION', 2), fileSink(12)])),
+      flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+      flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)])),
+      flow(5, 'Order mail', chain(5, [callFlowSource(50, 'async'), fileSink(51)])),
+      flow(6, 'Create order', chain(6, [callFlowSource(60), fileSink(61)])),
+      flow(7, 'Order queue', chain(7, [step(70, 'SOURCE', 'queue'), fileSink(71)])),
+      flow(8, 'Order audit', chain(8, [step(80, 'SOURCE', 'activemq', { uri: 'topic:orders' }), fileSink(81)])),
+      flow(9, 'Script lookup', chain(9, [callFlowSource(90), fileSink(91)]), { type: 'script' }),
+    ];
+    const channelPanel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
+      fixture.nativeElement.querySelector('[data-cy="channel-panel"]');
+    const flowPanel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
+      fixture.nativeElement.querySelector('[data-cy="flow-panel"]');
+    /** Clicks the label of the Channel from one Flow to another. */
+    const selectChannel = (fixture: ComponentFixture<IntegrationCanvasComponent>, from: string, to: string): void => {
+      all(fixture.nativeElement, '[data-cy="channel-label"]')
+        .find(label => label.getAttribute('aria-label')!.endsWith(` from ${from} to ${to}`))!
+        .click();
+      fixture.detectChanges();
+    };
+    const selectFlow = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLElement => {
+      nodeNamed(fixture, name).click();
+      fixture.detectChanges();
+      return flowPanel(fixture)!;
+    };
+    const selectedChannels = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      all(fixture.nativeElement, 'f-connection.integration-channel-selected').map(c => c.getAttribute('id')!);
+    const pressKey = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string, target: EventTarget = document): void => {
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+    };
+
+    describe("a Channel's side panel", () => {
+      it('opens on a click on its label with From, To and Kind, and marks the Channel', () => {
+        const fixture = openToDraw(editFlows);
+        expect(channelPanel(fixture)).toBeNull();
+
+        selectChannel(fixture, 'Order check', 'Order store');
+
+        const panel = channelPanel(fixture)!;
+        expect(['channel-from', 'channel-to', 'channel-kind-fact'].map(cy => shown(panel, cy))).toEqual([
+          'Order check',
+          'Order store',
+          'Sync',
+        ]);
+        expect([shown(panel, 'channel-waits'), shown(panel, 'channel-problem')]).toEqual([undefined, undefined]);
+        expect(shown(panel, 'channel-kind-hint')).toBe('The kind is set on the receiving Flow: select Order store to change it.');
+        expect(selectedChannels(fixture)).toEqual(['channel-31-2']);
+      });
+
+      it('says when the sender waits for the answer, names the way out, and shows a problem', () => {
+        const fixture = openToDraw([
+          ...editFlows,
+          routing(4, 'Order split', 'if', [[callFlow(42, 'SINK', 5), { rule: 'if', language: 'simple', expression: 'x' }], [fileSink(43)]]),
+        ]);
+
+        selectChannel(fixture, 'Order intake', 'Order store');
+        expect(shown(channelPanel(fixture)!, 'channel-waits')).toBe('The sending Flow waits for the answer and carries on with it.');
+
+        selectChannel(fixture, 'Order split', 'Order mail');
+        expect([shown(channelPanel(fixture)!, 'channel-from'), shown(channelPanel(fixture)!, 'channel-problem')]).toEqual([
+          'Order split, way out if',
+          'Order split sends Sync messages, but Order mail receives Async messages.',
+        ]);
+      });
+
+      it('opens on a click on its line, and only for one Channel at a time', () => {
+        const fixture = openToDraw(editFlows);
+        const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+        const emit = (connectionIds: string[]): void => {
+          draggable.fSelectionChange.emit(new FSelectionChangeEvent([], [], connectionIds));
+          fixture.detectChanges();
+        };
+
+        emit(['channel-11-2', 'channel-31-2']);
+        expect(channelPanel(fixture)).toBeNull();
+
+        emit(['channel-31-2']);
+        expect(shown(channelPanel(fixture)!, 'channel-from')).toBe('Order check');
+
+        // A click beside every Channel leaves the panel open, as it leaves a Flow's.
+        emit([]);
+        expect(selectedChannels(fixture)).toEqual(['channel-31-2']);
+      });
+
+      it("replaces a Flow's side panel, and the other way round", () => {
+        const fixture = openToDraw(editFlows);
+        selectFlow(fixture, 'Order mail');
+
+        selectChannel(fixture, 'Order check', 'Order store');
+        expect([flowPanel(fixture), channelPanel(fixture)]).toEqual([null, expect.anything()]);
+
+        selectFlow(fixture, 'Order mail');
+        expect([channelPanel(fixture), selectedChannels(fixture)]).toEqual([null, []]);
+        expect(shown(flowPanel(fixture)!, 'panel-name')).toBe('Order mail');
+      });
+
+      it('closes with its close button and with Escape', () => {
+        const fixture = openToDraw(editFlows);
+        selectChannel(fixture, 'Order check', 'Order store');
+        click(fixture, 'channel-panel-close');
+        expect(channelPanel(fixture)).toBeNull();
+
+        selectChannel(fixture, 'Order check', 'Order store');
+        pressKey(fixture, 'Escape');
+        expect([channelPanel(fixture), selectedChannels(fixture)]).toEqual([null, []]);
+      });
+
+      it('deletes the Channel, marks the change, makes the sender a Draft, and Save sends it without the hand-over', () => {
+        const fixture = openToDraw(editFlows);
+        const positions = fNodePositions(fixture);
+        selectChannel(fixture, 'Order check', 'Order store');
+
+        click(fixture, 'channel-delete');
+
+        expect(channelsShown(fixture)).toEqual(['Order intake → in-2: Sync']);
+        expect([channelPanel(fixture), saveState(fixture), refusal(fixture)]).toEqual([null, 'Unsaved changes', null]);
+        expect(shown(nodeNamed(fixture, 'Order check'), 'node-draft')).toBe('Draft');
+        expect(fNodePositions(fixture)).toEqual(positions);
+
+        click(fixture, 'canvas-save');
+        const changedFlows: ChangedFlow[] = saveCanvas.mock.calls[0][2];
+        expect(changedFlows.map(({ id, draft, deletedStepIds }) => [id, draft, deletedStepIds])).toEqual([[3, true, [31]]]);
+      });
+
+      it('shows why a Channel the model keeps cannot be deleted, and keeps it', () => {
+        const fixture = openToDraw(editFlows);
+        selectChannel(fixture, 'Order intake', 'Order store');
+
+        click(fixture, 'channel-delete');
+
+        expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
+          'Order intake waits for the answer of Order store and goes on with it, so that Step is deleted in the Flow editor.',
+        );
+        expect([channelsShown(fixture).length, saveState(fixture), selectedChannels(fixture)]).toEqual([2, '', ['channel-11-2']]);
+      });
+
+      it('asks before deleting a Channel to a Topic another Flow listens to, keeps it on Cancel and deletes it after a yes', async () => {
+        const fixture = openToDraw([
+          ...editFlows,
+          flow(4, 'Order publisher', chain(4, [timer(40), step(41, 'SINK', 'activemq', { uri: 'topic:orders', connectionId: 1 })])),
+          flow(10, 'Order report', chain(10, [step(100, 'SOURCE', 'activemq', { uri: 'topic:orders', connectionId: 1 }), fileSink(101)])),
+        ]);
+        selectChannel(fixture, 'Order publisher', 'Order audit');
+
+        answers = ['cancel'];
+        click(fixture, 'channel-delete');
+        await settle(fixture);
+        expect(asked).toEqual([
+          {
+            title: 'Delete this Channel?',
+            message:
+              'Deleting this Channel takes away the Step of Order publisher that sends to Topic orders, so Order report, which listens to it too, stops receiving those messages as well.',
+            choices: [
+              { value: 'cancel', label: 'Cancel', style: 'secondary' },
+              { value: 'delete', label: 'Delete the Channel', style: 'danger' },
+            ],
+          },
+        ]);
+        expect([channelsShown(fixture).length, saveState(fixture), selectedChannels(fixture)]).toEqual([4, '', ['channel-41-8']]);
+
+        answers = ['delete'];
+        click(fixture, 'channel-delete');
+        await settle(fixture);
+        expect(channelsShown(fixture)).toEqual(['Order intake → in-2: Sync', 'Order check → in-2: Sync']);
+        expect([channelPanel(fixture), saveState(fixture), refusal(fixture)]).toEqual([null, 'Unsaved changes', null]);
+      });
+
+      it('deletes with the Delete key, but not while typing', () => {
+        const fixture = openToDraw(editFlows);
+        const input = document.body.appendChild(document.createElement('input'));
+        try {
+          pressKey(fixture, 'Delete');
+          expect(channelsShown(fixture).length).toBe(2);
+
+          selectChannel(fixture, 'Order check', 'Order store');
+          pressKey(fixture, 'Delete', input);
+          expect(channelsShown(fixture).length).toBe(2);
+
+          pressKey(fixture, 'Delete');
+          expect(channelsShown(fixture)).toEqual(['Order intake → in-2: Sync']);
+        } finally {
+          input.remove();
+        }
+      });
+
+      it('can not delete while a save runs', () => {
+        const fixture = openToDraw(editFlows);
+        fixture.componentInstance.onMoveNodes(new FMoveNodesEvent([{ id: 'flow-2', position: { x: 40, y: 300 } }]));
+        fixture.detectChanges();
+        saveCanvas.mockReturnValue(new Subject<void>());
+        click(fixture, 'canvas-save');
+        selectChannel(fixture, 'Order check', 'Order store');
+
+        expect(channelPanel(fixture)!.querySelector<HTMLButtonElement>('[data-cy="channel-delete"]')!.disabled).toBe(true);
+        pressKey(fixture, 'Delete');
+        expect(channelsShown(fixture).length).toBe(2);
+      });
+
+      it('asks before a Refresh drops a deleted Channel', async () => {
+        const fixture = openToDraw(editFlows);
+        selectChannel(fixture, 'Order check', 'Order store');
+        click(fixture, 'channel-delete');
+
+        answers = ['stay'];
+        click(fixture, 'refresh');
+        await settle(fixture);
+
+        expect(asked).toEqual([refreshQuestion]);
+        expect(channelsShown(fixture).length).toBe(1);
+      });
+    });
+
+    describe('the Channel kind a Flow receives', () => {
+      /** The Receives fact of a Flow's side panel: each kind button with whether it is pressed; undefined without the fact. */
+      const receives = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): (string | boolean)[][] | undefined => {
+        const fact = selectFlow(fixture, name).querySelector<HTMLElement>('[data-cy="panel-receives"]');
+        return fact
+          ? all(fact, '[role="group"] button').map(button => [
+              button.getAttribute('data-cy')!,
+              button.getAttribute('aria-pressed') === 'true',
+            ])
+          : undefined;
+      };
+      const choose = (
+        fixture: ComponentFixture<IntegrationCanvasComponent>,
+        name: string,
+        kind: 'sync' | 'async' | 'queue' | 'topic',
+      ): void => {
+        selectFlow(fixture, name);
+        click(fixture, `panel-receives-${kind}`);
+      };
+      /** Each kind button of the selected Flow's panel as [kind, disabled, title, what a screen reader is told about it]. */
+      const kindButtons = (fixture: ComponentFixture<IntegrationCanvasComponent>): (string | boolean | undefined)[][] =>
+        all(flowPanel(fixture)!, '[data-cy="panel-receives"] [role="group"] button').map(button => [
+          button.textContent!.trim(),
+          (button as HTMLButtonElement).disabled,
+          button.title || undefined,
+          fixture.nativeElement.querySelector(`#${button.getAttribute('aria-describedby')}`)?.textContent.trim(),
+        ]);
+      const broker: IConnection = { id: 9, name: 'Broker', type: 'ActiveMQ' };
+      const second: IConnection = { id: 12, name: 'Second broker', type: 'activemq' };
+
+      it('shows the kind of a Sync, Async, Queue or Topic receiver to choose, and none otherwise', () => {
+        const fixture = openToDraw(editFlows);
+
+        expect(receives(fixture, 'Order store')).toEqual([
+          ['panel-receives-sync', true],
+          ['panel-receives-async', false],
+          ['panel-receives-queue', false],
+          ['panel-receives-topic', false],
+        ]);
+        expect(receives(fixture, 'Order mail')).toEqual([
+          ['panel-receives-sync', false],
+          ['panel-receives-async', true],
+          ['panel-receives-queue', false],
+          ['panel-receives-topic', false],
+        ]);
+        expect(receives(fixture, 'Order queue')).toEqual([
+          ['panel-receives-sync', false],
+          ['panel-receives-async', false],
+          ['panel-receives-queue', true],
+          ['panel-receives-topic', false],
+        ]);
+        expect(receives(fixture, 'Order audit')).toEqual([
+          ['panel-receives-sync', false],
+          ['panel-receives-async', false],
+          ['panel-receives-queue', false],
+          ['panel-receives-topic', true],
+        ]);
+        // A Flow whose Source takes no messages from Flows, and a Handler Flow, which receives from its Operation.
+        expect([receives(fixture, 'Order check'), receives(fixture, 'Create order')]).toEqual([undefined, undefined]);
+      });
+
+      it('disables Queue and Topic with their reason while no Connection is to a Broker', () => {
+        const fixture = openToDraw(editFlows, { connections: [{ id: 13, name: 'Orders database', type: 'JDBC' }] });
+        selectFlow(fixture, 'Order store');
+
+        const noBroker = 'Queue and Topic need a Connection to a Broker. Add one under Connections.';
+        expect(kindButtons(fixture)).toEqual([
+          ['Sync', false, undefined, undefined],
+          ['Async', false, undefined, undefined],
+          ['Queue', true, noBroker, noBroker],
+          ['Topic', true, noBroker, noBroker],
+        ]);
+      });
+
+      it.each([
+        ['an ActiveMQ', broker],
+        ['an Artemis', { id: 14, name: 'Artemis broker', type: 'Artemis' }],
+      ])('offers Queue and Topic once %s Connection exists', (_kind, connection) => {
+        const fixture = openToDraw(editFlows, { connections: [connection] });
+        selectFlow(fixture, 'Order store');
+
+        expect(kindButtons(fixture).slice(2)).toEqual([
+          ['Queue', false, undefined, undefined],
+          ['Topic', false, undefined, undefined],
+        ]);
+      });
+
+      it('asks before changing the kind while other Flows send to it, naming them, and changes nothing on Cancel', async () => {
+        const fixture = openToDraw(editFlows);
+
+        answers = ['cancel'];
+        choose(fixture, 'Order store', 'async');
+        await settle(fixture);
+
+        expect(asked).toEqual([
+          {
+            title: 'Change the Channel kind?',
+            message:
+              'Every Channel into Order store has the same kind. Making it Async also changes how Order intake and Order check send to it.',
+            choices: [
+              { value: 'cancel', label: 'Cancel', style: 'secondary' },
+              { value: 'change', label: 'Change to Async', style: 'primary' },
+            ],
+          },
+        ]);
+        expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order intake → in-2: Sync', 'Order check → in-2: Sync'], '']);
+        expect(receives(fixture, 'Order store')).toEqual([
+          ['panel-receives-sync', true],
+          ['panel-receives-async', false],
+          ['panel-receives-queue', false],
+          ['panel-receives-topic', false],
+        ]);
+      });
+
+      it('changes every Channel into the Flow after a yes, keeping the cards where they stand', async () => {
+        const fixture = openToDraw(editFlows);
+        const positions = fNodePositions(fixture);
+
+        answers = ['change'];
+        choose(fixture, 'Order store', 'async');
+        await settle(fixture);
+
+        expect([channelsShown(fixture), saveState(fixture)]).toEqual([
+          ['Order intake → in-2: Async', 'Order check → in-2: Async'],
+          'Unsaved changes',
+        ]);
+        expect(fNodePositions(fixture)).toEqual(positions);
+        expect(shown(flowPanel(fixture)!, 'panel-receives')).toBeDefined();
+        expect(flowPanel(fixture)!.querySelector('[data-cy="panel-receives-async"]')!.getAttribute('aria-pressed')).toBe('true');
+      });
+
+      it('changes the kind of a Flow nothing sends to without asking, and does nothing for the kind it already has', () => {
+        const fixture = openToDraw(editFlows);
+
+        choose(fixture, 'Order mail', 'async');
+        expect([asked, saveState(fixture)]).toEqual([[], '']);
+
+        choose(fixture, 'Order mail', 'sync');
+        expect([asked, saveState(fixture)]).toEqual([[], 'Unsaved changes']);
+        expect(flowPanel(fixture)!.querySelector('[data-cy="panel-receives-sync"]')!.getAttribute('aria-pressed')).toBe('true');
+      });
+
+      it('shows why the kind cannot be changed, and changes nothing', () => {
+        const fixture = openToDraw(editFlows);
+
+        choose(fixture, 'Script lookup', 'async');
+
+        expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
+          "The Channel kind of Script lookup can't be changed: Script lookup is not a Visual Flow, so it is changed in its own editor.",
+        );
+        expect(saveState(fixture)).toBe('');
+      });
+
+      describe('Queue', () => {
+        /** Order check sends to Order store, and so does Order remote, of another Integration; nothing waits for an answer. */
+        const queueFlows: IFlow[] = [
+          flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+          flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)])),
+          flow(4, 'Order remote', chain(4, [timer(40), callFlow(41, 'SINK', 2)]), { integrationId: 2 }),
+        ];
+        const savedSteps = (fixture: ComponentFixture<IntegrationCanvasComponent>) => {
+          click(fixture, 'canvas-save');
+          return (saveCanvas.mock.calls[0][2] as ChangedFlow[]).map(changed => [
+            changed.id,
+            changed.steps.map(({ step: saved }) => [saved.id, saved.componentType, saved.connectionId]),
+          ]);
+        };
+
+        it('asks with the Connections to a Broker to pick from, naming every sender, and saves the Flows on the one picked', async () => {
+          const fixture = openToDraw(queueFlows, { connections: [broker, second, { id: 13, name: 'Orders database', type: 'JDBC' }] });
+
+          answers = [12];
+          choose(fixture, 'Order store', 'queue');
+          await settle(fixture);
+
+          expect(asked).toEqual([
+            {
+              message:
+                'Every Channel into Order store has the same kind. Making it Queue also changes how Order check and Order remote send to it. Choose the Connection to the Broker its queue is on.',
+              kind: 'Queue',
+              connections: [broker, second],
+              connectionId: undefined,
+            },
+          ]);
+          expect([channelsShown(fixture), saveState(fixture)]).toEqual([
+            ['Order check → in-2: Queue', 'Order remote → in-2: Queue'],
+            'Unsaved changes',
+          ]);
+          expect(savedSteps(fixture)).toEqual([
+            [
+              2,
+              [
+                [20, 'queue', 12],
+                [21, 'file', undefined],
+              ],
+            ],
+            [
+              3,
+              [
+                [30, 'timer', undefined],
+                [31, 'queue', 12],
+              ],
+            ],
+            [
+              4,
+              [
+                [40, 'timer', undefined],
+                [41, 'queue', 12],
+              ],
+            ],
+          ]);
+        });
+
+        it('changes nothing when the Connection dialog is closed', async () => {
+          const fixture = openToDraw(queueFlows, { connections: [broker, second] });
+
+          choose(fixture, 'Order store', 'queue');
+          await settle(fixture);
+
+          expect(asked.length).toBe(1);
+          expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order check → in-2: Sync', 'Order remote → in-2: Sync'], '']);
+        });
+
+        it('uses the one Connection to a Broker without asking when nothing sends to the Flow, and goes back to Sync', () => {
+          const fixture = openToDraw(editFlows, { connections: [broker] });
+
+          choose(fixture, 'Order mail', 'queue');
+          expect([asked, saveState(fixture)]).toEqual([[], 'Unsaved changes']);
+          expect(flowPanel(fixture)!.querySelector('[data-cy="panel-receives-queue"]')!.getAttribute('aria-pressed')).toBe('true');
+
+          choose(fixture, 'Order mail', 'sync');
+          expect(asked).toEqual([]);
+          expect(flowPanel(fixture)!.querySelector('[data-cy="panel-receives-sync"]')!.getAttribute('aria-pressed')).toBe('true');
+        });
+
+        it('shows why a Flow can not receive Queue messages while a sender waits for its answer', () => {
+          const fixture = openToDraw(editFlows, { connections: [broker] });
+
+          choose(fixture, 'Order store', 'queue');
+
+          expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
+            "Order store can't receive Queue messages while Order intake waits for its answer: on the canvas a Flow waits for an answer over Sync or Async only.",
+          );
+          expect([asked, saveState(fixture)]).toEqual([[], '']);
+        });
+      });
+
+      describe('Topic', () => {
+        /**
+         * Order check sends to Order store, and so does Order remote, of another Integration; Order audit listens to
+         * Topic orders, which Order publisher sends to.
+         */
+        const topicFlows: IFlow[] = [
+          flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+          flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)])),
+          flow(4, 'Order remote', chain(4, [timer(40), callFlow(41, 'SINK', 2)]), { integrationId: 2 }),
+          flow(
+            5,
+            'Order publisher',
+            chain(5, [
+              timer(50),
+              step(51, 'SINK', 'activemq', { uri: 'topic:orders', options: 'exchangePattern=InOnly', connectionId: 9 }),
+            ]),
+          ),
+          flow(8, 'Order audit', chain(8, [step(80, 'SOURCE', 'activemq', { uri: 'topic:orders', connectionId: 9 }), fileSink(81)])),
+        ];
+        const nameAsked = (title: string, name = ''): Record<string, unknown> => ({ title, name, suggestions: ['orders'] });
+        const confirmAsked = (title: string, message: string, label: string): Record<string, unknown> => ({
+          title,
+          message,
+          choices: [
+            { value: 'cancel', label: 'Cancel', style: 'secondary' },
+            { value: 'change', label, style: 'primary' },
+          ],
+        });
+        const savedSteps = (fixture: ComponentFixture<IntegrationCanvasComponent>) => {
+          click(fixture, 'canvas-save');
+          return (saveCanvas.mock.calls[0][2] as ChangedFlow[]).map(changed => [
+            changed.id,
+            changed.steps.map(({ step: saved }) => [saved.id, saved.componentType, saved.uri, saved.options, saved.connectionId]),
+          ]);
+        };
+        const pressed = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
+          flowPanel(fixture)!.querySelector('[data-cy="panel-receives"] [aria-pressed="true"]')?.textContent?.trim();
+
+        it('shows the Topic a receiver listens to, with Rename', () => {
+          const fixture = openToDraw(topicFlows, { connections: [broker] });
+          const panel = selectFlow(fixture, 'Order audit');
+
+          expect([shown(panel, 'panel-topic'), panel.querySelector('[data-cy="panel-topic"] code')?.textContent]).toEqual([
+            'Topic orders',
+            'orders',
+          ]);
+          expect(shown(panel, 'panel-topic-rename')).toBe('Rename Topic');
+          expect(shown(selectFlow(fixture, 'Order store'), 'panel-topic-rename')).toBeUndefined();
+        });
+
+        it('asks for the Topic name, then before changing how every sender sends, and saves the Flows on that Topic', async () => {
+          const fixture = openToDraw(topicFlows, { connections: [broker] });
+
+          answers = ['invoices', 'change'];
+          choose(fixture, 'Order store', 'topic');
+          await settle(fixture);
+
+          expect(asked).toEqual([
+            nameAsked('Listen to a Topic'),
+            confirmAsked(
+              'Change the Channel kind?',
+              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check and Order remote send to it.',
+              'Change to Topic',
+            ),
+          ]);
+          expect(channelsShown(fixture).filter(channel => channel.includes('in-2'))).toEqual([
+            'Order check → in-2: Topic: invoices',
+            'Order remote → in-2: Topic: invoices',
+          ]);
+          expect([pressed(fixture), shown(flowPanel(fixture)!, 'panel-topic')]).toEqual(['Topic', 'Topic invoices']);
+          expect(savedSteps(fixture)).toEqual([
+            [
+              2,
+              [
+                [20, 'activemq', 'topic:invoices', undefined, 9],
+                [21, 'file', 'out', undefined, undefined],
+              ],
+            ],
+            [
+              3,
+              [
+                [30, 'timer', 'tick', undefined, undefined],
+                [31, 'activemq', 'topic:invoices', 'exchangePattern=InOnly', 9],
+              ],
+            ],
+            [
+              4,
+              [
+                [40, 'timer', 'tick', undefined, undefined],
+                [41, 'activemq', 'topic:invoices', 'exchangePattern=InOnly', 9],
+              ],
+            ],
+          ]);
+        });
+
+        it('asks which Connection to a Broker the Topic is on when there are several', async () => {
+          const fixture = openToDraw(topicFlows, { connections: [broker, second] });
+
+          answers = ['invoices', 12];
+          choose(fixture, 'Order store', 'topic');
+          await settle(fixture);
+
+          expect(asked[1]).toEqual({
+            message:
+              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check and Order remote send to it. Choose the Connection to the Broker its Topic is on.',
+            kind: 'Topic',
+            connections: [broker, second],
+            connectionId: undefined,
+          });
+          expect(savedSteps(fixture)[0]).toEqual([
+            2,
+            [
+              [20, 'activemq', 'topic:invoices', undefined, 12],
+              [21, 'file', 'out', undefined, undefined],
+            ],
+          ]);
+        });
+
+        it('names the Flows that listen or send to a Topic the receiver joins', async () => {
+          const fixture = openToDraw(topicFlows, { connections: [broker] });
+
+          answers = ['orders', 'change'];
+          choose(fixture, 'Order store', 'topic');
+          await settle(fixture);
+
+          expect(asked[1]).toEqual(
+            confirmAsked(
+              'Change the Channel kind?',
+              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check and Order remote send to it. Order audit listens to Topic orders too, so it also receives every message Order check and Order remote send there. Order publisher already sends to Topic orders, so Order store receives its messages too.',
+              'Change to Topic',
+            ),
+          );
+          expect(channelsShown(fixture).filter(channel => channel.includes('in-2'))).toEqual([
+            'Order check → in-2: Topic: orders',
+            'Order publisher → in-2: Topic: orders',
+            'Order remote → in-2: Topic: orders',
+          ]);
+        });
+
+        it('renames the Topic, with its senders after a yes', async () => {
+          const fixture = openToDraw(topicFlows, { connections: [broker] });
+          selectFlow(fixture, 'Order audit');
+
+          answers = ['invoices', 'change'];
+          click(fixture, 'panel-topic-rename');
+          await settle(fixture);
+
+          expect(asked).toEqual([
+            nameAsked('Rename the Topic', 'orders'),
+            confirmAsked(
+              'Rename the Topic?',
+              'Order audit is the only Flow that listens to Topic orders, so Order publisher moves to Topic invoices with it.',
+              'Rename',
+            ),
+          ]);
+          expect(channelsShown(fixture).filter(channel => channel.includes('in-8'))).toEqual(['Order publisher → in-8: Topic: invoices']);
+          expect([pressed(fixture), shown(flowPanel(fixture)!, 'panel-topic')]).toEqual(['Topic', 'Topic invoices']);
+        });
+
+        it('switches a Topic receiver to Sync after a yes, naming its senders', async () => {
+          const fixture = openToDraw(topicFlows, { connections: [broker] });
+
+          answers = ['change'];
+          choose(fixture, 'Order audit', 'sync');
+          await settle(fixture);
+
+          expect(asked).toEqual([
+            confirmAsked(
+              'Change the Channel kind?',
+              'Every Channel into Order audit has the same kind. Making it Sync also changes how Order publisher sends to it.',
+              'Change to Sync',
+            ),
+          ]);
+          expect(channelsShown(fixture).filter(channel => channel.includes('in-8'))).toEqual(['Order publisher → in-8: Sync']);
+          expect([pressed(fixture), shown(flowPanel(fixture)!, 'panel-topic')]).toEqual(['Sync', undefined]);
+        });
+
+        it('changes nothing when the Topic name dialog is closed', async () => {
+          const fixture = openToDraw(topicFlows, { connections: [broker] });
+
+          choose(fixture, 'Order store', 'topic');
+          await settle(fixture);
+
+          expect(asked).toEqual([nameAsked('Listen to a Topic')]);
+          expect([saveState(fixture), pressed(fixture)]).toEqual(['', 'Sync']);
+        });
+      });
+    });
+
+    describe('Restart to apply', () => {
+      /** Order intake, Order store and Order check run; every other Flow is stopped. */
+      const running = (id: number): Observable<string> => of([1, 2, 3].includes(id) ? 'started' : 'stopped');
+      const marked = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+        all(fixture.nativeElement, '[data-cy="node-restart"]').map(badge =>
+          shown(badge.closest('[data-cy="integration-node"]')!, 'node-name')!,
+        );
+      /** Deletes the Channel from Order check to Order store, moves Order store and saves both. */
+      const deleteMoveAndSave = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+        selectChannel(fixture, 'Order check', 'Order store');
+        click(fixture, 'channel-delete');
+        fixture.componentInstance.onMoveNodes(new FMoveNodesEvent([{ id: 'flow-2', position: { x: 40, y: 300 } }]));
+        click(fixture, 'canvas-save');
+      };
+
+      it('marks a running Flow the save changed, on its card and in its side panel, and not a running Flow that only moved', () => {
+        const fixture = openToDraw(editFlows, { status: running });
+
+        deleteMoveAndSave(fixture);
+
+        expect(marked(fixture)).toEqual(['Order check']);
+        const badge = nodeNamed(fixture, 'Order check').querySelector<HTMLElement>('[data-cy="node-restart"]')!;
+        expect([badge.textContent!.trim(), badge.title]).toEqual([
+          'Restart to apply',
+          'This Flow changed while it was running. Stop and start it to apply the change.',
+        ]);
+        expect(shown(selectFlow(fixture, 'Order check'), 'panel-restart')).toBe('Restart to apply');
+        expect(shown(selectFlow(fixture, 'Order store'), 'panel-restart')).toBeUndefined();
+      });
+
+      it('marks no changed Flow that is stopped', () => {
+        const fixture = openToDraw(editFlows);
+
+        deleteMoveAndSave(fixture);
+
+        expect(saveCanvas).toHaveBeenCalledTimes(1);
+        expect(marked(fixture)).toEqual([]);
+      });
+
+      it('stays on Refresh, and goes once the Flow is stopped from its side panel', () => {
+        const fixture = openToDraw(editFlows, { status: running });
+        deleteMoveAndSave(fixture);
+
+        click(fixture, 'refresh');
+        expect(marked(fixture)).toEqual(['Order check']);
+
+        selectFlow(fixture, 'Order check');
+        flowPanel(fixture)!.querySelector<HTMLButtonElement>('[data-cy="panel-controls"] button[aria-label="Stop"]')!.click();
+        fixture.detectChanges();
+        expect(marked(fixture)).toEqual([]);
+        expect(shown(flowPanel(fixture)!, 'panel-restart')).toBeUndefined();
+      });
+
+      it('goes once the Flow status read every 10 seconds says it stopped', () => {
+        jest.useFakeTimers();
+        try {
+          const fixture = openToDraw(editFlows, { status: running });
+          deleteMoveAndSave(fixture);
+
+          getFlowStatus.mockImplementation((id: number) => of(new HttpResponse({ body: id === 3 ? 'stopped' : 'started' })));
+          jest.advanceTimersByTime(10000);
+          fixture.detectChanges();
+
+          expect(marked(fixture)).toEqual([]);
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+    });
+
+    describe('Camel route Flows', () => {
+      /**
+       * Order route receives Sync messages and sends Sync ones to Order store and Order mail, which receives Async ones;
+       * Queue route receives on its queue without a Connection, Timer route receives nothing, and Order forward sends to
+       * Order route.
+       */
+      const routeFlows: IFlow[] = [
+        flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+        flow(3, 'Order check', chain(3, [timer(30)])),
+        flow(5, 'Order mail', chain(5, [callFlowSource(50, 'async'), fileSink(51)])),
+        flow(6, 'Order forward', chain(6, [timer(60), callFlow(61, 'SINK', 8)])),
+        flow(8, 'Order route', [step(80, 'ROUTE', '', { routeId: 100 })], { type: 'route' }),
+        flow(9, 'Queue route', [step(90, 'ROUTE', '', { routeId: 101 })], { type: 'route' }),
+        flow(10, 'Timer route', [step(100, 'ROUTE', '', { routeId: 102 })], { type: 'route' }),
+      ];
+      const routes: IRoute[] = [
+        { id: 100, name: 'Route1', type: 'xml', content: '<route><from uri="sync:8"/><to uri="sync:2"/><to uri="sync:5"/></route>' },
+        { id: 101, name: 'Route2', type: 'xml', content: '<route><from uri="activemq:9"/></route>' },
+        { id: 102, name: 'Route3', type: 'xml', content: '<route><from uri="timer:tick"/></route>' },
+      ];
+      const openRoutes = (options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> =>
+        openToDraw(routeFlows, { routes: of(routes), ...options });
+      let writeText: jest.Mock;
+
+      beforeEach(() => {
+        writeText = jest.fn(() => Promise.resolve());
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      });
+
+      afterEach(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+      });
+
+      it('flags a Channel the route does not match with the Endpoint to use and a Copy button, in the warnings and the Channel panel', async () => {
+        const fixture = openRoutes();
+        const warning = fixture.nativeElement.querySelector('[data-cy="warning-problem"]') as HTMLElement;
+
+        expect([shown(warning, 'warning-text'), shown(warning, 'endpoint'), shown(warning, 'endpoint-copy')]).toEqual([
+          'Order route sends Sync messages, but Order mail receives Async messages.',
+          '<to uri="async:5?size=10000"/>',
+          'Copy',
+        ]);
+
+        warning.querySelector<HTMLElement>('[data-cy="endpoint-copy"]')!.click();
+        await settle(fixture);
+        expect(writeText).toHaveBeenCalledWith('<to uri="async:5?size=10000"/>');
+        expect(shown(warning, 'endpoint-copy')).toBe('Copied');
+
+        selectChannel(fixture, 'Order route', 'Order mail');
+        const endpoint = channelPanel(fixture)!.querySelector('[data-cy="channel-endpoint"]') as HTMLElement;
+        expect([shown(endpoint, 'endpoint'), endpoint.querySelector('[data-cy="endpoint-copy"]')!.getAttribute('aria-label')]).toEqual([
+          '<to uri="async:5?size=10000"/>',
+          'Copy <to uri="async:5?size=10000"/>',
+        ]);
+        expect(shown(channelPanel(fixture)!, 'channel-problem')).toBe(
+          'Order route sends Sync messages, but Order mail receives Async messages.',
+        );
+      });
+
+      it('refuses a Channel drawn from a route with the <to> to add, which can be copied', async () => {
+        const fixture = openRoutes();
+
+        drop(fixture, 'way-80', 'in-5');
+
+        expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
+          'Order route is a Camel route Flow, so where it sends to is changed in its editor. To send to Order mail, add this <to> to it:',
+        );
+        expect(shown(refusal(fixture)!, 'endpoint')).toBe('<to uri="async:5?size=10000"/>');
+        refusal(fixture)!.querySelector<HTMLElement>('[data-cy="endpoint-copy"]')!.click();
+        await settle(fixture);
+        expect(writeText).toHaveBeenCalledWith('<to uri="async:5?size=10000"/>');
+        expect(fixture.componentInstance.flowsChanged()).toBe(false);
+      });
+
+      it('draws from a Visual Flow into a route in the kind the route receives', () => {
+        const fixture = openRoutes();
+
+        drop(fixture, 'way-30', 'in-8');
+
+        expect(channelsShown(fixture)).toContain('Order check → in-8: Sync');
+        expect(fixture.componentInstance.warnings().map(warning => warning.text)).toEqual([
+          'Order route sends Sync messages, but Order mail receives Async messages.',
+        ]);
+      });
+
+      it('asks which Connection to a Broker a route receives on when its Route Step names none, and draws over the one picked', async () => {
+        const fixture = openRoutes({
+          connections: [
+            { id: 9, name: 'Broker', type: 'ActiveMQ' },
+            { id: 12, name: 'Second broker', type: 'activemq' },
+          ],
+        });
+
+        answers = [12];
+        drop(fixture, 'way-30', 'in-9');
+        await settle(fixture);
+
+        expect(asked).toEqual([
+          expect.objectContaining({
+            title: 'Draw this Channel?',
+            confirmLabel: 'Draw the Channel',
+            message:
+              'Queue route is a Camel route Flow that receives Queue messages, and its Route Step names no Connection to a Broker. Choose the Connection to the Broker its queue is on.',
+          }),
+        ]);
+        expect(channelsShown(fixture)).toContain('Order check → in-9: Queue');
+        click(fixture, 'canvas-save');
+        const saved = (saveCanvas.mock.calls[0][2] as ChangedFlow[]).find(changed => changed.id === 3)!;
+        expect(saved.steps.map(({ step: held }) => [held.componentType, held.connectionId])).toEqual([
+          ['timer', undefined],
+          ['queue', 12],
+        ]);
+      });
+
+      it('refuses a Channel into a route that receives nothing with the <from> to add', () => {
+        const fixture = openRoutes();
+
+        drop(fixture, 'way-30', 'in-10');
+
+        expect([shown(refusal(fixture)!, 'canvas-refusal-reason'), shown(refusal(fixture)!, 'endpoint')]).toEqual([
+          'Timer route receives nothing from other Flows. Add this <from> to it in its editor first, then draw the Channel again.',
+          '<from uri="sync:10"/>',
+        ]);
+      });
+
+      it('disables Delete for a Channel a route sends, saying what to remove from the route', () => {
+        const fixture = openRoutes();
+
+        selectChannel(fixture, 'Order route', 'Order store');
+
+        const button = channelPanel(fixture)!.querySelector<HTMLButtonElement>('[data-cy="channel-delete"]')!;
+        expect([button.disabled, shown(channelPanel(fixture)!, 'channel-delete-reason')]).toEqual([
+          true,
+          'Can\'t delete: Remove <to uri="sync:2"/> from Order route in its editor.',
+        ]);
+        expect(fixture.nativeElement.querySelector(`#${button.getAttribute('aria-describedby')}`).textContent.trim()).toBe(
+          'Can\'t delete: Remove <to uri="sync:2"/> from Order route in its editor.',
+        );
+        expect(shown(channelPanel(fixture)!, 'channel-kind-hint')).toBe(
+          'The kind is set on the receiving Flow: select Order store to change it.',
+        );
+
+        pressKey(fixture, 'Delete');
+        expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe('Remove <to uri="sync:2"/> from Order route in its editor.');
+        expect(fixture.componentInstance.flowsChanged()).toBe(false);
+      });
+
+      it('says a route sets the kind of a Channel into it in its own editor, and deletes the Channel as any other', () => {
+        const fixture = openRoutes();
+
+        selectChannel(fixture, 'Order forward', 'Order route');
+
+        expect(shown(channelPanel(fixture)!, 'channel-kind-hint')).toBe(
+          'The kind is set on the receiving Flow: Order route is a Camel route, which sets it in its own editor.',
+        );
+        expect(shown(channelPanel(fixture)!, 'channel-delete-reason')).toBeUndefined();
+        click(fixture, 'channel-delete');
+        expect(channelsShown(fixture)).not.toContain('Order forward → in-8: Sync');
+        expect(saveState(fixture)).toBe('Unsaved changes');
+      });
+
+      it('shows what a route receives, read-only, in its Flow panel', () => {
+        const fixture = openRoutes();
+        const receivesOf = (name: string): (string | undefined)[] => {
+          const panel = selectFlow(fixture, name);
+          return [
+            shown(panel, 'panel-route-kind'),
+            shown(panel, 'panel-route-from'),
+            shown(panel, 'panel-route-hint'),
+            String(panel.querySelectorAll('[data-cy="panel-receives"]').length),
+          ];
+        };
+        const hint = 'A Camel route sets the kind it receives by its <from>, in its own editor.';
+
+        expect([receivesOf('Order route'), receivesOf('Queue route'), receivesOf('Timer route')]).toEqual([
+          ['Sync', 'sync:8', hint, '0'],
+          ['Queue', 'activemq:9', hint, '0'],
+          ['Nothing from another Flow', undefined, hint, '0'],
+        ]);
+      });
+
+      it('names the routes that send to a Flow whose kind changes, and flags their Channels with the new Endpoint afterwards', async () => {
+        const fixture = openRoutes();
+
+        answers = ['change'];
+        selectFlow(fixture, 'Order store');
+        click(fixture, 'panel-receives-async');
+        await settle(fixture);
+
+        expect(asked).toEqual([
+          expect.objectContaining({
+            title: 'Change the Channel kind?',
+            message:
+              "Order route is a Camel route Flow, which the canvas doesn't change: change its <to> in its editor afterwards. Until then its Channel is flagged with the Endpoint to use.",
+          }),
+        ]);
+        expect(fixture.componentInstance.warnings()).toEqual([
+          {
+            kind: 'problem',
+            text: 'Order route sends Sync messages, but Order store receives Async messages.',
+            endpoint: '<to uri="async:2?size=10000"/>',
+          },
+          {
+            kind: 'problem',
+            text: 'Order route sends Sync messages, but Order mail receives Async messages.',
+            endpoint: '<to uri="async:5?size=10000"/>',
+          },
+        ]);
+      });
+    });
+  });
+
+  it('asks for the Flow statuses again every 10 seconds, and no longer once the page is left', () => {
+    jest.useFakeTimers();
+    try {
+      const fixture = open(orderFlows);
+      expect(getFlowStatus).toHaveBeenCalledTimes(orderFlows.length);
+
+      jest.advanceTimersByTime(10000);
+      expect(getFlowStatus).toHaveBeenCalledTimes(2 * orderFlows.length);
+
+      fixture.destroy();
+      jest.advanceTimersByTime(30000);
+      expect(getFlowStatus).toHaveBeenCalledTimes(2 * orderFlows.length);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  describe('Systems', () => {
+    const placements: ISystemPlacement[] = [
+      { id: 10, systemId: 1, name: 'Webshop', description: 'Takes the orders', lines: [{ id: 5, flowId: 1, direction: 'TO_FLOW' }] },
+      {
+        id: 20,
+        systemId: 2,
+        name: 'SAP',
+        x: 1200,
+        y: 0,
+        lines: [
+          { id: 6, flowId: 3, direction: 'FROM_FLOW' },
+          // Not drawn: no such Flow on this canvas.
+          { id: 7, flowId: 99, direction: 'TO_FLOW' },
+        ],
+      },
+    ];
+    const systemNamed = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLElement =>
+      all(fixture.nativeElement, '[data-cy="system-node"]').find(node => shown(node, 'system-name') === name)!;
+    const systemPanel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
+      fixture.nativeElement.querySelector('[data-cy="system-panel"]');
+    const clickSystem = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLElement | null => {
+      systemNamed(fixture, name).click();
+      fixture.detectChanges();
+      return systemPanel(fixture);
+    };
+
+    it('reads the Systems with the Flows and draws each as a node, apart from the Flows', () => {
+      const fixture = open(orderFlows, { systems: of(placements) });
+
+      expect(findSystems).toHaveBeenCalledWith(1);
+      const nodes = all(fixture.nativeElement, '[data-cy="system-node"]');
+      expect(nodes.map(node => [shown(node, 'system-name'), node.getAttribute('aria-label')])).toEqual([
+        ['Webshop', 'System Webshop'],
+        ['SAP', 'System SAP'],
+      ]);
+      expect(nodes.every(node => !node.matches('[data-cy="integration-node"]'))).toBe(true);
+      expect(all(fixture.nativeElement, '[data-cy="integration-node"]').length).toBe(orderFlows.length);
+    });
+
+    it('draws a line in the direction messages go, named after who sends to whom, and none to a Flow not drawn', () => {
+      const fixture = open(orderFlows, { systems: of(placements) });
+
+      expect(all(fixture.nativeElement, '[data-cy="system-line"]').map(line => line.getAttribute('aria-label'))).toEqual([
+        'Webshop sends to Order intake',
+        'Order store sends to SAP',
+      ]);
+      expect(fixture.componentInstance.systemLines().map(line => [line.from, line.to])).toEqual([
+        ['system-lines-1', 'flow-lines-1'],
+        ['flow-lines-3', 'system-lines-2'],
+      ]);
+      // The lines are no Channels.
+      expect(all(fixture.nativeElement, '[data-cy="channel-label"]').length).toBe(5);
+    });
+
+    it('keeps the canvas working without Systems when they cannot be read', () => {
+      const fixture = open(orderFlows, { systems: throwError(() => new HttpErrorResponse({ status: 500 })) });
+
+      expect(all(fixture.nativeElement, '[data-cy="integration-node"]').length).toBe(orderFlows.length);
+      expect(all(fixture.nativeElement, '[data-cy="system-node"]')).toEqual([]);
+      expect(text(fixture)).not.toContain('could not be loaded');
+    });
+
+    it("opens a side panel on a click with the System's name and description, in place of a Flow's", () => {
+      const fixture = open(orderFlows, { systems: of(placements) });
+      nodeNamed(fixture, 'Order intake').click();
+      fixture.detectChanges();
+
+      const panel = clickSystem(fixture, 'Webshop')!;
+
+      expect([shown(panel, 'system-panel-name'), shown(panel, 'system-panel-description')]).toEqual(['Webshop', 'Takes the orders']);
+      expect(systemNamed(fixture, 'Webshop').classList).toContain('integration-system-selected');
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+      expect(shown(clickSystem(fixture, 'SAP')!, 'system-panel-description')).toBeUndefined();
+    });
+
+    it('closes its panel with the close button and with Escape, and when a Flow is selected', () => {
+      const fixture = open(orderFlows, { systems: of(placements) });
+      clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-panel-close"]')!.click();
+      fixture.detectChanges();
+      expect(systemPanel(fixture)).toBeNull();
+
+      clickSystem(fixture, 'SAP');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(systemPanel(fixture)).toBeNull();
+
+      clickSystem(fixture, 'SAP');
+      nodeNamed(fixture, 'Order intake').click();
+      fixture.detectChanges();
+      expect(systemPanel(fixture)).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).not.toBeNull();
+    });
+
+    describe('editing', () => {
+      /** What each dialog closes with, in turn; undefined is Cancel. */
+      let answers: unknown[];
+      let opened: { component: unknown; instance: Record<string, unknown> }[];
+      const sap: ISystem = {
+        id: 2,
+        name: 'SAP',
+        integrations: [
+          { id: 1, name: 'Order process' },
+          { id: 3, name: 'Invoice process' },
+        ],
+      };
+      const crm: ISystem = { id: 3, name: 'CRM', description: 'Customers', integrations: [] };
+
+      function openToEdit(flows = orderFlows, systems = placements): ComponentFixture<IntegrationCanvasComponent> {
+        const fixture = open(flows, { systems: of(systems), allSystems: [sap, crm] });
+        answers = [];
+        opened = [];
+        jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(component => {
+          const instance = {};
+          opened.push({ component, instance });
+          const answer = answers.shift();
+          return {
+            componentInstance: instance,
+            result: answer ? Promise.resolve(answer) : Promise.reject(new Error('closed')),
+          } as NgbModalRef;
+        });
+        return fixture;
+      }
+
+      const settle = async (fixture: ComponentFixture<IntegrationCanvasComponent>): Promise<void> => {
+        for (let i = 0; i < 5; i++) {
+          await Promise.resolve();
+        }
+        fixture.detectChanges();
+      };
+      const menu = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): void => {
+        fixture.nativeElement.querySelector('[data-cy="canvas-add"]').click();
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector(`[data-cy="${cy}"]`).click();
+      };
+      const saveState = (fixture: ComponentFixture<IntegrationCanvasComponent>): string =>
+        fixture.nativeElement.querySelector('[data-cy="canvas-save-state"]').textContent.trim();
+      const save = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+        fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+        fixture.detectChanges();
+      };
+      const names = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+        all(fixture.nativeElement, '[data-cy="system-node"]').map(node => shown(node, 'system-name')!);
+      const fNode = (fixture: ComponentFixture<IntegrationCanvasComponent>, id: string): FNodeDirective =>
+        fixture.debugElement
+          .queryAll(By.directive(FNodeDirective))
+          .map(element => element.injector.get(FNodeDirective))
+          .find(node => node.fId() === id)!;
+      const dropSystem = (fixture: ComponentFixture<IntegrationCanvasComponent>, id: number, x: number, y: number): void => {
+        const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+        draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: `system-${id}`, position: { x, y } }]));
+        fixture.detectChanges();
+      };
+      /** The saved state of the two placements as the canvas read them: Webshop where the layout put it, SAP where it was placed. */
+      const webshopSaved = { id: 10, systemId: 1, x: 1200, y: 0, lines: [{ flowId: 1, direction: 'TO_FLOW' }] };
+      const sapSaved = {
+        id: 20,
+        systemId: 2,
+        x: 1200,
+        y: 0,
+        lines: [
+          { flowId: 3, direction: 'FROM_FLOW' },
+          { flowId: 99, direction: 'TO_FLOW' },
+        ],
+      };
+
+      it('creates a New System at once and places it as an unsaved change, in a free spot right of the Flows', async () => {
+        const fixture = openToEdit();
+        answers = [{ id: 4, name: 'Billing', integrations: [] }];
+
+        menu(fixture, 'canvas-new-system');
+        await settle(fixture);
+
+        expect(opened.map(({ component, instance }) => [component, instance])).toEqual([
+          [SystemDialogComponent, { system: undefined, name: '', description: '' }],
+        ]);
+        expect(names(fixture)).toEqual(['Webshop', 'SAP', 'Billing']);
+        expect(saveState(fixture)).toBe('Unsaved changes');
+        const billing = fNode(fixture, 'system-4').position();
+        expect(billing.x).toBe(1200);
+        expect([fNode(fixture, 'system-1').position(), fNode(fixture, 'system-2').position()]).not.toContainEqual(billing);
+
+        save(fixture);
+
+        expect(saveCanvas.mock.calls[0][3]).toEqual([
+          { ...webshopSaved, ...fNode(fixture, 'system-1').position() },
+          sapSaved,
+          { id: undefined, systemId: 4, ...billing, lines: [] },
+        ]);
+        // Read again, so the new placement gets its id.
+        expect(findSystems).toHaveBeenCalledTimes(2);
+      });
+
+      it('places nothing when the New System dialog is cancelled', async () => {
+        const fixture = openToEdit();
+
+        menu(fixture, 'canvas-new-system');
+        await settle(fixture);
+
+        expect([names(fixture), saveState(fixture)]).toEqual([['Webshop', 'SAP'], '']);
+      });
+
+      it('lets the user pick a System that is not on the canvas yet, and places it', async () => {
+        const fixture = openToEdit();
+        answers = [crm];
+
+        menu(fixture, 'canvas-place-system');
+        await settle(fixture);
+
+        expect(opened.map(({ component, instance }) => [component, instance])).toEqual([
+          [PlaceSystemDialogComponent, { placedIds: [1, 2] }],
+        ]);
+        expect(names(fixture)).toEqual(['Webshop', 'SAP', 'CRM']);
+        expect(saveState(fixture)).toBe('Unsaved changes');
+      });
+
+      it('opens New System from the Place a System dialog', async () => {
+        const fixture = openToEdit();
+        answers = ['new', { id: 4, name: 'Billing' }];
+
+        menu(fixture, 'canvas-place-system');
+        await settle(fixture);
+
+        expect(opened.map(({ component }) => component)).toEqual([PlaceSystemDialogComponent, SystemDialogComponent]);
+        expect(names(fixture)).toEqual(['Webshop', 'SAP', 'Billing']);
+      });
+
+      it('lets the user drag a System, marks the change and saves where it was dropped', () => {
+        const fixture = openToEdit();
+        expect(fNode(fixture, 'system-2').fDraggingDisabled()).toBe(false);
+        expect(systemNamed(fixture, 'SAP').classList).toContain('f-drag-handle');
+
+        dropSystem(fixture, 2, 900.4, 400.6);
+
+        expect(fNode(fixture, 'system-2').position()).toEqual({ x: 900, y: 401 });
+        expect(saveState(fixture)).toBe('Unsaved changes');
+        save(fixture);
+        expect(saveCanvas.mock.calls[0][3][1]).toEqual({ ...sapSaved, x: 900, y: 401 });
+        expect(saveState(fixture)).toBe('');
+      });
+
+      it('ignores a System dropped where it stands, and sends no Systems when only Flows moved', () => {
+        const fixture = openToEdit();
+
+        dropSystem(fixture, 2, 1200, 0);
+        expect(saveState(fixture)).toBe('');
+
+        const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+        draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-1', position: { x: 40, y: 300 } }]));
+        fixture.detectChanges();
+        save(fixture);
+        expect(saveCanvas.mock.calls[0][3]).toBeUndefined();
+      });
+
+      it('takes a System off the canvas with its lines, as an unsaved change, and saves the canvas without it', () => {
+        const fixture = openToEdit();
+        clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-remove"]')!.click();
+        fixture.detectChanges();
+
+        expect(names(fixture)).toEqual(['Webshop']);
+        expect(systemPanel(fixture)).toBeNull();
+        expect(all(fixture.nativeElement, '[data-cy="system-line"]').map(line => line.getAttribute('aria-label'))).toEqual([
+          'Webshop sends to Order intake',
+        ]);
+        expect(saveState(fixture)).toBe('Unsaved changes');
+
+        save(fixture);
+        expect(saveCanvas.mock.calls[0][3]).toEqual([{ ...webshopSaved, ...fNode(fixture, 'system-1').position() }]);
+      });
+
+      it('asks before a Refresh drops System changes, and before leaving with them', async () => {
+        const fixture = openToEdit();
+        dropSystem(fixture, 2, 900, 400);
+
+        fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
+        await settle(fixture);
+        expect(opened[0].instance['title']).toBe('Discard the unsaved changes?');
+        expect(findSystems).toHaveBeenCalledTimes(1);
+        expect(fixture.nativeElement.querySelector('[data-cy="canvas-move-flow-here"]').disabled).toBe(true);
+
+        expect(await fixture.componentInstance.canDeactivate()).toBe(false);
+        expect(opened[1].instance['title']).toBe('Unsaved changes');
+      });
+
+      it('edits the name and description at once, without an unsaved change', async () => {
+        const fixture = openToEdit();
+        answers = [{ id: 2, name: 'SAP S/4', description: 'The ERP' }];
+
+        clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-edit"]')!.click();
+        await settle(fixture);
+
+        expect(opened.map(({ component, instance }) => [component, instance])).toEqual([
+          [SystemDialogComponent, { system: { id: 2, name: 'SAP', description: undefined }, name: 'SAP', description: '' }],
+        ]);
+        expect(names(fixture)).toEqual(['Webshop', 'SAP S/4']);
+        expect([shown(systemPanel(fixture)!, 'system-panel-name'), shown(systemPanel(fixture)!, 'system-panel-description')]).toEqual([
+          'SAP S/4',
+          'The ERP',
+        ]);
+        expect(saveState(fixture)).toBe('');
+      });
+
+      it('lists the other Integrations a System is on, each linking to its canvas', () => {
+        const fixture = openToEdit();
+
+        const links = all(clickSystem(fixture, 'SAP')!, '[data-cy="system-panel-also-on-link"]');
+
+        expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([['Invoice process', '/integrations/3']]);
+        expect(clickSystem(fixture, 'Webshop')!.querySelector('[data-cy="system-panel-also-on"]')).toBeNull();
+      });
+
+      it('reads the other canvas anew when an Also on link opens it', () => {
+        const fixture = openToEdit();
+        clickSystem(fixture, 'SAP');
+
+        fixture.componentRef.setInput('id', '3');
+        fixture.detectChanges();
+
+        expect(find).toHaveBeenLastCalledWith(3);
+        expect(findSystems).toHaveBeenLastCalledWith(3);
+        expect(systemPanel(fixture)).toBeNull();
+      });
+
+      it('shows the Systems of an Integration without Flows, with the hint to add one', () => {
+        const fixture = openToEdit([flow(9, 'Invoice intake', [timer(90)], { integrationId: 2 })], [placements[1]]);
+
+        expect(fixture.nativeElement.querySelector('[data-cy="integration-empty"]')).not.toBeNull();
+        expect(names(fixture)).toEqual(['SAP']);
+        expect(all(fixture.nativeElement, '[data-cy="integration-node"]')).toEqual([]);
+      });
+
+      describe('lines', () => {
+        /** Drops a line dragged from a connector as Foblex reports it: on the connector of a Flow or System, which it also picks for a drop on the node, or on nothing. */
+        const drop = (fixture: ComponentFixture<IntegrationCanvasComponent>, sourceId: string, targetId?: string): void => {
+          const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+          draggable.fCreateConnection.emit(new FCreateConnectionEvent(sourceId, targetId, { x: 0, y: 0 }));
+          fixture.detectChanges();
+        };
+        const lines = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+          all(fixture.nativeElement, '[data-cy="system-line"]').map(line => line.getAttribute('aria-label')!);
+        const lineNamed = (fixture: ComponentFixture<IntegrationCanvasComponent>, label: string): HTMLElement =>
+          all(fixture.nativeElement, '[data-cy="system-line"]').find(line => line.getAttribute('aria-label') === label)!;
+        const linePanel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
+          fixture.nativeElement.querySelector('[data-cy="system-line-panel"]');
+        const refusal = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
+          shown(fixture.nativeElement, 'canvas-refusal-reason');
+        /** Clicks a line as Foblex reports it. */
+        const selectLine = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string): void => {
+          const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+          draggable.fSelectionChange.emit(new FSelectionChangeEvent([], [], [`system-line-${key}`]));
+          fixture.detectChanges();
+        };
+        const click = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): void => {
+          fixture.nativeElement.querySelector(`[data-cy="${cy}"]`).click();
+          fixture.detectChanges();
+        };
+        const pressKey = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string, target: EventTarget = document): void => {
+          target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+          fixture.detectChanges();
+        };
+
+        it('gives each System a dot to drag from and a connector to drop on, and each node the connectors lines end on', () => {
+          const fixture = openToEdit();
+          const sapNode = systemNamed(fixture, 'SAP');
+
+          expect(sapNode.querySelector('[data-cy="system-connector"]')!.getAttribute('data-f-connector-id')).toBe('system-out-2');
+          expect(sapNode.querySelector('[data-f-connector-id="system-in-2"]')!.getAttribute('data-f-connector-type')).toBe('target');
+          expect(
+            all(nodeNamed(fixture, 'Order store'), '.integration-connector-lines').map(c => c.getAttribute('data-f-connector-id')),
+          ).toEqual(['flow-lines-3', 'flow-lines-3-top', 'flow-lines-3-bottom']);
+        });
+
+        it('draws a line from a System dropped on a Flow as an unsaved change, and Save sends it', () => {
+          const fixture = openToEdit();
+          const positions = [fNode(fixture, 'system-1').position(), fNode(fixture, 'system-2').position()];
+
+          drop(fixture, 'system-out-2', 'in-5');
+
+          expect(lines(fixture)).toEqual(['Webshop sends to Order intake', 'Order store sends to SAP', 'SAP sends to Order audit']);
+          expect([saveState(fixture), refusal(fixture)]).toEqual(['Unsaved changes', undefined]);
+          expect(all(fixture.nativeElement, '[data-cy="channel-label"]').length).toBe(5);
+          // Webshop was never placed: without being kept where it is shown, a new line could have the layout move it.
+          expect([fNode(fixture, 'system-1').position(), fNode(fixture, 'system-2').position()]).toEqual(positions);
+
+          save(fixture);
+          expect(saveCanvas.mock.calls[0][2]).toEqual([]);
+          expect(saveCanvas.mock.calls[0][3][1]).toEqual({ ...sapSaved, lines: [...sapSaved.lines, { flowId: 5, direction: 'TO_FLOW' }] });
+        });
+
+        it("draws a line, not a Channel, from a Flow's way out dropped on a System", () => {
+          const fixture = openToEdit();
+
+          drop(fixture, 'way-51', 'system-in-1');
+
+          expect(lines(fixture)).toContain('Order audit sends to Webshop');
+          expect([fixture.componentInstance.flowsChanged(), fixture.componentInstance.channels().length]).toEqual([false, 5]);
+          expect(saveState(fixture)).toBe('Unsaved changes');
+        });
+
+        it('draws nothing for a System dropped on a System or on nothing, and refuses a line that is there already', () => {
+          const fixture = openToEdit();
+
+          drop(fixture, 'system-out-1', 'system-in-2');
+          drop(fixture, 'system-out-1');
+          expect([lines(fixture).length, saveState(fixture), refusal(fixture)]).toEqual([2, '', undefined]);
+
+          drop(fixture, 'system-out-1', 'in-1');
+          expect([lines(fixture).length, saveState(fixture), refusal(fixture)]).toEqual([2, '', 'Webshop already sends to Order intake.']);
+        });
+
+        it('draws a line each way between a System and a Flow on the halves of both nodes, so they do not overlap', () => {
+          const fixture = openToEdit();
+
+          drop(fixture, 'system-out-2', 'in-3');
+
+          expect(fixture.componentInstance.systemLines().map(line => [line.label, line.from, line.to])).toEqual([
+            ['Webshop sends to Order intake', 'system-lines-1', 'flow-lines-1'],
+            ['Order store sends to SAP', 'flow-lines-3-bottom', 'system-lines-2-bottom'],
+            ['SAP sends to Order store', 'system-lines-2-top', 'flow-lines-3-top'],
+          ]);
+        });
+
+        it('opens a panel on a click on a line, or Enter on it, saying who sends to whom, and marks the line', () => {
+          const fixture = openToEdit();
+          const line = lineNamed(fixture, 'Order store sends to SAP');
+          expect([line.getAttribute('tabindex'), line.getAttribute('role')]).toEqual(['0', 'button']);
+
+          selectLine(fixture, '2-3-FROM_FLOW');
+
+          expect(shown(linePanel(fixture)!, 'system-line-label')).toBe('Order store sends to SAP');
+          expect(line.classList).toContain('integration-system-line-selected');
+          expect(fixture.nativeElement.querySelector('[data-cy="system-line-reverse"]').disabled).toBe(false);
+
+          pressKey(fixture, 'Escape');
+          expect(linePanel(fixture)).toBeNull();
+          pressKey(fixture, 'Enter', lineNamed(fixture, 'Webshop sends to Order intake'));
+          expect(shown(linePanel(fixture)!, 'system-line-label')).toBe('Webshop sends to Order intake');
+          expect(systemPanel(fixture)).toBeNull();
+        });
+
+        it('reverses the selected line as an unsaved change, and keeps its panel open on it', () => {
+          const fixture = openToEdit();
+          selectLine(fixture, '2-3-FROM_FLOW');
+
+          click(fixture, 'system-line-reverse');
+
+          expect(lines(fixture)).toEqual(['Webshop sends to Order intake', 'SAP sends to Order store']);
+          expect(shown(linePanel(fixture)!, 'system-line-label')).toBe('SAP sends to Order store');
+          expect(saveState(fixture)).toBe('Unsaved changes');
+          save(fixture);
+          expect(saveCanvas.mock.calls[0][3][1].lines).toEqual([
+            { flowId: 3, direction: 'TO_FLOW' },
+            { flowId: 99, direction: 'TO_FLOW' },
+          ]);
+        });
+
+        it('does not reverse a line whose reverse is there already, and says why', () => {
+          const fixture = openToEdit();
+          drop(fixture, 'system-out-2', 'in-3');
+
+          selectLine(fixture, '2-3-FROM_FLOW');
+
+          expect(fixture.nativeElement.querySelector('[data-cy="system-line-reverse"]').disabled).toBe(true);
+          expect(shown(linePanel(fixture)!, 'system-line-reverse-reason')).toBe("Can't reverse: SAP already sends to Order store.");
+        });
+
+        it('deletes the selected line with its button, the Delete key or Backspace, unless the user is typing', () => {
+          const fixture = openToEdit();
+          drop(fixture, 'system-out-2', 'in-5');
+
+          selectLine(fixture, '2-3-FROM_FLOW');
+          click(fixture, 'system-line-delete');
+          expect([lines(fixture), linePanel(fixture), saveState(fixture)]).toEqual([
+            ['Webshop sends to Order intake', 'SAP sends to Order audit'],
+            null,
+            'Unsaved changes',
+          ]);
+
+          selectLine(fixture, '2-5-TO_FLOW');
+          const input = document.createElement('input');
+          fixture.nativeElement.appendChild(input);
+          pressKey(fixture, 'Delete', input);
+          expect(lines(fixture).length).toBe(2);
+          pressKey(fixture, 'Delete');
+          expect(lines(fixture)).toEqual(['Webshop sends to Order intake']);
+
+          selectLine(fixture, '1-1-TO_FLOW');
+          pressKey(fixture, 'Backspace');
+          expect(lines(fixture)).toEqual([]);
+        });
+
+        it('places a System taken off before Save again as it was saved, with its id and its lines to the Flows still drawn', async () => {
+          const fixture = openToEdit();
+          clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-remove"]')!.click();
+          fixture.detectChanges();
+          answers = [sap];
+
+          menu(fixture, 'canvas-place-system');
+          await settle(fixture);
+
+          expect(lines(fixture)).toEqual(['Webshop sends to Order intake', 'Order store sends to SAP']);
+          expect(fNode(fixture, 'system-2').position()).toEqual({ x: 1200, y: 0 });
+          save(fixture);
+          // The line to a Flow this canvas does not draw stays off.
+          expect(saveCanvas.mock.calls[0][3][1]).toEqual({ ...sapSaved, lines: [{ flowId: 3, direction: 'FROM_FLOW' }] });
+        });
+      });
+    });
+
+    it('draws no Channel to a System', () => {
+      const fixture = open(orderFlows, { systems: of(placements) });
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fCreateConnection.emit(new FCreateConnectionEvent('way-30', 'system-lines-2', { x: 0, y: 0 }));
+      fixture.detectChanges();
+
+      expect(fixture.componentInstance.unsaved()).toBe(false);
+      expect(fixture.nativeElement.querySelector('[data-cy="canvas-refusal"]')).toBeNull();
+    });
+  });
+});

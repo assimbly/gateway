@@ -75,7 +75,9 @@ describe('FlowService', () => {
       let error: unknown;
       service.stop(7).subscribe({ error: err => (error = err) });
 
-      httpMock.expectOne(`${serverApiUrl}api/integration/flow/7/stop`).flush('Runtime is busy', { status: 500, statusText: 'Server Error' });
+      httpMock
+        .expectOne(`${serverApiUrl}api/integration/flow/7/stop`)
+        .flush('Runtime is busy', { status: 500, statusText: 'Server Error' });
       const alerts = httpMock.expectOne({ method: 'POST', url: alertsUrl });
       expect(alerts.request.body).toEqual(['Failed to stop: Runtime is busy']);
       alerts.flush(null, { status: 500, statusText: 'Server Error' });
@@ -92,5 +94,17 @@ describe('FlowService', () => {
       expect(body).toBe('{"flow":{"event":"started"}}');
       httpMock.expectNone(alertsUrl);
     });
+  });
+
+  it('moves a Flow to another Integration by saving it as it reads it now, with only its Integration changed', () => {
+    let saved: unknown;
+    service.moveToIntegration(7, 3).subscribe(response => (saved = response.body));
+
+    httpMock.expectOne({ method: 'GET', url: `${serverApiUrl}api/flows/7` }).flush({ id: 7, name: 'Orders', version: 2, integrationId: 1 });
+    const update = httpMock.expectOne({ method: 'PUT', url: `${serverApiUrl}api/flows` });
+    expect(update.request.body).toEqual({ id: 7, name: 'Orders', version: 2, integrationId: 3 });
+    update.flush({ id: 7, integrationId: 3 });
+
+    expect(saved).toEqual({ id: 7, integrationId: 3 });
   });
 });

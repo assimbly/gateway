@@ -1,0 +1,129 @@
+<ng-template #restartDialog>
+  <div class="modal-header">
+    <h4 class="modal-title" id="restart-gateway-title">Restart Gateway</h4>
+    <button type="button" class="btn-close" aria-label="Close" (click)="closeRestart()"></button>
+  </div>
+  <div class="modal-body">
+    <p>Are you sure? This restarts the Gateway and stops all its Flows while it restarts.</p>
+    @if (restartMessage(); as message) {
+      <p class="mb-0" role="status" data-cy="restart-message">{{ message }}</p>
+    }
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-fx btn-fx-secondary" (click)="closeRestart()">Close</button>
+    <button type="button" id="restart-gateway" class="btn btn-fx btn-fx-primary" [disabled]="restarting()" (click)="restart()">
+      Restart
+    </button>
+  </div>
+</ng-template>
+
+<div class="row justify-content-center">
+  <div class="col-8">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <h2 id="gateway-settings-heading" class="mb-0">Gateway settings</h2>
+      <button
+        type="button"
+        class="btn btn-fx btn-fx-ghost-danger"
+        title="Restarts the Gateway and stops all its Flows while it restarts"
+        (click)="openRestart(restartDialog)"
+      >
+        <fa-icon icon="power-off"></fa-icon>
+        <span> Restart Gateway</span>
+      </button>
+    </div>
+    <p class="text-muted">These settings hold for every Integration of the Gateway.</p>
+
+    @if (loading()) {
+      <p class="text-muted" role="status">Loading the Gateway settings…</p>
+    } @else if (loadFailed() === 'missing') {
+      <p role="alert">
+        The Gateway has no Integration yet, and its Integrations hold the Gateway settings.
+        <a routerLink="/integrations">Create one under Integrations.</a>
+      </p>
+    } @else if (loadFailed()) {
+      <p role="alert">
+        The Gateway settings could not be loaded.
+        <button type="button" class="btn btn-link p-0 align-baseline" (click)="load()">Try again</button>
+      </p>
+    } @else if (settings(); as form) {
+      <form name="gatewaySettingsForm" novalidate (ngSubmit)="save()" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="saving()">
+        <h4>General</h4>
+        <div class="form-group mb-3">
+          <label class="form-control-label fw-bold" for="field_type">Type</label>
+          <input type="text" class="form-control" id="field_type" [value]="label(form.type)" readonly />
+          <small class="form-text text-muted">Fixed for this Gateway. Connector runs Flows, Broker a message broker, Full both.</small>
+        </div>
+
+        <h4>Environment</h4>
+        <div class="form-group mb-3">
+          <label class="form-control-label fw-bold" for="field_environmentName">Name</label>
+          <input type="text" class="form-control" id="field_environmentName" name="environmentName" [(ngModel)]="form.environmentName" />
+          <small class="form-text text-muted">A name for this environment, such as Dev1.</small>
+        </div>
+        <div class="form-group mb-3">
+          <label class="form-control-label fw-bold" for="field_stage">Stage</label>
+          <select class="form-control form-select" id="field_stage" name="stage" [(ngModel)]="form.stage">
+            @for (stage of stages; track stage) {
+              <option [ngValue]="stage">{{ label(stage) }}</option>
+            }
+          </select>
+          <small class="form-text text-muted">The role of the environment. The badge beside the brand shows it.</small>
+        </div>
+
+        <h4>Default components</h4>
+        <p class="form-text text-muted">The components a new Flow starts with. A Flow can always use other components.</p>
+        <div class="form-group mb-3">
+          <label class="form-control-label fw-bold" for="field_defaultFromComponentType">Source</label>
+          <select
+            class="form-control form-select"
+            id="field_defaultFromComponentType"
+            name="defaultFromComponentType"
+            [(ngModel)]="form.defaultFromComponentType"
+          >
+            @for (component of sourceComponents; track component) {
+              <option [ngValue]="component">{{ component }}</option>
+            }
+          </select>
+        </div>
+        <div class="form-group mb-3">
+          <label class="form-control-label fw-bold" for="field_defaultToComponentType">Sink</label>
+          <select
+            class="form-control form-select"
+            id="field_defaultToComponentType"
+            name="defaultToComponentType"
+            [(ngModel)]="form.defaultToComponentType"
+          >
+            @for (component of sinkComponents; track component) {
+              <option [ngValue]="component">{{ component }}</option>
+            }
+          </select>
+        </div>
+        <div class="form-group mb-3">
+          <label class="form-control-label fw-bold" for="field_defaultErrorComponentType">Error</label>
+          <select
+            class="form-control form-select"
+            id="field_defaultErrorComponentType"
+            name="defaultErrorComponentType"
+            [(ngModel)]="form.defaultErrorComponentType"
+          >
+            @for (component of sinkComponents; track component) {
+              <option [ngValue]="component">{{ component }}</option>
+            }
+          </select>
+        </div>
+
+        @if (error(); as message) {
+          <div class="alert alert-danger" role="alert">{{ message }}</div>
+        }
+        @if (saved()) {
+          <div class="alert alert-success" role="status">Gateway settings saved.</div>
+        }
+        <div class="form-fx-actions">
+          <button type="submit" id="save-gateway-settings" class="btn btn-fx btn-fx-primary" [disabled]="saving()">
+            <fa-icon icon="save"></fa-icon><span>Save</span>
+          </button>
+        </div>
+      </form>
+    }
+  </div>
+</div>

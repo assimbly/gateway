@@ -1,3 +1,13 @@
+.flow-integration {
+  margin-bottom: 1rem;
+
+  .form-select {
+    width: auto;
+    min-width: 16rem;
+    max-width: 100%;
+  }
+}
+
 .flow-type-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));

@@ -8,6 +8,7 @@ import { isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
 import { FlowService, IFlowStats } from './flow.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { FlowDeleteDialogComponent } from 'app/entities/flow/flow-delete-dialog.component';
+import { FlowMoveDialogComponent } from './flow-move-dialog.component';
 
 import { Step } from 'app/shared/model/step.model';
 import { StepService } from '../step/step.service';
@@ -89,6 +90,8 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   readonly flow = input.required<Flow>();
   /** The API and Operation this Flow handles, when it is a Handler Flow. */
   readonly handler = input<IApiHandler>();
+  /** The name of the Flow's Integration; undefined when the list has no Integration column, so the row has no cell for it. */
+  readonly integrationName = input<string>();
   /** The Flow's runtime state, each time it changes. */
   readonly runtimeChange = output<FlowRuntime>();
 
@@ -248,6 +251,16 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
     return handler
       ? `This Flow handles ${handler.method} ${handler.fullPath} of the API ${handler.apiName}. Delete that Operation instead; its Handler Flow goes with it.`
       : null;
+  }
+
+  /** Why Move to Integration is unavailable: the Gateway has only the Flow's own Integration. */
+  get moveBlocked(): string | null {
+    return this.integrationName() === undefined ? 'Add a second Integration to move this Flow to.' : null;
+  }
+
+  moveToIntegration(): void {
+    const modalRef = this.modalService.open(FlowMoveDialogComponent, { backdrop: 'static', ariaLabelledBy: 'flow-move-dialog-title' });
+    modalRef.componentInstance.flow = this.flow();
   }
 
   private checkDraft(): void {

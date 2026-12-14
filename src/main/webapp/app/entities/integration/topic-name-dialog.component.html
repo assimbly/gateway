@@ -1,0 +1,42 @@
+<form (submit)="$event.preventDefault(); next()">
+  <div class="modal-header">
+    <h4 class="modal-title" id="topic-name-title">{{ title }}</h4>
+    <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss()"></button>
+  </div>
+  <div class="modal-body">
+    @let nameProblem = problem();
+    <div class="form-group">
+      <label class="form-control-label fw-bold" for="field_topic">Topic name</label>
+      <input
+        type="text"
+        class="form-control"
+        id="field_topic"
+        name="topic"
+        list="topic-names"
+        autocomplete="off"
+        ngbAutofocus
+        [(ngModel)]="name"
+        [class.is-invalid]="!!nameProblem"
+        [attr.aria-invalid]="!!nameProblem"
+        [attr.aria-describedby]="nameProblem ? 'topic-name-problem' : null"
+        data-cy="topic-name"
+      />
+      <datalist id="topic-names">
+        @for (suggestion of suggestions; track suggestion) {
+          <option [value]="suggestion"></option>
+        }
+      </datalist>
+      @if (nameProblem) {
+        <div class="invalid-feedback" id="topic-name-problem" data-cy="topic-name-problem">{{ nameProblem }}</div>
+      }
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-fx btn-fx-secondary" data-cy="confirm-cancel" (click)="activeModal.dismiss()">
+      <span>Cancel</span>
+    </button>
+    <button type="submit" class="btn btn-fx btn-fx-primary" [disabled]="!name.trim() || !!nameProblem" data-cy="topic-name-next">
+      <span>Next</span>
+    </button>
+  </div>
+</form>

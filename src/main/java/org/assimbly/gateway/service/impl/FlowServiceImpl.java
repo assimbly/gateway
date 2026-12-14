@@ -1,10 +1,15 @@
 package org.assimbly.gateway.service.impl;
 
+import java.util.HashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.RouteRepository;
 import org.assimbly.gateway.repository.StepRepository;
+import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.FlowService;
 import org.assimbly.gateway.service.api.ApiService;
 import org.assimbly.gateway.service.dto.FlowDTO;
@@ -15,11 +20,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.HashMap;
-import java.util.List;
-import java.util.Objects;
-import java.util.Optional;
 
 /**
  * Service Implementation for managing Flow.
@@ -40,13 +40,22 @@ public class FlowServiceImpl implements FlowService {
 
     private final RouteRepository routeRepository;
 
-    public FlowServiceImpl(FlowRepository flowRepository, FlowMapper flowMapper, ApiService apiService,
-                           StepRepository stepRepository, RouteRepository routeRepository) {
+    private final ExternalSystemService externalSystemService;
+
+    public FlowServiceImpl(
+        FlowRepository flowRepository,
+        FlowMapper flowMapper,
+        ApiService apiService,
+        StepRepository stepRepository,
+        RouteRepository routeRepository,
+        ExternalSystemService externalSystemService
+    ) {
         this.flowRepository = flowRepository;
         this.flowMapper = flowMapper;
         this.apiService = apiService;
         this.stepRepository = stepRepository;
         this.routeRepository = routeRepository;
+        this.externalSystemService = externalSystemService;
     }
 
     /**
@@ -60,11 +69,35 @@ public class FlowServiceImpl implements FlowService {
         log.debug("Request to save Flow : {}", flowDTO);
 
         Flow flow = flowMapper.toEntity(flowDTO);
-        if (flowDTO.getVariables() == null && flow.getId() != null) {
-            // A client that doesn't send the Flow's Variables leaves them as they are, rather than removing them
-            flowRepository.findById(flow.getId()).ifPresent(saved -> flow.setVariables(new HashMap<>(saved.getVariables())));
+        // Only the Integration's canvas places a Flow: the Flow editor sends back the position it read, which may be stale
+        flow.setCoordinateX(null);
+        flow.setCoordinateY(null);
+        if (flow.getId() != null) {
+            flowRepository.findById(flow.getId()).ifPresent(saved -> {
+                if (flowDTO.getVariables() == null) {
+                    // A client that doesn't send the Flow's Variables leaves them as they are, rather than removing them
+                    flow.setVariables(new HashMap<>(saved.getVariables()));
+                }
+                keepPositionOnSameCanvas(flow, saved);
+                if (!Objects.equals(integrationIdOf(flow), integrationIdOf(saved))) {
+                    // Its lines to Systems are drawn on the old canvas too
+                    externalSystemService.deleteLines(saved.getId(), integrationIdOf(saved));
+                }
+            });
         }
         return flowMapper.toDto(flowRepository.save(flow));
+    }
+
+    // A Flow moved to another Integration loses its position: the old one belongs to the other canvas
+    private static void keepPositionOnSameCanvas(Flow flow, Flow saved) {
+        if (Objects.equals(integrationIdOf(flow), integrationIdOf(saved))) {
+            flow.setCoordinateX(saved.getCoordinateX());
+            flow.setCoordinateY(saved.getCoordinateY());
+        }
+    }
+
+    private static Long integrationIdOf(Flow flow) {
+        return flow.getIntegration() == null ? null : flow.getIntegration().getId();
     }
 
     /**
@@ -77,10 +110,8 @@ public class FlowServiceImpl implements FlowService {
     @Transactional(readOnly = true)
     public Page<FlowDTO> findAll(Pageable pageable) {
         log.debug("Request to get all Flows");
-        return flowRepository.findAll(pageable)
-            .map(flowMapper::toDto);
+        return flowRepository.findAll(pageable).map(flowMapper::toDto);
     }
-
 
     /**
      * Get all the flows.
@@ -95,7 +126,6 @@ public class FlowServiceImpl implements FlowService {
         return flowRepository.findAllByIntegrationId(pageable, integrationId).map(flowMapper::toDto);
     }
 
-
     /**
      * Get one flow by id.
      *
@@ -106,8 +136,7 @@ public class FlowServiceImpl implements FlowService {
     @Transactional(readOnly = true)
     public Optional<FlowDTO> findOne(Long id) {
         log.debug("Request to get Flow : {}", id);
-        return flowRepository.findById(id)
-            .map(flowMapper::toDto);
+        return flowRepository.findById(id).map(flowMapper::toDto);
     }
 
     @Override
@@ -132,7 +161,7 @@ public class FlowServiceImpl implements FlowService {
     }
 
     /**
-     * Delete the flow by id, with the Routes its Steps run that no other Flow uses.
+     * Delete the flow by id, with its lines to Systems and the Routes its Steps run that no other Flow uses.
      * A Handler Flow is refused: it is deleted with its Operation.
      *
      * @param id the id of the entity
@@ -142,13 +171,16 @@ public class FlowServiceImpl implements FlowService {
         log.debug("Request to delete Flow : {}", id);
         apiService.checkFlowDeletable(id);
 
-        List<Integer> routeIds = stepRepository.findByFlowId(id).stream()
+        List<Integer> routeIds = stepRepository
+            .findByFlowId(id)
+            .stream()
             .map(Step::getRouteId)
             .filter(Objects::nonNull)
             .distinct()
             .filter(routeId -> !stepRepository.existsByRouteIdAndFlowIdNot(routeId, id))
             .toList();
 
+        externalSystemService.deleteLines(id);
         flowRepository.deleteById(id);
 
         routeIds.forEach(routeId -> {
@@ -156,6 +188,4 @@ public class FlowServiceImpl implements FlowService {
             routeRepository.deleteById(routeId.longValue());
         });
     }
-
-
 }

@@ -13,7 +13,7 @@ import { GatewayStageService } from 'app/entities/integration/gateway-stage.serv
 import { EnvironmentType } from 'app/shared/model/integration.model';
 
 import { FlowService } from '../flow.service';
-import { DraftProblem, FlowEditorHeaderComponent, returnPath } from './flow-editor-header.component';
+import { DraftProblem, FlowEditorHeaderComponent, integrationCanvasOf, returnPath } from './flow-editor-header.component';
 
 describe('the page the editor returns to', () => {
   it('takes a path of this app', () => {
@@ -26,6 +26,14 @@ describe('the page the editor returns to', () => {
       expect(returnPath(param)).toBe('/');
     },
   );
+
+  it("knows an Integration's canvas", () => {
+    expect(integrationCanvasOf('/integrations/12')).toBe(12);
+  });
+
+  it.each(['/rest-apis/5', '/', '/integrations', '/integrations/12/x', '/integrations/abc'])('takes %p for another page', path => {
+    expect(integrationCanvasOf(path)).toBeNull();
+  });
 });
 
 describe('Flow editor header', () => {
@@ -144,6 +152,7 @@ describe('Flow editor header', () => {
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
   });
 
   it('goes back to the API it was opened from, with the Operation open', () => {
@@ -154,6 +163,32 @@ describe('Flow editor header', () => {
     const back: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="back-to-api"]');
     expect(back.getAttribute('aria-label')).toBe("Back to API 'Greetings'");
     expect(back.getAttribute('href')).toBe('/rest-apis/5?operationId=8');
+    expect(fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
+  });
+
+  it("leads back to the Integration's canvas it was opened from by a breadcrumb", () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3');
+    fixture.componentRef.setInput('returnName', 'Order process');
+    fixture.detectChanges();
+
+    const links: HTMLAnchorElement[] = Array.from(fixture.nativeElement.querySelectorAll('nav[aria-label="Breadcrumb"] a'));
+    expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([
+      ['Integrations', '/integrations'],
+      ['Order process', '/integrations/3'],
+    ]);
+    expect(links[1].title).toBe('Order process');
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
+  });
+
+  it('goes back to the Integration by the arrow until its name is known', () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3');
+    fixture.detectChanges();
+
+    const back: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="back-to-api"]');
+    expect(back.getAttribute('aria-label')).toBe('Back to the Integration');
+    expect(back.getAttribute('href')).toBe('/integrations/3');
+    expect(fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]')).toBeNull();
   });
 
   it('offers Save & close', () => {

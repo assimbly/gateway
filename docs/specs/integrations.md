@@ -1,0 +1,193 @@
+# Spec: Integrations
+
+> Status: ready for implementation, in nine slices.
+> Vocabulary follows the root `CONTEXT.md`. Architectural constraints: ADR 0001, "A Flow is a tree"; ADR 0003, "An Operation is the Source of its Handler Flow"; ADR 0006, "A Channel is held by its Flows".
+
+## Problem Statement
+
+The Gateway shows what runs one Flow at a time. That fits the integration specialist and the citizen developer. An enterprise architect, business analyst, process engineer or manager wants to see something else: which business processes run, which applications they touch and how the Flows of one process hang together. Today that can't be seen:
+
+- **Nothing groups Flows into a process.** The Flows list is flat. "Order process" exists only in naming conventions.
+- **How Flows hand messages to each other is hidden.** It is a Call Flow Step inside one Flow, or a queue name typed in two places.
+- **Outside applications appear nowhere**, except as a host name in an Endpoint.
+- **The level exists but is hidden.** DIL has three levels (integrations, flows, steps) and every Flow already belongs to an Integration, but the Gateway shows that as one row on **Administration → Gateways**.
+
+## Solution
+
+An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper and Broker, with a divider below it.
+
+- **The overview** shows every Integration as a tile: name, description, Integration status with one main action, the number of Flows and Systems, and an Alert badge.
+- **Opening a tile** shows the Integration's canvas: each Flow is a node, each Channel an arrow, and the Systems sit at the edges. Flows connect like a data flow, as in Apache NiFi or Node-RED: any Flow can send to any other, and several Flows can send to one.
+- **A Channel is drawn, the Flows hold it** (ADR 0006). Drawing a Channel writes Steps into the two Flows; opening the canvas reads them back. The picture can't disagree with what runs.
+- **Zooming in:** a click selects a Flow and shows it in a side panel, a double click opens its editor. From there everything works as today, down to a single Step.
+
+## User Stories
+
+### Slice 1: The overview
+
+1. As an architect, I want **Integrations** at the top of the sidebar with a divider below it, on integration and full Gateways, so that the process view comes first.
+2. As an architect, I want every Integration shown as a tile with its name and description, so that I can read which processes run here.
+3. As an operator, I want each tile to show its **Integration status** (Running, Stopped, Paused, Error, or "3 of 5 running") with one main action that fits it, so that I can start or stop a whole process.
+4. As an operator, I want Start to skip Drafts and name them, so that I know what didn't start.
+5. As an operator, I want a tile to show "5 Flows · 2 Systems" and an Alert badge when any of its Flows has Alerts, so that I see where to look.
+6. As a user, I want to create an Integration with a name and a description, edit both, and export it, so that a process is something I can manage.
+7. As a user, I want deleting an Integration to be refused while it still has Flows, with a message to move or delete them first, so that I can't remove a process's Flows by accident.
+8. As an administrator, I want **Gateways** under Administration to become **Gateway settings**: one form for stage, type, environment name and default components that holds for every Integration.
+9. As a first-time user, I want an empty overview to show a **New Integration** card.
+
+### Slice 2: The Flows list
+
+10. As a user, I want the Flows list to show all Flows of the Gateway with an **Integration** column and a filter, so that I can work across processes.
+11. As a user, I want New Flow to ask for the Integration, preselected from the filter, so that every Flow lands in a process.
+12. As a user, I want **Move to Integration** on a row, so that I can split today's single Integration into processes.
+
+### Slice 3: The read-only canvas
+
+13. As an architect, I want an Integration's Flows drawn as nodes with their name, Flow type and Flow status, so that I see what the process is made of.
+14. As an architect, I want a Handler Flow labelled with its Operation and API, such as `POST /orders`, so that I see where requests enter.
+15. As an architect, I want every hand-over between two Flows drawn as a Channel with its kind (Sync, Async, Queue, Topic), so that I can follow a message through the process.
+16. As an architect, I want a Channel from a Call Flow that waits for the answer drawn with a reply mark, so that I can tell a call from a hand-over.
+17. As an architect, I want a Flow of another Integration that mine exchanges messages with drawn faded, with the name of its Integration, so that I see where processes touch.
+18. As an architect, I want a Flow with several ends to show one named way out per end, so that I can see which messages a Channel carries.
+19. As a user, I want a click on a Flow to open a side panel with its name, type, Flow status and **Open editor** (and **Open API** or **Open Mapper** where they apply), and a double click to open its editor, with a breadcrumb `Integrations / <Integration> / <Flow>` leading back.
+20. As a user, I want Flows without saved positions laid out automatically from left to right.
+21. As a user, I want a loop of Sync Channels marked with a warning, so that I notice a process that never ends.
+
+### Slice 4: Editing the canvas
+
+22. As a user, I want to drag Flows on the canvas and have their positions saved, so that my layout stays.
+23. As a user, I want to add a new Flow (Visual by default, Script, Camel route or Mapper) or move an existing one in, so that I build a process on the canvas.
+24. As an operator, I want Start and Stop for one Flow in the side panel, so that I don't have to leave the picture.
+25. As a user, I want one Save and a warning before I leave with unsaved changes.
+
+### Slice 5: Sync and Async Channels
+
+26. As a user, I want to draw a Channel by dragging from one Flow to another, so that connecting Flows takes one gesture.
+27. As a user, I want drawing a Channel to add a receiver and never replace what the Flow already does, so that every receiver gets every message.
+28. As a user, I want the Channel kind set on the receiving Flow, and changing it to ask for confirmation naming every sender, because all Channels into one Flow share a kind.
+29. As a user, I want deleting a Channel to leave the sending Flow with an open end, marked as a Draft, so that I know it needs a new end.
+30. As a user, I want Save to store the Integration and every changed Flow together or not at all.
+31. As an operator, I want changed Flows that are running marked "restart to apply", so that I know the change isn't live yet.
+
+### Slice 6: Queue and Topic Channels
+
+32. As a user, I want Queue and Topic offered when the Gateway has a Broker to use, and shown disabled with the reason when it doesn't.
+33. As a user, I want to name a Topic, so that several Flows can listen to it.
+
+### Slice 7: Systems
+
+34. As an architect, I want to define a System once and place it on any Integration's canvas, so that "SAP" is one thing across processes.
+35. As an architect, I want to draw a line with a direction between a System and any Flow, so that the picture shows who sends and who receives.
+
+### Slice 8: Camel route Flows
+
+36. As a Camel engineer, I want the canvas to read where my route receives from and sends to and draw its Channels, so that hand-written Flows are part of the picture.
+37. As a Camel engineer, I want a Channel my route doesn't match flagged, with the Endpoint to use, so that I can fix the route myself.
+
+### Slice 9: Export and import
+
+38. As an operator, I want an Integration's export to carry its description, each Flow's position and its Systems, and its import to restore them.
+
+## Implementation Decisions
+
+### Domain rules
+
+- **An Integration is the existing `Integration`:** the entity, the REST resource and DIL's `<integration>`. No new aggregate and no second name.
+- **Every Flow belongs to exactly one Integration.** Today's Flows stay in the Integration that exists, which becomes the first tile. A Flow is moved to another Integration or deleted; it is never in none.
+- **The node on the canvas is a Flow**, of any Flow type. A Handler Flow is a node of its own. A Mapper Flow is a Visual Flow that starts as Source → Mapper Step → Sink.
+- **A Channel is Steps** (ADR 0006):
+
+  | Kind | Sending Flow's end | Receiving Flow's Source |
+  |------|--------------------|-------------------------|
+  | Sync | Call Flow Sink, sync | Call Flow Source |
+  | Async | Call Flow Sink, async | Call Flow Source, async |
+  | Queue | queue Sink naming the receiving Flow | queue Source |
+  | Topic | ActiveMQ Sink on a named topic | ActiveMQ Source on that topic |
+
+- **The receiving Flow sets the kind.** Every Channel into one Flow has the same kind. Changing it rewrites the end of every sender.
+- **A Channel starts at one end of the sending Flow.** A Flow with one end has one way out. A Flow whose Router gives it several ends has one way out per end, named after the Branch.
+- **Drawing a Channel adds a receiver.** If the end already delivers somewhere, it becomes a Router that sends to all its Branches, one per receiver. The user never picks a Router on this canvas.
+- **A Call Flow Action** (request and reply) is drawn as a Channel with a reply mark. It is made in the Flow editor, not drawn here.
+- **Roles are read from the picture, not stored.** A Flow with no inbound Channel is where the process starts, one with no outbound Channel is where it ends. A Handler Flow always starts one, because its Source is its Operation.
+- **An Integration is a graph.** Several Flows may send to one, and loops are allowed. A loop made only of Sync Channels gets a warning.
+- **Deleting a Channel** removes the sender's hand-over. If that leaves an open end, the Flow is a Draft. The receiver keeps its Source.
+- **A Camel route Flow is read, never rewritten.**
+- **Integration status is computed, never stored:** a summary of its Flows' Flow statuses, with Drafts counted separately.
+- **Start** starts every Flow that isn't a Draft, receivers before senders. **Stop** goes the other way. With a loop there is no such order, and any order is used.
+- **A System** has a name and an optional description. Its line to a Flow has a direction. Neither is checked against the Flow's Steps.
+- **Gateway settings** (stage, type, environment name, default components) stay columns on each Integration. One form writes the same values to all of them, and a new Integration starts with them.
+- **Variables, Mappers, Connections and APIs are Gateway-wide.** A new Handler Flow starts in the Integration its API points to.
+
+### Backend
+
+- **Integration:** a description; a delete guard that refuses while it has Flows; create copies the Gateway settings of the existing Integrations.
+- **Gateway settings:** one update that writes to every Integration. Administrators only.
+- **Flow:** its position on the Integration canvas. Moving a Flow is an update of its Integration.
+- **A new save endpoint** stores an Integration, its Flows' positions and the changed Steps and Links of several Flows in one transaction. The Flow designer saves through the existing Step and Link resources; that can't be all or nothing across Flows.
+- **Systems:** CRUD, placement on an Integration's canvas, and lines to Flows.
+- **Roles:** any signed-in user may create and edit Integrations and Systems, as with Flows.
+
+### Runtime mapping (no runtime change)
+
+- **Sync and Async → `flowlink`.** The runtime addresses a hand-over by the receiving Flow's id (`transport:flowId`) on both ends, which is why the receiving Flow sets the kind.
+- **Queue → the runtime's `queue` Source and Action**, which use a Broker queue named after the receiving Flow.
+- **Topic → the `activemq` component with a topic path.** The runtime has no topic Kamelet.
+- **Fan-out → the `link` Router**, which sends the message to all its outbound Links. The Gateway already knows it as a List Router without a Default branch.
+
+### Frontend
+
+- **Sidebar:** Integrations first, then a divider. `/` stays the Flows list.
+- **Route:** the overview and canvas need their own path. `/integration` is the old Gateways page, and the sidebar marks every path that starts with it as Administration; both change in slice 1.
+- **New module: the Integration graph model.** Plain TypeScript, next to the Flow graph model, with no Angular or Foblex dependency. It builds Flows and Channels from the Flows' Steps, applies the operations (draw, delete, change kind, move, add), answers the queries (status summary, start order, warnings) and returns the Flows that changed.
+- **The canvas** is built on Foblex Flow, like the Flow designer. Unlike there, connectors are draggable.
+- **Starting and stopping an Integration runs in the UI**, through the calls a Flows row uses, one Flow at a time: only the Flow graph model knows whether a Flow is a Draft.
+
+### Schema changes (Liquibase)
+
+Each changeset is shown for approval before it goes in, with its slice.
+
+- **Slice 1:** `integration` gets a description column.
+- **Slice 4:** `flow` gets two nullable columns for its position on the Integration canvas.
+- **Slice 7:** three tables: the System, its placement on an Integration's canvas, and its lines to Flows.
+
+### DIL export and import
+
+- **Description** is written as the integration's `notes`, **a Flow's position** as `coordinates` on the flow, and **Systems** in the integration's `properties`. The runtime's `dil.xsd` already allows all three at those levels.
+- **Channels are not exported as such.** They are the Flows' Steps, which are exported as today.
+
+## Testing Decisions
+
+- **What makes a good test here:** it checks behaviour visible at a seam: the Channels read from a set of Flows, the Flows returned after an operation, the rejection and its reason, the DIL an export produces. It never checks what Foblex renders.
+- **Seam A: the Integration graph model (frontend, Jest).** The main seam:
+  - reading Channels of every kind from Flows, including a Call Flow Action, a Flow with several ends, a Flow of another Integration and a Camel route Flow
+  - drawing a Channel from an open end, from an end that already delivers (fan-out) and into a Flow that already has senders
+  - changing the kind on a receiver with several senders
+  - deleting a Channel, and the Draft that results
+  - loops and their warning, start order, and the status summary with Drafts
+- **Seam B: the save endpoint (backend, JUnit).** Several Flows change together; a failure in one leaves all of them as they were.
+- **Seam C: Integration rules (backend, JUnit, service level).** The delete guard, Gateway settings written to every Integration, a new Integration taking them over.
+- **Seam D: DIL round trip (backend, JUnit).** Export an Integration with a description, positioned Flows and Systems; import it again; all three are back.
+- **Prior art:** `flow-graph.spec.ts` and the DIL round-trip tests. The old JHipster tests are not revived.
+
+## Out of Scope
+
+- Storing Channels on the Integration (ADR 0006).
+- A Flow in several Integrations, or in none.
+- An API as one node, and a Mapper as a fourth Flow type.
+- A dedicated `topic` Kamelet, or any other runtime or schema change.
+- Rewriting a Camel route's XML.
+- Tying a System to a Connection or a Step, or checking its lines against what a Flow does.
+- Message counts on Channels and other monitoring on the canvas beyond Flow status.
+- One landscape picture across all Integrations and Systems.
+- A settings table for the Gateway.
+- Changing the start page.
+
+## Further Notes
+
+- These decisions come from a grilling session. Rounds 1, 2 and 3 were accepted as recommended. Round 2b reversed three round 1 decisions after a clarification: the Integration is DIL's integration level and not a new concept beside it, a Flow is in exactly one Integration, and the node is a Flow, not a "Block" that could also be an API.
+- **To verify early, because the design leans on them:**
+  - the exact Steps of a Sync and an Async hand-over. The catalogue has both `flowlink` with a `transport` option and a separate `flowlink-async`.
+  - that the Gateway can offer the runtime's `queue` Source and Action, and which Broker connection they use. This decides when Queue and Topic are "available".
+  - that each Branch of a `link` Router can end in a hand-over Sink, and that every receiver then gets the message.
+  - that an `activemq` Source and Sink on the same topic work as a Topic Channel.
+- **Decided while writing this down, not in the session:** Stop goes senders first; a System has an optional description; a Handler Flow is added to a canvas by moving it in, and new Operations are still made in the API editor.

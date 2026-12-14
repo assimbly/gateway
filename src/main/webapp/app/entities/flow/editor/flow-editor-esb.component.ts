@@ -51,7 +51,7 @@ import { SaveShortcutDirective, isTypingTarget } from 'app/shared/keyboard';
 import { CodemirrorModule } from '@ctrl/ngx-codemirror';
 import { ThemeService } from 'app/core/theme';
 import { FlowCanvasComponent, DesignerSelection } from '../designer/flow-canvas.component';
-import { DraftProblem, EditorMode, FlowEditorHeaderComponent, returnPath } from './flow-editor-header.component';
+import { DraftProblem, EditorMode, FlowEditorHeaderComponent, integrationCanvasOf, returnPath } from './flow-editor-header.component';
 import { FlowFailure, failureProblems, firstRouteStepOf, routeSourceOf, sourceStepOf } from '../flow-status';
 import { FlowTestPanelComponent } from '../test/flow-test-panel.component';
 import { FlowRunStatsComponent } from '../stats/flow-run-stats.component';
@@ -83,7 +83,7 @@ import { VariableKeysService } from 'app/entities/environment-variables/variable
 import { duplicateVariableKeys, flowVariablesFrom, variableWarnings } from 'app/shared/camel/variables';
 import { LinkEditorComponent } from '../designer/link-editor.component';
 import { ResponseEditorComponent } from './response-editor.component';
-import { CallFlowEditorComponent, callableFlows } from './call-flow-editor.component';
+import { CallFlowEditorComponent, CallFlowStep, callFlowKind, callableFlows, transportOption } from './call-flow-editor.component';
 import { MapperStepEditorComponent, MapperStepSelection } from './mapper-step-editor.component';
 import { confirmChoice } from './confirm-dialog.component';
 import { ApiService } from 'app/entities/api/api.service';
@@ -235,7 +235,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   handler?: IApiHandler;
   /** The full URL a Handler Flow's Operation is served on; the Operation links to it. */
   operationUrl?: string;
-  /** The Flows a Call Flow Step can call: those with a flowlink Source. */
+  /** The Flows a Call Flow Step can call: those with a Call Flow Source. */
   callableFlows: IFlow[] = [];
   /** Saved Visual Data Mapper definitions that a Mapper Step can choose from. */
   availableMappings: IDataMapping[] = [];
@@ -289,10 +289,11 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   formSubmitted = false;
 
   integrations!: Integration[];
-  configuredIntegration!: Integration;
   integrationName!: string;
   singleIntegration = false;
   indexIntegration!: number;
+  /** The `integration` query parameter: the Integration a new Flow goes to. */
+  private newFlowIntegrationId?: number;
 
   createRoute!: number;
   predicate: any;
@@ -388,6 +389,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.tabLayout = 'panel';
       this.applyMode(params['id'] && hasModes(nextEditor) && params['view'] === 'test' ? 'test' : 'design');
       this.template = nextTemplate;
+      // Kept until the Integrations arrive; another Flow type or Example Flow for the new Flow keeps its Integration.
+      if (params['integration'] || !editorChanged) {
+        this.newFlowIntegrationId = params['integration'] ? Number(params['integration']) : undefined;
+      }
 
       if (editorChanged) {
         this.resetNewFlowEditor();
@@ -432,8 +437,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   load(id: number | string, isCloning?: boolean): void {
-    this.editorData.load(id ? Number(id) : undefined).subscribe(({ reference, opened }) => {
+    this.editorData.load(id ? Number(id) : undefined).subscribe(({ reference, opened, flows }) => {
       this.applyReferenceData(reference);
+      this.callableFlows = callableFlows(flows, opened?.flow.id);
 
       if (opened) {
         this.openFlow(opened, isCloning);
@@ -470,13 +476,12 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       : this.integrations.findIndex(integration => integration.name === this.integrationName);
   }
 
-  private openFlow({ flow, handler, flows }: OpenedFlow, isCloning?: boolean): void {
+  private openFlow({ flow, handler }: OpenedFlow, isCloning?: boolean): void {
     this.flow = flow;
     // A clone is an ordinary Flow: its Source becomes a placeholder (see clone()).
     this.handler = isCloning ? undefined : handler;
     this.clonedHandler = isCloning ? handler : undefined;
     this.loadOperationUrl();
-    this.callableFlows = callableFlows(flows, this.flow.id);
     if (this.singleIntegration) {
       this.flow.integrationId = this.integrations[this.indexIntegration].id;
     }
@@ -519,14 +524,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.flow.maximumRedeliveries = 0;
     this.flow.redeliveryDelay = 3000;
     this.flow.logLevel = LogLevelType.OFF;
-    if (this.singleIntegration) {
-      this.indexIntegration = 0;
-      this.flow.integrationId = this.integrations[this.indexIntegration].id;
-    } else {
-      this.configuredIntegration = this.integrations.find(integration => integration.name === this.integrationName)!;
-      this.indexIntegration = this.integrations.findIndex(integration => integration.name === this.integrationName);
-      this.flow.integrationId = this.configuredIntegration.id;
-    }
+    // The Integration the new Flow was started for, otherwise the first, where new Flows have always gone.
+    const integration = this.integrations.find(candidate => candidate.id === this.newFlowIntegrationId) ?? this.integrations[0];
+    this.indexIntegration = this.integrations.indexOf(integration);
+    this.flow.integrationId = integration?.id;
 
     this.initializeForm(this.flow);
 
@@ -788,6 +789,18 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     }
 
     this.setURIlist(stepFormIndex!);
+  }
+
+  /** The user chose a Step's Component. A Call Flow Source gets the transport of its Channel kind: the runtime starts none without. */
+  onComponentTypeChange(step: IStep, index: number, componentType: string): void {
+    this.setTypeLinks(step, index, componentType as any);
+    const kind = callFlowKind(componentType);
+    if (kind && step.stepType === StepType.SOURCE) {
+      this.fillOptions(index, transportOption(kind));
+    } else if (kind) {
+      // The Call Flow panel keeps the options a Step holds, so those of the Component it had must not stay.
+      step.options = '';
+    }
   }
 
   setComponents(): void {
@@ -1810,7 +1823,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   createFlow() {
-    this.flow.integrationId = this.integrations[0].id;
+    // A new Flow and a clone come with their Integration; only a Flow without one goes to the first.
+    this.flow.integrationId ??= this.integrations[0]?.id;
 
     this.flowService
       .create(this.flow)
@@ -2049,7 +2063,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (componentType === 'mapper') {
       return 'mapper';
     }
-    return componentType === 'flowlink' && (step?.stepType === StepType.ACTION || step?.stepType === StepType.SINK) ? 'callFlow' : 'step';
+    return callFlowKind(componentType) && (step?.stepType === StepType.ACTION || step?.stepType === StepType.SINK) ? 'callFlow' : 'step';
   }
 
   /** Whether a Step's options are edited by its own panel rather than by option rows. */
@@ -2075,9 +2089,13 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     uri.markAsDirty();
   }
 
-  onCallFlowChange(index: number, options: string): void {
-    this.steps[index].options = options;
-    this.stepFormAt(index).markAsDirty();
+  /** A Call Flow changed in its panel: the Flow it calls sets its Component along with its options. */
+  onCallFlowChange(index: number, change: CallFlowStep): void {
+    const form = this.stepFormAt(index);
+    this.steps[index].options = change.options;
+    this.steps[index].componentType = change.componentType;
+    form.controls.componentType.setValue(change.componentType);
+    form.markAsDirty();
     this.refreshCanvas();
   }
 
@@ -2585,6 +2603,12 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   /** Where back and Save & close lead: the page the editor was opened from, such as an API, or else the Flows. */
   get returnPath(): string {
     return returnPath(this.returnToParam);
+  }
+
+  /** The name of the page back leads to: the Integration whose canvas it is, or the API the Flow handles an Operation of. */
+  get returnName(): string | undefined {
+    const integrationId = integrationCanvasOf(this.returnPath);
+    return integrationId === null ? this.handler?.apiName : this.integrations?.find(integration => integration.id === integrationId)?.name;
   }
 
   /** The `returnTo` query parameter of the current URL, which a switch of mode keeps. */

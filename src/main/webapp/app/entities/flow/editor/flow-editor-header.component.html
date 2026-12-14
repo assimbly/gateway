@@ -2,7 +2,17 @@
   <!-- Left: which Flow this is and how it stands. -->
   <div class="flow-editor-header__left">
     <div class="flow-editor-header__title">
-      @if (returnTo() !== '/') {
+      @if (breadcrumb()) {
+        <!-- The Flow's name field just after it is the breadcrumb's last part. -->
+        <nav aria-label="Breadcrumb" class="flow-editor-header__breadcrumb" data-cy="editor-breadcrumb">
+          <ol class="breadcrumb mb-0">
+            <li class="breadcrumb-item"><a routerLink="/integrations">Integrations</a></li>
+            <li class="breadcrumb-item">
+              <a [routerLink]="backLink()" [title]="returnName()" data-cy="breadcrumb-integration">{{ returnName() }}</a>
+            </li>
+          </ol>
+        </nav>
+      } @else if (returnTo() !== '/') {
         <a
           class="btn btn-fx btn-fx-ghost btn-fx-icon"
           [routerLink]="backLink()"

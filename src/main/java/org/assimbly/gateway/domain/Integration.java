@@ -1,18 +1,17 @@
 package org.assimbly.gateway.domain;
 
 import jakarta.persistence.*;
-import org.assimbly.gateway.domain.enumeration.ConnectorType;
-import org.assimbly.gateway.domain.enumeration.EnvironmentType;
-import org.assimbly.gateway.domain.enumeration.GatewayType;
-import org.hibernate.annotations.Cache;
-import org.hibernate.annotations.CacheConcurrencyStrategy;
-
+import jakarta.validation.constraints.Size;
 import java.io.Serial;
 import java.io.Serializable;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
-
+import org.assimbly.gateway.domain.enumeration.ConnectorType;
+import org.assimbly.gateway.domain.enumeration.EnvironmentType;
+import org.assimbly.gateway.domain.enumeration.GatewayType;
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 
 /**
  * A Integration.
@@ -32,6 +31,10 @@ public class Integration implements Serializable {
 
     @Column(name = "name")
     private String name;
+
+    @Size(max = 2000)
+    @Column(name = "description", length = 2000)
+    private String description;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "type")
@@ -84,6 +87,19 @@ public class Integration implements Serializable {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public Integration description(String description) {
+        this.description = description;
+        return this;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public GatewayType getType() {
@@ -251,16 +267,35 @@ public class Integration implements Serializable {
 
     @Override
     public String toString() {
-        return "integration{" +
-            "id=" + getId() +
-            ", name='" + getName() + "'" +
-            ", type='" + getType() + "'" +
-            ", environmentName='" + getEnvironmentName() + "'" +
-            ", stage='" + getStage() + "'" +
-            ", connectorType='" + getConnectorType() + "'" +
-            ", defaultFromComponentType='" + getDefaultFromComponentType() + "'" +
-            ", defaultToComponentType='" + getDefaultToComponentType() + "'" +
-            ", defaultErrorComponentType='" + getDefaultErrorComponentType() + "'" +
-            "}";
+        return (
+            "integration{" +
+            "id=" +
+            getId() +
+            ", name='" +
+            getName() +
+            "'" +
+            ", type='" +
+            getType() +
+            "'" +
+            ", environmentName='" +
+            getEnvironmentName() +
+            "'" +
+            ", stage='" +
+            getStage() +
+            "'" +
+            ", connectorType='" +
+            getConnectorType() +
+            "'" +
+            ", defaultFromComponentType='" +
+            getDefaultFromComponentType() +
+            "'" +
+            ", defaultToComponentType='" +
+            getDefaultToComponentType() +
+            "'" +
+            ", defaultErrorComponentType='" +
+            getDefaultErrorComponentType() +
+            "'" +
+            "}"
+        );
     }
 }

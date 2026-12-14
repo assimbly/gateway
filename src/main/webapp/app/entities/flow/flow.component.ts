@@ -4,9 +4,9 @@ import { EMPTY, Subscription, concatMap, filter, forkJoin, interval } from 'rxjs
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { RouterModule } from '@angular/router';
+import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 
-import { SortState, sortParams } from 'app/shared/sort';
+import { SortState } from 'app/shared/sort';
 
 import { EventManager } from 'app/core/util/event-manager.service';
 import { ParseLinks } from 'app/core/util/parse-links.service';
@@ -36,6 +36,20 @@ import { IApiHandler } from 'app/entities/api/api.model';
 /** Every Flow of a Gateway at once: the list filters and sorts in the page, so a Flow that isn't loaded can't be found. */
 const ALL_FLOWS = 1000;
 const POLL_INTERVAL = 10000;
+const INTEGRATION_FILTER_KEY = 'flowIntegrationFilter';
+
+const COLUMNS: DataTableColumn[] = [
+  { key: 'name', header: 'Name', sortable: true },
+  { key: 'type', header: 'Type', sortable: true },
+  { key: 'status', header: 'Status', sortable: true },
+  { key: 'completed', header: 'Completed', numeric: true, sortable: true },
+  { key: 'failed', header: 'Failed', numeric: true, sortable: true },
+  { key: 'stats', header: 'Stats' },
+  { key: 'actions', header: 'Actions', align: 'end' },
+];
+const INTEGRATION_COLUMN: DataTableColumn = { key: 'integration', header: 'Integration', sortable: true };
+
+const idOf = (value: string | null): number | undefined => (value ? Number(value) : undefined);
 
 @Component({
   selector: 'jhi-flow',
@@ -63,9 +77,17 @@ export class FlowComponent implements OnInit, OnDestroy {
   protected integrationService = inject(IntegrationService);
   protected changeDetector = inject(ChangeDetectorRef);
   protected modalService = inject(NgbModal);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
-  integrations!: IIntegration[];
+  integrations: IIntegration[] = [];
   integration!: IIntegration;
+  /** The Integrations sorted by name, for the Integration filter. */
+  integrationOptions: IIntegration[] = [];
+  /** The Integration names by Integration id, for the Integration column. */
+  integrationNames: Record<number, string> = {};
+  /** The Integration whose Flows the list shows; undefined shows the Flows of every Integration. */
+  integrationFilter?: number;
   flows: IFlow[] = [];
   flow!: IFlow;
   currentAccount: any;
@@ -74,16 +96,7 @@ export class FlowComponent implements OnInit, OnDestroy {
   sortState: SortState = { predicate: 'name', order: 'asc' };
   queryCount: any;
   totalItems = -1;
-  integrationExists!: boolean;
-  multipleIntegrations = false;
   finished = false;
-
-  singleIntegrationName!: string;
-  singleIntegrationId!: number;
-  singleIntegrationStage!: string;
-
-  configuredIntegration!: IIntegration;
-  indexIntegration!: number;
 
   flowActions = ['start', 'stop', 'pause', 'restart', 'resume'];
   selectedAction!: string;
@@ -91,15 +104,7 @@ export class FlowComponent implements OnInit, OnDestroy {
   searchText = '';
   flowsLoading = true;
   flowsLoadFailed = false;
-  readonly columns: DataTableColumn[] = [
-    { key: 'name', header: 'Name', sortable: true },
-    { key: 'type', header: 'Type', sortable: true },
-    { key: 'status', header: 'Status', sortable: true },
-    { key: 'completed', header: 'Completed', numeric: true, sortable: true },
-    { key: 'failed', header: 'Failed', numeric: true, sortable: true },
-    { key: 'stats', header: 'Stats' },
-    { key: 'actions', header: 'Actions', align: 'end' },
-  ];
+  columns = COLUMNS;
   /** The Handler Flows by Flow id, to mark them with their API and Operation. */
   handlers: Record<number, IApiHandler> = {};
   /** The runtime state of the Flows by Flow id, as their rows report it. */
@@ -121,28 +126,12 @@ export class FlowComponent implements OnInit, OnDestroy {
   }
 
   loadFlows() {
-    if (this.integrations.length > 1) {
-      this.getFlowsForSelectedIntegration(this.integrations[this.indexIntegration].id!);
-    } else {
-      this.flowService
-        .query({
-          page: this.page,
-          size: ALL_FLOWS,
-          sort: this.sort(),
-        })
-        .subscribe(
-          (res: HttpResponse<IFlow[]>) => this.onSuccess(res.body!, res.headers),
-          (res: HttpErrorResponse) => this.onError(res.message),
-        );
-    }
-  }
-
-  getFlowsForSelectedIntegration(integrationId: number) {
     this.flowService
-      .getFlowByIntegrationId(integrationId, {
+      .query({
         page: this.page,
         size: ALL_FLOWS,
-        sort: this.sort(),
+        // The list sorts in the page; the backend can't sort on Status, Completed or Failed, which no Flow holds.
+        sort: ['name,asc'],
       })
       .subscribe(
         (res: HttpResponse<IFlow[]>) => this.onSuccess(res.body!, res.headers),
@@ -159,6 +148,12 @@ export class FlowComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    // A link to the Flows of one Integration wins over the Integration chosen on an earlier visit, and is remembered in its place.
+    const linked = this.route.snapshot.queryParamMap.get('integration');
+    if (linked) {
+      localStorage.setItem(INTEGRATION_FILTER_KEY, linked);
+    }
+    this.integrationFilter = idOf(localStorage.getItem(INTEGRATION_FILTER_KEY));
     this.getIntegrations();
     this.loadHandlers();
     this.accountService.identity().subscribe(account => {
@@ -199,10 +194,10 @@ export class FlowComponent implements OnInit, OnDestroy {
     forkJoin(this.flowService.getIntegrationName(), this.integrationService.query())
       .pipe(
         concatMap(([integrationName, integrations]) => {
-          this.integrations = integrations.body!;
-          this.checkIntegrationType(this.integrations, integrationName.body!);
+          this.setIntegrations(integrations.body!);
 
-          if (!this.integrationExists) {
+          // Every Flow belongs to an Integration, so a Gateway without one gets one.
+          if (!this.integrations.length) {
             this.integration = new Object();
             this.integration.name = integrationName.body!;
             this.integration.type = GatewayType.FULL;
@@ -215,41 +210,51 @@ export class FlowComponent implements OnInit, OnDestroy {
           }
 
           this.loadFlows();
-          if (!this.multipleIntegrations) {
-            this.singleIntegrationName = this.integrations[this.indexIntegration].name!;
-            this.singleIntegrationId = this.integrations[this.indexIntegration].id!;
-            this.singleIntegrationStage = this.integrations[this.indexIntegration].stage
-              ? this.integrations[this.indexIntegration].stage!.toString().toLowerCase()
-              : '';
-          }
           return EMPTY;
         }),
       )
       .subscribe(integration => {
         this.integration = integration.body!;
-        this.integrations.push(this.integration);
-        this.integrationExists = true;
-        this.singleIntegrationName = integration.body!.name!;
-        this.singleIntegrationId = integration.body!.id!;
-        this.singleIntegrationStage = integration.body!.stage ? integration.body!.stage.toString().toLowerCase() : '';
-        this.flowsLoading = false;
-        this.changeDetector.detectChanges();
+        this.setIntegrations([this.integration]);
+        this.loadFlows();
       });
   }
 
-  checkIntegrationType(integrations: IIntegration[], integrationName: String): void {
-    if (integrationName === 'default') {
-      this.integrationExists = integrations.length > 0;
-      this.indexIntegration = 0;
-      this.multipleIntegrations = integrations.length > 1;
-    } else {
-      this.multipleIntegrations = false;
-      this.configuredIntegration = integrations.find(integration => integration.name === integrationName)!;
-      this.indexIntegration = integrations.findIndex(integration => integration.name == integrationName);
-      this.integrationExists = this.indexIntegration >= 0;
-      if (!this.integrationExists) {
-        this.indexIntegration = 0;
-      }
+  /** The Integration column and filter only show when there is more than one Integration to tell apart. */
+  get showIntegrations(): boolean {
+    return this.integrations.length > 1;
+  }
+
+  /** The name of the Flow's Integration for its row; undefined when the list has no Integration column. */
+  integrationNameOf(flow: IFlow): string | undefined {
+    return this.showIntegrations ? (this.integrationNames[flow.integrationId!] ?? '') : undefined;
+  }
+
+  onIntegrationFilterChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.integrationFilter = idOf(value);
+    localStorage.setItem(INTEGRATION_FILTER_KEY, value);
+    // The user chose another Integration, so a reload must not go back to the one of the link.
+    if (this.route.snapshot.queryParamMap.has('integration')) {
+      this.router.navigate([], {
+        relativeTo: this.route,
+        queryParams: { integration: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
+    }
+  }
+
+  private setIntegrations(integrations: IIntegration[]): void {
+    this.integrations = integrations;
+    this.integrationNames = Object.fromEntries(integrations.map(integration => [integration.id!, integration.name ?? '']));
+    this.integrationOptions = [...integrations].sort((a, b) =>
+      (a.name ?? '').toLocaleLowerCase().localeCompare((b.name ?? '').toLocaleLowerCase()),
+    );
+    this.columns = this.showIntegrations ? [COLUMNS[0], INTEGRATION_COLUMN, ...COLUMNS.slice(1)] : COLUMNS;
+    // An Integration that was deleted since it was chosen shows every Flow again.
+    if (!integrations.some(integration => integration.id === this.integrationFilter)) {
+      this.integrationFilter = undefined;
     }
   }
 
@@ -264,13 +269,17 @@ export class FlowComponent implements OnInit, OnDestroy {
   }
 
   get filteredFlows(): IFlow[] {
-    return this.searchPipe.transform(
-      this.flows ?? [],
-      this.searchText,
-      this.sortState.order === 'asc',
-      this.sortState.predicate,
-      this.runtimes,
-    );
+    const integrationId = this.showIntegrations ? this.integrationFilter : undefined;
+    return this.searchPipe
+      .transform(
+        this.flows ?? [],
+        this.searchText,
+        this.sortState.order === 'asc',
+        this.sortState.predicate,
+        this.runtimes,
+        this.integrationNames,
+      )
+      .filter(flow => integrationId === undefined || flow.integrationId === integrationId);
   }
 
   /** A row reports its Flow's state when it changes, so the list can be sorted on it. */
@@ -278,8 +287,15 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.runtimes = { ...this.runtimes, [id]: runtime };
   }
 
+  /** The Integration a new Flow goes to first: the one the list is filtered on. */
+  get newFlowIntegrationId(): number | undefined {
+    return this.showIntegrations ? this.integrationFilter : undefined;
+  }
+
   openNewFlow(): void {
-    this.modalService.open(NewFlowDialogComponent, { size: 'lg', ariaLabelledBy: 'new-flow-title' });
+    const dialog = this.modalService.open(NewFlowDialogComponent, { size: 'lg', ariaLabelledBy: 'new-flow-title' });
+    dialog.componentInstance.integrations = this.integrations;
+    dialog.componentInstance.integrationId = this.newFlowIntegrationId;
   }
 
   /** N adds a Flow, unless the key is typed into a field or a dialog is open. */
@@ -298,16 +314,9 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.eventSubscriptions.add(this.eventManager.subscribe('flowListModification', () => this.reset()));
   }
 
-  sort(): string[] {
-    return sortParams(this.sortState);
-  }
-
   registerChangeCreatedIntegration() {
     this.eventSubscriptions.add(
-      this.eventManager.subscribe('integrationCreated', () => {
-        this.integrationExists = false;
-        this.getIntegrations();
-      }),
+      this.eventManager.subscribe(['integrationCreated', 'integrationListModification'], () => this.getIntegrations()),
     );
   }
 
@@ -324,9 +333,7 @@ export class FlowComponent implements OnInit, OnDestroy {
   }
 
   private onSuccess(data: IFlow[], headers: HttpHeaders) {
-    if (this.integrations.length === 1) {
-      this.links = this.parseLinks.parse(headers.get('link')!);
-    }
+    this.links = this.parseLinks.parse(headers.get('link')!);
     this.flows = new Array<IFlow>();
     for (let i = 0; i < data.length; i++) {
       this.flows.push(data[i]);

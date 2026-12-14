@@ -1,10 +1,17 @@
 package org.assimbly.gateway.web.rest.gateway;
 
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import org.assimbly.gateway.repository.IntegrationRepository;
+import java.io.File;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Optional;
+import org.assimbly.gateway.security.AuthoritiesConstants;
 import org.assimbly.gateway.service.IntegrationService;
+import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
+import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
 import org.assimbly.gateway.web.rest.errors.BadRequestAlertException;
 import org.assimbly.gateway.web.rest.util.FlowLogFilter;
@@ -15,15 +22,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import tech.jhipster.web.util.ResponseUtil;
-
-import java.io.File;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.List;
-import java.util.Optional;
-
 
 /**
  * REST controller for managing Integration.
@@ -40,13 +41,10 @@ public class IntegrationResource {
 
     private static final String ENTITY_NAME = "integration";
 
-    private final IntegrationRepository integrationRepository;
-
     private final IntegrationService integrationService;
 
-    public IntegrationResource(IntegrationService integrationService, IntegrationRepository integrationRepository) {
+    public IntegrationResource(IntegrationService integrationService) {
         this.integrationService = integrationService;
-        this.integrationRepository = integrationRepository;
     }
 
     /**
@@ -56,7 +54,10 @@ public class IntegrationResource {
      * @return the ResponseEntity with status 201 (Created) and with body the new integrationDTO, or with status 400 (Bad Request) if the integration has already an ID
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
-    @Operation(summary = "Create an integration")
+    @Operation(
+        summary = "Create an integration",
+        description = "Each Gateway setting left empty is taken from the existing integrations or, for the first one, from the first-start defaults."
+    )
     @PostMapping("/integrations")
     public ResponseEntity<IntegrationDTO> createIntegration(@RequestBody IntegrationDTO integrationDTO) throws URISyntaxException {
         log.debug("REST request to save Integration : {}", integrationDTO);
@@ -64,8 +65,7 @@ public class IntegrationResource {
             throw new BadRequestAlertException("A new integration cannot already have an ID", ENTITY_NAME, "idexists");
         }
         IntegrationDTO result = integrationService.save(integrationDTO);
-        return ResponseEntity
-            .created(new URI("/api/integrations/" + result.getId()))
+        return ResponseEntity.created(new URI("/api/integrations/" + result.getId()))
             .headers(HeaderUtil.createEntityCreationAlert(ENTITY_NAME, result.getId().toString()))
             .body(result);
     }
@@ -122,15 +122,71 @@ public class IntegrationResource {
      * DELETE  /integrations/:id : delete the "id" integration.
      *
      * @param id the id of the integrationDTO to delete
-     * @return the ResponseEntity with status 200 (OK)
+     * @return the ResponseEntity with status 200 (OK), or with status 400 (Bad Request) when it is the only integration
+     * or while it still has Flows
      */
-    @Operation(summary = "Delete an integration")
+    @Operation(
+        summary = "Delete an integration",
+        description = "Refused (400) when it is the only integration, which holds the Gateway settings, and while it still has Flows."
+    )
     @DeleteMapping("/integrations/{id}")
     public ResponseEntity<Void> deleteIntegration(@PathVariable("id") Long id) {
         log.debug("REST request to delete Integration : {}", id);
 
-        integrationRepository.deleteById(id);
+        integrationService.delete(id);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(ENTITY_NAME, id.toString())).build();
+    }
+
+    /**
+     * PUT  /integrations/:id/canvas : saves what changed on the "id" integration's canvas, all or nothing.
+     *
+     * @param id the id of the integration
+     * @param canvas the positions of the Flows that moved and, optionally, the Steps and Links of the Flows that changed
+     * @return the ResponseEntity with status 204 (No Content), with status 400 (Bad Request) when a position names a
+     * Flow that is not in this integration or lacks x or y, or a changed Flow does not exist, is named twice or names a
+     * Step, deleted Step or key it does not have or a Step without a key or Step type, or with status 404 (Not Found) when there is no such integration
+     */
+    @Operation(
+        summary = "Save an integration's canvas",
+        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
+    )
+    @PutMapping("/integrations/{id}/canvas")
+    public ResponseEntity<Void> saveCanvas(@PathVariable("id") Long id, @RequestBody IntegrationCanvasDTO canvas) {
+        log.debug("REST request to save the canvas of Integration {} : {}", id, canvas);
+        return integrationService.saveCanvas(id, canvas) ? ResponseEntity.noContent().build() : ResponseEntity.notFound().build();
+    }
+
+    /**
+     * GET  /gateway-settings : the Gateway settings, which every Integration shares.
+     *
+     * @return the ResponseEntity with status 200 (OK) and the settings, or with status 404 (Not Found) while there is no integration
+     */
+    @Operation(
+        summary = "Get the Gateway settings",
+        description = "Stage, type, environment name and default components, the same for every integration."
+    )
+    @GetMapping("/gateway-settings")
+    @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.ADMIN + "\")")
+    public ResponseEntity<GatewaySettingsDTO> getGatewaySettings() {
+        log.debug("REST request to get the Gateway settings");
+        return ResponseUtil.wrapOrNotFound(integrationService.findGatewaySettings());
+    }
+
+    /**
+     * PUT  /gateway-settings : writes the Gateway settings to every Integration.
+     *
+     * @param settings the Gateway settings
+     * @return the ResponseEntity with status 200 (OK) and the settings, or with status 400 (Bad Request) without a type or a stage
+     */
+    @Operation(
+        summary = "Update the Gateway settings",
+        description = "Writes the same values to every integration. Refused (400) when type or stage is missing."
+    )
+    @PutMapping("/gateway-settings")
+    @PreAuthorize("hasAuthority(\"" + AuthoritiesConstants.ADMIN + "\")")
+    public ResponseEntity<GatewaySettingsDTO> updateGatewaySettings(@RequestBody GatewaySettingsDTO settings) {
+        log.debug("REST request to update the Gateway settings : {}", settings);
+        return ResponseEntity.ok(integrationService.saveGatewaySettings(settings));
     }
 
     /**
@@ -141,11 +197,11 @@ public class IntegrationResource {
      * @return the ResponseEntity with status 200 (Successful) and status 400 (Bad Request) if the configuration failed
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
-    @Operation(summary = "Get the last lines of the integration log", description = "With flowId, the last entries the Flow logged: its Log Steps, Error Handler and when it was started or stopped.")
-    @GetMapping(
-        path = "/logs/{integrationid}/log/{lines}",
-        produces = {MediaType.TEXT_PLAIN_VALUE}
+    @Operation(
+        summary = "Get the last lines of the integration log",
+        description = "With flowId, the last entries the Flow logged: its Log Steps, Error Handler and when it was started or stopped."
     )
+    @GetMapping(path = "/logs/{integrationid}/log/{lines}", produces = { MediaType.TEXT_PLAIN_VALUE })
     public ResponseEntity<String> getLog(
         @Parameter(hidden = true) @RequestHeader("Accept") String mediaType,
         @PathVariable("integrationid") Long integrationid,
@@ -155,9 +211,20 @@ public class IntegrationResource {
         try {
             File file = new File(System.getProperty("java.io.tmpdir") + "/spring.log");
             String springLog = flowId == null ? LogUtil.tail(file, lines) : FlowLogFilter.tail(file, flowId, lines);
-            return org.assimbly.gateway.web.rest.util.ResponseUtil.createSuccessResponse(integrationid, mediaType, "getLog", springLog, true);
+            return org.assimbly.gateway.web.rest.util.ResponseUtil.createSuccessResponse(
+                integrationid,
+                mediaType,
+                "getLog",
+                springLog,
+                true
+            );
         } catch (Exception e) {
-            return org.assimbly.gateway.web.rest.util.ResponseUtil.createFailureResponse(integrationid, mediaType, "getLog", e.getMessage());
+            return org.assimbly.gateway.web.rest.util.ResponseUtil.createFailureResponse(
+                integrationid,
+                mediaType,
+                "getLog",
+                e.getMessage()
+            );
         }
     }
 }

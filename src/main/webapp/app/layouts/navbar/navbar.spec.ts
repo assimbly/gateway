@@ -148,6 +148,7 @@ describe('Navbar Component', () => {
       link.getAttribute('href'),
     ]);
     expect(categories).toEqual([
+      ['Integrations', '/integrations'],
       ['Flows', '/'],
       ['APIs', '/rest-apis'],
       ['Mapper', '/mappers'],
@@ -168,6 +169,7 @@ describe('Navbar Component', () => {
       return comp.categories.filter(category => category.active()).map(category => category.label);
     };
 
+    expect(highlighted('/integrations')).toEqual(['Integrations']);
     for (const url of ['/', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
       expect(highlighted(url)).toEqual(['Flows']);
     }
@@ -220,7 +222,10 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#admin-menu-items > *')).map(item =>
       item.textContent?.trim(),
     );
-    expect(items.slice(0, 5)).toEqual(['System', 'Gateways', 'Certificates', 'Users', 'Configuration']);
+    expect(items.slice(0, 5)).toEqual(['System', 'Gateway settings', 'Certificates', 'Users', 'Configuration']);
+    expect(fixture.nativeElement.querySelector('#admin-menu-items a[href="/gateway-settings"]')?.textContent?.trim()).toBe(
+      'Gateway settings',
+    );
     const diagnostics = items.indexOf('Diagnostics');
     expect(diagnostics).toBeGreaterThan(4);
     const database = items.indexOf('Database');
@@ -259,7 +264,8 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(nav.children as HTMLCollectionOf<HTMLElement>).map(
       item => item.dataset['cy'] ?? item.textContent?.trim(),
     );
-    expect(items).toEqual(['Flows', 'APIs', 'Mapper', 'Broker', 'adminMenu', 'apiMenu']);
+    expect(items).toEqual(['Integrations', '', 'Flows', 'APIs', 'Mapper', 'Broker', 'adminMenu', 'apiMenu']);
+    expect(nav.children[1].classList.contains('app-sidebar__divider')).toBe(true);
     expect(nav.querySelector('[data-cy="adminMenu"]')!.classList.contains('app-sidebar__group--divided')).toBe(true);
   });
 
@@ -286,6 +292,17 @@ describe('Navbar Component', () => {
 
     currentUrl.mockReturnValue('/admin/metrics');
     expect(comp.isApiActive()).toBe(false);
+  });
+
+  it('should count Gateway settings as Administration, but not Integrations', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+
+    currentUrl.mockReturnValue('/gateway-settings');
+    expect(comp.isAdminActive()).toBe(true);
+    expect(comp.isIntegrationsActive()).toBe(false);
+    currentUrl.mockReturnValue('/integrations');
+    expect(comp.isAdminActive()).toBe(false);
+    expect(comp.isIntegrationsActive()).toBe(true);
   });
 
   it('should collapse the other submenus when API Explorer opens', () => {

@@ -42,7 +42,7 @@ describe('FlowEditorDataService', () => {
     service = TestBed.inject(FlowEditorDataService);
   });
 
-  it('loads the reference data only for a new Flow', async () => {
+  it('loads the reference data and every Flow for a new Flow, which can call them too', async () => {
     const data = await firstValueFrom(service.load());
 
     expect(data.reference).toEqual({
@@ -57,6 +57,7 @@ describe('FlowEditorDataService', () => {
       mappers: [{ id: 9, name: 'Order XML to JSON' }],
     });
     expect(data.opened).toBeUndefined();
+    expect(data.flows).toEqual([{ id: 7 }, { id: 8 }]);
     expect(flowService.find).not.toHaveBeenCalled();
     expect(apiService.handlerOf).not.toHaveBeenCalled();
   });
@@ -67,6 +68,7 @@ describe('FlowEditorDataService', () => {
     expect(flowService.find).toHaveBeenCalledWith(7);
     expect(apiService.handlerOf).toHaveBeenCalledWith(7);
     expect(data.reference.integrationName).toBe('default');
-    expect(data.opened).toEqual({ flow: { id: 7, name: 'Orders' }, handler: { apiId: 1 }, flows: [{ id: 7 }, { id: 8 }] });
+    expect(data.opened).toEqual({ flow: { id: 7, name: 'Orders' }, handler: { apiId: 1 } });
+    expect(data.flows).toEqual([{ id: 7 }, { id: 8 }]);
   });
 });

@@ -6,74 +6,126 @@ import { serverApiUrl } from 'app/config';
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 
 import { createRequestOption } from 'app/shared/util/request-util';
-import { IIntegration } from 'app/shared/model/integration.model';
+import { IGatewaySettings, IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
+import { ChangedFlow, PlacementToSave } from './integration-save';
 
 type EntityResponseType = HttpResponse<IIntegration>;
 type EntityArrayResponseType = HttpResponse<IIntegration[]>;
 
+/** The Gateway settings page, the Integration canvas and the System dialogs say themselves why loading or saving failed. */
+const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
+
 @Injectable({ providedIn: 'root' })
 export class IntegrationService {
-    protected http = inject(HttpClient);
+  protected http = inject(HttpClient);
 
-    public resourceUrl = `${serverApiUrl}api/integrations`;
-    public environmentUrl = `${serverApiUrl}api/environment`;
-    public integrationUrl = `${serverApiUrl}api/integration`;
+  public resourceUrl = `${serverApiUrl}api/integrations`;
+  public environmentUrl = `${serverApiUrl}api/environment`;
+  public integrationUrl = `${serverApiUrl}api/integration`;
+  public gatewaySettingsUrl = `${serverApiUrl}api/gateway-settings`;
+  public systemsUrl = `${serverApiUrl}api/systems`;
 
-    create(integration: IIntegration): Observable<EntityResponseType> {
-        return this.http.post<IIntegration>(this.resourceUrl, integration, { observe: 'response' });
-    }
+  getGatewaySettings(): Observable<IGatewaySettings> {
+    return this.http.get<IGatewaySettings>(this.gatewaySettingsUrl, { context: OWN_ERRORS });
+  }
 
-    update(integration: IIntegration): Observable<EntityResponseType> {
-        return this.http.put<IIntegration>(this.resourceUrl, integration, { observe: 'response' });
-    }
+  /** Writes the settings to every Integration of the Gateway. */
+  saveGatewaySettings(settings: IGatewaySettings): Observable<IGatewaySettings> {
+    return this.http.put<IGatewaySettings>(this.gatewaySettingsUrl, settings, { context: OWN_ERRORS });
+  }
 
-    find(id: number): Observable<EntityResponseType> {
-        return this.http.get<IIntegration>(`${this.resourceUrl}/${id}`, { observe: 'response' });
-    }
+  create(integration: IIntegration): Observable<EntityResponseType> {
+    return this.http.post<IIntegration>(this.resourceUrl, integration, { observe: 'response' });
+  }
 
-    query(req?: any): Observable<EntityArrayResponseType> {
-		const options = createRequestOption(req);
-        return this.http.get<IIntegration[]>(this.resourceUrl, { params: options, observe: 'response' });
-    }
+  update(integration: IIntegration): Observable<EntityResponseType> {
+    return this.http.put<IIntegration>(this.resourceUrl, integration, { observe: 'response' });
+  }
 
-    delete(id: number): Observable<HttpResponse<any>> {
-        return this.http.delete<any>(`${this.resourceUrl}/${id}`, { observe: 'response' });
-    }
+  find(id: number): Observable<EntityResponseType> {
+    return this.http.get<IIntegration>(`${this.resourceUrl}/${id}`, { observe: 'response' });
+  }
 
-    start(id: number): Observable<HttpResponse<string>> {
-        return this.http.get(`${this.integrationUrl}/start`, { observe: 'response', responseType: 'text' });
-    }
+  query(req?: any): Observable<EntityArrayResponseType> {
+    const options = createRequestOption(req);
+    return this.http.get<IIntegration[]>(this.resourceUrl, { params: options, observe: 'response' });
+  }
 
-    stop(id: number): Observable<HttpResponse<string>> {
-        return this.http.get(`${this.integrationUrl}/stop`, { observe: 'response', responseType: 'text' });
-    }
+  /**
+   * Stores where the Flows of an Integration stand on its canvas and the Flows the canvas changed, which may belong to
+   * other Integrations: all of it, or nothing when one part can't be stored. Without `systems` the Systems on the
+   * canvas stay as they are; with it they become exactly those.
+   */
+  saveCanvas(
+    id: number,
+    flows: { id: number; x: number; y: number }[],
+    changedFlows: ChangedFlow[],
+    systems?: PlacementToSave[],
+  ): Observable<void> {
+    const body = systems ? { flows, changedFlows, systems } : { flows, changedFlows };
+    return this.http.put<void>(`${this.resourceUrl}/${id}/canvas`, body, { context: OWN_ERRORS });
+  }
 
-    /** Imports the complete configuration (DIL XML) of an integration: POST api/environment/{integrationId}. */
-    setIntegrationConfiguration(integrationId: number, configuration: string): Observable<any> {
-        const options = {
-            headers: new HttpHeaders({ observe: 'response', 'Content-Type': 'application/xml', Accept: 'application/json' }),
-            // the import dialog says why the Gateway refused the file, next to the file
-            context: new HttpContext().set(HANDLES_OWN_ERRORS, true)
-        };
-        return this.http.post(`${this.environmentUrl}/${integrationId}`, configuration, options);
-    }
+  /** The Systems on an Integration's canvas, each with where it stands and its lines to Flows. */
+  findSystems(id: number): Observable<ISystemPlacement[]> {
+    return this.http.get<ISystemPlacement[]>(`${this.resourceUrl}/${id}/systems`);
+  }
 
-    updateBackupFrequency(frequency: string, url: string): Observable<any> {
-        const options = {
-            headers: new HttpHeaders({ observe: 'response', 'Content-Type': 'application/xml', Accept: 'application/json' })
-        };
-        return this.http.post(`${this.resourceUrl}/$updatebackup/${frequency}`, url, options);
-    }
+  /** Every System of the Gateway by name, each with the Integrations it is placed on. */
+  querySystems(): Observable<ISystem[]> {
+    return this.http.get<ISystem[]>(this.systemsUrl, { context: OWN_ERRORS });
+  }
 
-    addCollector(collectorid: number | string, collection: unknown){
-        const options = {
-            headers: new HttpHeaders({ observe: 'response', 'Content-Type': 'application/json', Accept: 'application/json' })
-        };
-        return this.http.post(`${this.integrationUrl}/collector/${collectorid}/add`, collection, options);
-    }
+  createSystem(system: ISystem): Observable<ISystem> {
+    return this.http.post<ISystem>(this.systemsUrl, system, { context: OWN_ERRORS });
+  }
 
-    removeCollector(collectorid: number | string){
-          return this.http.delete(`${this.integrationUrl}/collector/${collectorid}/remove`, { responseType: 'text' });
-    }
+  updateSystem(system: ISystem): Observable<ISystem> {
+    return this.http.put<ISystem>(`${this.systemsUrl}/${system.id}`, system, { context: OWN_ERRORS });
+  }
 
+  /** Refused while the System is on any Integration's canvas. */
+  deleteSystem(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.systemsUrl}/${id}`, { context: OWN_ERRORS });
+  }
+
+  delete(id: number): Observable<HttpResponse<any>> {
+    return this.http.delete<any>(`${this.resourceUrl}/${id}`, { observe: 'response' });
+  }
+
+  start(id: number): Observable<HttpResponse<string>> {
+    return this.http.get(`${this.integrationUrl}/start`, { observe: 'response', responseType: 'text' });
+  }
+
+  stop(id: number): Observable<HttpResponse<string>> {
+    return this.http.get(`${this.integrationUrl}/stop`, { observe: 'response', responseType: 'text' });
+  }
+
+  /** Imports the complete configuration (DIL XML) of an integration: POST api/environment/{integrationId}. */
+  setIntegrationConfiguration(integrationId: number, configuration: string): Observable<any> {
+    const options = {
+      headers: new HttpHeaders({ observe: 'response', 'Content-Type': 'application/xml', Accept: 'application/json' }),
+      // the import dialog says why the Gateway refused the file, next to the file
+      context: new HttpContext().set(HANDLES_OWN_ERRORS, true),
+    };
+    return this.http.post(`${this.environmentUrl}/${integrationId}`, configuration, options);
+  }
+
+  updateBackupFrequency(frequency: string, url: string): Observable<any> {
+    const options = {
+      headers: new HttpHeaders({ observe: 'response', 'Content-Type': 'application/xml', Accept: 'application/json' }),
+    };
+    return this.http.post(`${this.resourceUrl}/$updatebackup/${frequency}`, url, options);
+  }
+
+  addCollector(collectorid: number | string, collection: unknown) {
+    const options = {
+      headers: new HttpHeaders({ observe: 'response', 'Content-Type': 'application/json', Accept: 'application/json' }),
+    };
+    return this.http.post(`${this.integrationUrl}/collector/${collectorid}/add`, collection, options);
+  }
+
+  removeCollector(collectorid: number | string) {
+    return this.http.delete(`${this.integrationUrl}/collector/${collectorid}/remove`, { responseType: 'text' });
+  }
 }

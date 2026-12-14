@@ -16,6 +16,8 @@ import org.assimbly.gateway.repository.ApiOperationRepository;
 import org.assimbly.gateway.repository.ApiRepository;
 import org.assimbly.gateway.repository.DataMappingRepository;
 import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
+import org.assimbly.gateway.repository.ExternalSystemLineRepository;
+import org.assimbly.gateway.repository.ExternalSystemPlacementRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.RouteRepository;
@@ -81,6 +83,14 @@ public class ExportXML {
     @Autowired(required = false)
     private DataMappingRepository dataMappingRepository;
 
+    @Autowired
+    private ExternalSystemPlacementRepository externalSystemPlacementRepository;
+
+    @Autowired
+    private ExternalSystemLineRepository externalSystemLineRepository;
+
+    // The DIL being built lives in the fields below, and there is one ExportXML for all requests. So the methods that
+    // start an export are synchronized: without that, two Flows started at the same moment got each other's DIL.
     private String xmlConfiguration;
 
     private Document doc;
@@ -119,8 +129,9 @@ public class ExportXML {
         this.applicationProperties = applicationProperties;
     }
 
-    public String getXMLConfiguration(Long integrationId) throws Exception {
+    public synchronized String getXMLConfiguration(Long integrationId) throws Exception {
         setGeneralProperties(integrationId);
+        setCanvas(integrationId);
 
         List<Flow> flowsList = flowRepository.findAllByIntegrationId(integrationId);
 
@@ -187,7 +198,7 @@ public class ExportXML {
         }
     }
 
-    public String getXMLConfigurationByIds(Long integrationId, String ids) throws Exception {
+    public synchronized String getXMLConfigurationByIds(Long integrationId, String ids) throws Exception {
         setGeneralProperties(integrationId);
 
         List<String> idsList = Arrays.asList(ids.split(","));
@@ -217,7 +228,7 @@ public class ExportXML {
      * The DIL of one Flow, with each secret replaced by what {@code secretMapper} makes of it: a Connection's password
      * or encrypted key, and the value of an encrypted Variable. The secrets are encrypted with this Gateway's key.
      */
-    public String getXMLFlowConfiguration(Long id, UnaryOperator<String> secretMapper) throws Exception {
+    public synchronized String getXMLFlowConfiguration(Long id, UnaryOperator<String> secretMapper) throws Exception {
         this.secretMapper = secretMapper;
         try {
             return flowConfiguration(id);
@@ -309,6 +320,57 @@ public class ExportXML {
         flows = setElement("flows", null, integrationElement);
     }
 
+    /**
+     * What only the Integration's canvas shows: its description as notes and its Systems as properties. The runtime
+     * reads neither, so they are written for the whole Integration only, not into the DIL a Flow is started with.
+     */
+    private void setCanvas(Long integrationIdLong) {
+        Element integrationElement = (Element) flows.getParentNode();
+        Integration integration = integrationRepository.findById(integrationIdLong).orElseThrow();
+
+        String description = integration.getDescription();
+        if (description != null && !description.isEmpty()) {
+            integrationElement.insertBefore(setElement("notes", description, integrationElement), flows);
+        }
+
+        List<ExternalSystemPlacement> placements = externalSystemPlacementRepository.findAllByIntegrationIdOrderBySystemNameAsc(
+            integrationIdLong
+        );
+        if (placements.isEmpty()) {
+            return;
+        }
+        Element properties = setElement("properties", null, integrationElement);
+        integrationElement.insertBefore(properties, flows);
+        Element systems = setElement("systems", null, properties);
+        for (ExternalSystemPlacement placement : placements) {
+            setSystem(systems, placement);
+        }
+    }
+
+    /** A placed System; its lines name each Flow by the Flow's id in this export. */
+    private void setSystem(Element systems, ExternalSystemPlacement placement) {
+        Element system = setElement("system", null, systems);
+        setElement("name", placement.getSystem().getName(), system);
+        setOptionalElement("description", placement.getSystem().getDescription(), system);
+        setCoordinates(placement.getCoordinateX(), placement.getCoordinateY(), system);
+
+        List<ExternalSystemLine> linesDB = new ArrayList<>(
+            externalSystemLineRepository.findAllByPlacementIdOrderByIdAsc(placement.getId())
+        );
+        if (linesDB.isEmpty()) {
+            return;
+        }
+        linesDB.sort(
+            Comparator.comparing((ExternalSystemLine line) -> line.getFlow().getId()).thenComparing(ExternalSystemLine::getDirection)
+        );
+        Element lines = setElement("lines", null, system);
+        for (ExternalSystemLine lineDB : linesDB) {
+            Element line = setElement("line", null, lines);
+            setElement("flow", lineDB.getFlow().getId().toString(), line);
+            setElement("direction", lineDB.getDirection().name(), line);
+        }
+    }
+
     public void setFlows(Flow flowDB) throws Exception {
         flow = setElement("flow", null, flows);
 
@@ -340,6 +402,8 @@ public class ExportXML {
         if (flowNotes != null) {
             setElement("notes", flowNotes, flow);
         }
+
+        setCoordinates(flowDB.getCoordinateX(), flowDB.getCoordinateY(), flow);
 
         // set components
         setDependencies(stepsDB);
@@ -669,10 +733,14 @@ public class ExportXML {
     }
 
     public void setCoordinates(Step stepDB, Element step) {
-        if (stepDB.getCoordinateX() != null && stepDB.getCoordinateY() != null) {
-            Element coordinates = setElement("coordinates", null, step);
-            setElement("x", formatCoordinate(stepDB.getCoordinateX()), coordinates);
-            setElement("y", formatCoordinate(stepDB.getCoordinateY()), coordinates);
+        setCoordinates(stepDB.getCoordinateX(), stepDB.getCoordinateY(), step);
+    }
+
+    private void setCoordinates(Double x, Double y, Element parent) {
+        if (x != null && y != null) {
+            Element coordinates = setElement("coordinates", null, parent);
+            setElement("x", formatCoordinate(x), coordinates);
+            setElement("y", formatCoordinate(y), coordinates);
         }
     }
 

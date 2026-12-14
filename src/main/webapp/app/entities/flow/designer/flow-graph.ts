@@ -643,6 +643,25 @@ export function updateStep(graph: FlowGraph, key: string, settings: Partial<Step
   return target ? accepted(replaceStep(graph, { ...target, ...settings })) : rejected('There is no such Step.');
 }
 
+/**
+ * Takes everything a Step was set to away, its name too, so its Component is still to be chosen, as a new Branch's
+ * Sink starts. It keeps its place in the Flow. A Router keeps its kind, because its Branches depend on it.
+ */
+export function clearStep(graph: FlowGraph, key: string): EditResult {
+  const target = graph.steps.find(s => s.key === key);
+  if (!target) {
+    return rejected('There is no such Step.');
+  }
+  if (target.kind === 'ROUTER') {
+    return rejected('A Router keeps its kind: its Branches depend on it.');
+  }
+  if (isLockedSource(graph, key)) {
+    return rejected(LOCKED_SOURCE);
+  }
+  const { id, kind, x, y } = target;
+  return accepted(replaceStep(graph, { key, id, kind, x, y }));
+}
+
 /** The picker's entry for a Response; it is stored as a setmessage Sink (see response.ts). */
 export const RESPONSE_COMPONENT = 'response';
 export const RESPONSE_STEP_COMPONENT = 'setmessage';

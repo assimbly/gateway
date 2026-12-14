@@ -1,0 +1,300 @@
+import { HttpResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
+
+import { Observable, Subject, map, of, throwError } from 'rxjs';
+
+import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
+import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
+import { FlowService } from 'app/entities/flow/flow.service';
+import { IIntegration } from 'app/shared/model/integration.model';
+
+import { IntegrationOverviewComponent } from './integration-overview.component';
+import { IntegrationFlowState, IntegrationFlowsService, IntegrationRun } from './integration-flows.service';
+import { IntegrationService } from './integration.service';
+import { IntegrationDialogComponent } from './integration-dialog.component';
+import { IntegrationDeleteDialogComponent } from './integration-delete-dialog.component';
+import { IntegrationImportDialogComponent } from './integration-import-dialog.component';
+
+describe('Integrations → overview', () => {
+  const orders: IIntegration = { id: 1, name: 'Order process', description: 'Takes orders from the webshop to the ERP.' };
+  const invoices: IIntegration = { id: 2, name: 'Invoice process', description: null };
+  const account = signal<{ authorities: string[] } | null>(null);
+  let query: jest.Mock;
+  let exportIntegrationConfiguration: jest.Mock;
+  let states$: jest.Mock;
+  let run: jest.Mock;
+  const flow = (id: number, status: IntegrationFlowState['status'], draft = false, alerts = 0): IntegrationFlowState => ({
+    id,
+    name: `Flow${id}`,
+    status,
+    draft,
+    alerts,
+  });
+
+  function open(
+    integrations: Observable<IIntegration[]>,
+    states = new Map<number, IntegrationFlowState[]>(),
+  ): ComponentFixture<IntegrationOverviewComponent> {
+    localStorage.clear();
+    account.set({ authorities: ['ROLE_USER'] });
+    query = jest.fn(() => integrations.pipe(map(body => new HttpResponse({ body }))));
+    exportIntegrationConfiguration = jest.fn();
+    states$ = jest.fn(() => of(states));
+    run = jest.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: IntegrationService, useValue: { query } },
+        { provide: IntegrationFlowsService, useValue: { states: states$, run } },
+        { provide: FlowService, useValue: { exportIntegrationConfiguration } },
+        { provide: AccountService, useValue: { account, hasAnyAuthority: (role: string) => !!account()?.authorities.includes(role) } },
+      ],
+    });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    const fixture = TestBed.createComponent(IntegrationOverviewComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const text = (fixture: ComponentFixture<IntegrationOverviewComponent>): string => fixture.nativeElement.textContent;
+
+  /** Dialogs open on the NgbModal the overview injects itself, not on the root one. */
+  const openedDialogs = (fixture: ComponentFixture<IntegrationOverviewComponent>): jest.SpyInstance =>
+    jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(() => ({ componentInstance: {} }) as never);
+
+  const tileNames = (fixture: ComponentFixture<IntegrationOverviewComponent>): string[] =>
+    Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.integration-tile__name')).map(name => name.textContent!.trim());
+
+  it('shows each Integration as a tile with its name, description, number of Flows and Integration status', () => {
+    const fixture = open(
+      of([orders, invoices]),
+      new Map([
+        [1, [flow(1, 'active'), flow(2, 'inactive', true)]],
+        [2, [flow(3, 'active')]],
+      ]),
+    );
+    const tiles = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy="integration-tile"]'));
+
+    expect(tiles.map(tile => tile.querySelector('h2')?.textContent?.trim())).toEqual(['Order process', 'Invoice process']);
+    expect(tiles[0].querySelector('.integration-tile__description')?.textContent?.trim()).toBe('Takes orders from the webshop to the ERP.');
+    expect(tiles[1].querySelector('.integration-tile__description')).toBeNull();
+    expect(tiles.map(tile => tile.querySelector('[data-cy="integration-flow-count"]')?.textContent?.trim())).toEqual(['2 Flows', '1 Flow']);
+    const states = tiles.map(tile => tile.querySelector<HTMLElement>('[data-cy="integration-state"]')!);
+    expect(states.map(state => state.textContent?.trim())).toEqual(['1 of 2 running, 1 Draft', 'Running']);
+    expect(states[1].querySelector('.table-fx-state__dot')?.getAttribute('data-tone')).toBe('started');
+  });
+
+  it("links the number of Flows to the Flows list filtered on the tile's Integration, but not when it has none", () => {
+    const fixture = open(
+      of([orders, invoices]),
+      new Map([
+        [1, [flow(1, 'active')]],
+        [2, []],
+      ]),
+    );
+    const counts = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy="integration-flow-count"]'));
+
+    expect(counts.map(count => [count.tagName, count.textContent!.trim(), count.getAttribute('href')])).toEqual([
+      ['A', '1 Flow', '/flow?integration=1'],
+      ['SPAN', '0 Flows', null],
+    ]);
+  });
+
+  it('shows the number of Systems after the number of Flows, and nothing for an Integration without Systems', () => {
+    const fixture = open(
+      of([
+        { ...orders, systemCount: 2 },
+        { ...invoices, systemCount: 1 },
+        { id: 3, name: 'Mail process', systemCount: 0 },
+      ]),
+      new Map([
+        [1, [flow(1, 'active'), flow(2, 'active')]],
+        [2, [flow(3, 'active')]],
+        [3, [flow(4, 'active')]],
+      ]),
+    );
+    const counts = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.integration-tile__counts'));
+
+    expect(counts.map(count => count.querySelector('[data-cy="integration-system-count"]')?.textContent?.trim())).toEqual([
+      '2 Systems',
+      '1 System',
+      undefined,
+    ]);
+    const parts = (count: HTMLElement): string =>
+      Array.from(count.children)
+        .map(part => part.textContent!.trim())
+        .join(' ');
+    expect(counts.map(parts)).toEqual(['2 Flows · 2 Systems', '1 Flow · 1 System', '1 Flow']);
+  });
+
+  it("links the tile's name to the Integration's canvas", () => {
+    const fixture = open(of([orders, invoices]));
+    const links = Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('h2 [data-cy="integration-open"]'));
+
+    expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([
+      ['Order process', '/integrations/1'],
+      ['Invoice process', '/integrations/2'],
+    ]);
+  });
+
+  it('explains Integrations when there is none, and creates the first one with New Integration', () => {
+    const fixture = open(of([]));
+    const dialogs = openedDialogs(fixture);
+
+    expect(text(fixture)).toContain('No Integrations yet');
+    expect(text(fixture)).toContain('An Integration is a business process');
+    expect(fixture.nativeElement.querySelector('[data-cy="integration-tile"]')).toBeNull();
+
+    fixture.nativeElement.querySelector('.empty-state__primary button').click();
+    expect(dialogs).toHaveBeenCalledWith(IntegrationDialogComponent, expect.anything());
+    expect(dialogs.mock.results[0].value.componentInstance).toEqual({});
+  });
+
+  it('says the Integrations could not be loaded instead of explaining them', () => {
+    const fixture = open(throwError(() => new Error('down')));
+
+    expect(fixture.componentInstance.showEmptyState).toBe(false);
+    expect(text(fixture)).toContain('The Integrations could not be loaded.');
+  });
+
+  it('narrows the tiles by name or description', () => {
+    const fixture = open(of([orders, invoices]));
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchIntegrationsId');
+
+    input.value = 'webshop';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(tileNames(fixture)).toEqual(['Order process']);
+
+    input.value = 'INVOICE';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(tileNames(fixture)).toEqual(['Invoice process']);
+  });
+
+  it('edits, exports and deletes the Integration of the tile, telling Delete how many Flows it still has and whether it is the only one', () => {
+    const fixture = open(of([orders, invoices]), new Map([[2, [flow(1, 'active')]]]));
+    const dialogs = openedDialogs(fixture);
+    const choose = (action: string): void =>
+      fixture.nativeElement
+        .querySelectorAll('[data-cy="integration-tile"]')[1]
+        .querySelectorAll('.btn-fx-dropdown-item')
+        .forEach((item: HTMLElement) => item.textContent!.trim() === action && item.click());
+
+    choose('Edit');
+    expect(dialogs).toHaveBeenLastCalledWith(IntegrationDialogComponent, expect.anything());
+    expect(dialogs.mock.results[0].value.componentInstance).toEqual({ integration: invoices });
+
+    choose('Export');
+    expect(exportIntegrationConfiguration).toHaveBeenCalledWith(invoices);
+
+    choose('Delete');
+    expect(dialogs).toHaveBeenLastCalledWith(IntegrationDeleteDialogComponent, expect.anything());
+    expect(dialogs.mock.results[1].value.componentInstance).toEqual({ integration: invoices, flowCount: 1, only: false });
+  });
+
+  it("tells Delete when the Integration is the Gateway's only one", () => {
+    const fixture = open(of([orders]), new Map([[1, []]]));
+    const dialogs = openedDialogs(fixture);
+
+    fixture.componentInstance.delete(orders);
+
+    expect(dialogs.mock.results[0].value.componentInstance).toEqual({ integration: orders, flowCount: 0, only: true });
+  });
+
+  it('offers Import to administrators only', () => {
+    const fixture = open(of([orders]));
+    const importButton = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('[aria-label="Import"]');
+    expect(importButton()).toBeNull();
+
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
+    fixture.detectChanges();
+    const dialogs = openedDialogs(fixture);
+    importButton()!.click();
+    expect(dialogs).toHaveBeenCalledWith(IntegrationImportDialogComponent, expect.anything());
+  });
+
+  it('reloads when an Integration is added, changed, deleted or imported, until the page closes', () => {
+    const fixture = open(of([orders]));
+    const eventManager = TestBed.inject(EventManager);
+    expect(query).toHaveBeenCalledTimes(1);
+
+    eventManager.broadcast(new EventWithContent('integrationListModification', 'saved'));
+    expect(query).toHaveBeenCalledTimes(2);
+
+    fixture.destroy();
+    eventManager.broadcast(new EventWithContent('integrationListModification', 'saved'));
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  const third: IIntegration = { id: 3, name: 'Draft process' };
+  const tile = (fixture: ComponentFixture<IntegrationOverviewComponent>, i: number): HTMLElement =>
+    fixture.nativeElement.querySelectorAll('[data-cy="integration-tile"]')[i];
+  const mainButton = (fixture: ComponentFixture<IntegrationOverviewComponent>, i: number): HTMLButtonElement =>
+    tile(fixture, i).querySelector('jhi-status-controls button')!;
+  const menu = (fixture: ComponentFixture<IntegrationOverviewComponent>, i: number): string[] =>
+    Array.from<HTMLElement>(tile(fixture, i).querySelectorAll('.btn-fx-dropdown-item')).map(item => item.textContent!.trim());
+
+  it('offers the main action that fits the Integration status, and Stop, Pause and Restart in the menu only when they apply', () => {
+    const fixture = open(
+      of([orders, invoices, third]),
+      new Map([
+        [1, [flow(1, 'active'), flow(2, 'inactive')]],
+        [2, [flow(3, 'paused')]],
+        [3, [flow(4, 'inactive', true)]],
+      ]),
+    );
+
+    expect([0, 1, 2].map(i => mainButton(fixture, i).getAttribute('aria-label'))).toEqual(['Start', 'Resume', 'Start']);
+    expect(mainButton(fixture, 2).disabled).toBe(true);
+    expect(menu(fixture, 0)).toEqual(['Stop', 'Pause', 'Restart', 'Edit', 'Export', 'Delete']);
+    expect(menu(fixture, 1)).toEqual(['Stop', 'Edit', 'Export', 'Delete']);
+    expect(menu(fixture, 2)).toEqual(['Edit', 'Export', 'Delete']);
+  });
+
+  it('shows the progress while an action runs, then says what it did and reads the Flows again', () => {
+    const fixture = open(of([orders]), new Map([[1, [flow(1, 'inactive'), flow(2, 'inactive'), flow(3, 'inactive', true)]]]));
+    const progress = new Subject<IntegrationRun>();
+    run.mockReturnValue(progress);
+
+    mainButton(fixture, 0).click();
+    expect(run).toHaveBeenCalledWith('start', [flow(1, 'inactive'), flow(2, 'inactive'), flow(3, 'inactive', true)]);
+    progress.next({ done: 1, total: 2 });
+    fixture.detectChanges();
+    expect(tile(fixture, 0).querySelector('[data-cy="integration-progress"]')!.textContent!.trim()).toBe('Starting… 1 of 2');
+    expect(mainButton(fixture, 0).disabled).toBe(true);
+
+    states$.mockReturnValue(of(new Map([[1, [flow(1, 'active'), flow(2, 'inactiveError'), flow(3, 'inactive', true)]]])));
+    progress.next({
+      done: 2,
+      total: 2,
+      outcome: { done: [flow(1, 'inactive')], failed: [flow(2, 'inactive')], skipped: [flow(3, 'inactive', true)] },
+    });
+    fixture.detectChanges();
+
+    const message: HTMLElement = fixture.nativeElement.querySelector('[data-cy="integration-message"]');
+    expect(message.textContent!.trim()).toBe('Order process: started 1 Flow. 1 did not start: Flow2. Skipped 1 Draft: Flow3.');
+    expect(message.classList).toContain('alert-danger');
+    expect(states$).toHaveBeenLastCalledWith([1]);
+    expect(tile(fixture, 0).querySelector('[data-cy="integration-state"]')!.textContent!.trim()).toBe('1 of 3 running, 1 Error, 1 Draft');
+  });
+
+  it('shows the Alerts of the Flows with their total, and no badge without Alerts', () => {
+    const fixture = open(
+      of([orders, invoices]),
+      new Map([
+        [1, [flow(1, 'active', false, 2), flow(2, 'inactive'), flow(3, 'inactive', false, 1)]],
+        [2, [flow(4, 'active')]],
+      ]),
+    );
+
+    expect(tile(fixture, 0).querySelector('[data-cy="integration-alerts"]')!.textContent!.trim()).toBe('Alerts · 3');
+    expect(fixture.componentInstance.tiles().get(1)!.alertsTitle).toBe('Flow1 · 2, Flow3 · 1');
+    expect(tile(fixture, 1).querySelector('[data-cy="integration-alerts"]')).toBeNull();
+  });
+});

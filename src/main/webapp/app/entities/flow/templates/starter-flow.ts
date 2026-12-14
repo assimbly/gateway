@@ -18,6 +18,22 @@ export const STARTER_FLOW: FlowTemplate = {
   links: [{ from: 'starter-source', to: 'starter-sink', transport: 'sync' }],
 };
 
+/**
+ * A new Mapper Flow: the starter's Source and Sink with a Mapper Step between them, as the designer adds one. Its mapping
+ * is left for the user to choose, so it opens as a Draft that says so. Not an Example Flow either.
+ */
+export const MAPPER_FLOW: FlowTemplate = {
+  id: 'mapper',
+  // No title: the user names the new Flow, as any new Visual Flow.
+  title: '',
+  description: 'Translates the starter message with a mapping the user chooses, and logs the result.',
+  steps: [STARTER_FLOW.steps[0], { key: 'mapper-step', kind: 'ACTION', componentType: 'mapper' }, STARTER_FLOW.steps[1]],
+  links: [
+    { from: 'starter-source', to: 'mapper-step', transport: 'sync' },
+    { from: 'mapper-step', to: 'starter-sink', transport: 'sync' },
+  ],
+};
+
 /** A new Camel route, the same starter in XML. One option only: the export escapes `&` in route content itself. */
 export const STARTER_ROUTE = [
   '<route>',

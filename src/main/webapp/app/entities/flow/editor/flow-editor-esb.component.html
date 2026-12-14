@@ -124,7 +124,7 @@
           #editorHeader
           [nameControl]="nameControl"
           [returnTo]="returnPath"
-          [returnName]="handler?.apiName"
+          [returnName]="returnName"
           [flowId]="flow?.id"
           [draftReason]="draftReason"
           [draftProblems]="draftProblems"
@@ -188,7 +188,7 @@
             (editBranch)="editConditionBranch()"
             (addConnection)="addConnection($event.step, $event.index)"
             (removeConnection)="removeConnection($event.step, $event.index)"
-            (componentTypeChange)="setTypeLinks($event.step, $event.index, $event.componentType)"
+            (componentTypeChange)="onComponentTypeChange($event.step, $event.index, $event.componentType)"
             (schemeChange)="setTypeLinks($event.step, $event.index)"
             (createOrEditRoute)="createOrEditRoute($event.step, $event.form)"
             (createOrEditMessage)="createOrEditMessage($event.step, $event.control)"
@@ -234,7 +234,7 @@
             (removeStep)="removeStep($event.step, $event.index)"
             (addConnection)="addConnection($event.step, $event.index)"
             (removeConnection)="removeConnection($event.step, $event.index)"
-            (componentTypeChange)="setTypeLinks($event.step, $event.index, $event.componentType)"
+            (componentTypeChange)="onComponentTypeChange($event.step, $event.index, $event.componentType)"
             (schemeChange)="setTypeLinks($event.step, $event.index)"
             (createOrEditRoute)="createOrEditRoute($event.step, $event.form)"
             (createOrEditMessage)="createOrEditMessage($event.step, $event.control)"
@@ -443,12 +443,13 @@
               }
               @case ('callFlow') {
                 <jhi-call-flow-editor
+                  [componentType]="stepFormAt(selectedStepIndex).value.componentType"
                   [options]="steps[selectedStepIndex].options"
                   [kind]="$any(steps[selectedStepIndex].stepType)"
                   [flows]="callableFlows"
                   [problem]="selectedProblem"
                   [deletable]="selectedStepDeletable"
-                  (optionsChange)="onCallFlowChange(selectedStepIndex, $event)"
+                  (stepChange)="onCallFlowChange(selectedStepIndex, $event)"
                   (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
                 />
               }

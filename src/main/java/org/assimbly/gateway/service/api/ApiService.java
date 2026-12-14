@@ -1,23 +1,5 @@
 package org.assimbly.gateway.service.api;
 
-import org.assimbly.gateway.domain.Api;
-import org.assimbly.gateway.domain.ApiDeclaredResponse;
-import org.assimbly.gateway.domain.ApiOperation;
-import org.assimbly.gateway.domain.ApiParameter;
-import org.assimbly.gateway.domain.Flow;
-import org.assimbly.gateway.domain.Integration;
-import org.assimbly.gateway.repository.ApiOperationRepository;
-import org.assimbly.gateway.repository.ApiRepository;
-import org.assimbly.gateway.repository.FlowRepository;
-import org.assimbly.gateway.repository.IntegrationRepository;
-import org.assimbly.gateway.service.dto.ApiDTO;
-import org.assimbly.gateway.service.dto.ApiDeclaredResponseDTO;
-import org.assimbly.gateway.service.dto.ApiHandlerDTO;
-import org.assimbly.gateway.service.dto.ApiOperationDTO;
-import org.assimbly.gateway.service.dto.ApiParameterDTO;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,6 +10,24 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
+import org.assimbly.gateway.domain.Api;
+import org.assimbly.gateway.domain.ApiDeclaredResponse;
+import org.assimbly.gateway.domain.ApiOperation;
+import org.assimbly.gateway.domain.ApiParameter;
+import org.assimbly.gateway.domain.Flow;
+import org.assimbly.gateway.domain.Integration;
+import org.assimbly.gateway.repository.ApiOperationRepository;
+import org.assimbly.gateway.repository.ApiRepository;
+import org.assimbly.gateway.repository.FlowRepository;
+import org.assimbly.gateway.repository.IntegrationRepository;
+import org.assimbly.gateway.service.ExternalSystemService;
+import org.assimbly.gateway.service.dto.ApiDTO;
+import org.assimbly.gateway.service.dto.ApiDeclaredResponseDTO;
+import org.assimbly.gateway.service.dto.ApiHandlerDTO;
+import org.assimbly.gateway.service.dto.ApiOperationDTO;
+import org.assimbly.gateway.service.dto.ApiParameterDTO;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * APIs and their Operations (docs/specs/rest-api-builder.md). An Operation is created and deleted together with its
@@ -47,19 +47,31 @@ public class ApiService {
     private final FlowRepository flowRepository;
     private final IntegrationRepository integrationRepository;
     private final HandlerFlows handlerFlows;
+    private final ExternalSystemService externalSystemService;
 
-    public ApiService(ApiRepository apiRepository, ApiOperationRepository operationRepository, FlowRepository flowRepository,
-                      IntegrationRepository integrationRepository, HandlerFlows handlerFlows) {
+    public ApiService(
+        ApiRepository apiRepository,
+        ApiOperationRepository operationRepository,
+        FlowRepository flowRepository,
+        IntegrationRepository integrationRepository,
+        HandlerFlows handlerFlows,
+        ExternalSystemService externalSystemService
+    ) {
         this.apiRepository = apiRepository;
         this.operationRepository = operationRepository;
         this.flowRepository = flowRepository;
         this.integrationRepository = integrationRepository;
         this.handlerFlows = handlerFlows;
+        this.externalSystemService = externalSystemService;
     }
 
     @Transactional(readOnly = true)
     public List<ApiDTO> findAll() {
-        return apiRepository.findAllByOrderByNameAsc().stream().map(api -> toDto(api, true)).toList();
+        return apiRepository
+            .findAllByOrderByNameAsc()
+            .stream()
+            .map(api -> toDto(api, true))
+            .toList();
     }
 
     @Transactional(readOnly = true)
@@ -69,7 +81,10 @@ public class ApiService {
 
     @Transactional(readOnly = true)
     public Optional<ApiOperationDTO> findOperation(Long apiId, Long operationId) {
-        return operationRepository.findById(operationId).filter(o -> o.getApi().getId().equals(apiId)).map(this::toDto);
+        return operationRepository
+            .findById(operationId)
+            .filter(o -> o.getApi().getId().equals(apiId))
+            .map(this::toDto);
     }
 
     public ApiDTO createApi(ApiDTO dto) {
@@ -90,8 +105,17 @@ public class ApiService {
                 String fullPath = ApiPaths.fullPath(newBasePath, operation.getPath());
                 List<String> conflicts = findConflicts(operation.getMethod(), fullPath, other -> other.getApi() == api);
                 if (!conflicts.isEmpty()) {
-                    throw new ApiRuleException("With the base path " + newBasePath + ", " + operation.getMethod() + " " + fullPath
-                        + " would clash with " + conflicts.getFirst() + ".");
+                    throw new ApiRuleException(
+                        "With the base path " +
+                            newBasePath +
+                            ", " +
+                            operation.getMethod() +
+                            " " +
+                            fullPath +
+                            " would clash with " +
+                            conflicts.getFirst() +
+                            "."
+                    );
                 }
             }
         }
@@ -107,6 +131,7 @@ public class ApiService {
         List<Flow> handlerFlowsToDelete = api.getOperations().stream().map(ApiOperation::getHandlerFlow).toList();
         apiRepository.delete(api);
         apiRepository.flush();
+        handlerFlowsToDelete.forEach(flow -> externalSystemService.deleteLines(flow.getId()));
         flowRepository.deleteAll(handlerFlowsToDelete);
     }
 
@@ -143,12 +168,12 @@ public class ApiService {
         operation.getApi().removeOperation(operation);
         operationRepository.delete(operation);
         operationRepository.flush();
+        externalSystemService.deleteLines(flow.getId());
         flowRepository.delete(flow);
     }
 
     /** A Flow imported from a backup, to become the Handler Flow of the Operation it was exported with. */
-    public record RestoredOperation(ApiOperationDTO operation, Flow handlerFlow) {
-    }
+    public record RestoredOperation(ApiOperationDTO operation, Flow handlerFlow) {}
 
     /**
      * Restores an API from a backup. An API with the same name is updated, and each Operation (matched by method and
@@ -166,7 +191,9 @@ public class ApiService {
         for (RestoredOperation restoredOperation : restored) {
             ApiOperationDTO given = restoredOperation.operation();
             String path = ApiPaths.normalize(given.path());
-            Optional<ApiOperation> existing = api.getOperations().stream()
+            Optional<ApiOperation> existing = api
+                .getOperations()
+                .stream()
                 .filter(o -> o.getMethod().equalsIgnoreCase(given.method()) && o.getPath().equals(path))
                 .findFirst();
             ApiOperation operation = existing.orElseGet(ApiOperation::new);
@@ -201,8 +228,9 @@ public class ApiService {
     @Transactional(readOnly = true)
     public void checkFlowDeletable(Long flowId) {
         operationRepository.findByHandlerFlowId(flowId).ifPresent(operation -> {
-            throw new ApiRuleException("This Flow handles " + describe(operation)
-                + ". Delete the Operation instead; its Handler Flow goes with it.");
+            throw new ApiRuleException(
+                "This Flow handles " + describe(operation) + ". Delete the Operation instead; its Handler Flow goes with it."
+            );
         });
     }
 
@@ -218,7 +246,9 @@ public class ApiService {
     // Called from within this class, which runs in the caller's transaction; the proxied conflictsWith is for other beans.
     private List<String> findConflicts(String method, String fullPath, Predicate<ApiOperation> ignored) {
         String key = ApiPaths.conflictKey(method, fullPath);
-        return operationRepository.findAll().stream()
+        return operationRepository
+            .findAll()
+            .stream()
             .filter(other -> !ignored.test(other))
             .filter(other -> ApiPaths.conflictKey(other.getMethod(), fullPath(other)).equals(key))
             .map(ApiService::describe)
@@ -227,9 +257,15 @@ public class ApiService {
 
     Integration integration(Long integrationId) {
         if (integrationId != null) {
-            return integrationRepository.findById(integrationId).orElseThrow(() -> new ApiRuleException("There is no Integration " + integrationId + "."));
+            return integrationRepository
+                .findById(integrationId)
+                .orElseThrow(() -> new ApiRuleException("There is no Integration " + integrationId + "."));
         }
-        return integrationRepository.findAll().stream().findFirst().orElseThrow(() -> new ApiRuleException("Create an Integration first."));
+        return integrationRepository
+            .findAll()
+            .stream()
+            .findFirst()
+            .orElseThrow(() -> new ApiRuleException("Create an Integration first."));
     }
 
     private void writeApi(Api api, ApiDTO dto) {
@@ -237,10 +273,15 @@ public class ApiService {
         String basePath = ApiPaths.normalize(required(dto.basePath(), "Give the API a base path."));
         ApiPaths.checkBasePath(dto.basePath().strip());
 
-        apiRepository.findByName(name).filter(other -> !Objects.equals(other.getId(), api.getId())).ifPresent(other -> {
-            throw new ApiRuleException("There is already an API named " + name + ".");
-        });
-        apiRepository.findAll().stream()
+        apiRepository
+            .findByName(name)
+            .filter(other -> !Objects.equals(other.getId(), api.getId()))
+            .ifPresent(other -> {
+                throw new ApiRuleException("There is already an API named " + name + ".");
+            });
+        apiRepository
+            .findAll()
+            .stream()
             .filter(other -> !Objects.equals(other.getId(), api.getId()))
             .filter(other -> ApiPaths.normalize(other.getBasePath()).equals(basePath))
             .findFirst()
@@ -267,11 +308,22 @@ public class ApiService {
 
         String operationId = blankToNull(dto.operationId());
         if (operationId != null) {
-            operation.getApi().getOperations().stream()
+            operation
+                .getApi()
+                .getOperations()
+                .stream()
                 .filter(other -> other != operation && operationId.equals(other.getOperationId()))
                 .findFirst()
                 .ifPresent(other -> {
-                    throw new ApiRuleException("The operationId " + operationId + " is already used by " + other.getMethod() + " " + other.getPath() + " in this API.");
+                    throw new ApiRuleException(
+                        "The operationId " +
+                            operationId +
+                            " is already used by " +
+                            other.getMethod() +
+                            " " +
+                            other.getPath() +
+                            " in this API."
+                    );
                 });
         }
 
@@ -289,9 +341,16 @@ public class ApiService {
 
     private void checkConflicts(ApiOperation operation, String method, String path) {
         String fullPath = ApiPaths.fullPath(operation.getApi().getBasePath(), path);
-        List<String> conflicts = findConflicts(method, fullPath, other -> other == operation || (operation.getId() != null && operation.getId().equals(other.getId())));
+        List<String> conflicts = findConflicts(
+            method,
+            fullPath,
+            other -> other == operation || (operation.getId() != null && operation.getId().equals(other.getId()))
+        );
         if (!conflicts.isEmpty()) {
-            throw new ApiRuleException(method + " " + fullPath + " is already handled by " + conflicts.getFirst() + ".", conflicts.size() > 1 ? conflicts : List.of());
+            throw new ApiRuleException(
+                method + " " + fullPath + " is already handled by " + conflicts.getFirst() + ".",
+                conflicts.size() > 1 ? conflicts : List.of()
+            );
         }
     }
 
@@ -302,9 +361,19 @@ public class ApiService {
     static List<ApiParameter> parameters(String path, List<ApiParameterDTO> given) {
         List<ApiParameter> parameters = new ArrayList<>();
         for (String name : ApiPaths.pathParameterNames(path)) {
-            Optional<ApiParameterDTO> described = given.stream().filter(p -> "path".equals(p.in()) && name.equals(p.name())).findFirst();
-            parameters.add(new ApiParameter(name, "path", described.map(ApiParameterDTO::type).map(ApiService::parameterType).orElse("string"), true,
-                described.map(ApiParameterDTO::description).map(ApiService::blankToNull).orElse(null)));
+            Optional<ApiParameterDTO> described = given
+                .stream()
+                .filter(p -> "path".equals(p.in()) && name.equals(p.name()))
+                .findFirst();
+            parameters.add(
+                new ApiParameter(
+                    name,
+                    "path",
+                    described.map(ApiParameterDTO::type).map(ApiService::parameterType).orElse("string"),
+                    true,
+                    described.map(ApiParameterDTO::description).map(ApiService::blankToNull).orElse(null)
+                )
+            );
         }
         Set<String> seen = new HashSet<>();
         for (ApiParameterDTO parameter : given) {
@@ -318,7 +387,15 @@ public class ApiService {
             if (!seen.add(parameter.in() + ":" + name)) {
                 throw new ApiRuleException("The " + parameter.in() + " parameter " + name + " is listed more than once.");
             }
-            parameters.add(new ApiParameter(name, parameter.in(), parameterType(parameter.type()), parameter.required(), blankToNull(parameter.description())));
+            parameters.add(
+                new ApiParameter(
+                    name,
+                    parameter.in(),
+                    parameterType(parameter.type()),
+                    parameter.required(),
+                    blankToNull(parameter.description())
+                )
+            );
         }
         return parameters;
     }
@@ -361,7 +438,8 @@ public class ApiService {
     }
 
     private ApiOperation operation(Long apiId, Long operationId) {
-        return operationRepository.findById(operationId)
+        return operationRepository
+            .findById(operationId)
             .filter(operation -> operation.getApi().getId().equals(apiId))
             .orElseThrow(() -> new ApiRuleException("The API " + apiId + " has no Operation " + operationId + "."));
     }
@@ -376,25 +454,59 @@ public class ApiService {
     }
 
     ApiDTO toDto(Api api, boolean withOperations) {
-        return new ApiDTO(api.getId(), api.getName(), api.getBasePath(), api.getVersionLabel(), api.getDescription(),
-            api.getIntegration() == null ? null : api.getIntegration().getId(), api.getOperations().size(),
-            withOperations ? api.getOperations().stream().map(this::toDto).toList() : null);
+        return new ApiDTO(
+            api.getId(),
+            api.getName(),
+            api.getBasePath(),
+            api.getVersionLabel(),
+            api.getDescription(),
+            api.getIntegration() == null ? null : api.getIntegration().getId(),
+            api.getOperations().size(),
+            withOperations ? api.getOperations().stream().map(this::toDto).toList() : null
+        );
     }
 
     ApiOperationDTO toDto(ApiOperation operation) {
         Flow flow = operation.getHandlerFlow();
-        return new ApiOperationDTO(operation.getId(), operation.getApi().getId(), operation.getMethod(), operation.getPath(), fullPath(operation),
-            operation.getOperationId(), operation.getSummary(), operation.getDescription(), operation.getRequestMediaType(),
-            operation.getResponseMediaType(), operation.getRequestSchema(),
-            operation.getParameters().stream().map(p -> new ApiParameterDTO(p.getName(), p.getLocation(), p.getType(), p.isRequired(), p.getDescription())).toList(),
-            operation.getDeclaredResponses().stream().map(r -> new ApiDeclaredResponseDTO(r.getStatus(), r.getDescription(), r.getMediaType(), r.getSchema())).toList(),
-            flow == null ? null : flow.getId(), flow == null ? null : flow.getName(), flow == null ? null : flow.getType());
+        return new ApiOperationDTO(
+            operation.getId(),
+            operation.getApi().getId(),
+            operation.getMethod(),
+            operation.getPath(),
+            fullPath(operation),
+            operation.getOperationId(),
+            operation.getSummary(),
+            operation.getDescription(),
+            operation.getRequestMediaType(),
+            operation.getResponseMediaType(),
+            operation.getRequestSchema(),
+            operation
+                .getParameters()
+                .stream()
+                .map(p -> new ApiParameterDTO(p.getName(), p.getLocation(), p.getType(), p.isRequired(), p.getDescription()))
+                .toList(),
+            operation
+                .getDeclaredResponses()
+                .stream()
+                .map(r -> new ApiDeclaredResponseDTO(r.getStatus(), r.getDescription(), r.getMediaType(), r.getSchema()))
+                .toList(),
+            flow == null ? null : flow.getId(),
+            flow == null ? null : flow.getName(),
+            flow == null ? null : flow.getType()
+        );
     }
 
     private ApiHandlerDTO toHandlerDto(ApiOperation operation) {
-        return new ApiHandlerDTO(operation.getApi().getId(), operation.getApi().getName(), operation.getId(), operation.getMethod(),
-            fullPath(operation), handlerFlows.runtimePath(operation),
-            operation.getDeclaredResponses().stream().map(ApiDeclaredResponse::getStatus).toList(), operation.getResponseMediaType());
+        return new ApiHandlerDTO(
+            operation.getApi().getId(),
+            operation.getApi().getName(),
+            operation.getId(),
+            operation.getMethod(),
+            fullPath(operation),
+            handlerFlows.runtimePath(operation),
+            operation.getDeclaredResponses().stream().map(ApiDeclaredResponse::getStatus).toList(),
+            operation.getResponseMediaType()
+        );
     }
 
     private static String required(String value, String message) {

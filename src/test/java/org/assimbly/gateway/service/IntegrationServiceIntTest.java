@@ -1,0 +1,902 @@
+package org.assimbly.gateway.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import jakarta.persistence.EntityManager;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
+import org.assimbly.gateway.GatewayApp;
+import org.assimbly.gateway.domain.Flow;
+import org.assimbly.gateway.domain.Integration;
+import org.assimbly.gateway.domain.Link;
+import org.assimbly.gateway.domain.Step;
+import org.assimbly.gateway.domain.enumeration.ConnectorType;
+import org.assimbly.gateway.domain.enumeration.EnvironmentType;
+import org.assimbly.gateway.domain.enumeration.GatewayType;
+import org.assimbly.gateway.domain.enumeration.StepType;
+import org.assimbly.gateway.repository.FlowRepository;
+import org.assimbly.gateway.repository.IntegrationRepository;
+import org.assimbly.gateway.repository.LinkRepository;
+import org.assimbly.gateway.repository.StepRepository;
+import org.assimbly.gateway.service.api.ApiRuleException;
+import org.assimbly.gateway.service.dto.ChangedFlowDTO;
+import org.assimbly.gateway.service.dto.FlowDTO;
+import org.assimbly.gateway.service.dto.FlowPositionDTO;
+import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
+import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
+import org.assimbly.gateway.service.dto.IntegrationDTO;
+import org.assimbly.gateway.service.dto.KeyedLinkDTO;
+import org.assimbly.gateway.service.dto.KeyedStepDTO;
+import org.assimbly.gateway.service.dto.StepDTO;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * The rules of an Integration: its delete guard and the Gateway settings (docs/specs/integrations.md, seam C), and
+ * saving its canvas all or nothing (seam B).
+ */
+@SpringBootTest(classes = GatewayApp.class)
+@Transactional
+class IntegrationServiceIntTest {
+
+    private static final GatewaySettingsDTO SETTINGS = new GatewaySettingsDTO(
+        GatewayType.FULL,
+        EnvironmentType.ACCEPTANCE,
+        "Acc1",
+        ConnectorType.CAMEL,
+        "sftp",
+        "kafka",
+        "log"
+    );
+
+    private static final String ONLY_INTEGRATION =
+        "This is the Gateway's only Integration. A Gateway keeps at least one, because it holds the Gateway settings.";
+
+    @Autowired
+    private IntegrationService integrationService;
+
+    @Autowired
+    private IntegrationRepository integrationRepository;
+
+    @Autowired
+    private FlowRepository flowRepository;
+
+    @Autowired
+    private FlowService flowService;
+
+    @Autowired
+    private StepRepository stepRepository;
+
+    @Autowired
+    private LinkRepository linkRepository;
+
+    @Autowired
+    private EntityManager entityManager;
+
+    @Test
+    void anIntegrationWithFlowsIsNotDeleted() {
+        integration("Invoices");
+        Integration integration = integration("Orders");
+        flow(integration);
+
+        assertThatThrownBy(() -> integrationService.delete(integration.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("This Integration still has 1 Flow. Move them to another Integration or delete them first.");
+        assertThat(integrationRepository.findById(integration.getId())).isPresent();
+    }
+
+    @Test
+    void anIntegrationWithoutFlowsIsDeletedWhenAnotherRemains() {
+        integration("Invoices");
+        Integration integration = integration("Orders");
+
+        integrationService.delete(integration.getId());
+
+        assertThat(integrationRepository.findById(integration.getId())).isEmpty();
+    }
+
+    @Test
+    void theOnlyIntegrationIsNotDeleted() {
+        noIntegrations();
+        Integration integration = integration("Orders");
+
+        assertThatThrownBy(() -> integrationService.delete(integration.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(ONLY_INTEGRATION);
+        assertThat(integrationRepository.findById(integration.getId())).isPresent();
+    }
+
+    @Test
+    void theOnlyIntegrationWithFlowsIsRefusedAsTheOnlyOne() {
+        noIntegrations();
+        Integration integration = integration("Orders");
+        flow(integration);
+
+        assertThatThrownBy(() -> integrationService.delete(integration.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(ONLY_INTEGRATION);
+    }
+
+    @Test
+    void theGatewaySettingsAreWrittenToEveryIntegration() {
+        Integration orders = integration("Orders");
+        Integration invoices = integration("Invoices");
+
+        integrationService.saveGatewaySettings(SETTINGS);
+
+        assertThat(integrationRepository.findAll())
+            .contains(orders, invoices)
+            .allSatisfy(integration -> {
+                assertThat(integration.getType()).isEqualTo(GatewayType.FULL);
+                assertThat(integration.getStage()).isEqualTo(EnvironmentType.ACCEPTANCE);
+                assertThat(integration.getEnvironmentName()).isEqualTo("Acc1");
+                assertThat(integration.getConnectorType()).isEqualTo(ConnectorType.CAMEL);
+                assertThat(integration.getDefaultFromComponentType()).isEqualTo("sftp");
+                assertThat(integration.getDefaultToComponentType()).isEqualTo("kafka");
+                assertThat(integration.getDefaultErrorComponentType()).isEqualTo("log");
+            });
+        assertThat(integrationService.findGatewaySettings()).contains(SETTINGS);
+    }
+
+    @Test
+    void gatewaySettingsWithoutATypeOrAStageAreRefused() {
+        integration("Orders");
+        integrationService.saveGatewaySettings(SETTINGS);
+        GatewaySettingsDTO withoutStage = new GatewaySettingsDTO(
+            GatewayType.API,
+            null,
+            "Prod1",
+            ConnectorType.CAMEL,
+            "file",
+            "file",
+            "file"
+        );
+        GatewaySettingsDTO withoutType = new GatewaySettingsDTO(
+            null,
+            EnvironmentType.PRODUCTION,
+            "Prod1",
+            ConnectorType.CAMEL,
+            "file",
+            "file",
+            "file"
+        );
+
+        assertThatThrownBy(() -> integrationService.saveGatewaySettings(withoutStage))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("The Gateway settings need both a type and a stage.");
+        assertThatThrownBy(() -> integrationService.saveGatewaySettings(withoutType))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("The Gateway settings need both a type and a stage.");
+
+        assertThat(integrationService.findGatewaySettings()).as("the Integration keeps its settings").contains(SETTINGS);
+    }
+
+    @Test
+    void aNewIntegrationTakesOverTheGatewaySettingsItLeavesEmpty() {
+        integration("Orders");
+        integrationService.saveGatewaySettings(SETTINGS);
+
+        IntegrationDTO invoices = new IntegrationDTO();
+        invoices.setName("Invoices");
+        invoices.setDescription("Sends invoices to the ERP");
+        invoices.setEnvironmentName(" ");
+        invoices.setDefaultToComponentType("file");
+        IntegrationDTO saved = integrationService.save(invoices);
+
+        IntegrationDTO found = integrationService.findOne(saved.getId()).orElseThrow();
+        assertThat(found.getDescription()).isEqualTo("Sends invoices to the ERP");
+        assertThat(found.getType()).isEqualTo(GatewayType.FULL);
+        assertThat(found.getStage()).isEqualTo(EnvironmentType.ACCEPTANCE);
+        assertThat(found.getEnvironmentName()).isEqualTo("Acc1");
+        assertThat(found.getConnectorType()).isEqualTo(ConnectorType.CAMEL);
+        assertThat(found.getDefaultFromComponentType()).isEqualTo("sftp");
+        assertThat(found.getDefaultToComponentType()).as("a value the request gives is kept").isEqualTo("file");
+        assertThat(found.getDefaultErrorComponentType()).isEqualTo("log");
+    }
+
+    @Test
+    void theFirstIntegrationGetsTheFirstStartSettingsItLeavesEmpty() {
+        noIntegrations();
+
+        IntegrationDTO orders = new IntegrationDTO();
+        orders.setName("Orders");
+        IntegrationDTO saved = integrationService.save(orders);
+
+        assertThat(saved.getName()).isEqualTo("Orders");
+        assertThat(integrationService.findGatewaySettings()).contains(
+            new GatewaySettingsDTO(GatewayType.FULL, EnvironmentType.DEVELOPMENT, "Dev1", null, "file", "file", "file")
+        );
+    }
+
+    @Test
+    void theFirstIntegrationKeepsTheStageItSends() {
+        noIntegrations();
+
+        IntegrationDTO orders = new IntegrationDTO();
+        orders.setName("Orders");
+        orders.setStage(EnvironmentType.PRODUCTION);
+        integrationService.save(orders);
+
+        GatewaySettingsDTO settings = integrationService.findGatewaySettings().orElseThrow();
+        assertThat(settings.stage()).isEqualTo(EnvironmentType.PRODUCTION);
+        assertThat(settings.type()).isEqualTo(GatewayType.FULL);
+    }
+
+    @Test
+    void severalFlowPositionsAreSavedTogether() {
+        Integration orders = integration("Orders");
+        Flow receive = flow(orders);
+        Flow send = flow(orders);
+        Flow archive = placedFlow(orders, 40.0, 50.0);
+
+        boolean saved = integrationService.saveCanvas(
+            orders.getId(),
+            canvas(new FlowPositionDTO(receive.getId(), 400.0, 160.0), new FlowPositionDTO(send.getId(), 720.5, 160.0))
+        );
+
+        assertThat(saved).isTrue();
+        assertPosition(receive, 400.0, 160.0);
+        assertPosition(send, 720.5, 160.0);
+        assertPosition(archive, 40.0, 50.0);
+        assertThat(integrationService.saveCanvas(orders.getId(), canvas())).as("an empty canvas is fine").isTrue();
+    }
+
+    @Test
+    void aCanvasNamingAFlowOutsideTheIntegrationIsRefusedAsAWhole() {
+        Integration orders = integration("Orders");
+        Flow receive = placedFlow(orders, 10.0, 20.0);
+        Flow invoice = placedFlow(integration("Invoices"), 30.0, 40.0);
+
+        assertThatThrownBy(() ->
+            integrationService.saveCanvas(
+                orders.getId(),
+                canvas(new FlowPositionDTO(receive.getId(), 400.0, 160.0), new FlowPositionDTO(invoice.getId(), 720.0, 160.0))
+            )
+        )
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("Flow " + invoice.getId() + " is not in this Integration.");
+        assertThatThrownBy(() ->
+            integrationService.saveCanvas(
+                orders.getId(),
+                canvas(new FlowPositionDTO(receive.getId(), 400.0, 160.0), new FlowPositionDTO(-1L, 720.0, 160.0))
+            )
+        )
+            .as("a Flow that does not exist")
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("Flow -1 is not in this Integration.");
+
+        assertPosition(receive, 10.0, 20.0);
+        assertPosition(invoice, 30.0, 40.0);
+    }
+
+    @Test
+    void aPositionWithoutXOrYIsRefused() {
+        Integration orders = integration("Orders");
+        Flow receive = placedFlow(orders, 10.0, 20.0);
+        Flow send = placedFlow(orders, 30.0, 40.0);
+
+        assertThatThrownBy(() ->
+            integrationService.saveCanvas(
+                orders.getId(),
+                canvas(new FlowPositionDTO(receive.getId(), 400.0, 160.0), new FlowPositionDTO(send.getId(), null, 160.0))
+            )
+        )
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("Flow " + send.getId() + " needs both an x and a y.");
+        assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), canvas(new FlowPositionDTO(send.getId(), 400.0, null))))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("Flow " + send.getId() + " needs both an x and a y.");
+
+        assertPosition(receive, 10.0, 20.0);
+        assertPosition(send, 30.0, 40.0);
+    }
+
+    @Test
+    void theCanvasOfAMissingIntegrationIsNotFound() {
+        assertThat(integrationService.saveCanvas(-1L, canvas())).isFalse();
+    }
+
+    @Test
+    void aFlowSaveKeepsThePositionOnlyTheCanvasWrites() {
+        Flow receive = placedFlow(integration("Orders"), 400.0, 160.0);
+
+        FlowDTO stale = flowService.findOne(receive.getId()).orElseThrow();
+        stale.setCoordinateX(1.0);
+        stale.setCoordinateY(2.0);
+        flowService.save(stale);
+        assertPosition(receive, 400.0, 160.0);
+
+        FlowDTO withoutPosition = flowService.findOne(receive.getId()).orElseThrow();
+        withoutPosition.setCoordinateX(null);
+        withoutPosition.setCoordinateY(null);
+        FlowDTO saved = flowService.save(withoutPosition);
+        assertThat(saved.getCoordinateX()).isEqualTo(400.0);
+        assertThat(saved.getCoordinateY()).isEqualTo(160.0);
+        assertPosition(receive, 400.0, 160.0);
+    }
+
+    @Test
+    void aNewFlowStartsWithoutAPosition() {
+        FlowDTO clone = new FlowDTO();
+        clone.setName("Receive orders (copy)");
+        clone.setType("flow");
+        clone.setIntegrationId(integration("Orders").getId());
+        clone.setCoordinateX(400.0);
+        clone.setCoordinateY(160.0);
+
+        FlowDTO saved = flowService.save(clone);
+
+        Flow found = flowRepository.findById(saved.getId()).orElseThrow();
+        assertThat(found.getCoordinateX()).isNull();
+        assertThat(found.getCoordinateY()).isNull();
+    }
+
+    @Test
+    void aFlowMovedToAnotherIntegrationLosesItsPosition() {
+        Flow receive = placedFlow(integration("Orders"), 400.0, 160.0);
+        Integration invoices = integration("Invoices");
+
+        FlowDTO moved = flowService.findOne(receive.getId()).orElseThrow();
+        moved.setIntegrationId(invoices.getId());
+        flowService.save(moved);
+
+        Flow found = flowRepository.findById(receive.getId()).orElseThrow();
+        assertThat(found.getIntegration().getId()).isEqualTo(invoices.getId());
+        assertThat(found.getCoordinateX()).isNull();
+        assertThat(found.getCoordinateY()).isNull();
+    }
+
+    @Test
+    void severalFlowsChangeTogetherWithThePositions() {
+        Integration orders = integration("Orders");
+        SimpleFlow send = simpleFlow(orders);
+        SimpleFlow receive = simpleFlow(orders);
+        String handOver = "transport=sync&targetFlowId=" + receive.flow().getId();
+
+        // A Sync Channel from send to receive: send's Sink hands the message over, receive's Source takes it in
+        boolean saved = save(
+            orders,
+            new IntegrationCanvasDTO(
+                List.of(new FlowPositionDTO(send.flow().getId(), 400.0, 160.0), new FlowPositionDTO(receive.flow().getId(), 720.0, 160.0)),
+                List.of(
+                    change(
+                        send.flow(),
+                        List.of(keyed("a", send.source()), keyed("b", send.sink().getId(), StepType.SINK, "flowlink", null, handOver)),
+                        null,
+                        sync("a", "b")
+                    ),
+                    change(
+                        receive.flow(),
+                        List.of(
+                            keyed("a", receive.source().getId(), StepType.SOURCE, "flowlink", null, "transport=sync"),
+                            keyed("b", receive.sink())
+                        ),
+                        null,
+                        sync("a", "b")
+                    )
+                )
+            )
+        );
+
+        assertThat(saved).isTrue();
+        assertPosition(send.flow(), 400.0, 160.0);
+        assertPosition(receive.flow(), 720.0, 160.0);
+        Step sink = found(send.sink());
+        assertThat(sink.getComponentType()).isEqualTo("flowlink");
+        assertThat(sink.getOptions()).isEqualTo(handOver);
+        Step source = found(receive.source());
+        assertThat(source.getComponentType()).isEqualTo("flowlink");
+        assertThat(source.getOptions()).isEqualTo("transport=sync");
+        assertThat(source.getUri()).as("every field of a named Step is written").isNull();
+        assertThat(found(send.source()).getComponentType()).isEqualTo("once");
+    }
+
+    @Test
+    void aNewStepIsStoredInItsFlowWithBothEndsOfItsLink() {
+        Integration orders = integration("Orders");
+        Flow flow = flow(orders);
+        Step source = step(flow, StepType.SOURCE, "once");
+
+        save(
+            orders,
+            changes(
+                new ChangedFlowDTO(
+                    flow.getId(),
+                    null,
+                    List.of(keyed("a", source), keyed("b", null, StepType.SINK, "flowlink", null, "transport=sync&targetFlowId=9")),
+                    null,
+                    List.of(new KeyedLinkDTO("a", "b", "sync", "orders", "simple", "${body} != ''", "InOnly"))
+                )
+            )
+        );
+
+        assertThat(stepRepository.findByFlowId(flow.getId())).hasSize(2);
+        Step sink = stepOf(flow, "flowlink");
+        assertThat(sink.getStepType()).isEqualTo(StepType.SINK);
+        assertThat(sink.getOptions()).isEqualTo("transport=sync&targetFlowId=9");
+        String name = flow.getId() + "-" + sink.getId();
+        assertThat(linksOf(source)).containsExactly("out " + name + " sync InOnly orders simple ${body} != ''");
+        assertThat(linksOf(sink)).containsExactly("in " + name + " sync null null null null");
+    }
+
+    @Test
+    void aDeletedStepGoesWithItsLinks() {
+        Integration orders = integration("Orders");
+        Flow flow = flow(orders);
+        Step source = step(flow, StepType.SOURCE, "once");
+        Step action = step(flow, StepType.ACTION, "setbody");
+        Step sink = step(flow, StepType.SINK, "log");
+        link(flow, source, action);
+        link(flow, action, sink);
+
+        save(orders, changes(change(flow, List.of(keyed("a", source), keyed("b", sink)), List.of(action.getId()), sync("a", "b"))));
+
+        assertThat(stepRepository.findById(action.getId())).isEmpty();
+        assertThat(linkRepository.findAll())
+            .extracting(Link::getName)
+            .doesNotContain(flow.getId() + "-" + action.getId());
+        String name = flow.getId() + "-" + sink.getId();
+        assertThat(linksOf(source)).containsExactly("out " + name + " sync null null null null");
+        assertThat(linksOf(sink)).containsExactly("in " + name + " sync null null null null");
+    }
+
+    @Test
+    void severalDeletedStepsGoWithTheirLinks() {
+        Integration orders = integration("Orders");
+        Flow flow = flow(orders);
+        Step source = step(flow, StepType.SOURCE, "once");
+        Step router = step(flow, StepType.ROUTER, "link");
+        Step log = step(flow, StepType.SINK, "log");
+        Step flowlink = step(flow, StepType.SINK, "flowlink");
+        Step queue = step(flow, StepType.SINK, "queue");
+        link(flow, source, router);
+        link(flow, router, log);
+        link(flow, router, flowlink);
+        link(flow, router, queue);
+
+        // As the canvas sends it when the last Channels of a fan-out go: the Router and its hand-over Sinks are deleted
+        boolean saved = save(
+            orders,
+            changes(
+                change(
+                    flow,
+                    List.of(keyed("a", source), keyed("b", log)),
+                    List.of(router.getId(), flowlink.getId(), queue.getId()),
+                    sync("a", "b")
+                )
+            )
+        );
+
+        assertThat(saved).isTrue();
+        assertThat(stepRepository.findByFlowId(flow.getId()))
+            .extracting(Step::getId)
+            .containsExactlyInAnyOrder(source.getId(), log.getId());
+        assertThat(linkRepository.findAll())
+            .extracting(Link::getName)
+            .doesNotContain(flow.getId() + "-" + router.getId(), flow.getId() + "-" + flowlink.getId(), flow.getId() + "-" + queue.getId());
+        String name = flow.getId() + "-" + log.getId();
+        assertThat(linksOf(source)).containsExactly("out " + name + " sync null null null null");
+        assertThat(linksOf(log)).containsExactly("in " + name + " sync null null null null");
+    }
+
+    @Test
+    void aStepThatIsNotNamedKeepsItsLinks() {
+        Integration orders = integration("Orders");
+        SimpleFlow named = simpleFlow(orders);
+        Flow flow = named.flow();
+        Step error = step(flow, StepType.ERROR, "log");
+        Step timer = step(flow, StepType.SOURCE, "timer");
+        Step file = step(flow, StepType.SINK, "file");
+        link(flow, timer, file);
+
+        save(orders, changes(change(flow, List.of(keyed("a", named.source()), keyed("b", named.sink())), null, sync("a", "b"))));
+
+        assertThat(stepRepository.findByFlowId(flow.getId()))
+            .extracting(Step::getId)
+            .containsExactlyInAnyOrder(named.source().getId(), named.sink().getId(), error.getId(), timer.getId(), file.getId());
+        assertThat(found(error).getComponentType()).isEqualTo("log");
+        assertThat(linksOf(timer)).containsExactly("out " + flow.getId() + "-" + file.getId() + " sync null null null null");
+        assertThat(linksOf(file)).containsExactly("in " + flow.getId() + "-" + file.getId() + " sync null null null null");
+    }
+
+    @Test
+    void theLinksOfTheNamedStepsAreReplacedNotAddedTo() {
+        Integration orders = integration("Orders");
+        SimpleFlow simple = simpleFlow(orders);
+
+        // A blank field is left out, as the Flow editor's linksToSave does
+        save(
+            orders,
+            changes(
+                change(
+                    simple.flow(),
+                    List.of(keyed("a", simple.source()), keyed("b", simple.sink())),
+                    null,
+                    new KeyedLinkDTO("a", "b", "async", "", null, null, "")
+                )
+            )
+        );
+
+        String name = simple.flow().getId() + "-" + simple.sink().getId();
+        assertThat(linksOf(simple.source())).containsExactly("out " + name + " async null null null null");
+        assertThat(linksOf(simple.sink())).containsExactly("in " + name + " async null null null null");
+    }
+
+    @Test
+    void aChangedFlowOfAnotherIntegrationIsAccepted() {
+        Integration orders = integration("Orders");
+        Integration invoices = integration("Invoices");
+        SimpleFlow invoice = simpleFlow(invoices);
+
+        save(
+            orders,
+            changes(
+                change(
+                    invoice.flow(),
+                    List.of(
+                        keyed("a", invoice.source()),
+                        keyed("b", invoice.sink().getId(), StepType.SINK, "flowlink", null, "transport=async")
+                    ),
+                    null,
+                    sync("a", "b")
+                )
+            )
+        );
+
+        assertThat(found(invoice.sink()).getComponentType()).isEqualTo("flowlink");
+        assertThat(found(invoice.flow()).getIntegration().getId()).as("it stays in its Integration").isEqualTo(invoices.getId());
+    }
+
+    @Test
+    void aDraftSwitchesAutoStartOffAndACompleteFlowLeavesIt() {
+        Integration orders = integration("Orders");
+        SimpleFlow draft = simpleFlow(orders);
+        SimpleFlow complete = simpleFlow(orders);
+        SimpleFlow unsaid = simpleFlow(orders);
+        Stream.of(draft, complete, unsaid).forEach(simple -> flowRepository.save(simple.flow().autoStart(true)));
+
+        save(orders, changes(asItIs(draft, true), asItIs(complete, false), asItIs(unsaid, null)));
+
+        assertThat(found(draft.flow()).isAutoStart()).isFalse();
+        assertThat(found(complete.flow()).isAutoStart()).isTrue();
+        assertThat(found(unsaid.flow()).isAutoStart()).as("without draft").isTrue();
+    }
+
+    @Test
+    void aChangedFlowGetsANewVersionAndAFlowThatOnlyMovedKeepsIt() {
+        Integration orders = integration("Orders");
+        Instant lastYear = Instant.parse("2025-12-11T10:00:00Z");
+        SimpleFlow versioned = simpleFlow(orders);
+        SimpleFlow unversioned = simpleFlow(orders);
+        SimpleFlow moved = simpleFlow(orders);
+        flowRepository.save(versioned.flow().version(3).lastModified(lastYear));
+        flowRepository.save(moved.flow().version(3).lastModified(lastYear));
+        Instant before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
+
+        save(
+            orders,
+            new IntegrationCanvasDTO(
+                List.of(new FlowPositionDTO(moved.flow().getId(), 400.0, 160.0)),
+                List.of(asItIs(versioned, null), asItIs(unversioned, null))
+            )
+        );
+
+        Flow changed = found(versioned.flow());
+        assertThat(changed.getVersion()).isEqualTo(4);
+        assertThat(changed.getLastModified()).isAfterOrEqualTo(before);
+        Flow first = found(unversioned.flow());
+        assertThat(first.getVersion()).as("a Flow without a version").isEqualTo(1);
+        assertThat(first.getLastModified()).isAfterOrEqualTo(before);
+        Flow onlyMoved = found(moved.flow());
+        assertThat(onlyMoved.getVersion()).isEqualTo(3);
+        assertThat(onlyMoved.getLastModified()).isEqualTo(lastYear);
+        assertPosition(moved.flow(), 400.0, 160.0);
+    }
+
+    @Test
+    void aChangedFlowThatDoesNotExistOrIsNamedTwiceIsRefusedAsAWhole() {
+        Integration orders = integration("Orders");
+        SimpleFlow earlier = simpleFlow(orders);
+
+        assertRefusedAsAWhole(orders, earlier, new ChangedFlowDTO(-1L, null, null, null, null), "Flow -1 does not exist.");
+        assertRefusedAsAWhole(orders, earlier, toFlowlink(earlier), "Flow " + earlier.flow().getId() + " is changed twice in one save.");
+    }
+
+    @Test
+    void aStepThatIsNotOfTheFlowIsRefusedAsAWhole() {
+        Integration orders = integration("Orders");
+        SimpleFlow earlier = simpleFlow(orders);
+        SimpleFlow target = simpleFlow(orders);
+        SimpleFlow stranger = simpleFlow(orders);
+        Flow flow = target.flow();
+
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed("a", target.source()), keyed("b", stranger.sink())), null, sync("a", "b")),
+            "Flow " + flow.getId() + " has no Step " + stranger.sink().getId() + ".",
+            flow,
+            stranger.flow()
+        );
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed("a", target.source())), List.of(stranger.sink().getId())),
+            "Flow " + flow.getId() + " has no Step " + stranger.sink().getId() + " to delete.",
+            flow,
+            stranger.flow()
+        );
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed("a", target.source()), keyed("b", target.sink())), List.of(target.sink().getId()), sync("a", "b")),
+            "Flow " + flow.getId() + " both changes and deletes Step " + target.sink().getId() + ".",
+            flow
+        );
+    }
+
+    @Test
+    void aMissingOrRepeatedKeyAndAStepWithoutAStepTypeAreRefusedAsAWhole() {
+        Integration orders = integration("Orders");
+        SimpleFlow earlier = simpleFlow(orders);
+        SimpleFlow target = simpleFlow(orders);
+        Flow flow = target.flow();
+        String prefix = "Flow " + flow.getId();
+
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed(null, target.source()))),
+            prefix + " has a Step without a key.",
+            flow
+        );
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed("a", target.source()), keyed("a", target.sink()))),
+            prefix + " has two Steps with the key \"a\".",
+            flow
+        );
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed("a", target.source()), keyed("b", target.sink())), null, sync("x", "b")),
+            prefix + " has a Link from \"x\", which is not the key of one of its Steps.",
+            flow
+        );
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed("a", target.source()), keyed("b", target.sink())), null, sync("a", "x")),
+            prefix + " has a Link to \"x\", which is not the key of one of its Steps.",
+            flow
+        );
+        assertRefusedAsAWhole(
+            orders,
+            earlier,
+            change(flow, List.of(keyed("a", target.source()), keyed("b", target.sink().getId(), null, "log", null, null))),
+            prefix + " needs a Step type for Step \"b\".",
+            flow
+        );
+    }
+
+    // A Flow of one Source and one Sink, joined as the Flow editor saves them
+    private record SimpleFlow(Flow flow, Step source, Step sink) {}
+
+    private SimpleFlow simpleFlow(Integration integration) {
+        Flow flow = flow(integration);
+        Step source = step(flow, StepType.SOURCE, "once");
+        Step sink = step(flow, StepType.SINK, "log");
+        link(flow, source, sink);
+        return new SimpleFlow(flow, source, sink);
+    }
+
+    private Step step(Flow flow, StepType type, String componentType) {
+        Step step = new Step();
+        step.setStepType(type);
+        step.setComponentType(componentType);
+        step.setUri(componentType + "-uri");
+        flow.addStep(step);
+        return stepRepository.save(step);
+    }
+
+    private void link(Flow flow, Step from, Step to) {
+        String name = flow.getId() + "-" + to.getId();
+        from.addLink(linkRepository.save(new Link().name(name).bound("out").transport("sync").step(from)));
+        to.addLink(linkRepository.save(new Link().name(name).bound("in").transport("sync").step(to)));
+    }
+
+    private static KeyedStepDTO keyed(String key, Step step) {
+        return keyed(key, step.getId(), step.getStepType(), step.getComponentType(), step.getUri(), step.getOptions());
+    }
+
+    private static KeyedStepDTO keyed(String key, Long id, StepType type, String componentType, String uri, String options) {
+        StepDTO step = new StepDTO();
+        step.setId(id);
+        step.setStepType(type);
+        step.setComponentType(componentType);
+        step.setUri(uri);
+        step.setOptions(options);
+        return new KeyedStepDTO(key, step);
+    }
+
+    private static KeyedLinkDTO sync(String from, String to) {
+        return new KeyedLinkDTO(from, to, "sync", null, null, null, null);
+    }
+
+    private static ChangedFlowDTO change(Flow flow, List<KeyedStepDTO> steps, List<Long> deletedStepIds, KeyedLinkDTO... links) {
+        return new ChangedFlowDTO(flow.getId(), null, steps, deletedStepIds, List.of(links));
+    }
+
+    private static ChangedFlowDTO change(Flow flow, List<KeyedStepDTO> steps) {
+        return change(flow, steps, null);
+    }
+
+    private static ChangedFlowDTO asItIs(SimpleFlow simple, Boolean draft) {
+        return new ChangedFlowDTO(
+            simple.flow().getId(),
+            draft,
+            List.of(keyed("a", simple.source()), keyed("b", simple.sink())),
+            null,
+            List.of(sync("a", "b"))
+        );
+    }
+
+    // A valid change: the Sink becomes a new Call Flow Sink
+    private static ChangedFlowDTO toFlowlink(SimpleFlow simple) {
+        return change(
+            simple.flow(),
+            List.of(keyed("a", simple.source()), keyed("b", null, StepType.SINK, "flowlink", null, "transport=sync")),
+            List.of(simple.sink().getId()),
+            sync("a", "b")
+        );
+    }
+
+    private static IntegrationCanvasDTO changes(ChangedFlowDTO... flows) {
+        return new IntegrationCanvasDTO(List.of(), List.of(flows));
+    }
+
+    // Saves as a request does: from a fresh persistence context, and written to the database before anything is read back
+    private boolean save(Integration integration, IntegrationCanvasDTO canvas) {
+        entityManager.flush();
+        entityManager.clear();
+        boolean saved = integrationService.saveCanvas(integration.getId(), canvas);
+        entityManager.flush();
+        entityManager.clear();
+        return saved;
+    }
+
+    // A refused save changes nothing: not the Flows at fault, nor a valid change and position before it in the request
+    private void assertRefusedAsAWhole(Integration integration, SimpleFlow earlier, ChangedFlowDTO faulty, String message, Flow... others) {
+        IntegrationCanvasDTO canvas = new IntegrationCanvasDTO(
+            List.of(new FlowPositionDTO(earlier.flow().getId(), 400.0, 160.0)),
+            List.of(toFlowlink(earlier), faulty)
+        );
+        Flow[] flows = Stream.concat(Stream.of(earlier.flow()), Arrays.stream(others)).toArray(Flow[]::new);
+        List<String> before = picture(flows);
+
+        assertThatThrownBy(() -> integrationService.saveCanvas(integration.getId(), canvas))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(message);
+        assertThat(picture(flows)).isEqualTo(before);
+    }
+
+    // The Flows with their position, auto-start, version and last-modified date, their Steps and their Links, as the database holds them
+    private List<String> picture(Flow... flows) {
+        entityManager.flush();
+        entityManager.clear();
+        return Arrays.stream(flows)
+            .map(this::found)
+            .flatMap(flow ->
+                Stream.concat(
+                    Stream.of(
+                        flow +
+                            " x=" +
+                            flow.getCoordinateX() +
+                            " y=" +
+                            flow.getCoordinateY() +
+                            " version=" +
+                            flow.getVersion() +
+                            " lastModified=" +
+                            flow.getLastModified()
+                    ),
+                    flow
+                        .getSteps()
+                        .stream()
+                        .flatMap(step ->
+                            Stream.concat(
+                                Stream.of(step.toString()),
+                                step
+                                    .getLinks()
+                                    .stream()
+                                    .map(link -> step.getId() + " " + link)
+                            )
+                        )
+                )
+            )
+            .sorted()
+            .toList();
+    }
+
+    private Flow found(Flow flow) {
+        return flowRepository.findById(flow.getId()).orElseThrow();
+    }
+
+    private Step found(Step step) {
+        return stepRepository.findById(step.getId()).orElseThrow();
+    }
+
+    private Step stepOf(Flow flow, String componentType) {
+        return stepRepository
+            .findByFlowId(flow.getId())
+            .stream()
+            .filter(step -> componentType.equals(step.getComponentType()))
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private List<String> linksOf(Step step) {
+        return found(step)
+            .getLinks()
+            .stream()
+            .map(link ->
+                String.join(
+                    " ",
+                    link.getBound(),
+                    link.getName(),
+                    link.getTransport(),
+                    link.getPattern(),
+                    link.getRule(),
+                    link.getLanguage(),
+                    link.getExpression()
+                )
+            )
+            .toList();
+    }
+
+    private Integration integration(String name) {
+        Integration integration = new Integration();
+        integration.setName(name);
+        return integrationRepository.save(integration);
+    }
+
+    private Flow flow(Integration integration) {
+        Flow flow = new Flow();
+        flow.setName("Receive orders");
+        flow.setType("flow");
+        flow.setIntegration(integration);
+        return flowRepository.save(flow);
+    }
+
+    private Flow placedFlow(Integration integration, Double x, Double y) {
+        Flow flow = flow(integration);
+        flow.setCoordinateX(x);
+        flow.setCoordinateY(y);
+        return flowRepository.saveAndFlush(flow);
+    }
+
+    // Without changed Flows, as a canvas that only moves Flows sends it
+    private static IntegrationCanvasDTO canvas(FlowPositionDTO... positions) {
+        return new IntegrationCanvasDTO(List.of(positions), null);
+    }
+
+    private void assertPosition(Flow flow, Double x, Double y) {
+        Flow found = flowRepository.findById(flow.getId()).orElseThrow();
+        assertThat(found.getCoordinateX()).as("x of Flow %s", flow.getId()).isEqualTo(x);
+        assertThat(found.getCoordinateY()).as("y of Flow %s", flow.getId()).isEqualTo(y);
+    }
+
+    // The test database may hold the Integration first start creates, with its example Flow; this transaction rolls back
+    private void noIntegrations() {
+        flowRepository.deleteAll();
+        integrationRepository.deleteAll();
+        integrationRepository.flush();
+        assertThat(integrationRepository.count()).as("a new Gateway has no Integration").isZero();
+    }
+}

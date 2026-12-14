@@ -7,8 +7,6 @@ import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
 import org.assimbly.gateway.domain.Step;
-import org.assimbly.gateway.domain.enumeration.EnvironmentType;
-import org.assimbly.gateway.domain.enumeration.GatewayType;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.FlowRepository;
@@ -17,6 +15,7 @@ import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.BrokerService;
 import org.assimbly.gateway.service.dto.BrokerDTO;
+import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -110,14 +109,15 @@ public class FirstStart {
 
     /** The Integration as the Flows page creates it when there is none. */
     private Integration newIntegration() {
+        GatewaySettingsDTO settings = GatewaySettingsDTO.FIRST_START;
         Integration integration = new Integration();
         integration.setName(applicationProperties.getGateway().getName());
-        integration.setType(GatewayType.FULL);
-        integration.setEnvironmentName("Dev1");
-        integration.setStage(EnvironmentType.DEVELOPMENT);
-        integration.setDefaultFromComponentType("file");
-        integration.setDefaultToComponentType("file");
-        integration.setDefaultErrorComponentType("file");
+        integration.setType(settings.type());
+        integration.setEnvironmentName(settings.environmentName());
+        integration.setStage(settings.stage());
+        integration.setDefaultFromComponentType(settings.defaultFromComponentType());
+        integration.setDefaultToComponentType(settings.defaultToComponentType());
+        integration.setDefaultErrorComponentType(settings.defaultErrorComponentType());
         return integration;
     }
 

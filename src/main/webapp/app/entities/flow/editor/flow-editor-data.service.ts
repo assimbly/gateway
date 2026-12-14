@@ -33,17 +33,18 @@ export interface EditorReferenceData {
   mappers: IDataMapping[];
 }
 
-/** A saved Flow as the editor opens it: with the API Operation it handles, and the Flows it can call. */
+/** A saved Flow as the editor opens it: with the API Operation it handles. */
 export interface OpenedFlow {
   flow: IFlow;
   handler?: IApiHandler;
-  flows: IFlow[];
 }
 
 export interface FlowEditorData {
   reference: EditorReferenceData;
   /** Absent for a new Flow. */
   opened?: OpenedFlow;
+  /** Every Flow, for a Call Flow Step to choose from; a new Flow can call them too. */
+  flows: IFlow[];
 }
 
 /** Loads what the Flow editor needs before it can show a Flow. */
@@ -58,10 +59,14 @@ export class FlowEditorDataService {
   private readonly stepService = inject(StepService);
   private readonly mapperService = inject(MapperService);
 
-  /** The reference data, and the Flow with this id when there is one. */
+  /** The reference data, the Flow with this id when there is one, and every Flow. */
   load(id?: number): Observable<FlowEditorData> {
     return this.reference().pipe(
-      switchMap(reference => (id ? this.open(id).pipe(map(opened => ({ reference, opened }))) : of({ reference }))),
+      switchMap(reference =>
+        forkJoin({ opened: id ? this.open(id) : of(undefined), flows: this.flowService.query({ page: 0, size: 1000 }) }).pipe(
+          map(({ opened, flows }) => ({ reference, opened, flows: flows.body ?? [] })),
+        ),
+      ),
     );
   }
 
@@ -95,7 +100,6 @@ export class FlowEditorDataService {
     return forkJoin({
       flow: this.flowService.find(id),
       handler: this.apiService.handlerOf(id),
-      flows: this.flowService.query({ page: 0, size: 1000 }),
-    }).pipe(map(({ flow, handler, flows }) => ({ flow: flow.body!, handler, flows: flows.body ?? [] })));
+    }).pipe(map(({ flow, handler }) => ({ flow: flow.body!, handler })));
   }
 }

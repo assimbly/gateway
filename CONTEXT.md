@@ -1,6 +1,6 @@
 # Assimbly Gateway
 
-The Gateway is where users design, configure and run integration Flows. This glossary covers the vocabulary of designing a Flow.
+The Gateway is where users design, configure and run integration Flows. This glossary covers the vocabulary of designing Flows, APIs and Integrations.
 
 ## Flows
 
@@ -39,7 +39,7 @@ A Source or Action that has no next Step yet. A new Flow is a single open end: i
 
 **Step**:
 One node in a Flow that does a single job: receiving, transforming, routing or delivering a message.
-_Avoid_: Node (fine in canvas code, but not in domain language), block
+_Avoid_: Node (fine in canvas code, but not in domain language), block (in DIL, a part of a Step)
 
 **Link**:
 A directed connection that carries messages from one Step to another.
@@ -112,6 +112,31 @@ A summary of the Flow statuses of an API's Handler Flows, such as "3 of 4 Operat
 **Call Flow**:
 A Step that sends the message to another Flow. As an Action it waits for that Flow's answer and carries on with it; as a Sink it hands the message over and the Flow ends there.
 _Avoid_: Flow link (it isn't a Link), subflow
+
+## Integrations
+
+**Integration**:
+A business process, such as "Order process" or "Invoice process": Flows joined by Channels, with the Systems at its edges, a name and a description. It is the highest of three levels: an Integration is made of Flows, and a Flow of Steps. Every Flow belongs to exactly one Integration.
+_Avoid_: Process (an Integration describes one), Gateway (older screens call an Integration that)
+
+**Gateway**:
+One running Assimbly Gateway with all its Integrations. Its stage, such as Test or Production, holds for all of them.
+_Avoid_: Integration (a Gateway has many)
+
+**Channel**:
+A directed connection that carries messages from one Flow to another. It is made of Steps: the sending Flow hands its messages over and the receiving Flow's Source takes them in, so the Integration draws a Channel and the Flows hold it. Every receiver of the same end of a Flow gets every message.
+_Avoid_: Link (that joins two Steps inside a Flow), Flow link, block (in DIL, a part of a Step)
+
+**Channel kind**:
+How a Channel carries a message: Sync (in the same thread), Async (through an in-memory queue), Queue (through a queue on the Broker) or Topic (through a named topic on the Broker, which any number of Flows can listen to). The receiving Flow sets the kind, so every Channel into one Flow has the same kind.
+_Avoid_: Transport (fine in code), direct, seda
+
+**System**:
+An application outside Assimbly that sends data to an Integration or receives data from it, such as a webshop or an ERP. It is defined once, can be joined to any Flow of any Integration, and does nothing at runtime: it documents the landscape.
+_Avoid_: Application, Endpoint (what a Step talks to), Connection
+
+**Integration status**:
+A summary of the Flow statuses of an Integration's Flows, such as "3 of 5 running". An Integration has no status of its own: starting or stopping it starts or stops its Flows.
 
 ## Endpoints
 

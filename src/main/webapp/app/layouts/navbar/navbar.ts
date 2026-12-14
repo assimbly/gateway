@@ -32,6 +32,8 @@ interface Category {
   broker: boolean;
   /** Also on the category's other pages, such as Send, which its page opens. */
   active: () => boolean;
+  /** A line below it sets it apart from the categories that follow. */
+  divided?: boolean;
 }
 
 @Component({
@@ -90,6 +92,15 @@ export default class Navbar implements OnInit {
   );
   readonly categories = (
     [
+      {
+        id: 'integrations-menu',
+        label: 'Integrations',
+        icon: 'diagram-project',
+        route: '/integrations',
+        broker: false,
+        active: () => this.isIntegrationsActive(),
+        divided: true,
+      },
       { id: 'flows-menu', label: 'Flows', icon: 'exchange-alt', route: '/', broker: false, active: () => this.isFlowsActive() },
       { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', broker: false, active: () => this.isApisActive() },
       { id: 'mapper-menu', label: 'Mapper', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
@@ -124,6 +135,10 @@ export default class Navbar implements OnInit {
       this.inProduction.set(profileInfo.inProduction ?? true);
       this.openAPIEnabled.set(profileInfo.openAPIEnabled ?? false);
     });
+  }
+
+  isIntegrationsActive(): boolean {
+    return this.isIntegrationsPath(this.currentUrl());
   }
 
   isFlowsActive(): boolean {
@@ -200,6 +215,11 @@ export default class Navbar implements OnInit {
     return this.currentUrl().split('?')[0];
   }
 
+  private isIntegrationsPath(url: string): boolean {
+    const path = url.split('?')[0];
+    return path === '/integrations' || path.startsWith('/integrations/');
+  }
+
   private isFlowsPath(url: string): boolean {
     const path = url.split('?')[0];
     return path === '/' || path.startsWith('/flow') || path.startsWith('/environment-variables');
@@ -226,9 +246,8 @@ export default class Navbar implements OnInit {
   }
 
   private isAdminPath(url: string): boolean {
-    return (
-      url.startsWith('/admin') || url.startsWith('/user-management') || url.startsWith('/integration') || url.startsWith('/certificate')
-    );
+    const path = url.split('?')[0];
+    return url.startsWith('/admin') || url.startsWith('/user-management') || path === '/gateway-settings' || url.startsWith('/certificate');
   }
 
   private isAccountPath(url: string): boolean {

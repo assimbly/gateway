@@ -1,6 +1,23 @@
+@if (showIntegrations()) {
+  <div class="flow-integration">
+    <label class="form-label fw-bold" [for]="selectId">Integration</label>
+    <select class="form-select" [id]="selectId" [attr.aria-describedby]="selectId + '-hint'" (change)="onIntegrationChange($event)">
+      @for (integration of integrationOptions(); track integration.id) {
+        <option [value]="integration.id" [selected]="integration.id === chosenIntegration()">{{ integration.name }}</option>
+      }
+    </select>
+    <div class="form-text" [id]="selectId + '-hint'">The business process the new Flow belongs to.</div>
+  </div>
+}
+
 <div class="flow-type-choices">
   @for (choice of flowTypes; track choice.title) {
-    <a class="flow-type-choice" [routerLink]="choice.link" [queryParams]="choice.queryParams" (click)="chosen.emit()">
+    <a
+      class="flow-type-choice"
+      [routerLink]="choice.link"
+      [queryParams]="choice.editor ? editorQuery(choice.editor, choice.template) : undefined"
+      (click)="chosen.emit()"
+    >
       <fa-icon class="flow-type-choice__icon" [icon]="choice.icon" [fixedWidth]="true" />
       <span class="flow-type-choice__text">
         <span class="flow-type-choice__title">{{ choice.title }}</span>
@@ -15,8 +32,7 @@
   <h2 class="flow-examples__heading" id="flow-examples-heading">Or start from an example</h2>
   <div class="flow-examples__list">
     @for (example of examples; track example.id) {
-      <a class="flow-example" routerLink="/flow/editor" [queryParams]="{ mode: 'edit', editor: 'flow', template: example.id }"
-         (click)="chosen.emit()">
+      <a class="flow-example" routerLink="/flow/editor" [queryParams]="editorQuery('flow', example.id)" (click)="chosen.emit()">
         <span class="flow-example__title">{{ example.title }}</span>
         <span class="flow-example__description">{{ example.description }}</span>
       </a>

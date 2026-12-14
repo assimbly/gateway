@@ -1,6 +1,30 @@
+import { Component, signal } from '@angular/core';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { provideRouter } from '@angular/router';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { of } from 'rxjs';
 
+import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+
+import { FlowMoveDialogComponent } from './flow-move-dialog.component';
 import { FlowRowComponent } from './flow-row.component';
+
+/** A row of a stopped script Flow in a table, as the Flows list shows it; its requests are never answered. */
+@Component({
+  imports: [FlowRowComponent],
+  template: `<table>
+    <tbody>
+      <tr jhi-flow-row [flow]="{ id: 7, name: 'Orders', type: 'script', steps: [] }" [integrationName]="integrationName()"></tr>
+    </tbody>
+  </table>`,
+})
+class RowHost {
+  readonly integrationName = signal<string | undefined>(undefined);
+}
 
 describe('Flow row', () => {
   /** A row of a saved visual Flow, without rendering it. */
@@ -105,6 +129,64 @@ describe('Flow row', () => {
     component.navigateToFlowEditor('test');
 
     expect(navigate).toHaveBeenCalledWith(['../../flow/editor', 7], { queryParams: { mode: 'edit', editor: 'flow', id: 7, view: 'test' } });
+  });
+
+  it("has a cell with the name of the Flow's Integration only when it is given one", () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    const fixture = TestBed.createComponent(RowHost);
+    fixture.detectChanges();
+    const cells = (): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('td')).map(cell => cell.textContent!.trim());
+    expect(cells().slice(0, 2)).toEqual(['Orders', 'Script']);
+
+    fixture.componentInstance.integrationName.set('Order process');
+    fixture.detectChanges();
+    expect(cells().slice(0, 3)).toEqual(['Orders', 'Order process', 'Script']);
+  });
+
+  describe('Move to Integration', () => {
+    function render() {
+      TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+      TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+      const fixture = TestBed.createComponent(RowHost);
+      fixture.detectChanges();
+      const items = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('[ngbDropdownItem]'));
+      const move = (): HTMLButtonElement => items().find(item => item.textContent!.trim() === 'Move to Integration')!;
+      const modal = fixture.debugElement.query(By.directive(FlowRowComponent)).injector.get(NgbModal);
+      return { fixture, items, move, modal };
+    }
+
+    it('comes after Export and before Delete, and is disabled with a hint while the Gateway has one Integration', () => {
+      const { items, move } = render();
+
+      expect(items().map(item => item.textContent!.trim())).toEqual([
+        'Edit',
+        'Clone',
+        'Test',
+        'Send',
+        'View log',
+        'Export',
+        'Move to Integration',
+        'Delete',
+      ]);
+      expect(move().disabled).toBe(true);
+      expect(move().title).toBe('Add a second Integration to move this Flow to.');
+    });
+
+    it("opens the Move dialog with the row's Flow when the Gateway has more Integrations", () => {
+      const { fixture, move, modal } = render();
+      const componentInstance: { flow?: unknown } = {};
+      const open = jest.spyOn(modal, 'open').mockReturnValue({ componentInstance } as NgbModalRef);
+      fixture.componentInstance.integrationName.set('Order process');
+      fixture.detectChanges();
+
+      expect(move().disabled).toBe(false);
+      move().click();
+
+      expect(open).toHaveBeenCalledWith(FlowMoveDialogComponent, { backdrop: 'static', ariaLabelledBy: 'flow-move-dialog-title' });
+      expect(componentInstance.flow).toEqual(expect.objectContaining({ id: 7, name: 'Orders' }));
+    });
   });
 
   it('opens the Flow in the editor in Design with Edit', () => {

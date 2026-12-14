@@ -91,6 +91,14 @@ export class FlowService {
     return this.http.get<IFlow>(`${this.resourceUrl}/${flowId}`, { observe: 'response' });
   }
 
+  /**
+   * Moves the Flow to another Integration. It reads the Flow fresh first: a list's copy can be older than what the editor
+   * saved last, and the save writes the whole Flow.
+   */
+  moveToIntegration(flowId: number, integrationId: number): Observable<EntityResponseType> {
+    return this.find(flowId).pipe(switchMap(response => this.update({ ...response.body, integrationId })));
+  }
+
   /** The Flow with this name, or a 404 when there is none. With ignoreCase, "Testflow" is found for "TestFlow" too. */
   findByName(name: string, context?: HttpContext, ignoreCase = false): Observable<EntityResponseType> {
     let params = new HttpParams().set('name', name);
@@ -390,7 +398,7 @@ export class FlowService {
     connectionKeys: string,
     header: string,
     numberOfTimes: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -415,7 +423,7 @@ export class FlowService {
     connectionId: string,
     connectionKeys: string,
     header: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -447,12 +455,10 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
+      });
   }
 
   /**
@@ -496,14 +502,11 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
+      });
   }
-
 
   /**
    * Convert a returned JSON object to Flow.
@@ -525,7 +528,6 @@ export class FlowService {
 
     return year + month + day;
   }
-
 }
 
 /** The file name of a `Content-Disposition: attachment; filename="…"` header, or null when it has none. */
