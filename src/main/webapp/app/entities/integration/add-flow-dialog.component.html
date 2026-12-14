@@ -4,29 +4,6 @@
     <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss()"></button>
   </div>
   <div class="modal-body">
-    <fieldset class="add-flow-group">
-      <legend class="add-flow-legend">Role</legend>
-      <div class="add-flow-cards">
-        @for (choice of roleChoices; track choice.role) {
-          <label class="add-flow-card" [class.add-flow-card-chosen]="role() === choice.role" [attr.data-role]="choice.role">
-            <input
-              type="radio"
-              class="form-check-input"
-              name="role"
-              [value]="choice.role"
-              [checked]="role() === choice.role"
-              [attr.data-cy]="'add-flow-role-' + choice.role"
-              (change)="chooseRole(choice.role)"
-            />
-            <span class="add-flow-card-text">
-              <span class="add-flow-card-title">{{ choice.title }}</span>
-              <span class="add-flow-card-description">{{ choice.description }}</span>
-            </span>
-          </label>
-        }
-      </div>
-    </fieldset>
-
     @let problem = nameProblem();
     <div class="add-flow-group">
       <label class="form-label fw-bold" for="add-flow-name">Name</label>
@@ -51,18 +28,41 @@
     </div>
 
     <fieldset class="add-flow-group">
-      <legend class="add-flow-legend">Flow type</legend>
+      <legend class="add-flow-legend">Role</legend>
       <div class="add-flow-cards">
-        @for (type of canvasTypes; track type.editorType) {
-          <label class="add-flow-card" [class.add-flow-card-chosen]="editorType() === type.editorType">
+        @for (choice of roleChoices; track choice.role) {
+          <label class="add-flow-card" [class.add-flow-card-chosen]="role() === choice.role" [attr.data-role]="choice.role">
             <input
               type="radio"
               class="form-check-input"
-              name="editorType"
-              [value]="type.editorType"
-              [checked]="editorType() === type.editorType"
-              [attr.data-cy]="'add-flow-type-' + type.editorType"
-              (change)="editorType.set(type.editorType)"
+              name="role"
+              [value]="choice.role"
+              [checked]="role() === choice.role"
+              [attr.data-cy]="'add-flow-role-' + choice.role"
+              (change)="chooseRole(choice.role)"
+            />
+            <span class="add-flow-card-text">
+              <span class="add-flow-card-title">{{ choice.title }}</span>
+              <span class="add-flow-card-description">{{ choice.description }}</span>
+            </span>
+          </label>
+        }
+      </div>
+    </fieldset>
+
+    <fieldset class="add-flow-group">
+      <legend class="add-flow-legend">Flow type</legend>
+      <div class="add-flow-cards">
+        @for (type of typeChoices(); track type.type) {
+          <label class="add-flow-card" [class.add-flow-card-chosen]="flowType() === type.type">
+            <input
+              type="radio"
+              class="form-check-input"
+              name="flowType"
+              [value]="type.type"
+              [checked]="flowType() === type.type"
+              [attr.data-cy]="'add-flow-type-' + type.type"
+              (change)="flowType.set(type.type)"
             />
             <fa-icon class="add-flow-card-icon" [icon]="type.icon" [fixedWidth]="true" />
             <span class="add-flow-card-text">
@@ -72,6 +72,11 @@
           </label>
         }
       </div>
+      @if (api()) {
+        <div class="form-text" data-cy="add-flow-api-note">
+          The API is designed in its own designer; its Flows are not added to this Integration.
+        </div>
+      }
       <p class="add-flow-editors">
         Or build it in its own editor:
         <a routerLink="/flow/editor" [queryParams]="editorQuery('script')" data-cy="add-flow-editor-script" (click)="activeModal.dismiss()"
@@ -81,20 +86,17 @@
         <a routerLink="/flow/editor" [queryParams]="editorQuery('route')" data-cy="add-flow-editor-route" (click)="activeModal.dismiss()"
           ><fa-icon icon="code"></fa-icon> Camel route</a
         >
-        ·
-        <a routerLink="/rest-apis/new" [queryParams]="apiQuery()" data-cy="add-flow-editor-api" (click)="activeModal.dismiss()"
-          ><fa-icon icon="plug"></fa-icon> API</a
-        >
       </p>
     </fieldset>
 
-    @if (fixedKind; as fixed) {
+    <!-- An API gets no Channel here: it is designed in its own designer. -->
+    @if (!api() && fixedKind; as fixed) {
       <div class="add-flow-group" data-cy="add-flow-kind-fixed">
         <div class="form-label fw-bold">Channel kind</div>
         <div data-cy="add-flow-kind-fixed-kind">{{ fixed.kind }}</div>
         <div class="form-text" data-cy="add-flow-kind-fixed-reason">{{ fixed.reason }}</div>
       </div>
-    } @else if (askKind) {
+    } @else if (askKind && !api()) {
       <fieldset class="add-flow-group">
         <legend class="add-flow-legend">Channel kind</legend>
         <div class="add-flow-kinds">
@@ -166,7 +168,7 @@
       <span>Cancel</span>
     </button>
     <button type="submit" class="btn btn-fx btn-fx-primary" [disabled]="!ready()" data-cy="add-flow-submit">
-      <fa-icon icon="plus"></fa-icon><span>Add</span>
+      <fa-icon [icon]="api() ? 'plug' : 'plus'"></fa-icon><span>{{ api() ? 'Open API designer' : 'Add' }}</span>
     </button>
   </div>
 </form>

@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Params, RouterLink } from '@angular/router';
+import { Params, Router, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -62,17 +62,40 @@ const ROLE_CHOICES: Record<FlowRole, RoleChoice> = {
   sink: { role: 'sink', title: 'Sink', description: 'Receives from another Flow and delivers the message to its final destination.' },
 };
 
-const CANVAS_TYPES: { editorType: CanvasEditorType; title: string; description: string; icon: IconProp }[] = [
-  { editorType: 'visual', title: 'Visual', description: 'Connect Steps on a canvas, no code.', icon: 'sitemap' },
-  { editorType: 'mapper', title: 'Mapper', description: 'A Visual Flow that starts with a Mapper Step.', icon: 'wand-magic-sparkles' },
-];
+/** A Flow type the dialog offers: one made on the canvas, or an API, which is designed in its own designer. */
+type FlowTypeOption = CanvasEditorType | 'api';
+
+interface TypeChoice {
+  type: FlowTypeOption;
+  title: string;
+  description: string;
+  icon: IconProp;
+}
+
+const VISUAL: TypeChoice = { type: 'visual', title: 'Visual Flow', description: 'Connect Steps on a canvas, no code.', icon: 'sitemap' };
+const MAPPER: TypeChoice = {
+  type: 'mapper',
+  title: 'Mapper',
+  description: 'A Visual Flow that starts with a Mapper Step.',
+  icon: 'wand-magic-sparkles',
+};
+const API: TypeChoice = {
+  type: 'api',
+  title: 'API',
+  description: 'Design an OpenAPI REST API in its own designer; it takes messages in.',
+  icon: 'plug',
+};
+
+// An API takes messages in, so it is a Source; a Mapper translates a message it received.
+const TYPE_CHOICES: Record<FlowRole, TypeChoice[]> = { source: [VISUAL, API], action: [VISUAL, MAPPER], sink: [VISUAL, MAPPER] };
 
 const KINDS: SwitchableKind[] = ['Sync', 'Async', 'Queue', 'Topic'];
 
 /**
- * Adds a Flow on an Integration's canvas: its role, name and editor type, and, when it is joined to another Flow, the
- * Channel kind. Visual and Mapper Flows are made on the canvas, so this only closes with the choice; Script, Camel route
- * and API Flows are built in their own editor, which the links below them open.
+ * Adds a Flow on an Integration's canvas: its name, role and editor type, and, when it is joined to another Flow, the
+ * Channel kind. Visual and Mapper Flows are made on the canvas, so this only closes with the choice; Script and Camel
+ * route Flows are built in their own editor, which the links below the types open. An API, offered for a Source, opens
+ * the API designer instead, not tied to this Integration.
  */
 @Component({
   selector: 'jhi-add-flow-dialog',
@@ -95,7 +118,7 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   returnTo?: string;
 
   readonly activeModal = inject(NgbActiveModal);
-  readonly canvasTypes = CANVAS_TYPES;
+  private readonly router = inject(Router);
   readonly kinds = KINDS;
   readonly noBrokerReason = NO_BROKER;
 
@@ -104,7 +127,10 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   protected readonly name = signal('');
   /** The user typed a name, so a change of role no longer proposes one. */
   private typed = false;
-  protected readonly editorType = signal<CanvasEditorType>('visual');
+  protected readonly flowType = signal<FlowTypeOption>('visual');
+  protected readonly typeChoices = computed(() => TYPE_CHOICES[this.role()]);
+  /** An API is designed in its own designer, so the dialog sets up no Channel for it. */
+  protected readonly api = computed(() => this.flowType() === 'api');
   protected readonly chosenKind = signal<SwitchableKind>('Sync');
   protected readonly chosenConnection = signal<number | undefined>(undefined);
   protected readonly topicName = signal('');
@@ -125,7 +151,8 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   protected readonly ready = computed(
     () =>
       !this.nameProblem() &&
-      (!this.kindAsked() ||
+      (this.api() ||
+        !this.kindAsked() ||
         !this.onBroker() ||
         (this.chosenConnection() !== undefined && (this.chosenKind() !== 'Topic' || (!!this.topicName().trim() && !this.topicProblem())))),
   );
@@ -148,6 +175,9 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
 
   protected chooseRole(role: FlowRole): void {
     this.role.set(role);
+    if (!TYPE_CHOICES[role].some(choice => choice.type === this.flowType())) {
+      this.flowType.set('visual');
+    }
     if (!this.typed) {
       this.name.set(newFlowName(role, this.takenNames));
     }
@@ -179,15 +209,17 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
     };
   }
 
-  protected apiQuery(): Params {
-    return { name: this.name().trim() || undefined };
-  }
-
   add(): void {
     if (!this.ready()) {
       return;
     }
-    const choice: AddFlowChoice = { role: this.role(), name: this.name().trim(), editorType: this.editorType() };
+    const flowType = this.flowType();
+    if (flowType === 'api') {
+      this.activeModal.dismiss();
+      void this.router.navigate(['/rest-apis/new'], { queryParams: { name: this.name().trim() } });
+      return;
+    }
+    const choice: AddFlowChoice = { role: this.role(), name: this.name().trim(), editorType: flowType };
     this.activeModal.close(this.kindAsked() ? { ...choice, channel: this.channel() } : choice);
   }
 
@@ -201,7 +233,10 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   }
 }
 
-/** Opens the dialog and resolves with what the user chose, or undefined when it is closed or an editor link was followed. */
+/**
+ * Opens the dialog and resolves with what the user chose, or undefined when it is closed, an editor link was followed or
+ * the API designer was opened.
+ */
 export function addAFlow(modal: NgbModal, setup: AddFlowSetup): Promise<AddFlowChoice | undefined> {
   const ref = modal.open(AddFlowDialogComponent, { size: 'lg', backdrop: 'static', ariaLabelledBy: 'add-flow-title' });
   Object.assign(ref.componentInstance as AddFlowDialogComponent, setup);

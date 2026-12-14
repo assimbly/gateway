@@ -81,7 +81,7 @@
       [class.btn-fx-primary]="unsaved()"
       [class.btn-fx-secondary]="!unsaved()"
       type="button"
-      [disabled]="!unsaved() || saving()"
+      [disabled]="!unsaved() || saving() || storingName()"
       (click)="save()"
       aria-label="Save"
       data-cy="canvas-save"
@@ -92,7 +92,7 @@
     <button
       class="btn btn-fx btn-fx-secondary"
       type="button"
-      [disabled]="saving()"
+      [disabled]="saving() || storingName()"
       (click)="refresh()"
       aria-label="Refresh"
       data-cy="refresh"
@@ -345,7 +345,10 @@
                   }
                 </div>
                 <div class="integration-node-line">
-                  <span data-cy="node-type">{{ node.type }}</span>
+                  <span class="integration-flow-type">
+                    <fa-icon [icon]="node.typeIcon" aria-hidden="true" data-cy="node-type-icon"></fa-icon>
+                    <span data-cy="node-type">{{ node.type }}</span>
+                  </span>
                   @if (statuses().get(node.id); as status) {
                     @let view = statusView(status);
                     <span class="integration-node-status" data-cy="node-status">
@@ -524,7 +527,60 @@
     @if (selected(); as flow) {
       <aside class="integration-flow-panel" [attr.aria-label]="'Flow ' + flow.name" data-cy="flow-panel">
         <div class="integration-flow-panel-head">
-          <h2 class="integration-flow-panel-name" [title]="flow.name" data-cy="panel-name">{{ flow.name }}</h2>
+          @if (renaming()?.id === flow.id) {
+            @let problem = renameProblem();
+            <!-- Esc here cancels the rename only; elsewhere it closes the panel. -->
+            <div class="integration-flow-panel-rename" (keydown.escape)="$event.stopPropagation(); cancelRename()">
+              <input
+                #renameInput
+                type="text"
+                class="form-control form-control-sm"
+                aria-label="Flow name"
+                autocomplete="off"
+                required
+                [value]="renaming()!.name"
+                [readonly]="storingName()"
+                [class.is-invalid]="!!problem"
+                [attr.aria-invalid]="!!problem"
+                [attr.aria-describedby]="problem ? 'panel-rename-problem' : null"
+                data-cy="panel-rename-input"
+                (input)="onRenameInput($event)"
+                (keydown.enter)="$event.preventDefault(); renameFlow()"
+              />
+              @if (problem) {
+                <div class="invalid-feedback" id="panel-rename-problem" data-cy="panel-rename-problem">{{ problem }}</div>
+              }
+              <div class="integration-flow-panel-rename-actions">
+                <button
+                  type="button"
+                  class="btn btn-fx btn-fx-primary btn-fx-sm"
+                  [disabled]="!!problem || saving() || storingName()"
+                  data-cy="panel-rename-save"
+                  (click)="renameFlow()"
+                >
+                  {{ storingName() ? 'Saving…' : 'Save' }}
+                </button>
+                <button type="button" class="btn btn-fx btn-fx-secondary btn-fx-sm" data-cy="panel-rename-cancel" (click)="cancelRename()">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          } @else {
+            <h2 class="integration-flow-panel-name" [title]="flow.name" data-cy="panel-name">{{ flow.name }}</h2>
+            @if (!flow.foreign) {
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-ghost btn-fx-icon integration-flow-panel-rename-button"
+                aria-label="Rename Flow"
+                title="Rename Flow"
+                [disabled]="saving()"
+                data-cy="panel-rename"
+                (click)="startRename(flow)"
+              >
+                <fa-icon icon="pencil-alt"></fa-icon>
+              </button>
+            }
+          }
           <button
             type="button"
             class="btn btn-fx btn-fx-ghost btn-fx-icon"
@@ -561,7 +617,11 @@
             }
           </dd>
           <dt>Flow type</dt>
-          <dd data-cy="panel-type">{{ flow.type }}</dd>
+          <dd data-cy="panel-type">
+            <span class="integration-flow-type">
+              <fa-icon [icon]="flow.typeIcon" aria-hidden="true" data-cy="panel-type-icon"></fa-icon>{{ flow.type }}
+            </span>
+          </dd>
           <dt>Flow status</dt>
           @let status = statuses().get(flow.id);
           @let action = acting().get(flow.id);
@@ -691,6 +751,8 @@
             class="btn btn-fx btn-fx-primary"
             [routerLink]="['/flow/editor', flow.id]"
             [queryParams]="flow.editorQuery"
+            [class.disabled]="saving()"
+            [attr.aria-disabled]="saving() || null"
             data-cy="panel-open-editor"
           >
             <fa-icon icon="pencil-alt"></fa-icon> Open editor
@@ -700,13 +762,21 @@
               class="btn btn-fx btn-fx-secondary"
               [routerLink]="['/rest-apis', handler.apiId]"
               [queryParams]="{ operationId: handler.operationId }"
+              [class.disabled]="saving()"
+              [attr.aria-disabled]="saving() || null"
               data-cy="panel-open-api"
             >
               <fa-icon icon="plug"></fa-icon> Open API
             </a>
           }
           @for (mapperId of flow.mapperIds; track mapperId) {
-            <a class="btn btn-fx btn-fx-secondary" [routerLink]="['/mappers', mapperId]" data-cy="panel-open-mapper">
+            <a
+              class="btn btn-fx btn-fx-secondary"
+              [routerLink]="['/mappers', mapperId]"
+              [class.disabled]="saving()"
+              [attr.aria-disabled]="saving() || null"
+              data-cy="panel-open-mapper"
+            >
               <fa-icon icon="arrow-up-right-from-square"></fa-icon>
               {{ flow.mapperIds.length > 1 ? 'Open Mapper ' + ($index + 1) : 'Open Mapper' }}
             </a>

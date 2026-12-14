@@ -31,6 +31,7 @@ import {
 } from '@foblex/flow';
 import { NgbDropdownModule, NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import {
+  EMPTY,
   Observable,
   Subscription,
   catchError,
@@ -72,6 +73,7 @@ import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integr
 import { IRoute } from 'app/shared/model/route.model';
 import { StatusControls } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
+import { opensAnEditor } from './integration.route';
 import { AddFlowChoice, AddFlowSetup, addAFlow } from './add-flow-dialog.component';
 import { IntegrationFlowsService } from './integration-flows.service';
 import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
@@ -253,6 +255,23 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly refusal = signal<{ reason: string; endpoint?: string } | undefined>(undefined);
   /** The Endpoint whose Copy button was clicked last, for a moment, so the button can say it was copied. */
   readonly copied = signal<string | undefined>(undefined);
+  /** The Flow whose name is being changed in its side panel, with the name typed so far; unset while none is. */
+  readonly renaming = signal<{ id: number; name: string } | undefined>(undefined);
+  /** While a Flow's new name is being stored. */
+  readonly storingName = signal(false);
+  /** Why the typed name can't be the Flow's, as the Add a Flow dialog says it: no Flow of the Gateway has it in any case. */
+  readonly renameProblem = computed(() => {
+    const renaming = this.renaming();
+    if (!renaming) {
+      return undefined;
+    }
+    const name = renaming.name.trim();
+    if (!name) {
+      return 'Give the Flow a name.';
+    }
+    const taken = this.flows().some(other => other.id !== renaming.id && other.name?.trim().toLowerCase() === name.toLowerCase());
+    return taken ? `There is a Flow named ${name} already.` : undefined;
+  });
 
   /**
    * The Flows with the roles chosen since the last save. Kept apart from `flows`, which only Channel changes touch, so
@@ -356,6 +375,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   @ViewChild(FCanvasComponent) private canvas?: FCanvasComponent;
   @ViewChild(FZoomDirective) private zoom?: FZoomDirective;
   @ViewChild('area') private area?: ElementRef<HTMLElement>;
+  @ViewChild('renameInput') private renameInput?: ElementRef<HTMLInputElement>;
 
   private readonly injector = inject(Injector);
   /** Where the pointer was pressed on a Flow, to tell a click from a pan that started on it. */
@@ -408,6 +428,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * are and chosen roles stay too.
    */
   async refresh(): Promise<void> {
+    // A Refresh would read the Flow whose new name is still being stored with its old one.
+    if (this.storingName()) {
+      return;
+    }
     if (this.lostOnReload()) {
       const [title, message] = this.systemsChanged()
         ? [
@@ -593,9 +617,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
+  /** Not while saving: opening the editor saves first, as the panel's Open editor does, which is disabled meanwhile. */
   onDoubleClick(): void {
     const node = this.nodes().find(shown => shown.id === this.firstClicked);
-    if (node) {
+    if (node && !this.saving()) {
       this.openEditor(node);
     }
   }
@@ -632,6 +657,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   closePanel(): void {
+    this.renaming.set(undefined);
     this.selectedId.set(undefined);
     this.selectedChannelKey.set(undefined);
     this.selectedSystemId.set(undefined);
@@ -818,6 +844,82 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.pinned.set(this.positions());
     this.chosenRoles.update(roles => new Map(roles).set(node.id, role));
     this.refusal.set(undefined);
+  }
+
+  /** Turns the name in a Flow's panel into a field with the name selected; a Flow of another Integration is renamed on its own canvas. */
+  startRename(node: NodeView): void {
+    if (node.foreign || this.saving()) {
+      return;
+    }
+    this.renaming.set({ id: node.id, name: node.name });
+    afterNextRender(
+      {
+        write: () => {
+          this.renameInput?.nativeElement.focus();
+          this.renameInput?.nativeElement.select();
+        },
+      },
+      { injector: this.injector },
+    );
+  }
+
+  onRenameInput(event: Event): void {
+    const name = (event.target as HTMLInputElement).value;
+    this.renaming.update(renaming => renaming && { ...renaming, name });
+  }
+
+  cancelRename(): void {
+    this.renaming.set(undefined);
+  }
+
+  /**
+   * Stores the new name at once, not with Save: like a System's name it is the same on every canvas. The Flow is read
+   * fresh and only its name changes, so the Channel changes, roles and moves on this canvas stay unsaved and unsent.
+   */
+  renameFlow(): void {
+    const renaming = this.renaming();
+    if (!renaming || this.renameProblem() || this.saving() || this.storingName()) {
+      return;
+    }
+    const { id } = renaming;
+    const name = renaming.name.trim();
+    if (name === this.savedFlows().find(flow => flow.id === id)?.name) {
+      this.renaming.set(undefined);
+      return;
+    }
+    this.storingName.set(true);
+    this.refusal.set(undefined);
+    this.flowService
+      .find(id)
+      .pipe(
+        switchMap(response => this.flowService.update({ ...response.body, name })),
+        finalize(() => this.storingName.set(false)),
+      )
+      .subscribe({
+        next: response => this.renamed(id, response.body?.name ?? name),
+        error: (error: HttpErrorResponse) => {
+          const detail: unknown = error.error?.detail;
+          this.refusal.set({ reason: typeof detail === 'string' && detail ? detail : `The Flow could not be renamed to ${name}.` });
+        },
+      });
+  }
+
+  /**
+   * The stored name goes into the saved Flows as well as the shown ones, so the unsaved changes elsewhere stay unsaved
+   * and no card moves. A running Flow keeps its old name in the runtime, in its logs and metadata, until it is started again.
+   */
+  private renamed(id: number, name: string): void {
+    const unchanged = this.flows() === this.savedFlows();
+    const before = this.savedFlows().find(flow => flow.id === id);
+    const after = { ...before, name };
+    const withName = (flow: IFlow): IFlow => (flow === before ? after : flow.id === id ? { ...flow, name } : flow);
+    this.pinned.set(this.positions());
+    this.savedFlows.update(all => all.map(withName));
+    this.flows.set(unchanged ? this.savedFlows() : this.flows().map(withName));
+    this.renaming.set(undefined);
+    if (['active', 'paused'].includes(this.statuses().get(id) ?? '')) {
+      this.restartNeeded.update(ids => new Set([...ids, id]));
+    }
   }
 
   openEditor(node: NodeView): void {
@@ -1225,6 +1327,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * Steps and placements get their real ids before the next edit.
    */
   private saveRequest(): Observable<void> {
+    // A rename stores the whole Flow as it read it, Steps included, so a save meanwhile could lose its Step changes.
+    if (this.saving() || this.storingName()) {
+      return EMPTY;
+    }
     const graph = this.graph()!;
     const shown = this.positions();
     const flows = graph.nodes.filter(node => !node.foreign).map(({ flow }) => ({ id: flow.id!, ...shown.get(flow.id!)! }));
@@ -1278,10 +1384,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  /** Leaving with Flows moved, roles chosen, Channels changed or Systems or their lines changed but not saved asks first, as the editors do. */
-  async canDeactivate(): Promise<boolean> {
+  /**
+   * Leaving with Flows moved, roles chosen, Channels changed or Systems or their lines changed but not saved asks first, as the editors do.
+   * Opening a Flow's, API's or Mapper's editor from here saves first instead: the user only wants to edit it.
+   */
+  async canDeactivate(target?: string): Promise<boolean> {
     if (!this.unsaved()) {
       return true;
+    }
+    if (target !== undefined && opensAnEditor(target)) {
+      return this.saveToLeave();
     }
     const choice = await confirmChoice(this.modalService, 'Unsaved changes', 'This Integration has changes that are not saved yet.', [
       { value: 'stay', label: 'Keep editing', style: 'secondary' },
@@ -1289,13 +1401,21 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       { value: 'save', label: 'Save and leave', style: 'primary', icon: 'save' },
     ]);
     if (choice === 'save') {
-      // Leaves only once everything is saved; a failed save keeps the user here, with the reason on the canvas.
-      return firstValueFrom(this.saveRequest()).then(
-        () => true,
-        () => false,
-      );
+      return this.saveToLeave();
     }
     return choice === 'leave';
+  }
+
+  /** Leaves only once everything is saved; a failed save keeps the user here, with the reason on the canvas. */
+  private saveToLeave(): Promise<boolean> {
+    if (this.saving() || this.storingName()) {
+      this.refusal.set({ reason: 'The changes are still being saved. Try again once they are.' });
+      return Promise.resolve(false);
+    }
+    return firstValueFrom(this.saveRequest()).then(
+      () => true,
+      () => false,
+    );
   }
 
   /** Fits the picture into view once, when it first appears; after that the view stays where the user put it. */

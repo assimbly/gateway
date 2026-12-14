@@ -1,8 +1,9 @@
 import { Params } from '@angular/router';
+import { IconName } from '@fortawesome/fontawesome-svg-core';
 
 import { IApiHandler } from 'app/entities/api/api.model';
 import { editorParam } from 'app/entities/flow/designer/flow-graph';
-import { flowTypeLabel, sourceStepOf } from 'app/entities/flow/flow-status';
+import { flowTypeIcon, flowTypeLabel, sourceStepOf } from 'app/entities/flow/flow-status';
 import { parseMapperIdOption } from 'app/entities/flow/editor/mapper-step-editor.component';
 import { FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { LineDirection } from 'app/shared/model/integration.model';
@@ -31,6 +32,8 @@ export interface NodeView {
   id: number;
   name: string;
   type: string;
+  /** The icon of the Flow's editor type, shown before `type`. */
+  typeIcon: IconName;
   role: FlowRole;
   /** The Flow has no stored role, so `role` is the one its Channels suggest. */
   roleSuggested: boolean;
@@ -152,6 +155,7 @@ export function nodeViews(
       id: flow.id!,
       name: flow.name || `Flow ${flow.id}`,
       type: flowTypeLabel(flow.editorType),
+      typeIcon: flowTypeIcon(flow.editorType),
       role,
       roleSuggested: suggested,
       draft: drafts.has(flow.id!),

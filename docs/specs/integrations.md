@@ -112,6 +112,12 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 47. As a user, I want every Flow editor to show `Integrations / <Integration> / <Flow>`, also for a Flow in the `default` Integration, so that I can always navigate back.
 
+### Slice 15: Canvas review
+
+48. As a user, I want the Add a Flow dialog to ask the name first and offer the Flow types that fit the role, Visual Flow or API for a Source and Visual Flow or Mapper for an Action or Sink, with API opening the API designer, so that I only see choices that make sense.
+49. As a user, I want to rename a Flow from the canvas side panel, stored at once and checked like a new Flow's name, and see each Flow's editor type as an icon on its card and in the panel, so that I can fix a name where I see it and tell the Flow types apart at a glance.
+50. As a user, I want opening a Flow's, API's or Mapper's editor from the canvas to save the canvas first instead of asking, staying on the canvas with the reason when that save fails, while leaving the canvas any other way still asks, so that I can edit a Flow without a question about the canvas.
+
 ## Implementation Decisions
 
 ### Domain rules
@@ -121,12 +127,12 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **The node on the canvas is a Flow**, of any editor type. A Handler Flow is a node of its own. A Mapper Flow is a Visual Flow that starts as Source → Mapper Step → Sink.
 - **A Channel is Steps** (ADR 0006):
 
-  | Kind | Sending Flow's end | Receiving Flow's Source |
-  |------|--------------------|-------------------------|
-  | Sync | Call Flow Sink, sync | Call Flow Source |
-  | Async | Call Flow Sink, async | Call Flow Source, async |
-  | Queue | queue Sink naming the receiving Flow | queue Source |
-  | Topic | ActiveMQ Sink on a named topic | ActiveMQ Source on that topic |
+  | Kind  | Sending Flow's end                   | Receiving Flow's Source       |
+  | ----- | ------------------------------------ | ----------------------------- |
+  | Sync  | Call Flow Sink, sync                 | Call Flow Source              |
+  | Async | Call Flow Sink, async                | Call Flow Source, async       |
+  | Queue | queue Sink naming the receiving Flow | queue Source                  |
+  | Topic | ActiveMQ Sink on a named topic       | ActiveMQ Source on that topic |
 
 - **The receiving Flow sets the kind.** Every Channel into one Flow has the same kind. Changing it rewrites the end of every sender.
 - **A Channel starts at one end of the sending Flow.** A Flow with one end has one way out. A Flow whose Router gives it several ends has one way out per end, named after the Branch.

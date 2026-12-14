@@ -1,3 +1,5 @@
+import { IconName } from '@fortawesome/fontawesome-svg-core';
+
 import { IStep, StepType } from 'app/shared/model/step.model';
 import { StatusControlsTone } from 'app/shared/table';
 
@@ -101,6 +103,20 @@ export function flowTypeLabel(editorType: string | null | undefined): 'Visual' |
     default:
       return 'Visual';
   }
+}
+
+/** The icons of the Flow types, as the cards for a new Flow show them. */
+const FLOW_TYPE_ICONS: Record<ReturnType<typeof flowTypeLabel>, IconName> = {
+  Visual: 'sitemap',
+  Mapper: 'wand-magic-sparkles',
+  'Camel route': 'code',
+  Script: 'file-alt',
+  API: 'plug',
+};
+
+/** The icon of a Flow's editor type; a Flow without a known one is Visual, as in `flowTypeLabel`. */
+export function flowTypeIcon(editorType: string | null | undefined): IconName {
+  return FLOW_TYPE_ICONS[flowTypeLabel(editorType)];
 }
 
 /** A Flow's Source Step; older Flows call it FROM. A Route Flow has none. */

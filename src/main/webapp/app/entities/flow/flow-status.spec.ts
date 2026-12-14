@@ -6,6 +6,7 @@ import {
   failureProblems,
   firstRouteStepOf,
   flowFailureOf,
+  flowTypeIcon,
   flowTypeLabel,
   hasRun,
   flowStatusView,
@@ -152,6 +153,18 @@ describe('Flows list row status', () => {
     ['api', 'API'],
   ])('names the editor type %s %s', (editorType, label) => {
     expect(flowTypeLabel(editorType)).toBe(label);
+  });
+
+  it.each([
+    ['visual', 'sitemap'],
+    [undefined, 'sitemap'],
+    ['unknown', 'sitemap'],
+    ['mapper', 'wand-magic-sparkles'],
+    ['script', 'file-alt'],
+    ['route', 'code'],
+    ['api', 'plug'],
+  ])('shows the editor type %s with the icon %s', (editorType, icon) => {
+    expect(flowTypeIcon(editorType)).toBe(icon);
   });
 
   describe('a failed start', () => {

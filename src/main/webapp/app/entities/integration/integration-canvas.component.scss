@@ -70,6 +70,22 @@
   font-weight: 600;
 }
 
+// The pencil sits right after the name; the close button stays at the end.
+.integration-flow-panel-rename-button {
+  margin-right: auto;
+}
+
+.integration-flow-panel-rename {
+  flex: 1;
+  min-width: 0;
+}
+
+.integration-flow-panel-rename-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
 .integration-flow-panel-facts {
   margin: 0;
   font-size: 0.875rem;
@@ -229,6 +245,13 @@
   text-overflow: ellipsis;
   font-size: 0.75rem;
   color: var(--app-text-muted, #667085);
+}
+
+// A Flow's editor type: its icon before its name, on the card and in the panel.
+.integration-flow-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
 }
 
 .integration-node-status {

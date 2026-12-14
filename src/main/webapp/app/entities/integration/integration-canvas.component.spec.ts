@@ -136,6 +136,8 @@ describe('Integrations → canvas', () => {
   let findSystems: jest.Mock;
   let querySystems: jest.Mock;
   let createFlow: jest.Mock;
+  let flowFind: jest.Mock;
+  let flowUpdate: jest.Mock;
   /** The start, resume and stop calls made, such as `start 2`, and the answers to give instead of the runtime's usual one. */
   let calls: string[];
   let answers: Record<string, () => Observable<unknown>>;
@@ -169,6 +171,8 @@ describe('Integrations → canvas', () => {
     findSystems = jest.fn(() => options.systems ?? of([]));
     querySystems = jest.fn(() => of(options.allSystems ?? []));
     createFlow = jest.fn((_id: number, newFlow: NewFlow) => of(createdFlow(99, newFlow)));
+    flowFind = jest.fn((id: number) => of(new HttpResponse({ body: flows.find(other => other.id === id) })));
+    flowUpdate = jest.fn((body: IFlow) => of(new HttpResponse({ body })));
     calls = [];
     answers = {};
     const call =
@@ -187,7 +191,7 @@ describe('Integrations → canvas', () => {
           provide: IntegrationService,
           useValue: { find, query, saveCanvas, findSystems, querySystems, createFlow, removeCollector: call('removeCollector') },
         },
-        { provide: FlowService, useValue: { query: flowQuery, getFlowStatus, ...actions } },
+        { provide: FlowService, useValue: { query: flowQuery, getFlowStatus, find: flowFind, update: flowUpdate, ...actions } },
         { provide: ApiService, useValue: { handlers: () => of({ 6: handler }) } },
         { provide: ConnectionService, useValue: { getAllConnections: () => of(new HttpResponse({ body: options.connections ?? [] })) } },
         { provide: RouteService, useValue: { query: () => (options.routes ?? of([])).pipe(map(body => new HttpResponse({ body }))) } },
@@ -207,6 +211,23 @@ describe('Integrations → canvas', () => {
       node => node.querySelector('[data-cy="node-name"]')!.textContent!.trim() === name,
     )!;
   const shown = (node: HTMLElement, cy: string): string | undefined => node.querySelector(`[data-cy="${cy}"]`)?.textContent?.trim();
+  /** Opens the Flow's panel and turns its name into a field, as a click on the pencil does. */
+  const renameField = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLInputElement => {
+    nodeNamed(fixture, name).click();
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[data-cy="panel-rename"]').click();
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('[data-cy="panel-rename-input"]');
+  };
+  const typeName = (fixture: ComponentFixture<IntegrationCanvasComponent>, field: HTMLInputElement, name: string): void => {
+    field.value = name;
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  };
+  const pressOn = (fixture: ComponentFixture<IntegrationCanvasComponent>, target: HTMLElement, key: string): void => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    fixture.detectChanges();
+  };
 
   it('shows the breadcrumb and the description of the Integration', () => {
     const fixture = open(orderFlows);
@@ -931,6 +952,134 @@ describe('Integrations → canvas', () => {
       expect(panel(fixture)).toBeNull();
     });
 
+    describe('renaming the Flow', () => {
+      const field = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLInputElement | null =>
+        fixture.nativeElement.querySelector('[data-cy="panel-rename-input"]');
+      const renameSave = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement =>
+        fixture.nativeElement.querySelector('[data-cy="panel-rename-save"]');
+
+      it('stores the new name at once on the Flow read fresh, and shows it on the card and in the panel', () => {
+        const fixture = open(orderFlows);
+        const fresh = flow(2, 'Order check', [], { type: 'action' });
+        flowFind.mockReturnValueOnce(of(new HttpResponse({ body: fresh })));
+        const input = renameField(fixture, 'Order check');
+        expect([input.value, document.activeElement === input, shown(panel(fixture)!, 'panel-name')]).toEqual([
+          'Order check',
+          true,
+          undefined,
+        ]);
+
+        typeName(fixture, input, '  Order validation ');
+        pressOn(fixture, input, 'Enter');
+
+        expect(flowFind).toHaveBeenCalledWith(2);
+        expect(flowUpdate).toHaveBeenCalledWith({ ...fresh, name: 'Order validation' });
+        expect(field(fixture)).toBeNull();
+        expect(shown(panel(fixture)!, 'panel-name')).toBe('Order validation');
+        expect(shown(nodeNamed(fixture, 'Order validation'), 'node-type')).toBe('Visual');
+        expect(fixture.componentInstance.channels().find(channel => channel.channel.to === 2)?.toName).toBe('Order validation');
+        expect([fixture.componentInstance.unsaved(), shown(panel(fixture)!, 'panel-restart')]).toEqual([false, undefined]);
+        expect(saveCanvas).not.toHaveBeenCalled();
+      });
+
+      it('marks a running Flow to restart, as it keeps its old name in the runtime until then', () => {
+        const fixture = open(orderFlows);
+        const input = renameField(fixture, 'Order intake');
+
+        typeName(fixture, input, 'Order entry');
+        renameSave(fixture).click();
+        fixture.detectChanges();
+
+        expect([shown(panel(fixture)!, 'panel-name'), shown(panel(fixture)!, 'panel-restart')]).toEqual([
+          'Order entry',
+          'Restart to apply',
+        ]);
+        expect(shown(nodeNamed(fixture, 'Order entry'), 'node-restart')).toBe('Restart to apply');
+      });
+
+      it('refuses an empty name and the name of another Flow of the Gateway in any case, without a request', () => {
+        const fixture = open(orderFlows);
+        const input = renameField(fixture, 'Order check');
+        const problem = (): string | undefined => shown(panel(fixture)!, 'panel-rename-problem');
+
+        typeName(fixture, input, '   ');
+        pressOn(fixture, input, 'Enter');
+        expect([problem(), input.classList.contains('is-invalid'), renameSave(fixture).disabled]).toEqual([
+          'Give the Flow a name.',
+          true,
+          true,
+        ]);
+
+        typeName(fixture, input, 'order LOOKUP');
+        pressOn(fixture, input, 'Enter');
+        expect([problem(), renameSave(fixture).disabled]).toEqual(['There is a Flow named order LOOKUP already.', true]);
+
+        typeName(fixture, input, 'ORDER CHECK');
+        expect([problem(), renameSave(fixture).disabled]).toEqual([undefined, false]);
+        expect([flowFind, flowUpdate].map(mock => mock.mock.calls.length)).toEqual([0, 0]);
+      });
+
+      it("keeps the field with the typed name and says the server's reason when storing fails", () => {
+        const fixture = open(orderFlows);
+        flowUpdate.mockReturnValueOnce(
+          throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'The name is too long.' } })),
+        );
+        const input = renameField(fixture, 'Order check');
+
+        typeName(fixture, input, 'Order validation');
+        pressOn(fixture, input, 'Enter');
+
+        expect([field(fixture)?.value, field(fixture)?.readOnly, renameSave(fixture).disabled]).toEqual(['Order validation', false, false]);
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe('The name is too long.');
+        expect(shown(nodeNamed(fixture, 'Order check'), 'node-name')).toBe('Order check');
+      });
+
+      it('cancels with Escape or Cancel, which leave the panel open', () => {
+        const fixture = open(orderFlows);
+        const input = renameField(fixture, 'Order check');
+        typeName(fixture, input, 'Order validation');
+
+        pressOn(fixture, input, 'Escape');
+        expect([field(fixture), shown(panel(fixture)!, 'panel-name')]).toEqual([null, 'Order check']);
+
+        fixture.nativeElement.querySelector('[data-cy="panel-rename"]').click();
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector('[data-cy="panel-rename-cancel"]').click();
+        fixture.detectChanges();
+        expect([field(fixture), shown(panel(fixture)!, 'panel-name')]).toEqual([null, 'Order check']);
+        expect(flowFind).not.toHaveBeenCalled();
+      });
+
+      it('is not offered for a Flow of another Integration', () => {
+        const fixture = open(orderFlows);
+
+        expect(click(fixture, 'Order lookup').querySelector('[data-cy="panel-rename"]')).toBeNull();
+        expect(click(fixture, 'Order check').querySelector('[data-cy="panel-rename"]')).not.toBeNull();
+      });
+    });
+
+    it("shows the icon of each Flow's editor type before its type, on the card and in the panel", () => {
+      const fixture = open([
+        flow(1, 'Order intake', chain(1, [timer(10), fileSink(11)])),
+        flow(2, 'Order mapping', chain(2, [timer(20), fileSink(21)]), { editorType: 'mapper' }),
+        flow(3, 'Order route', [step(30, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' }),
+      ]);
+      const names = ['Order intake', 'Order mapping', 'Order route'];
+      const icon = (root: HTMLElement, cy: string): (string | null)[] => {
+        const shownIcon = root.querySelector(`[data-cy="${cy}"]`)!;
+        return [shownIcon.getAttribute('aria-hidden'), shownIcon.querySelector('svg')!.getAttribute('data-icon')];
+      };
+      const expected = [
+        ['true', 'sitemap'],
+        ['true', 'wand-magic-sparkles'],
+        ['true', 'code'],
+      ];
+
+      expect(names.map(name => icon(nodeNamed(fixture, name), 'node-type-icon'))).toEqual(expected);
+      expect(names.map(name => icon(click(fixture, name), 'panel-type-icon'))).toEqual(expected);
+      expect(shown(panel(fixture)!, 'panel-type')).toBe('Camel route');
+    });
+
     it('stays open after a Refresh while the Flow is drawn, and closes once it is gone', () => {
       const fixture = open(orderFlows);
       click(fixture, 'Order store');
@@ -1493,6 +1642,62 @@ describe('Integrations → canvas', () => {
         expect(fixture.componentInstance.unsaved()).toBe(false);
       });
 
+      it('opens an editor without changes at once, saving nothing', async () => {
+        const fixture = openToLeave();
+
+        expect(await fixture.componentInstance.canDeactivate('/flow/editor/3?mode=edit')).toBe(true);
+        expect([ask.mock.calls.length, saveCanvas.mock.calls.length]).toEqual([0, 0]);
+      });
+
+      it('saves without asking before opening an editor, and stays with the reason when that save fails', async () => {
+        const fixture = openToLeave();
+        drop(fixture, 1, 40, 300);
+
+        saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Not now.' } })));
+        expect(await fixture.componentInstance.canDeactivate('/rest-apis/7?operationId=8')).toBe(false);
+        fixture.detectChanges();
+        expect([saveError(fixture)!.textContent!.trim(), saveState(fixture)]).toEqual([
+          'The changes could not be saved. Not now.',
+          'Unsaved changes',
+        ]);
+
+        expect(await fixture.componentInstance.canDeactivate('/flow/editor/3?mode=edit')).toBe(true);
+        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, []);
+        expect([fixture.componentInstance.unsaved(), ask.mock.calls.length]).toEqual([false, 0]);
+      });
+
+      it('still asks when leaving for anything but an editor', async () => {
+        const fixture = openToLeave();
+        drop(fixture, 1, 40, 300);
+
+        answer = 'stay';
+        expect(await fixture.componentInstance.canDeactivate('/integrations')).toBe(false);
+        expect(await fixture.componentInstance.canDeactivate('/rest-apis/import')).toBe(false);
+        expect(ask.mock.results.map(asked => (asked.value.componentInstance as { message: string }).message)).toEqual([
+          'This Integration has changes that are not saved yet.',
+          'This Integration has changes that are not saved yet.',
+        ]);
+        expect(saveCanvas).not.toHaveBeenCalled();
+      });
+
+      it('disables opening an editor while saving, and says to wait when one is opened meanwhile', async () => {
+        const fixture = openToLeave();
+        saveCanvas.mockReturnValue(new Subject<void>());
+        drop(fixture, 1, 40, 300);
+        nodeNamed(fixture, 'Order intake').click();
+        fixture.detectChanges();
+
+        fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+        fixture.detectChanges();
+
+        const link = fixture.nativeElement.querySelector('[data-cy="panel-open-editor"]');
+        expect([link.classList.contains('disabled'), link.getAttribute('aria-disabled')]).toEqual([true, 'true']);
+        expect(await fixture.componentInstance.canDeactivate('/mappers/5')).toBe(false);
+        fixture.detectChanges();
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe('The changes are still being saved. Try again once they are.');
+        expect([saveCanvas.mock.calls.length, ask.mock.calls.length]).toEqual([1, 0]);
+      });
+
       it('lets the browser ask before a reload with unsaved changes', () => {
         const fixture = open(orderFlows);
         const unchanged = new Event('beforeunload', { cancelable: true });
@@ -1704,6 +1909,44 @@ describe('Integrations → canvas', () => {
       expect(flowQuery).toHaveBeenCalledTimes(2);
       expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
       expect(fixture.componentInstance.channels().map(channel => channel.from)).toEqual(['way-31']);
+    });
+
+    it('keeps a drawn Channel unsaved when a Flow is renamed, and saves it with the next Save', () => {
+      const fixture = openToDraw();
+      drawCheckToStore(fixture);
+      const input = renameField(fixture, 'Order check');
+
+      typeName(fixture, input, 'Order validation');
+      pressOn(fixture, input, 'Enter');
+
+      expect(channelsShown(fixture)).toEqual(['Order validation → in-2: Sync']);
+      expect([fixture.componentInstance.unsaved(), saveState(fixture)]).toEqual([true, 'Unsaved changes']);
+      click(fixture, 'canvas-save');
+      const [, , changedFlows] = saveCanvas.mock.calls[0];
+      expect(changedFlows.map((changed: ChangedFlow) => changed.id)).toEqual([3]);
+    });
+
+    it('neither saves nor refreshes while a new name is being stored, as that stores the whole Flow', () => {
+      const fixture = openToDraw();
+      drawCheckToStore(fixture);
+      const stored = new Subject<HttpResponse<IFlow>>();
+      flowUpdate.mockReturnValueOnce(stored);
+      const input = renameField(fixture, 'Order check');
+      typeName(fixture, input, 'Order validation');
+      pressOn(fixture, input, 'Enter');
+      const refreshButton: HTMLButtonElement = fixture.nativeElement.querySelector('[data-cy="refresh"]');
+
+      expect([saveButton(fixture).disabled, refreshButton.disabled]).toEqual([true, true]);
+      fixture.componentInstance.save();
+      void fixture.componentInstance.refresh();
+      expect([saveCanvas.mock.calls.length, flowQuery.mock.calls.length]).toEqual([0, 1]);
+
+      stored.next(new HttpResponse({ body: { ...savedCheck, name: 'Order validation' } }));
+      stored.complete();
+      fixture.detectChanges();
+      expect([saveButton(fixture).disabled, refreshButton.disabled]).toEqual([false, false]);
+      click(fixture, 'canvas-save');
+      expect(saveCanvas).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the drawn Channel when saving fails, and says why', () => {

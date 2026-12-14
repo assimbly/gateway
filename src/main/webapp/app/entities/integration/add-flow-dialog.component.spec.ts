@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal, NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 
@@ -53,6 +53,11 @@ describe('Add a Flow dialog', () => {
       const part = (selector: string): string => card.querySelector(selector)!.textContent!.trim();
       return `${part('.add-flow-card-title')}: ${part('.add-flow-card-description')}`;
     });
+  /** The title of each Flow type card. */
+  const typeCards = (fixture: ComponentFixture<AddFlowDialogComponent>): string[] =>
+    Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy^="add-flow-type-"]')).map(radio =>
+      radio.closest('label')!.querySelector('.add-flow-card-title')!.textContent!.trim(),
+    );
   const href = (fixture: ComponentFixture<AddFlowDialogComponent>, cy: string): URLSearchParams & { path: string } => {
     const url = new URL(el(fixture, cy).getAttribute('href')!, 'http://localhost');
     return Object.assign(url.searchParams, { path: url.pathname });
@@ -72,6 +77,76 @@ describe('Add a Flow dialog', () => {
     expect(el(fixture, 'add-flow-name').hasAttribute('ngbAutofocus')).toBe(true);
     expect(fixture.nativeElement.querySelector('label[for="add-flow-name"]').textContent.trim()).toBe('Name');
     expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
+  });
+
+  it('asks for the name first, above the role', () => {
+    const fixture = open();
+    const nameField = el(fixture, 'add-flow-name');
+    const roles = el(fixture, 'add-flow-role-source').closest('fieldset')!;
+
+    expect(nameField.compareDocumentPosition(roles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('.modal-body input')).toBe(nameField);
+  });
+
+  it('offers Visual Flow or API for a Source, and Visual Flow or Mapper for an Action or Sink', () => {
+    const fixture = open();
+    expect(typeCards(fixture)).toEqual(['Visual Flow', 'API']);
+    expect(el<HTMLInputElement>(fixture, 'add-flow-type-visual').checked).toBe(true);
+
+    pick(fixture, 'add-flow-role-action');
+    expect(typeCards(fixture)).toEqual(['Visual Flow', 'Mapper']);
+
+    pick(fixture, 'add-flow-role-sink');
+    expect(typeCards(fixture)).toEqual(['Visual Flow', 'Mapper']);
+  });
+
+  it('falls back to Visual Flow when the role chosen does not offer the type chosen', () => {
+    const fixture = open({ roles: ['action', 'source'] });
+    pick(fixture, 'add-flow-type-mapper');
+
+    pick(fixture, 'add-flow-role-source');
+    expect(el<HTMLInputElement>(fixture, 'add-flow-type-visual').checked).toBe(true);
+    submit(fixture).click();
+
+    expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'New Source Flow', editorType: 'visual' });
+  });
+
+  describe('an API', () => {
+    it('opens the API designer with the name, without a Channel kind and not tied to the Integration', () => {
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = open({ askKind: true, integrationId: 3 });
+      expect(submit(fixture).textContent!.trim()).toBe('Add');
+      expect(el(fixture, 'add-flow-api-note')).toBeNull();
+
+      type(fixture, 'add-flow-name', ' Order API ');
+      pick(fixture, 'add-flow-type-api');
+
+      expect(submit(fixture).textContent!.trim()).toBe('Open API designer');
+      expect(submit(fixture).querySelector('svg')!.getAttribute('data-icon')).toBe('plug');
+      expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
+      expect(el(fixture, 'add-flow-api-note').textContent!.trim()).toBe(
+        'The API is designed in its own designer; its Flows are not added to this Integration.',
+      );
+
+      submit(fixture).click();
+      expect(activeModal.dismiss).toHaveBeenCalled();
+      expect(activeModal.close).not.toHaveBeenCalled();
+      expect(navigate).toHaveBeenCalledWith(['/rest-apis/new'], { queryParams: { name: 'Order API' } });
+    });
+
+    it('hides a fixed Channel kind too, and keeps the name rules', () => {
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fixture = open({ askKind: true, takenNames: ['Order API'], fixedKind: { kind: 'Queue', reason: 'Fixed.' } });
+      pick(fixture, 'add-flow-type-api');
+
+      expect(el(fixture, 'add-flow-kind-fixed')).toBeNull();
+      type(fixture, 'add-flow-name', 'order api');
+      expect(submit(fixture).disabled).toBe(true);
+      fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
+
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
   });
 
   it('offers only the roles given', () => {
@@ -109,6 +184,7 @@ describe('Add a Flow dialog', () => {
 
   it('closes with the role, the name and Visual, or Mapper when chosen, and without a Channel kind when none is asked', () => {
     const fixture = open();
+    pick(fixture, 'add-flow-role-action');
     type(fixture, 'add-flow-name', ' Order intake ');
 
     submit(fixture).click();
@@ -116,8 +192,8 @@ describe('Add a Flow dialog', () => {
     fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
 
     expect(activeModal.close.mock.calls).toEqual([
-      [{ role: 'source', name: 'Order intake', editorType: 'visual' }],
-      [{ role: 'source', name: 'Order intake', editorType: 'mapper' }],
+      [{ role: 'action', name: 'Order intake', editorType: 'visual' }],
+      [{ role: 'action', name: 'Order intake', editorType: 'mapper' }],
     ]);
   });
 
@@ -131,7 +207,7 @@ describe('Add a Flow dialog', () => {
     expect(activeModal.close).not.toHaveBeenCalled();
   });
 
-  it('links Script and Camel route to their editor with the name, role, Integration and way back, and API to the API designer', () => {
+  it('links Script and Camel route to their editor with the name, role, Integration and way back, but not API', () => {
     const fixture = open({ integrationId: 3, returnTo: '/integrations/3' });
     pick(fixture, 'add-flow-role-sink');
 
@@ -146,8 +222,8 @@ describe('Add a Flow dialog', () => {
       ['returnTo', '/integrations/3'],
     ]);
     expect(href(fixture, 'add-flow-editor-route').get('editor')).toBe('route');
-    const api = href(fixture, 'add-flow-editor-api');
-    expect([api.path, ...api.entries()]).toEqual(['/rest-apis/new', ['name', 'New Sink Flow']]);
+    expect(el(fixture, 'add-flow-editor-api')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.add-flow-editors').textContent).not.toContain('API');
 
     pick(fixture, 'add-flow-editor-route');
     expect(activeModal.dismiss).toHaveBeenCalled();
