@@ -3335,6 +3335,34 @@ describe('Integrations → canvas', () => {
           expect(lines(fixture)).toContain('Order audit sends to Billing');
         });
 
+        it('brings a System it places out of sight into view, and leaves one in full view where it is', async () => {
+          const fixture = openToEdit();
+          const canvas = fixture.debugElement.query(By.directive(FCanvasComponent)).injector.get(FCanvasComponent);
+          const center = jest.spyOn(canvas, 'centerGroupOrNode').mockImplementation(() => undefined);
+          const box = (left: number, width: number) => ({ left, right: left + width, top: 40, bottom: 136, width, height: 96 }) as DOMRect;
+          const area = fixture.nativeElement.querySelector('.integration-canvas-area');
+          const measure = jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            if (this === area) {
+              return box(0, 455);
+            }
+            // Billing lands right of the panel's edge; SAP stands in full view.
+            return this.getAttribute('data-f-node-id') === 'system-4' ? box(500, 180) : box(40, 180);
+          });
+
+          answers = ['new', { id: 4, name: 'Billing' }];
+          flowPanel(fixture, 'Order audit').querySelector<HTMLButtonElement>('[data-cy="panel-add-system"]')!.click();
+          await settle(fixture);
+          expect(center).toHaveBeenCalledWith('system-4', false);
+
+          center.mockClear();
+          answers = [sap];
+          flowPanel(fixture, 'Create order').querySelector<HTMLButtonElement>('[data-cy="panel-add-system"]')!.click();
+          await settle(fixture);
+          expect(lines(fixture)).toContain('SAP sends to Create order');
+          expect(center).not.toHaveBeenCalledWith('system-2', expect.anything());
+          measure.mockRestore();
+        });
+
         it('only draws the line to a System that is on the canvas already, from the System for a Source Flow', async () => {
           const fixture = openToEdit();
           answers = [sap];

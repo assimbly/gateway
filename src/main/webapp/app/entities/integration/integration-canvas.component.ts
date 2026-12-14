@@ -619,12 +619,15 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     afterNextRender({ read: () => this.reveal(`system-${id}`, card) }, { injector: this.injector });
   }
 
-  /** Centres a node the panel or a pan left partly out of sight, at the zoom the user chose; one in full view stays put. */
-  private reveal(nodeId: string, card: HTMLElement | null | undefined): void {
+  /**
+   * Centres a node the panel or a pan left partly out of sight, at the zoom the user chose; one in full view stays put.
+   * `animated` is off for a node just drawn with a new line: Foblex measures the line while the canvas still moves.
+   */
+  private reveal(nodeId: string, card: HTMLElement | null | undefined, animated = true): void {
     const area = this.area?.nativeElement.getBoundingClientRect();
     const box = card?.getBoundingClientRect();
     if (area && box && (box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom)) {
-      this.canvas?.centerGroupOrNode(nodeId, true);
+      this.canvas?.centerGroupOrNode(nodeId, animated);
     }
   }
 
@@ -1043,6 +1046,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       this.place(system, systemSpotBeside(flowPosition, side, this.positions(), this.systemPositions()));
     }
     this.editedLines(drawSystemLine(this.placements(), { systemId: system.id!, flowId: node.id, direction }, node.name));
+    // Beside a Flow near the edge, the System lands out of sight; once drawn, it is brought into view.
+    const nodeId = `system-${system.id}`;
+    afterNextRender(
+      { read: () => this.reveal(nodeId, this.area?.nativeElement.querySelector<HTMLElement>(`[data-f-node-id="${nodeId}"]`), false) },
+      { injector: this.injector },
+    );
   }
 
   /**
