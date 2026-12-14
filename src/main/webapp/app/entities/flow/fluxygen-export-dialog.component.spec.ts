@@ -18,9 +18,9 @@ jest.mock('app/shared/util/save-as', () => ({ saveAs: jest.fn() }));
 const PASSPHRASE = 'correct horse battery';
 
 const FLOWS: IFlow[] = [
-  { id: 3, name: 'Orders in', type: 'flow', steps: [] },
-  { id: 5, name: 'Invoice script', type: 'script', steps: [] },
-  { id: 8, name: 'Camel route', type: 'route', steps: [] },
+  { id: 3, name: 'Orders in', editorType: 'visual', steps: [] },
+  { id: 5, name: 'Invoice script', editorType: 'script', steps: [] },
+  { id: 8, name: 'Camel route', editorType: 'route', steps: [] },
 ];
 
 describe('Export for Fluxygen dialog', () => {
@@ -33,7 +33,12 @@ describe('Export for Fluxygen dialog', () => {
     activeModal = { close: jest.fn(), dismiss: jest.fn() };
     TestBed.configureTestingModule({
       imports: [FluxygenExportDialogComponent],
-      providers: [provideRouter([{ path: 'fluxygen', children: [] }]), provideHttpClient(), provideHttpClientTesting(), { provide: NgbActiveModal, useValue: activeModal }],
+      providers: [
+        provideRouter([{ path: 'fluxygen', children: [] }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: NgbActiveModal, useValue: activeModal },
+      ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     http = TestBed.inject(HttpTestingController);
@@ -93,7 +98,7 @@ describe('Export for Fluxygen dialog', () => {
     expect(element<HTMLInputElement>('#fluxygen-export-all').checked).toBe(true);
   });
 
-  it('says what is and isn\'t included, the groupless group and that Fluxygen asks for the passphrase', () => {
+  it("says what is and isn't included, the groupless group and that Fluxygen asks for the passphrase", () => {
     const text = fixture.nativeElement.textContent.replace(/\s+/g, ' ');
 
     expect(text).toContain('groupless');
@@ -176,7 +181,7 @@ describe('Export for Fluxygen dialog', () => {
     submit();
     http
       .expectOne('api/environment/7/fluxygen-export')
-      .flush(new Blob(['A secret could not be decrypted with this Gateway\'s key.'], { type: 'text/plain' }), {
+      .flush(new Blob(["A secret could not be decrypted with this Gateway's key."], { type: 'text/plain' }), {
         status: 400,
         statusText: 'Bad Request',
       });

@@ -381,7 +381,7 @@ describe('Integrations → canvas', () => {
   describe('Camel route Flows', () => {
     const routeFlows: IFlow[] = [
       flow(1, 'Order store', chain(1, [callFlowSource(10), fileSink(11)])),
-      flow(2, 'Order route', [step(20, 'ROUTE', '', { routeId: 100 })], { type: 'route' }),
+      flow(2, 'Order route', [step(20, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' }),
     ];
     const routes: IRoute[] = [
       { id: 100, name: 'Route1', type: 'xml', content: '<route><from uri="timer:tick"/><to uri="sync:1"/></route>' },
@@ -1448,7 +1448,7 @@ describe('Integrations → canvas', () => {
       flow(6, 'Create order', chain(6, [callFlowSource(60), fileSink(61)])),
       flow(7, 'Order queue', chain(7, [step(70, 'SOURCE', 'queue'), fileSink(71)])),
       flow(8, 'Order audit', chain(8, [step(80, 'SOURCE', 'activemq', { uri: 'topic:orders' }), fileSink(81)])),
-      flow(9, 'Script lookup', chain(9, [callFlowSource(90), fileSink(91)]), { type: 'script' }),
+      flow(9, 'Script lookup', chain(9, [callFlowSource(90), fileSink(91)]), { editorType: 'script' }),
     ];
     const channelPanel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
       fixture.nativeElement.querySelector('[data-cy="channel-panel"]');
@@ -2171,9 +2171,9 @@ describe('Integrations → canvas', () => {
         flow(3, 'Order check', chain(3, [timer(30)])),
         flow(5, 'Order mail', chain(5, [callFlowSource(50, 'async'), fileSink(51)])),
         flow(6, 'Order forward', chain(6, [timer(60), callFlow(61, 'SINK', 8)])),
-        flow(8, 'Order route', [step(80, 'ROUTE', '', { routeId: 100 })], { type: 'route' }),
-        flow(9, 'Queue route', [step(90, 'ROUTE', '', { routeId: 101 })], { type: 'route' }),
-        flow(10, 'Timer route', [step(100, 'ROUTE', '', { routeId: 102 })], { type: 'route' }),
+        flow(8, 'Order route', [step(80, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' }),
+        flow(9, 'Queue route', [step(90, 'ROUTE', '', { routeId: 101 })], { editorType: 'route' }),
+        flow(10, 'Timer route', [step(100, 'ROUTE', '', { routeId: 102 })], { editorType: 'route' }),
       ];
       const routes: IRoute[] = [
         { id: 100, name: 'Route1', type: 'xml', content: '<route><from uri="sync:8"/><to uri="sync:2"/><to uri="sync:5"/></route>' },

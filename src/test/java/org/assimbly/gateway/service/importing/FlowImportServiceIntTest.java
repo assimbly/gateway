@@ -1,5 +1,12 @@
 package org.assimbly.gateway.service.importing;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Comparator;
+import java.util.List;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.exporting.Export;
 import org.assimbly.gateway.domain.Flow;
@@ -20,14 +27,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Comparator;
-import java.util.List;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 /**
  * Importing a Flow from DIL, Camel XML or a script gives a Flow of the right type, with the Steps, Routes and Links
  * its editor would have saved.
@@ -37,11 +36,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class FlowImportServiceIntTest {
 
     private static final String ROUTE = """
-        <route id="timer-to-log" xmlns="http://camel.apache.org/schema/spring">
-            <from uri="timer:tick?period=1000"/>
-            <log message="tick"/>
-        </route>
-        """;
+    <route id="timer-to-log" xmlns="http://camel.apache.org/schema/spring">
+        <from uri="timer:tick?period=1000"/>
+        <log message="tick"/>
+    </route>
+    """;
 
     @Autowired
     private FlowImportService flowImportService;
@@ -76,7 +75,7 @@ class FlowImportServiceIntTest {
         FlowImportResultDTO result = flowImportService.importDil(integrationId, "application/xml", fixture("empty-flow.xml"), false);
 
         assertThat(result.name()).isEqualTo("EmptyFlow");
-        assertThat(result.type()).isEqualTo("esb");
+        assertThat(result.editorType()).isEqualTo("visual");
         assertThat(result.replaced()).isFalse();
         Flow flow = flowRepository.findById(result.flowId()).orElseThrow();
         assertThat(flow.getName()).isEqualTo("EmptyFlow");
@@ -91,7 +90,12 @@ class FlowImportServiceIntTest {
 
         assertThat(second.replaced()).isTrue();
         assertThat(second.flowId()).isEqualTo(first.flowId());
-        assertThat(flowRepository.findAll().stream().filter(flow -> "EmptyFlow".equals(flow.getName()))).hasSize(1);
+        assertThat(
+            flowRepository
+                .findAll()
+                .stream()
+                .filter(flow -> "EmptyFlow".equals(flow.getName()))
+        ).hasSize(1);
     }
 
     @Test
@@ -110,11 +114,11 @@ class FlowImportServiceIntTest {
     @Test
     void aDilFileWithTwoFlowsIsRefused() {
         String twoFlows = """
-            <dil><integrations><integration><id>1</id><flows>
-              <flow><id>a</id><name>A</name></flow>
-              <flow><id>b</id><name>B</name></flow>
-            </flows></integration></integrations><core/></dil>
-            """;
+        <dil><integrations><integration><id>1</id><flows>
+          <flow><id>a</id><name>A</name></flow>
+          <flow><id>b</id><name>B</name></flow>
+        </flows></integration></integrations><core/></dil>
+        """;
 
         assertThatThrownBy(() -> flowImportService.importDil(integrationId, "application/xml", twoFlows, false))
             .isInstanceOf(FlowImportException.class)
@@ -132,8 +136,9 @@ class FlowImportServiceIntTest {
 
     @Test
     void anEmptyDilFileIsRefused() {
-        assertThatThrownBy(() -> flowImportService.importDil(integrationId, "application/xml", "  ", false))
-            .isInstanceOf(FlowImportException.class);
+        assertThatThrownBy(() -> flowImportService.importDil(integrationId, "application/xml", "  ", false)).isInstanceOf(
+            FlowImportException.class
+        );
     }
 
     @Test
@@ -149,7 +154,7 @@ class FlowImportServiceIntTest {
     void aCamelRouteBecomesARouteFlowWithARouteStepAndAnEmptyErrorHandler() {
         FlowImportResultDTO result = flowImportService.importCamel(integrationId, ROUTE, null);
 
-        assertThat(result.type()).isEqualTo("route");
+        assertThat(result.editorType()).isEqualTo("route");
         assertThat(result.name()).isEqualTo("timer-to-log");
         assertThat(result.warnings()).isEmpty();
 
@@ -172,7 +177,8 @@ class FlowImportServiceIntTest {
         FlowImportResultDTO result = flowImportService.importCamel(integrationId, ROUTE, null);
 
         Step routeStep = stepsOf(result).get(0);
-        assertThat(routeStep.getLinks()).extracting(Link::getBound, Link::getName)
+        assertThat(routeStep.getLinks())
+            .extracting(Link::getBound, Link::getName)
             .containsExactly(org.assertj.core.api.Assertions.tuple("out", result.flowId() + "-" + routeStep.getId()));
     }
 
@@ -186,20 +192,21 @@ class FlowImportServiceIntTest {
     @Test
     void aRoutesDocumentBecomesOneFlowWithARouteStepPerRouteAndTellsWhatItLeftOut() {
         String routes = """
-            <routes xmlns="http://camel.apache.org/schema/spring">
-                <routeConfiguration id="errors"><onException><exception>java.lang.Exception</exception></onException></routeConfiguration>
-                <route id="first"><from uri="direct:first"/><log message="1"/></route>
-                <route><from uri="direct:second"/><log message="2"/></route>
-            </routes>
-            """;
+        <routes xmlns="http://camel.apache.org/schema/spring">
+            <routeConfiguration id="errors"><onException><exception>java.lang.Exception</exception></onException></routeConfiguration>
+            <route id="first"><from uri="direct:first"/><log message="1"/></route>
+            <route><from uri="direct:second"/><log message="2"/></route>
+        </routes>
+        """;
 
         FlowImportResultDTO result = flowImportService.importCamel(integrationId, routes, null);
 
         assertThat(result.name()).isEqualTo("first");
         assertThat(stepsOf(result)).extracting(Step::getStepType).containsExactly(StepType.ROUTE, StepType.ROUTE, StepType.ERROR);
         List<Step> routeSteps = stepsOf(result).subList(0, 2);
-        assertThat(routeSteps.stream().map(step -> routeRepository.findById(step.getRouteId().longValue()).orElseThrow().getName()))
-            .containsExactly("first", "route-2");
+        assertThat(
+            routeSteps.stream().map(step -> routeRepository.findById(step.getRouteId().longValue()).orElseThrow().getName())
+        ).containsExactly("first", "route-2");
         assertThat(routeRepository.findById(routeSteps.get(1).getRouteId().longValue()).orElseThrow().getContent())
             .contains("xmlns=\"http://camel.apache.org/schema/spring\"")
             .contains("direct:second");
@@ -209,21 +216,23 @@ class FlowImportServiceIntTest {
 
         // the second Route Step takes over from the first, as in the editor
         Step second = routeSteps.get(1);
-        assertThat(second.getLinks()).extracting(Link::getBound, Link::getName)
+        assertThat(second.getLinks())
+            .extracting(Link::getBound, Link::getName)
             .containsExactlyInAnyOrder(
                 org.assertj.core.api.Assertions.tuple("out", result.flowId() + "-" + second.getId()),
-                org.assertj.core.api.Assertions.tuple("in", result.flowId() + "-" + routeSteps.get(0).getId()));
+                org.assertj.core.api.Assertions.tuple("in", result.flowId() + "-" + routeSteps.get(0).getId())
+            );
     }
 
     @Test
     void aCamelContextInsideSpringBeansIsRead() {
         String beans = """
-            <beans xmlns="http://www.springframework.org/schema/beans">
-                <camelContext xmlns="http://camel.apache.org/schema/spring">
-                    <route id="in-spring"><from uri="direct:a"/><log message="a"/></route>
-                </camelContext>
-            </beans>
-            """;
+        <beans xmlns="http://www.springframework.org/schema/beans">
+            <camelContext xmlns="http://camel.apache.org/schema/spring">
+                <route id="in-spring"><from uri="direct:a"/><log message="a"/></route>
+            </camelContext>
+        </beans>
+        """;
 
         FlowImportResultDTO result = flowImportService.importCamel(integrationId, beans, null);
 
@@ -268,16 +277,16 @@ class FlowImportServiceIntTest {
     void camelXmlWithADoctypeIsRefused() {
         String xxe = "<!DOCTYPE route [<!ENTITY x SYSTEM \"file:///etc/passwd\">]><route><log message=\"&x;\"/></route>";
 
-        assertThatThrownBy(() -> flowImportService.importCamel(integrationId, xxe, null))
-            .isInstanceOf(FlowImportException.class);
+        assertThatThrownBy(() -> flowImportService.importCamel(integrationId, xxe, null)).isInstanceOf(FlowImportException.class);
     }
 
     @Test
     void aRefusedCamelImportLeavesNoFlowBehind() {
         long flows = flowRepository.count();
 
-        assertThatThrownBy(() -> flowImportService.importCamel(integrationId, "<routes/>", "Nothing"))
-            .isInstanceOf(FlowImportException.class);
+        assertThatThrownBy(() -> flowImportService.importCamel(integrationId, "<routes/>", "Nothing")).isInstanceOf(
+            FlowImportException.class
+        );
 
         assertThat(flowRepository.count()).isEqualTo(flows);
     }
@@ -292,7 +301,7 @@ class FlowImportServiceIntTest {
         FlowImportResultDTO again = flowImportService.importDil(integrationId, "application/xml", exported, true);
 
         assertThat(again.name()).isEqualTo("timer-to-log-2");
-        assertThat(again.type()).isEqualTo("route");
+        assertThat(again.editorType()).isEqualTo("route");
         assertThat(again.flowId()).isNotEqualTo(imported.flowId());
     }
 
@@ -304,7 +313,7 @@ class FlowImportServiceIntTest {
 
         FlowImportResultDTO result = flowImportService.importScript(integrationId, script, "Groovy", "Nightly Job");
 
-        assertThat(result.type()).isEqualTo("script");
+        assertThat(result.editorType()).isEqualTo("script");
         assertThat(result.name()).isEqualTo("Nightly Job");
         assertThat(result.warnings()).isEmpty();
 
@@ -330,12 +339,18 @@ class FlowImportServiceIntTest {
 
         List<Step> steps = stepsOf(result);
         String sourceLink = result.flowId() + "-" + steps.get(0).getId();
-        assertThat(steps.get(0).getLinks()).extracting(Link::getBound, Link::getName)
+        assertThat(steps.get(0).getLinks())
+            .extracting(Link::getBound, Link::getName)
             .containsExactly(org.assertj.core.api.Assertions.tuple("out", sourceLink));
         String scriptLink = result.flowId() + "-" + steps.get(1).getId();
-        assertThat(steps.get(1).getLinks()).extracting(Link::getBound, Link::getName)
-            .containsExactlyInAnyOrder(org.assertj.core.api.Assertions.tuple("in", sourceLink), org.assertj.core.api.Assertions.tuple("out", scriptLink));
-        assertThat(steps.get(2).getLinks()).extracting(Link::getBound, Link::getName)
+        assertThat(steps.get(1).getLinks())
+            .extracting(Link::getBound, Link::getName)
+            .containsExactlyInAnyOrder(
+                org.assertj.core.api.Assertions.tuple("in", sourceLink),
+                org.assertj.core.api.Assertions.tuple("out", scriptLink)
+            );
+        assertThat(steps.get(2).getLinks())
+            .extracting(Link::getBound, Link::getName)
             .containsExactly(org.assertj.core.api.Assertions.tuple("in", scriptLink));
         assertThat(steps.get(3).getLinks()).isEmpty();
     }
@@ -371,7 +386,7 @@ class FlowImportServiceIntTest {
         FlowImportResultDTO again = flowImportService.importDil(integrationId, "application/xml", exported, true);
 
         assertThat(again.name()).isEqualTo("hello-2");
-        assertThat(again.type()).isEqualTo("script");
+        assertThat(again.editorType()).isEqualTo("script");
     }
 
     @Test
@@ -383,7 +398,11 @@ class FlowImportServiceIntTest {
     }
 
     private List<Step> stepsOf(FlowImportResultDTO result) {
-        return flowRepository.findById(result.flowId()).orElseThrow().getSteps().stream()
+        return flowRepository
+            .findById(result.flowId())
+            .orElseThrow()
+            .getSteps()
+            .stream()
             .sorted(Comparator.comparing(Step::getId))
             .toList();
     }

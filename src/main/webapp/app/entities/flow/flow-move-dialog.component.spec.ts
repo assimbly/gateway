@@ -15,7 +15,7 @@ import { FlowMoveDialogComponent } from './flow-move-dialog.component';
 import { FlowService } from './flow.service';
 
 describe('Move to Integration dialog', () => {
-  const rowFlow: IFlow = { id: 7, name: 'Orders', type: 'flow', version: 1, integrationId: 1 };
+  const rowFlow: IFlow = { id: 7, name: 'Orders', editorType: 'visual', version: 1, integrationId: 1 };
 
   let activeModal: { close: jest.Mock; dismiss: jest.Mock };
   let flowService: { moveToIntegration: jest.Mock };

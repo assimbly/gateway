@@ -126,7 +126,7 @@ public class FirstStart {
         Instant now = Instant.now();
         Flow flow = new Flow();
         flow.setName(EXAMPLE_FLOW_NAME);
-        flow.setType("flow");
+        flow.setEditorType("visual");
         flow.setIntegration(integration);
         flow.setAutoStart(false);
         flow.setParallelProcessing(false);

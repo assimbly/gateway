@@ -107,6 +107,24 @@ public class ImportXMLFlows {
         return result;
     }
 
+    /**
+     * Sets the Flow's role ({@code <type>}: source, action or sink) and editor type ({@code <options><editorType>}).
+     * Older exports have no editor type and hold it in {@code <type>} instead (flow, esb, connector, script or route):
+     * script and route stay as they are, anything else is a Visual Flow, and such a Flow has no role yet.
+     */
+    private static void setTypes(Flow flow, String type, String editorType) {
+        String typeValue = StringUtils.lowerCase(StringUtils.trimToEmpty(type));
+        String role = Flow.ROLES.contains(typeValue) ? typeValue : null;
+        flow.setType(role);
+        if (StringUtils.isNotBlank(editorType)) {
+            flow.setEditorType(editorType.trim());
+        } else if ("script".equals(typeValue) || "route".equals(typeValue)) {
+            flow.setEditorType(typeValue);
+        } else {
+            flow.setEditorType("visual");
+        }
+    }
+
     /** Imports the Flow with this DIL id; returns the saved Flow, or null when the Flow or the Integration isn't found. */
     public Flow setFlowFromXML(Document doc, Long integrationId, String flowId) throws Exception {
         log.info("Importing flow: {}", flowId);
@@ -123,6 +141,7 @@ public class ImportXMLFlows {
         String flowMaximumRedeliveries = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/maximumRedeliveries", doc);
         String flowRedeliveryDelay = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/redeliveryDelay", doc);
         String flowLogLevel = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/logLevel", doc);
+        String flowEditorType = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/editorType", doc);
         String flowLastModified = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/lastModified", doc);
 
         if (!flowId.isEmpty() && !flowName.isEmpty()) {
@@ -149,7 +168,7 @@ public class ImportXMLFlows {
 
             flow.setName(ImportXMLUtil.setStringValue(flowName, flowId));
 
-            flow.setType(ImportXMLUtil.setStringValue(flowType, "connector"));
+            setTypes(flow, flowType, flowEditorType);
 
             flow.setNotes(ImportXMLUtil.setStringValue(flowNotes, ""));
 

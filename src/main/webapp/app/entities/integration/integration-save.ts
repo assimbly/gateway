@@ -52,7 +52,7 @@ function changedFlow(flow: IFlow, before: IFlow | undefined, graph: FlowGraph): 
   return {
     id: flow.id!,
     // As the Integration canvas marks a Draft.
-    draft: opensOnCanvas(flow.type) && isDraft(graph),
+    draft: opensOnCanvas(flow.editorType) && isDraft(graph),
     steps: stepsToSave(graph, flow.id!).map(({ key, step }) => ({ key, step: isTemporary(step.id) ? { ...step, id: undefined } : step })),
     deletedStepIds: (before?.steps ?? [])
       .filter(step => step.stepType !== StepType.ERROR && !isTemporary(step.id) && !kept.has(step.id))

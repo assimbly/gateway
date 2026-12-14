@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbActiveOffcanvas, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 
+import { editorParam } from './designer/flow-graph';
 import { FlowAlert, parseAlert } from './flow-alerts';
 import { explainError } from './flow-errors';
 import { FlowService } from './flow.service';
@@ -17,7 +18,7 @@ const LONG_ERROR = 200;
 export interface AlertsFlow {
   id: number;
   name?: string;
-  type?: string;
+  editorType?: string;
 }
 
 /**
@@ -145,7 +146,7 @@ export class FlowAlertsDrawerComponent {
     }
     this.activeOffcanvas.dismiss();
     this.router.navigate(['/flow/editor', this.flow.id], {
-      queryParams: { mode: 'edit', editor: this.flow.type || 'flow', id: this.flow.id },
+      queryParams: { mode: 'edit', editor: editorParam(this.flow.editorType), id: this.flow.id },
     });
   }
 

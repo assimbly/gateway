@@ -11,3 +11,7 @@ An Integration is DIL's integration level: an Integration is made of Flows, and 
 - A Camel route Flow is hand-written, so the canvas reads where it receives from and sends to but never rewrites it. It shows the Endpoint to use and flags a mismatch.
 - An API is not drawn as one thing. Each Handler Flow is a Flow of the Integration, with its Operation as its Source (ADR 0003), so nothing can send to it.
 - Storing Channels on the Integration later would add a second source of truth and a rule for keeping both in step, in both directions.
+
+## Addendum: a Flow's role is stored
+
+A Flow's role in its Integration (Source, Action or Sink) was first read from the picture. It is now stored as the Flow's `type`, the same field DIL uses for a Step's part in a Flow, and the Flow's old type became its editor type, under the flow's options. The role is what the designer means the Flow to be, not what runs: it decides a new Flow's starting Steps and where the canvas offers to add the next Flow, while the Channels are still read from the Steps. So it does not bring back a second source of truth for what runs, and a Flow whose Steps no longer match its role is shown as it is, not rewritten.

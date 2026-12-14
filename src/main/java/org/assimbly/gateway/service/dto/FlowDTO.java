@@ -24,6 +24,10 @@ public class FlowDTO implements Serializable {
 
     private Integer redeliveryDelay;
 
+    /** The editor the Flow is built in: visual, mapper, route, script or api. */
+    private String editorType;
+
+    /** The Flow's role in its Integration: source, action or sink; null until the user picks one. */
     private String type;
 
     private Boolean loadBalancing;
@@ -98,6 +102,14 @@ public class FlowDTO implements Serializable {
 
     public void setRedeliveryDelay(Integer redeliveryDelay) {
         this.redeliveryDelay = redeliveryDelay;
+    }
+
+    public String getEditorType() {
+        return editorType;
+    }
+
+    public void setEditorType(String editorType) {
+        this.editorType = editorType;
     }
 
     public String getType() {
@@ -241,6 +253,9 @@ public class FlowDTO implements Serializable {
             getMaximumRedeliveries() +
             ", redeliveryDelay=" +
             getRedeliveryDelay() +
+            ", editorType='" +
+            getEditorType() +
+            "'" +
             ", type='" +
             getType() +
             "'" +

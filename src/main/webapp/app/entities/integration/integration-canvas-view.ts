@@ -1,6 +1,7 @@
 import { Params } from '@angular/router';
 
 import { IApiHandler } from 'app/entities/api/api.model';
+import { editorParam } from 'app/entities/flow/designer/flow-graph';
 import { flowTypeLabel, sourceStepOf } from 'app/entities/flow/flow-status';
 import { parseMapperIdOption } from 'app/entities/flow/editor/mapper-step-editor.component';
 import { IFlow } from 'app/shared/model/flow.model';
@@ -141,12 +142,12 @@ export function nodeViews(
     return {
       id: flow.id!,
       name: flow.name || `Flow ${flow.id}`,
-      type: flowTypeLabel(flow.type),
+      type: flowTypeLabel(flow.editorType),
       draft: drafts.has(flow.id!),
       foreign,
       integrationName: foreign ? integrationNames.get(flow.integrationId!) || 'another Integration' : undefined,
       handler,
-      editorQuery: { mode: 'edit', editor: flow.type || 'flow', id: flow.id, returnTo: `/integrations/${graph.integrationId}` },
+      editorQuery: { mode: 'edit', editor: editorParam(flow.editorType), id: flow.id, returnTo: `/integrations/${graph.integrationId}` },
       mapperIds: [
         ...new Set(
           (flow.steps ?? []).filter(step => step.componentType?.toLowerCase() === 'mapper').map(step => parseMapperIdOption(step.options)),
@@ -189,7 +190,7 @@ function routeView({ receives }: RouteRead): NonNullable<NodeView['route']> {
  */
 function connectorsOf({ flow, waysOut }: FlowNode, channels: Channel[]): ConnectorView[] {
   const flowId = flow.id!;
-  const route = flow.type === 'route';
+  const route = isRouteFlow(flow);
   const calls = new Set(channels.filter(c => c.from === flowId && c.wayOutId === undefined).map(c => c.fromStepId));
   const connectors = [
     ...[...calls].map(stepId => ({

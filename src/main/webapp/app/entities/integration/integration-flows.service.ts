@@ -111,7 +111,7 @@ export class IntegrationFlowsService {
   }
 
   private state(flow: IFlow, handler: IApiHandler | undefined): Observable<IntegrationFlowState> {
-    const draft = opensOnCanvas(flow.type) && isDraft(loadFlowGraph(flow, handler));
+    const draft = opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow, handler));
     const status$ = this.flowService.getFlowStatus(flow.id!).pipe(
       map(response => runtimeStatusOf(response.body)),
       catchError(() => of<RuntimeStatus>('inactive')),

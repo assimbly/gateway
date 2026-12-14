@@ -143,12 +143,15 @@ describe('Flows list row status', () => {
   });
 
   it.each([
-    ['flow', 'Visual'],
+    ['visual', 'Visual'],
     [undefined, 'Visual'],
+    ['unknown', 'Visual'],
+    ['mapper', 'Mapper'],
     ['script', 'Script'],
     ['route', 'Camel route'],
-  ])('calls a Flow of type %s a %s Flow', (type, label) => {
-    expect(flowTypeLabel(type)).toBe(label);
+    ['api', 'API'],
+  ])('names the editor type %s %s', (editorType, label) => {
+    expect(flowTypeLabel(editorType)).toBe(label);
   });
 
   describe('a failed start', () => {

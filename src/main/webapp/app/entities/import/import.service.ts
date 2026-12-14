@@ -7,9 +7,10 @@ import { serverApiUrl } from 'app/config';
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 import { AlertService } from 'app/core/util/alert.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
+import { editorParam } from 'app/entities/flow/designer/flow-graph';
 
 import { escapeHtml, isJson } from './import-files';
-import { IFlowImportResult, ImportConflict, editorOf } from './import.model';
+import { IFlowImportResult, ImportConflict } from './import.model';
 
 /** Calls whose failures the import page explains itself, next to the file the user chose. */
 const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
@@ -53,13 +54,16 @@ export class ImportService {
   /** Tells the user what was imported, with the warnings, refreshes the Flow list and opens the Flow in its editor. */
   open(result: IFlowImportResult): Promise<boolean> {
     // alerts are shown as HTML
-    this.alertService.addAlert({ type: 'success', message: `${result.replaced ? 'Replaced' : 'Imported'} Flow ${escapeHtml(result.name)}` });
+    this.alertService.addAlert({
+      type: 'success',
+      message: `${result.replaced ? 'Replaced' : 'Imported'} Flow ${escapeHtml(result.name)}`,
+    });
     result.warnings.forEach(warning =>
       this.alertService.addAlert({ type: 'warning', message: escapeHtml(warning), timeout: WARNING_TIMEOUT }),
     );
     this.eventManager.broadcast(new EventWithContent('flowListModification', 'imported'));
     return this.router.navigate(['/flow/editor', result.flowId], {
-      queryParams: { mode: 'edit', editor: editorOf(result.type), id: result.flowId },
+      queryParams: { mode: 'edit', editor: editorParam(result.editorType), id: result.flowId },
     });
   }
 }

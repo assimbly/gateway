@@ -143,7 +143,7 @@ class IntegrationResourceIntTest {
     private Flow flow(Integration integration) {
         Flow flow = new Flow();
         flow.setName("Receive orders");
-        flow.setType("flow");
+        flow.setEditorType("visual");
         flow.setIntegration(integration);
         return flowRepository.save(flow);
     }

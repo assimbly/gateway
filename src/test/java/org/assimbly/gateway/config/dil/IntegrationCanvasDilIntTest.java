@@ -328,7 +328,7 @@ class IntegrationCanvasDilIntTest {
     private Flow flow(String name, Double x, Double y) {
         Flow flow = new Flow();
         flow.setName(name);
-        flow.setType("flow");
+        flow.setEditorType("visual");
         flow.setIntegration(integration);
         flow.setVersion(1);
         flow.setAutoStart(false);

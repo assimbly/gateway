@@ -1,6 +1,12 @@
 import { IStep } from 'app/shared/model/step.model';
 import dayjs from 'dayjs/esm';
 
+/** The editor a Flow is made and opened in; `api` is a Handler Flow, edited as Visual. */
+export type EditorType = 'visual' | 'mapper' | 'route' | 'script' | 'api';
+
+/** The part a Flow plays in its Integration. */
+export type FlowRole = 'source' | 'action' | 'sink';
+
 export interface IFlow {
   id?: number;
   name?: string;
@@ -8,7 +14,9 @@ export interface IFlow {
   autoStart?: boolean;
   maximumRedeliveries?: number;
   redeliveryDelay?: number;
-  type?: string;
+  /** The Flow's role in its Integration; null when it has none. Not the editor, see `editorType`. */
+  type?: FlowRole | null;
+  editorType?: EditorType;
   loadBalancing?: boolean;
   parallelProcessing?: boolean;
   instances?: number;
@@ -35,7 +43,7 @@ export class Flow implements IFlow {
     public autoStart?: boolean,
     public maximumRedeliveries?: number,
     public redeliveryDelay?: number,
-    public type?: string,
+    public type?: FlowRole | null,
     public loadBalancing?: boolean,
     public parallelProcessing?: boolean,
     public instances?: number,
@@ -45,6 +53,7 @@ export class Flow implements IFlow {
     public logLevel?: LogLevelType,
     public integrationId?: number,
     public steps?: IStep[],
+    public editorType?: EditorType,
   ) {
     this.autoStart = this.autoStart || false;
     this.loadBalancing = this.loadBalancing || false;

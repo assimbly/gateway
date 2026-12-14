@@ -10,6 +10,7 @@ import {
   canDeleteStep,
   changeComponent,
   clearStep,
+  editorParam,
   deleteStep,
   deleteSteps,
   EditResult,
@@ -26,6 +27,7 @@ import {
   moveSteps,
   needsConnection,
   openEnds,
+  opensOnCanvas,
   problemPlace,
   problems,
   RESPONSE_COMPONENT,
@@ -80,6 +82,18 @@ const contentRouterFlow = (): FlowGraph =>
   );
 
 describe('Flow graph', () => {
+  it.each([
+    ['script', 'script', false],
+    ['route', 'route', false],
+    ['visual', 'flow', true],
+    ['mapper', 'flow', true],
+    ['api', 'flow', true],
+    [undefined, 'flow', true],
+  ])('opens a Flow of editor type %s with editor=%s, on the canvas: %s', (editorType, param, canvas) => {
+    expect(editorParam(editorType)).toBe(param);
+    expect(opensOnCanvas(editorType)).toBe(canvas);
+  });
+
   describe('loading a Flow', () => {
     it('loads a straight-line Flow as Source → Action → Sink, with the Error Step kept aside', () => {
       const graph = loadFlowGraph(

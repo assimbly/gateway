@@ -7,7 +7,7 @@ const routeStep = (id: number, routeId: number): IStep => ({ id, stepType: 'ROUT
 
 /** Camel route Flow 7 with a Route Step per XML: Step 70 holds Route 1, Step 71 Route 2, and so on. */
 const read = (...xml: string[]): RouteRead => {
-  const flow: IFlow = { id: 7, name: 'Order route', type: 'route', steps: xml.map((_, i) => routeStep(70 + i, i + 1)) };
+  const flow: IFlow = { id: 7, name: 'Order route', editorType: 'route', steps: xml.map((_, i) => routeStep(70 + i, i + 1)) };
   return readRouteFlow(flow, new Map(xml.map((content, i) => [i + 1, content])));
 };
 const route = (from: string, ...to: string[]): string =>
@@ -129,7 +129,7 @@ describe('Camel route reader', () => {
   });
 
   it('reads nothing from XML it cannot parse, nor from a Route it was not given', () => {
-    const flow: IFlow = { id: 7, type: 'route', steps: [routeStep(70, 1), routeStep(71, 9)] };
+    const flow: IFlow = { id: 7, editorType: 'route', steps: [routeStep(70, 1), routeStep(71, 9)] };
 
     expect(read('<route><from uri="sync:7"><to uri="sync:5502"/></route>')).toEqual({ receives: undefined, sends: [] });
     expect(read('<route><from uri="sync:7"/><to uri="sync:5502&exchangePattern=InOut"/></route>')).toEqual({

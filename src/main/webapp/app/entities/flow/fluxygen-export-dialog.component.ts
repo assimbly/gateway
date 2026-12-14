@@ -17,7 +17,7 @@ export const MIN_PASSPHRASE_LENGTH = 12;
 export interface ExportFlow {
   id: number;
   name: string;
-  type: 'Visual' | 'Script' | 'Camel route';
+  type: ReturnType<typeof flowTypeLabel>;
   draft: boolean;
 }
 
@@ -40,8 +40,8 @@ export function exportFlowOf(flow: IFlow): ExportFlow {
   return {
     id: flow.id!,
     name: flow.name ?? `Flow ${flow.id}`,
-    type: flowTypeLabel(flow.type),
-    draft: opensOnCanvas(flow.type) && isDraft(loadFlowGraph(flow)),
+    type: flowTypeLabel(flow.editorType),
+    draft: opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow)),
   };
 }
 

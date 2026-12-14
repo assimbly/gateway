@@ -232,7 +232,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     () =>
       new Set(
         (this.graph()?.nodes ?? [])
-          .filter(node => opensOnCanvas(node.flow.type) && isDraft(loadFlowGraph(node.flow, node.handler)))
+          .filter(node => opensOnCanvas(node.flow.editorType) && isDraft(loadFlowGraph(node.flow, node.handler)))
           .map(node => node.flow.id!),
       ),
   );

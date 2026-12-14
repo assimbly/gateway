@@ -8,9 +8,9 @@ The Gateway is where users design, configure and run integration Flows. This glo
 A unit of integration logic: a tree of Steps joined by Links, starting at exactly one Source, with Flow-level settings such as error handling. Branches never merge and never loop back.
 _Avoid_: Route (a Route is a separate thing: a hand-written Camel route a Step can refer to)
 
-**Flow type**:
-How a Flow is built, chosen when the Flow is created: **Visual** (Steps on the canvas, no code), **Script** (a Source, a script and an error handler, low code) or **Route** (a single Step that runs a hand-written Route, code). Every Flow has exactly one Flow type, and it never changes.
-_Avoid_: Editor (the screen, not the kind of Flow); calling a Route-type Flow "a Route"
+**Editor type**:
+How a Flow is built, chosen when the Flow is created: **Visual** (Steps on the canvas, no code), **Mapper** (a Visual Flow that starts as Source → Mapper Step → Sink), **Script** (a Source, a script and an error handler, low code), **Camel route** (a single Step that runs a hand-written Route, code) or **API** (a Handler Flow, designed as a Visual Flow). Every Flow has exactly one editor type, and it never changes. Stored as `editorType`, in DIL under the flow's options.
+_Avoid_: Flow type (DIL's flow `type` is the Flow's role); calling a Route-type Flow "a Route"
 
 **Flow status**:
 The runtime state of a Flow: Running, Paused, Stopped or Error (it couldn't start, or it stopped because of a failure). A Draft has no Flow status, because it can't run.
@@ -118,6 +118,10 @@ _Avoid_: Flow link (it isn't a Link), subflow
 **Integration**:
 A business process, such as "Order process" or "Invoice process": Flows joined by Channels, with the Systems at its edges, a name and a description. It is the highest of three levels: an Integration is made of Flows, and a Flow of Steps. Every Flow belongs to exactly one Integration.
 _Avoid_: Process (an Integration describes one), Gateway (older screens call an Integration that)
+
+**Flow role**:
+The part a Flow plays in its Integration, chosen by the user and stored as the Flow's `type`, as a Step's type is its part in a Flow. A **Source Flow** takes messages in from outside Assimbly, a schedule or an API, never from another Flow. An **Action Flow** receives from and sends to other Flows, and stays inside Assimbly, though it may enrich the message from a System. A **Sink Flow** receives from another Flow and delivers to the final destination. A Flow without a stored role is shown with the role its Channels suggest.
+_Avoid_: Flow type (the old name of the editor type)
 
 **Gateway**:
 One running Assimbly Gateway with all its Integrations. Its stage, such as Test or Production, holds for all of them.

@@ -18,7 +18,7 @@ import { FlowRowComponent } from './flow-row.component';
   imports: [FlowRowComponent],
   template: `<table>
     <tbody>
-      <tr jhi-flow-row [flow]="{ id: 7, name: 'Orders', type: 'script', steps: [] }" [integrationName]="integrationName()"></tr>
+      <tr jhi-flow-row [flow]="{ id: 7, name: 'Orders', editorType: 'script', steps: [] }" [integrationName]="integrationName()"></tr>
     </tbody>
   </table>`,
 })
@@ -31,7 +31,7 @@ describe('Flow row', () => {
   function row(): { component: FlowRowComponent; navigate: jest.Mock } {
     const component = Object.create(FlowRowComponent.prototype) as FlowRowComponent;
     const navigate = jest.fn();
-    Object.assign(component, { flow: () => ({ id: 7, type: 'flow' }), router: { navigate } });
+    Object.assign(component, { flow: () => ({ id: 7, editorType: 'visual' }), router: { navigate } });
     return { component, navigate };
   }
 
@@ -59,7 +59,7 @@ describe('Flow row', () => {
       const pause = jest.fn();
       const open = jest.fn(() => ({ componentInstance: {}, result: Promise.resolve(choice) }));
       Object.assign(component, {
-        flow: () => ({ id: 7, name: 'Orders', type: 'flow' }),
+        flow: () => ({ id: 7, name: 'Orders', editorType: 'visual' }),
         stop,
         restart,
         pause,
@@ -195,5 +195,16 @@ describe('Flow row', () => {
     component.navigateToFlowEditor('edit');
 
     expect(navigate).toHaveBeenCalledWith(['../../flow/editor', 7], { queryParams: { mode: 'edit', editor: 'flow', id: 7 } });
+  });
+
+  it('opens a Script Flow in the Script editor and leaves the Flow and its role as they are', () => {
+    const { component, navigate } = row();
+    const flow = { id: 7, type: 'source', editorType: 'script' };
+    Object.assign(component, { flow: () => flow });
+
+    component.navigateToFlowEditor('edit');
+
+    expect(navigate).toHaveBeenCalledWith(['../../flow/editor', 7], { queryParams: { mode: 'edit', editor: 'script', id: 7 } });
+    expect(flow).toEqual({ id: 7, type: 'source', editorType: 'script' });
   });
 });

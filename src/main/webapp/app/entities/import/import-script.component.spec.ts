@@ -50,7 +50,7 @@ describe('Import a script', () => {
     expect(request.request.params.get('language')).toBe('javascript');
     expect(request.request.params.get('name')).toBe('Hello');
     expect(request.request.body).toBe('print("hi")');
-    request.flush({ flowId: 5, name: 'Hello', type: 'script', replaced: false, warnings: [] });
+    request.flush({ flowId: 5, name: 'Hello', editorType: 'script', replaced: false, warnings: [] });
     await fixture.whenStable();
 
     const router = TestBed.inject(Router);

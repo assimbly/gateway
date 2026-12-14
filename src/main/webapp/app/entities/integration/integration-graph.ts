@@ -644,7 +644,7 @@ function forwardChannels(ids: number[], channels: Channel[]): Channel[] {
 }
 
 export function isRouteFlow(flow: IFlow): boolean {
-  return flow.type === 'route';
+  return flow.editorType === 'route';
 }
 
 /**

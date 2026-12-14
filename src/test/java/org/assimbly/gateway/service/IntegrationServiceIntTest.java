@@ -325,7 +325,7 @@ class IntegrationServiceIntTest {
     void aNewFlowStartsWithoutAPosition() {
         FlowDTO clone = new FlowDTO();
         clone.setName("Receive orders (copy)");
-        clone.setType("flow");
+        clone.setEditorType("visual");
         clone.setIntegrationId(integration("Orders").getId());
         clone.setCoordinateX(400.0);
         clone.setCoordinateY(160.0);
@@ -869,7 +869,7 @@ class IntegrationServiceIntTest {
     private Flow flow(Integration integration) {
         Flow flow = new Flow();
         flow.setName("Receive orders");
-        flow.setType("flow");
+        flow.setEditorType("visual");
         flow.setIntegration(integration);
         return flowRepository.save(flow);
     }

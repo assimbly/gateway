@@ -110,9 +110,7 @@ public class ExportXML {
 
     private String integrationId;
     private String routeConfigurationId;
-    private String logLevelAsString = "OFF";
-    private String flowTypeAsString;
-    private String flowNameAsString;
+    private String editorTypeAsString;
 
     private List<String> connectionsList;
     private List<String> messagesList;
@@ -377,7 +375,8 @@ public class ExportXML {
         //general
         setElement("id", flowDB.getId().toString(), flow);
         setElement("name", flowDB.getName(), flow);
-        setElement("type", flowDB.getType(), flow);
+        // The Flow's role in its Integration (source, action or sink), only once the user has picked one
+        setOptionalElement("type", flowDB.getType(), flow);
         setElement("version", flowDB.getVersion().toString(), flow);
 
         //options
@@ -387,13 +386,12 @@ public class ExportXML {
         setElement("lastModified", flowDB.getLastModified().toString(), options);
         setElement("autostart", flowDB.isAutoStart().toString(), options);
         setElement("logLevel", flowDB.getLogLevel().toString(), options);
+        setOptionalElement("editorType", flowDB.getEditorType(), options);
         setElement("failureProcessor", "true", options);
 
         setFlowVariables(flowDB);
 
-        flowNameAsString = flowDB.getName();
-        flowTypeAsString = flowDB.getType();
-        logLevelAsString = flowDB.getLogLevel().toString();
+        editorTypeAsString = flowDB.getEditorType();
 
         handledOperation = apiOperationRepository.findByHandlerFlowId(flowDB.getId()).orElse(null);
 
@@ -495,7 +493,7 @@ public class ExportXML {
             } else {
                 confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
             }
-        } else if (holdsContent(stepDB) && !"script".equalsIgnoreCase(flowTypeAsString)) {
+        } else if (holdsContent(stepDB) && !"script".equalsIgnoreCase(editorTypeAsString)) {
             // A Script Flow's Sink has a one-line Path, not content. The runtime binds resources in one registry for
             // all Flows; Step ids are unique across them.
             String resourceId = "resource-" + confId;
@@ -861,8 +859,6 @@ public class ExportXML {
 
                 routeContent = routeContent.replace("&", "&amp;");
 
-                routeContent = createLogLines(routeContent);
-
                 if (IntegrationUtil.isXML(routeContent)) {
                     Document routeDocument = getRouteDocument(routeContent, stepId);
                     Node node = doc.importNode(routeDocument.getDocumentElement(), true);
@@ -1028,18 +1024,6 @@ public class ExportXML {
         }
 
         return confUri;
-    }
-
-    private String createLogLines(String route) {
-        if (!logLevelAsString.equalsIgnoreCase("OFF") && flowTypeAsString.equalsIgnoreCase("ESB")) {
-            String logLine =
-                "<to uri=\"log:" + flowNameAsString + "?showAll=true&amp;multiline=true&amp;level=" + logLevelAsString + "\"/>";
-
-            route = route.replace("<from(.*)/>", "<from$1/>\n" + logLine);
-            route = route.replace("</route>", logLine + "\n</route>");
-        }
-
-        return route;
     }
 
     private String setDefaultComponentType(String componentType, StepType stepType) {

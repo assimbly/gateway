@@ -1155,7 +1155,8 @@ describe('Flow editor loading', () => {
     expect(load).toHaveBeenCalledWith(undefined);
     expect(component.flow.id).toBeUndefined();
     expect(component.flow.integrationId).toBe(3);
-    expect(component.flow.type).toBe('canvas');
+    expect(component.flow.editorType).toBe('visual');
+    expect(component.flow.type).toBeUndefined();
     expect(component.active).toBe('0');
     expect(component.finished).toBe(true);
   });
@@ -1245,7 +1246,7 @@ describe('Flow editor Integration of a new Flow', () => {
 
     params.next({ mode: 'edit', editor: 'script' });
 
-    expect(component.flow.type).toBe('script');
+    expect(component.flow.editorType).toBe('script');
     expect(component.flow.integrationId).toBe(4);
   });
 
@@ -1275,5 +1276,30 @@ describe('Flow editor Integration of a new Flow', () => {
     component.createFlow();
 
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 4 }));
+  });
+
+  it.each([
+    [{ editor: 'flow' }, 'visual'],
+    [{ editor: 'flow', template: 'folder-to-folder' }, 'visual'],
+    [{ editor: 'flow', template: 'mapper' }, 'mapper'],
+    [{ editor: 'script' }, 'script'],
+    [{ editor: 'route' }, 'route'],
+  ])('starts a new Flow from %j as editor type %s, without a role', (link, editorType) => {
+    const { component, params } = editor();
+
+    params.next({ mode: 'edit', ...link });
+
+    expect(component.flow.editorType).toBe(editorType);
+    expect(component.flow.type).toBeUndefined();
+  });
+
+  it('saves a Flow it opened with its role and editor type unchanged', () => {
+    const opened = Object.assign(new Flow(7, 'Orders'), { integrationId: 4, type: 'source', editorType: 'mapper' } as const);
+    const { component, params } = editor({ flow: opened });
+
+    params.next({ mode: 'edit', editor: 'flow', id: '7' });
+    component.setDataFromForm();
+
+    expect(component.flow).toEqual(expect.objectContaining({ id: 7, type: 'source', editorType: 'mapper' }));
   });
 });

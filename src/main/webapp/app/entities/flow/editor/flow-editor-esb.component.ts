@@ -78,7 +78,7 @@ import {
 } from './script-flow';
 import { ComponentSchemas } from '../component-schemas.service';
 import { FlowTemplate, flowTemplate, templateFlow } from '../templates/flow-templates';
-import { STARTER_FLOW, STARTER_ROUTE } from '../templates/starter-flow';
+import { MAPPER_FLOW, STARTER_FLOW, STARTER_ROUTE } from '../templates/starter-flow';
 import { VariableKeysService } from 'app/entities/environment-variables/variable-keys.service';
 import { duplicateVariableKeys, flowVariablesFrom, variableWarnings } from 'app/shared/camel/variables';
 import { LinkEditorComponent } from '../designer/link-editor.component';
@@ -107,6 +107,7 @@ import {
   DesignLink,
   DesignStep,
   EditResult,
+  editorParam,
   FlowGraph,
   insertStep,
   isDraft,
@@ -520,7 +521,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   private startNewFlow(): void {
     // create new flow object
     this.flow = new Flow();
-    this.flow.type = this.activeEditor;
+    // `type` is the Flow's role in an Integration, which a new Flow doesn't have yet.
+    const editor = editorParam(this.activeEditor);
+    this.flow.editorType = editor !== 'flow' ? editor : this.template === MAPPER_FLOW ? 'mapper' : 'visual';
     this.flow.notes = '';
     this.flow.autoStart = false;
     this.flow.parallelProcessing = false;
@@ -834,7 +837,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   clone(): void {
-    // A clone of a Handler Flow doesn't claim its Operation: its Source is a placeholder, so the clone is a Draft.
+    // A clone of a Handler Flow doesn't claim its Operation: its Source is a placeholder, so the clone is a Draft, and a Visual Flow.
     if (this.clonedHandler) {
       const sourceIndex = this.steps.findIndex(step => step.stepType === StepType.SOURCE);
       if (sourceIndex >= 0) {
@@ -845,6 +848,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
         this.stepFormAt(sourceIndex).patchValue({ componentType: '', uri: '' });
       }
       this.clonedHandler = undefined;
+      this.flow.editorType = 'visual';
     }
 
     // The copy of a Script Flow gets its own scheduler.
@@ -1590,7 +1594,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       name: form.value.routeName ?? '',
       content: form.value.routeContent ?? '',
     };
-    const modalRef = this.routePopupService.routeModalRef(RouteDialogComponent, typed, this.flow.type);
+    const modalRef = this.routePopupService.routeModalRef(RouteDialogComponent, typed);
     modalRef.result.then(
       (route: IRoute) => this.setRoute(step, form, route),
       (route: IRoute | string) => this.setRoute(step, form, route),

@@ -23,4 +23,10 @@ describe('Flow stats page', () => {
     expect(component.statusBadge).toBe(badge);
     expect(component.running).toBe(status === 'active');
   });
+
+  it('opens a Mapper Flow in the visual editor', () => {
+    const component = Object.assign(page(), { flow: { id: 7, editorType: 'mapper' } });
+
+    expect(component.editorQueryParams).toEqual({ mode: 'edit', editor: 'flow', id: 7 });
+  });
 });

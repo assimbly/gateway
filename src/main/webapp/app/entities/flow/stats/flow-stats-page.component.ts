@@ -8,7 +8,7 @@ import { IFlow } from 'app/shared/model/flow.model';
 import HasAnyAuthorityDirective from 'app/shared/auth/has-any-authority.directive';
 import { ApiService } from 'app/entities/api/api.service';
 import { operationUrl } from 'app/entities/api/operation-url';
-import { FlowGraph, loadFlowGraph } from '../designer/flow-graph';
+import { FlowGraph, editorParam, loadFlowGraph } from '../designer/flow-graph';
 import { DesignerSelection, FlowCanvasComponent } from '../designer/flow-canvas.component';
 import { FlowService, IFlowCounts } from '../flow.service';
 import { RuntimeStatus, flowStatusView } from '../flow-status';
@@ -80,7 +80,7 @@ export class FlowStatsPageComponent implements OnInit {
   }
 
   get editorQueryParams(): Record<string, unknown> {
-    return { mode: 'edit', editor: this.flow?.type, id: this.flow?.id };
+    return { mode: 'edit', editor: editorParam(this.flow?.editorType), id: this.flow?.id };
   }
 
   /** A Link shows the Flow's stats: a Link has none of its own. */

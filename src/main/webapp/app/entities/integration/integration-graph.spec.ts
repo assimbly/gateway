@@ -196,7 +196,7 @@ describe('Integration graph', () => {
       const flows = [
         flow(1, 'Order intake', [timer(10), queue(11, 'SINK', 2), callFlow(12, 'SINK', 3)]),
         flow(2, 'Order store', [step(20, 'SOURCE', 'file', { uri: 'orders' })]),
-        flow(3, 'Order route', [step(30, 'ROUTE', 'route')], { type: 'route' }),
+        flow(3, 'Order route', [step(30, 'ROUTE', 'route')], { editorType: 'route' }),
       ];
 
       expect(channelsOf(flows)).toEqual([
@@ -410,8 +410,8 @@ describe('Integration graph', () => {
 
     it('draws a Script Flow and a Camel route Flow as nodes without Channels, and a Handler Flow with its handler', () => {
       const flows = [
-        flow(1, 'Order script', [step(10, 'SOURCE', 'file', { uri: 'in' }), step(11, 'SCRIPT', 'groovy')], { type: 'script' }),
-        flow(2, 'Order route', [step(20, 'ROUTE', 'route')], { type: 'route' }),
+        flow(1, 'Order script', [step(10, 'SOURCE', 'file', { uri: 'in' }), step(11, 'SCRIPT', 'groovy')], { editorType: 'script' }),
+        flow(2, 'Order route', [step(20, 'ROUTE', 'route')], { editorType: 'route' }),
         flow(3, 'Create order', [step(30, 'SOURCE', 'rest'), step(31, 'SINK', 'setmessage')]),
       ];
 
@@ -433,7 +433,7 @@ describe('Integration graph', () => {
         id,
         name,
         routeIds.map((routeId, i) => step(id * 10 + i, 'ROUTE', '', { routeId })),
-        { type: 'route', ...extra },
+        { editorType: 'route', ...extra },
       );
     const camelRoute = (from: string, ...to: string[]): string =>
       `<routes xmlns="http://camel.apache.org/schema/spring"><route><from uri="${from}"/>${to.map(uri => `<to uri="${uri}"/>`).join('')}</route></routes>`;

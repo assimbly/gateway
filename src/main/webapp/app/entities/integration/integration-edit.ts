@@ -422,7 +422,7 @@ function alreadySends(
 
 /** Why the Flow designer can't make this change to a Flow, starting with `what` can't be done. */
 function notEditable(flow: IFlow, graph: FlowGraph, what: string): string | undefined {
-  if (!opensOnCanvas(flow.type)) {
+  if (!opensOnCanvas(flow.editorType)) {
     return `${what}: ${nameOf(flow)} is not a Visual Flow, so it is changed in its own editor.`;
   }
   if (graph.readOnlyReason) {
@@ -552,7 +552,7 @@ export function deleteChannel(
     const send = routeSendTo(sender, receiver, channel.fromStepId, routes);
     return refused(send ? `Remove ${endpointElement(send.element, send.uri)} from ${from} in its editor.` : notVisual);
   }
-  if (!opensOnCanvas(sender.type)) {
+  if (!opensOnCanvas(sender.editorType)) {
     return refused(notVisual);
   }
   const step = sender.steps?.find(s => s.id === channel.fromStepId);

@@ -63,7 +63,7 @@ class FirstStartIntTest {
             .singleElement()
             .satisfies(flow -> {
                 assertThat(flow.getName()).isEqualTo("ExampleFlow");
-                assertThat(flow.getType()).isEqualTo("flow");
+                assertThat(flow.getEditorType()).isEqualTo("visual");
                 assertThat(flow.isAutoStart()).isFalse();
             });
     }

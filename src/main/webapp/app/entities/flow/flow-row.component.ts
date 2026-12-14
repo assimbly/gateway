@@ -4,7 +4,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 
 import { Flow, IFlow } from 'app/shared/model/flow.model';
-import { isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
+import { editorParam, isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
 import { FlowService, IFlowStats } from './flow.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { FlowDeleteDialogComponent } from 'app/entities/flow/flow-delete-dialog.component';
@@ -198,7 +198,12 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   get typeLabel(): string {
-    return flowTypeLabel(this.flow().type);
+    return flowTypeLabel(this.flow().editorType);
+  }
+
+  /** The `editor` query parameter that opens this Flow. */
+  get editor(): string {
+    return editorParam(this.flow().editorType);
   }
 
   count(value: number | null): string {
@@ -231,7 +236,7 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
     const flow = this.flow();
     this.getStatus(flow.id!);
 
-    this.detailsLink = opensOnCanvas(flow.type) ? ['/flow', flow.id, 'stats'] : undefined;
+    this.detailsLink = opensOnCanvas(flow.editorType) ? ['/flow', flow.id, 'stats'] : undefined;
     this.steps = flow.steps!;
     this.getSteps();
     this.checkDraft();
@@ -265,7 +270,7 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
 
   private checkDraft(): void {
     const flow = this.flow();
-    if (opensOnCanvas(flow.type)) {
+    if (opensOnCanvas(flow.editorType)) {
       const graph = loadFlowGraph(flow, this.handler());
       this.isDraft = isDraft(graph);
       // A Step with an empty required path part also makes a Draft, once its Component's schema is read.
@@ -325,7 +330,8 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
 
   /** Opens the Alerts drawer; once they are cleared the row's count goes to zero and an Error becomes Stopped. */
   openAlerts(): void {
-    FlowAlertsDrawerComponent.open(this.offcanvas, { id: this.flow().id!, name: this.flow().name, type: this.flow().type }, () => {
+    const flow = this.flow();
+    FlowAlertsDrawerComponent.open(this.offcanvas, { id: flow.id!, name: flow.name, editorType: flow.editorType }, () => {
       this.failure = null;
       this.setFlowNumberOfAlerts(0);
       if (this.statusFlow === Status.inactiveError) {
@@ -502,21 +508,19 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
 
   navigateToFlowEditor(mode: string) {
     const flow = this.flow();
-    if (!flow.type) {
-      flow.type = 'flow';
-    }
+    const editor = this.editor;
 
     switch (mode) {
       case 'edit':
-        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor: flow.type, id: flow.id } });
+        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor, id: flow.id } });
         break;
       case 'clone':
-        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor: flow.type, id: flow.id } });
+        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor, id: flow.id } });
         break;
       case 'test':
         // The editor opens in Test, on the Visual flow with the Tester beside it.
         this.router.navigate(['../../flow/editor', flow.id], {
-          queryParams: { mode: 'edit', editor: flow.type, id: flow.id, view: 'test' },
+          queryParams: { mode: 'edit', editor, id: flow.id, view: 'test' },
         });
         break;
       case 'delete': {

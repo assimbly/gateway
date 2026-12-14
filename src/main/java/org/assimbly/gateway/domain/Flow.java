@@ -25,6 +25,9 @@ public class Flow implements Serializable {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    /** The roles a Flow can have in its Integration, stored as its type. */
+    public static final Set<String> ROLES = Set.of("source", "action", "sink");
+
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "sequenceGenerator")
     @SequenceGenerator(name = "sequenceGenerator", sequenceName = "sequence_generator")
@@ -43,6 +46,11 @@ public class Flow implements Serializable {
     @Column(name = "redelivery_delay")
     private Integer redeliveryDelay;
 
+    /** The editor the Flow is built in: visual, mapper, route, script or api. */
+    @Column(name = "editor_type")
+    private String editorType;
+
+    /** The Flow's role in its Integration: source, action or sink; null until the user picks one. */
     @Column(name = "type")
     private String type;
 
@@ -189,6 +197,19 @@ public class Flow implements Serializable {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getEditorType() {
+        return editorType;
+    }
+
+    public Flow editorType(String editorType) {
+        this.editorType = editorType;
+        return this;
+    }
+
+    public void setEditorType(String editorType) {
+        this.editorType = editorType;
     }
 
     public Boolean isLoadBalancing() {
@@ -369,6 +390,9 @@ public class Flow implements Serializable {
             getMaximumRedeliveries() +
             ", redeliveryDelay=" +
             getRedeliveryDelay() +
+            ", editorType='" +
+            getEditorType() +
+            "'" +
             ", type='" +
             getType() +
             "'" +

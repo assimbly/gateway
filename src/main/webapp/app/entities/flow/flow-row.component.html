@@ -1,5 +1,5 @@
 <td class="table-fx-identity">
-  <a [routerLink]="['/flow/editor', flow().id]" [queryParams]="{ mode: 'edit', editor: flow().type || 'flow', id: flow().id }">
+  <a [routerLink]="['/flow/editor', flow().id]" [queryParams]="{ mode: 'edit', editor: editor, id: flow().id }">
     <jhi-truncate [text]="flow().name" />
   </a>
   @if (handler(); as handler) {
@@ -42,7 +42,7 @@
       <a
         class="badge text-bg-secondary text-decoration-none"
         [routerLink]="['/flow/editor', flow().id]"
-        [queryParams]="{ mode: 'edit', editor: flow().type || 'flow', id: flow().id }"
+        [queryParams]="{ mode: 'edit', editor: editor, id: flow().id }"
         ngbTooltip="This Flow is a Draft. Finish its design to start it."
         >Draft</a
       >

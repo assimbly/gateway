@@ -42,7 +42,7 @@ describe('Import Camel XML', () => {
     const request = http.expectOne(req => req.url === 'api/import/camel');
     expect(request.request.params.get('name')).toBe('Timer');
     expect(request.request.body).toBe(route);
-    request.flush({ flowId: 9, name: 'Timer', type: 'route', replaced: false, warnings: [] });
+    request.flush({ flowId: 9, name: 'Timer', editorType: 'route', replaced: false, warnings: [] });
     await fixture.whenStable();
 
     const router = TestBed.inject(Router);

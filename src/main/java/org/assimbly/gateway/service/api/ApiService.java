@@ -200,6 +200,8 @@ public class ApiService {
             operation.setApi(api);
             writeOperation(operation, given);
             operation.setHandlerFlow(restoredOperation.handlerFlow());
+            // A backup from before the editor type has its Handler Flows as Visual Flows
+            restoredOperation.handlerFlow().setEditorType("api");
             if (existing.isEmpty()) {
                 api.addOperation(operation);
             }
@@ -492,7 +494,7 @@ public class ApiService {
                 .toList(),
             flow == null ? null : flow.getId(),
             flow == null ? null : flow.getName(),
-            flow == null ? null : flow.getType()
+            flow == null ? null : flow.getEditorType()
         );
     }
 

@@ -59,8 +59,16 @@ export interface FlowGraph {
 const KINDS: StepKind[] = ['SOURCE', 'ACTION', 'ROUTER', 'SINK'];
 
 /** Script and Route Flows are edited with forms; every other kind of Flow is designed on the canvas. */
-export function opensOnCanvas(flowType: string | undefined): boolean {
-  return flowType !== 'script' && flowType !== 'route';
+export function opensOnCanvas(editorType: string | null | undefined): boolean {
+  return editorType !== 'script' && editorType !== 'route';
+}
+
+/**
+ * The `editor` query parameter that opens a Flow of this editor type. It names the editor screen, not the stored type:
+ * bookmarks and `returnTo` links keep `flow` for every Flow designed on the canvas.
+ */
+export function editorParam(editorType: string | null | undefined): 'flow' | 'route' | 'script' {
+  return editorType === 'script' || editorType === 'route' ? editorType : 'flow';
 }
 
 /**

@@ -14,7 +14,7 @@ const flow = (id: number, name: string, steps: IStep[], extra: Partial<IFlow> = 
   ...extra,
 });
 const routeFlow = (id: number, name: string, routeId: number): IFlow =>
-  flow(id, name, [step(id * 10, 'ROUTE', '', { routeId })], { type: 'route' });
+  flow(id, name, [step(id * 10, 'ROUTE', '', { routeId })], { editorType: 'route' });
 const camelRoute = (from: string, ...to: string[]): string =>
   `<route><from uri="${from}"/>${to.map(uri => `<to uri="${uri}"/>`).join('')}</route>`;
 

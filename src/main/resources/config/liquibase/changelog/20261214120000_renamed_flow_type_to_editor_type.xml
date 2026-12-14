@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <!-- The Flow type becomes the editor type; "type" now holds the Flow's role in its Integration -->
+    <changeSet id="20261214120000-1" author="gateway">
+        <renameColumn tableName="flow" oldColumnName="type" newColumnName="editor_type" columnDataType="varchar(255)"/>
+    </changeSet>
+
+    <changeSet id="20261214120000-2" author="gateway">
+        <!-- Handler Flows -->
+        <update tableName="flow">
+            <column name="editor_type" value="api"/>
+            <where>id in (select handler_flow_id from api_operation where handler_flow_id is not null)</where>
+        </update>
+        <!-- Mapper Flows: Source, one Mapper Step, Sink -->
+        <update tableName="flow">
+            <column name="editor_type" value="mapper"/>
+            <where>(editor_type is null or editor_type not in ('script', 'route', 'api'))
+                and (select count(*) from step s where s.flow_id = flow.id) = 3
+                and exists (select 1 from step s where s.flow_id = flow.id and s.component_type = 'mapper')</where>
+        </update>
+        <!-- Everything else (flow, esb, connector, empty) is a Visual Flow -->
+        <update tableName="flow">
+            <column name="editor_type" value="visual"/>
+            <where>editor_type is null or editor_type not in ('script', 'route', 'api', 'mapper')</where>
+        </update>
+    </changeSet>
+
+    <!-- The role: source, action or sink; empty until the user picks one -->
+    <changeSet id="20261214120000-3" author="gateway">
+        <addColumn tableName="flow">
+            <column name="type" type="varchar(16)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

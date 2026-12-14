@@ -7,6 +7,7 @@ import { Observable, catchError, map, of } from 'rxjs';
 
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 import { ApiService } from 'app/entities/api/api.service';
+import { editorParam } from 'app/entities/flow/designer/flow-graph';
 import { FlowService } from 'app/entities/flow/flow.service';
 
 /** A Flow or API the user hasn't made yet is an answer, not an error to show. */
@@ -50,7 +51,7 @@ export class TutorialPages {
           flow?.id === undefined
             ? undefined
             : this.router.createUrlTree(['/flow/editor', flow.id], {
-                queryParams: { mode: 'edit', editor: flow.type || 'flow', id: flow.id, ...(view === 'test' ? { view } : {}) },
+                queryParams: { mode: 'edit', editor: editorParam(flow.editorType), id: flow.id, ...(view === 'test' ? { view } : {}) },
               }),
         ),
         catchError(() => of(undefined)),

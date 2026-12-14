@@ -43,7 +43,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 ### Slice 3: The read-only canvas
 
-13. As an architect, I want an Integration's Flows drawn as nodes with their name, Flow type and Flow status, so that I see what the process is made of.
+13. As an architect, I want an Integration's Flows drawn as nodes with their name, editor type and Flow status, so that I see what the process is made of.
 14. As an architect, I want a Handler Flow labelled with its Operation and API, such as `POST /orders`, so that I see where requests enter.
 15. As an architect, I want every hand-over between two Flows drawn as a Channel with its kind (Sync, Async, Queue, Topic), so that I can follow a message through the process.
 16. As an architect, I want a Channel from a Call Flow that waits for the answer drawn with a reply mark, so that I can tell a call from a hand-over.
@@ -94,7 +94,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 - **An Integration is the existing `Integration`:** the entity, the REST resource and DIL's `<integration>`. No new aggregate and no second name.
 - **Every Flow belongs to exactly one Integration.** Today's Flows stay in the Integration that exists, which becomes the first tile. A Flow is moved to another Integration or deleted; it is never in none.
-- **The node on the canvas is a Flow**, of any Flow type. A Handler Flow is a node of its own. A Mapper Flow is a Visual Flow that starts as Source → Mapper Step → Sink.
+- **The node on the canvas is a Flow**, of any editor type. A Handler Flow is a node of its own. A Mapper Flow is a Visual Flow that starts as Source → Mapper Step → Sink.
 - **A Channel is Steps** (ADR 0006):
 
   | Kind | Sending Flow's end | Receiving Flow's Source |
@@ -108,7 +108,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **A Channel starts at one end of the sending Flow.** A Flow with one end has one way out. A Flow whose Router gives it several ends has one way out per end, named after the Branch.
 - **Drawing a Channel adds a receiver.** If the end already delivers somewhere, it becomes a Router that sends to all its Branches, one per receiver. The user never picks a Router on this canvas.
 - **A Call Flow Action** (request and reply) is drawn as a Channel with a reply mark. It is made in the Flow editor, not drawn here.
-- **Roles are read from the picture, not stored.** A Flow with no inbound Channel is where the process starts, one with no outbound Channel is where it ends. A Handler Flow always starts one, because its Source is its Operation.
+- **Roles are stored, as the Flow's `type`** (changed after slice 9; see the addendum to ADR 0006). A Flow is a Source, Action or Sink Flow, as DIL's step `type` names a Step's part in a Flow. The Flow's old type (Visual, Script, Camel route) is now its **editor type**: `visual`, `mapper`, `route`, `script` or `api`, written in DIL under the flow's `options`. A Flow without a stored role is shown with a suggested one, read from the picture: no inbound Channel (or a Handler Flow, whose Source is its Operation) is a Source, no outbound Channel a Sink, anything else an Action.
 - **An Integration is a graph.** Several Flows may send to one, and loops are allowed. A loop made only of Sync Channels gets a warning.
 - **Deleting a Channel** removes the sender's hand-over. If that leaves an open end, the Flow is a Draft. The receiver keeps its Source.
 - **A Camel route Flow is read, never rewritten.**
@@ -173,7 +173,7 @@ Each changeset is shown for approval before it goes in, with its slice.
 
 - Storing Channels on the Integration (ADR 0006).
 - A Flow in several Integrations, or in none.
-- An API as one node, and a Mapper as a fourth Flow type.
+- An API as one node. (Mapper is an editor type of its own, but it is built and edited as a Visual Flow.)
 - A dedicated `topic` Kamelet, or any other runtime or schema change.
 - Rewriting a Camel route's XML.
 - Tying a System to a Connection or a Step, or checking its lines against what a Flow does.

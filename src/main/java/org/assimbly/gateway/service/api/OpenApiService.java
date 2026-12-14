@@ -440,7 +440,7 @@ public class OpenApiService {
                 responses,
                 null,
                 null,
-                "flow"
+                "api"
             );
         }
 

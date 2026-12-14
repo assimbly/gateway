@@ -1,5 +1,14 @@
 package org.assimbly.gateway.config.dil;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.StringReader;
+import java.util.List;
+import java.util.Map;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.ApplicationProperties;
 import org.assimbly.gateway.config.exporting.Export;
@@ -25,16 +34,6 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
-
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.xpath.XPath;
-import javax.xml.xpath.XPathConstants;
-import javax.xml.xpath.XPathFactory;
-import java.io.StringReader;
-import java.util.List;
-import java.util.Map;
-
-import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * What a Handler Flow exports to, for the runtime to serve its Operation (docs/specs/rest-api-builder.md, seam D).
@@ -114,7 +113,8 @@ class HandlerFlowDilExportIntTest {
         assertThat(headers(message)).containsExactly(
             Map.entry("CamelHttpResponseCode", "201"),
             Map.entry("Content-Type", "application/json"),
-            Map.entry("X-Trace", "a&b=c"));
+            Map.entry("X-Trace", "a&b=c")
+        );
     }
 
     @Test
@@ -132,9 +132,7 @@ class HandlerFlowDilExportIntTest {
         assertThat(text(sink, "uri")).isEqualTo("setheaders:message:" + messageName);
         Element message = (Element) xPath.evaluate("/dil/core/messages/message[name='" + messageName + "']", dil, XPathConstants.NODE);
         assertThat(xPath.evaluate("body", message, XPathConstants.NODE)).isNull();
-        assertThat(headers(message)).containsExactly(
-            Map.entry("CamelHttpResponseCode", "200"),
-            Map.entry("content-type", "text/plain"));
+        assertThat(headers(message)).containsExactly(Map.entry("CamelHttpResponseCode", "200"), Map.entry("content-type", "text/plain"));
     }
 
     @Test
@@ -172,17 +170,27 @@ class HandlerFlowDilExportIntTest {
             assertThat(text(block, "id")).isEqualTo(id);
             assertThat(text(block, "uri")).isEqualTo(id);
 
-            Element configuration = (Element) xPath.evaluate("/dil/core/routeConfigurations/routeConfiguration[@id='" + id + "']", dil, XPathConstants.NODE);
+            Element configuration = (Element) xPath.evaluate(
+                "/dil/core/routeConfigurations/routeConfiguration[@id='" + id + "']",
+                dil,
+                XPathConstants.NODE
+            );
             assertThat(configuration).isNotNull();
             assertThat(text(configuration, "onException/exception")).isEqualTo("java.lang.Exception");
             assertThat(text(configuration, "onException/handled/constant")).isEqualTo("true");
             assertThat(text(configuration, "onException/setHeader[@name='CamelHttpResponseCode']/constant")).isEqualTo("500");
             assertThat(text(configuration, "onException/setHeader[@name='Content-Type']/constant")).isEqualTo("application/problem+json");
             String body = text(configuration, "onException/setBody/simple");
-            assertThat(body).contains("\"title\":\"Internal Server Error\"", "\"instance\":\"GET /customers/{id}\"", "\"correlationId\":\"${exchangeId}\"");
+            assertThat(body).contains(
+                "\"title\":\"Internal Server Error\"",
+                "\"instance\":\"GET /customers/{id}\"",
+                "\"correlationId\":\"${exchangeId}\""
+            );
             assertThat(body).doesNotContain("exception.message");
         }
-        assertThat(((NodeList) xPath.evaluate("/dil/core/routeConfigurations/routeConfiguration", dil, XPathConstants.NODESET)).getLength()).isEqualTo(2);
+        assertThat(
+            ((NodeList) xPath.evaluate("/dil/core/routeConfigurations/routeConfiguration", dil, XPathConstants.NODESET)).getLength()
+        ).isEqualTo(2);
     }
 
     @Test
@@ -218,15 +226,17 @@ class HandlerFlowDilExportIntTest {
 
     private Flow handlerFlow(String method, String path) {
         ApiDTO api = apiService.createApi(new ApiDTO(null, "Customers", "/customers", "1.0", null, integrationId, 0, null));
-        ApiOperationDTO operation = apiService.createOperation(api.id(), new ApiOperationDTO(null, null, method, path, null, null, null, null,
-            null, null, null, List.of(), List.of(), null, null, null));
+        ApiOperationDTO operation = apiService.createOperation(
+            api.id(),
+            new ApiOperationDTO(null, null, method, path, null, null, null, null, null, null, null, List.of(), List.of(), null, null, null)
+        );
         return flowRepository.findById(operation.handlerFlowId()).orElseThrow();
     }
 
     private Flow plainFlow(String name) {
         Flow flow = new Flow();
         flow.setName(name);
-        flow.setType("flow");
+        flow.setEditorType("visual");
         flow.setIntegration(integrationRepository.findById(integrationId).orElseThrow());
         flow.setVersion(1);
         flow.setAutoStart(false);
@@ -237,12 +247,19 @@ class HandlerFlowDilExportIntTest {
     }
 
     private static Step response(Flow flow) {
-        return flow.getSteps().stream().filter(s -> s.getStepType() == StepType.SINK).findFirst().orElseThrow();
+        return flow
+            .getSteps()
+            .stream()
+            .filter(s -> s.getStepType() == StepType.SINK)
+            .findFirst()
+            .orElseThrow();
     }
 
     private Document export(Flow flow) throws Exception {
         String xml = dilExport.convertDBToFlowConfiguration(flow.getId(), "application/xml", false);
-        return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+        return DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(new InputSource(new StringReader(xml)));
     }
 
     private Element step(Document dil, String type) throws Exception {

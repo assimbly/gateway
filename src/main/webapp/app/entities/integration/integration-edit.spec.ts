@@ -363,7 +363,9 @@ describe('Drawing a Channel', () => {
     });
 
     it('draws to a Flow of any kind whose Source needs no change', () => {
-      const script = flow(6, 'Order script', [callFlowSource(60, 'transport=sync'), step(61, 'SCRIPT', 'groovy')], { type: 'script' });
+      const script = flow(6, 'Order script', [callFlowSource(60, 'transport=sync'), step(61, 'SCRIPT', 'groovy')], {
+        editorType: 'script',
+      });
 
       const flows = doneFlows(drawOn([check, script], { from: 3, wayOutId: 30, to: 6 }));
 
@@ -493,7 +495,7 @@ describe('Drawing a Channel', () => {
 
       it('a sender that is not a Visual Flow, or whose end answers a request', () => {
         const script = flow(14, 'Order script', [step(140, 'SOURCE', 'file', { uri: 'in' }), step(141, 'SCRIPT', 'groovy')], {
-          type: 'script',
+          editorType: 'script',
         });
         const answering = flow(
           15,
@@ -558,11 +560,13 @@ describe('Drawing a Channel', () => {
     const queueStore = flow(6, 'Order queue', chain(6, [step(60, 'SOURCE', 'queue'), fileSink(61)]));
     const topicAudit = flow(7, 'Topic audit', chain(7, [step(70, 'SOURCE', 'activemq', { uri: 'topic:orders' }), fileSink(71)]));
     const createOrder = flow(8, 'Create order', chain(8, [step(80, 'SOURCE', 'rest'), step(81, 'SINK', 'setmessage')]));
-    const script = flow(9, 'Order script', [step(90, 'SOURCE', 'file', { uri: 'in' }), step(91, 'SCRIPT', 'groovy')], { type: 'script' });
-    const route = flow(12, 'Order route', [step(120, 'ROUTE', 'route')], { type: 'route' });
+    const script = flow(9, 'Order script', [step(90, 'SOURCE', 'file', { uri: 'in' }), step(91, 'SCRIPT', 'groovy')], {
+      editorType: 'script',
+    });
+    const route = flow(12, 'Order route', [step(120, 'ROUTE', 'route')], { editorType: 'route' });
     const oldImport = flow(13, 'Old import', [step(130, 'SOURCE', 'timer', { links: [outbound('13-131')] }), step(131, 'TO', 'file')]);
     const unlinked = flow(14, 'Unlinked', [timer(140), fileSink(141)]);
-    const plainScript = flow(15, 'Script lookup', [callFlowSource(150), step(151, 'SCRIPT', 'groovy')], { type: 'script' });
+    const plainScript = flow(15, 'Script lookup', [callFlowSource(150), step(151, 'SCRIPT', 'groovy')], { editorType: 'script' });
     const unlinkedFiles = flow(16, 'Unlinked files', [step(160, 'SOURCE', 'file', { uri: 'in' }), fileSink(161)]);
     const sending = flow(17, 'Order router', [
       step(170, 'SOURCE', 'timer', { links: [outbound('17-171')] }),
@@ -912,7 +916,7 @@ describe('Deleting a Channel', () => {
       'Order script',
       [step(110, 'SOURCE', 'file', { uri: 'in' }), step(111, 'SCRIPT', 'groovy'), callFlowSink(112, 2)],
       {
-        type: 'script',
+        editorType: 'script',
       },
     );
     const oldImport = flow(12, 'Old import', [
@@ -921,7 +925,7 @@ describe('Deleting a Channel', () => {
       callFlowSink(122, 2),
     ]);
     const unlinked = flow(13, 'Unlinked', [timer(130), callFlowSink(131, 2)]);
-    const route = flow(19, 'Order route', [step(190, 'ROUTE', '', { routeId: 1 })], { type: 'route' });
+    const route = flow(19, 'Order route', [step(190, 'ROUTE', '', { routeId: 1 })], { editorType: 'route' });
     const all = [forward, store, orderQueue, topicAudit, queueAsker, topicTeller, lookup, script, oldImport, unlinked, audit, route];
     const refusal = (channel: ChannelDelete): string | undefined => reasonOf(deleteOn(all, channel));
 
@@ -1144,14 +1148,14 @@ describe('Changing the Channel kind', () => {
     const topicAudit = flow(8, 'Topic audit', chain(8, [step(80, 'SOURCE', 'activemq', { uri: 'topic:orders' }), fileSink(81)]));
     const createOrder = flow(9, 'Create order', chain(9, [step(90, 'SOURCE', 'rest'), step(91, 'SINK', 'setmessage')]));
     const scriptLookup = flow(10, 'Script lookup', [callFlowSource(100, 'transport=sync'), step(101, 'SCRIPT', 'groovy')], {
-      type: 'script',
+      editorType: 'script',
     });
     const scriptSender = flow(
       11,
       'Order script',
       [step(110, 'SOURCE', 'file', { uri: 'in' }), step(111, 'SCRIPT', 'groovy'), callFlowSink(112, 2)],
       {
-        type: 'script',
+        editorType: 'script',
       },
     );
     const all = [store, forward, intake, queueStore, topicAudit, createOrder, scriptLookup];
@@ -1166,7 +1170,7 @@ describe('Changing the Channel kind', () => {
         'Create order is the Handler Flow of POST /orders: it receives from its Operation, not from Flows.',
       );
       expect(refusal(all, { flow: 1, kind: 'Async' })).toBe('Order intake receives from timer, not from Flows: it has no Channel kind.');
-      const route = flow(19, 'Order route', [step(190, 'ROUTE', '', { routeId: 1 })], { type: 'route' });
+      const route = flow(19, 'Order route', [step(190, 'ROUTE', '', { routeId: 1 })], { editorType: 'route' });
       expect(refusal([...all, route], { flow: 19, kind: 'Async' })).toBe(
         'Order route is a Camel route Flow, so the kind it receives is changed in its editor. To receive Async messages, give it this <from>:',
       );
@@ -1311,7 +1315,7 @@ describe('Switching a receiver to and from Queue', () => {
         { integrationId: 2 },
       );
       const scriptLookup = flow(16, 'Script lookup', [callFlowSource(160, 'transport=sync'), step(161, 'SCRIPT', 'groovy')], {
-        type: 'script',
+        editorType: 'script',
       });
       const createOrder = flow(17, 'Create order', chain(17, [step(170, 'SOURCE', 'rest'), step(171, 'SINK', 'setmessage')]));
       const refusal = (given: IFlow[], change: KindChange, brokers: IConnection[] = [broker]): string | undefined =>
@@ -1869,7 +1873,7 @@ describe('Switching a receiver to and from Topic', () => {
         'Order script',
         [step(180, 'SOURCE', 'file', { uri: 'in' }), step(181, 'SCRIPT', 'groovy'), topicSink(182)],
         {
-          type: 'script',
+          editorType: 'script',
         },
       );
 
@@ -1885,7 +1889,7 @@ describe('Camel route Flows', () => {
     `<routes xmlns="http://camel.apache.org/schema/spring"><route><from uri="${from}"/>${to.map(uri => `<to uri="${uri}"/>`).join('')}</route></routes>`;
   /** A Camel route Flow with one Route Step, numbered id * 10, that holds the Route with the id. */
   const routeFlow = (id: number, name: string, routeId: number, extra: Partial<IStep> = {}): IFlow =>
-    flow(id, name, [step(id * 10, 'ROUTE', '', { routeId, ...extra })], { type: 'route' });
+    flow(id, name, [step(id * 10, 'ROUTE', '', { routeId, ...extra })], { editorType: 'route' });
   const ROUTES = new Map([
     [100, camelRoute('sync:12', 'sync:2')],
     [101, camelRoute('activemq:13')],

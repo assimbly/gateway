@@ -119,7 +119,7 @@ class StepOptionsDilExportIntTest {
     private Flow flow(String name) {
         Flow flow = new Flow();
         flow.setName(name);
-        flow.setType("esb");
+        flow.setEditorType("visual");
         flow.setIntegration(integration);
         flow.setVersion(1);
         flow.setAutoStart(false);

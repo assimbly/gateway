@@ -2,7 +2,13 @@ package org.assimbly.gateway.web.rest.integration;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.assimbly.gateway.config.EncryptionProperties;
+import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.service.FlowAlertLogService;
 import org.assimbly.gateway.service.FlowService;
@@ -29,12 +35,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.*;
 import tech.jhipster.web.util.ResponseUtil;
-
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 
 /**
  * REST controller for managing flow.
@@ -87,9 +87,9 @@ public class FlowResource {
         if (flowDTO.getId() != null) {
             throw new BadRequestAlertException("A new flow cannot already have an ID", ENTITY_NAME, "idexists");
         }
+        checkRole(flowDTO);
         FlowDTO result = flowService.save(flowDTO);
-        return ResponseEntity
-            .created(new URI("/api/flows/" + result.getId()))
+        return ResponseEntity.created(new URI("/api/flows/" + result.getId()))
             .headers(HeaderUtil.createEntityCreationAlert(ENTITY_NAME, result.getId().toString()))
             .body(result);
     }
@@ -110,8 +110,16 @@ public class FlowResource {
         if (flowDTO.getId() == null) {
             throw new BadRequestAlertException("Invalid id", ENTITY_NAME, "idnull");
         }
+        checkRole(flowDTO);
         FlowDTO result = flowService.save(flowDTO);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityUpdateAlert(ENTITY_NAME, flowDTO.getId().toString())).body(result);
+    }
+
+    /** A Flow's type is its role in the Integration: source, action or sink, or none yet. */
+    private static void checkRole(FlowDTO flowDTO) {
+        if (flowDTO.getType() != null && !Flow.ROLES.contains(flowDTO.getType())) {
+            throw new BadRequestAlertException("A Flow's type is source, action or sink", ENTITY_NAME, "typeinvalid");
+        }
     }
 
     /**
@@ -146,7 +154,6 @@ public class FlowResource {
         HttpHeaders headers = PaginationUtil.generatePaginationHttpHeaders(page, "/api/flows");
         return ResponseEntity.ok().headers(headers).body(page.getContent());
     }
-
 
     /**
      * GET  /flows/byname?name= : get the flow with this name, for example to check whether an import would replace it.
@@ -261,5 +268,4 @@ public class FlowResource {
         flowService.delete(id);
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(ENTITY_NAME, id.toString())).build();
     }
-
 }

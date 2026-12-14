@@ -1,3 +1,5 @@
+import { editorParam } from 'app/entities/flow/designer/flow-graph';
+
 /** The HTTP methods an Operation can have. */
 export const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
 export type HttpMethod = (typeof METHODS)[number];
@@ -39,15 +41,15 @@ export interface IApiOperation {
   declaredResponses: IApiDeclaredResponse[];
   handlerFlowId?: number;
   handlerFlowName?: string;
-  /** The Handler Flow's type; always `flow` (Visual) for a new Operation. */
+  /** The Handler Flow's editor type; `api` (edited as Visual) for every Handler Flow. */
   flowType?: string;
 }
 
-/** The Handler Flow's editor, with the type of editor its Flow type opens in. */
+/** The Handler Flow's editor, with the editor screen its editor type opens in. */
 export function handlerFlowQueryParams(operation: IApiOperation, apiId?: number): Record<string, unknown> {
   // the editor's back arrow returns to the API the Handler Flow was opened from, with this Operation open
   const returnTo = apiId ? `/rest-apis/${apiId}${operation.id ? `?operationId=${operation.id}` : ''}` : undefined;
-  return { mode: 'edit', editor: operation.flowType || 'flow', id: operation.handlerFlowId, returnTo };
+  return { mode: 'edit', editor: editorParam(operation.flowType), id: operation.handlerFlowId, returnTo };
 }
 
 export interface IApi {

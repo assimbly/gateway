@@ -87,13 +87,17 @@ export function countLabel(count: number | null | undefined, ran: boolean): stri
   return ran ? String(count ?? 0) : '—';
 }
 
-/** The Flow type as the UI names it. */
-export function flowTypeLabel(type: string | undefined): 'Visual' | 'Script' | 'Camel route' {
-  switch (type) {
+/** A Flow's editor type as the UI names it; a Flow without a known one is Visual. */
+export function flowTypeLabel(editorType: string | null | undefined): 'Visual' | 'Mapper' | 'Script' | 'Camel route' | 'API' {
+  switch (editorType) {
+    case 'mapper':
+      return 'Mapper';
     case 'script':
       return 'Script';
     case 'route':
       return 'Camel route';
+    case 'api':
+      return 'API';
     default:
       return 'Visual';
   }

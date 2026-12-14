@@ -1,13 +1,5 @@
 package org.assimbly.gateway.config.exporting;
 
-import org.assimbly.gateway.config.ApplicationProperties;
-import org.assimbly.gateway.config.EncryptionProperties;
-import org.assimbly.gateway.domain.Flow;
-import org.assimbly.gateway.repository.FlowRepository;
-import org.assimbly.util.EncryptionUtil;
-import org.springframework.stereotype.Service;
-import tools.jackson.databind.ObjectMapper;
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +9,13 @@ import java.util.*;
 import java.util.function.UnaryOperator;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import org.assimbly.gateway.config.ApplicationProperties;
+import org.assimbly.gateway.config.EncryptionProperties;
+import org.assimbly.gateway.domain.Flow;
+import org.assimbly.gateway.repository.FlowRepository;
+import org.assimbly.util.EncryptionUtil;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Export for Fluxygen: the Flows of an Integration as a zip that Fluxygen imports, one DIL file per Flow in the
@@ -69,7 +68,7 @@ public class FluxygenExport {
      * characters or a Flow isn't one of the Integration's
      */
     public synchronized byte[] zip(Long integrationId, List<Long> flowIds, char[] passphrase) throws Exception {
-        try(ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+        try (ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
             if (passphrase == null || passphrase.length < MIN_PASSPHRASE_LENGTH) {
                 throw new IllegalArgumentException("The passphrase must be at least " + MIN_PASSPHRASE_LENGTH + " characters.");
             }
@@ -88,7 +87,7 @@ public class FluxygenExport {
                     Map<String, Object> entry = new LinkedHashMap<>();
                     entry.put("id", flow.getId());
                     entry.put("name", flow.getName());
-                    entry.put("type", flow.getType());
+                    entry.put("type", manifestType(flow));
                     entry.put("file", file);
                     entry.put("group", GROUP);
                     manifestFlows.add(entry);
@@ -103,6 +102,12 @@ public class FluxygenExport {
         }
     }
 
+    /** The Flow's type as the manifest has always listed it: script, route, or flow for any other editor. */
+    private static String manifestType(Flow flow) {
+        String editorType = flow.getEditorType();
+        return "script".equals(editorType) || "route".equals(editorType) ? editorType : "flow";
+    }
+
     private List<Flow> flowsToExport(Long integrationId, List<Long> flowIds) {
         List<Flow> flows = new ArrayList<>(flowRepository.findAllByIntegrationId(integrationId));
         flows.sort(Comparator.comparing(Flow::getId));
@@ -110,7 +115,10 @@ public class FluxygenExport {
             return flows;
         }
         Set<Long> wanted = new LinkedHashSet<>(flowIds);
-        List<Flow> chosen = flows.stream().filter(flow -> wanted.contains(flow.getId())).toList();
+        List<Flow> chosen = flows
+            .stream()
+            .filter(flow -> wanted.contains(flow.getId()))
+            .toList();
         if (chosen.size() != wanted.size()) {
             throw new IllegalArgumentException("Not every Flow to export belongs to integration " + integrationId + ".");
         }

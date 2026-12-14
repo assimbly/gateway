@@ -35,7 +35,7 @@ function compareOn(
     case 'integration':
       return compareText(integrationNames[a.integrationId!], integrationNames[b.integrationId!]);
     case 'type':
-      return flowTypeLabel(a.type).localeCompare(flowTypeLabel(b.type));
+      return flowTypeLabel(a.editorType).localeCompare(flowTypeLabel(b.editorType));
     case 'status':
       return STATUS_RANK[ra?.status ?? 'inactive'] - STATUS_RANK[rb?.status ?? 'inactive'];
     case 'completed':

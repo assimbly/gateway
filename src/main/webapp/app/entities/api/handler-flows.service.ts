@@ -40,8 +40,12 @@ export class HandlerFlowsService {
     const draft$ = this.flowService.find(flowId).pipe(
       map(response => {
         const flow = response.body!;
-        const handler = { method: operation.method, fullPath: operation.fullPath ?? operation.path, declaredStatuses: operation.declaredResponses.map(r => r.status) };
-        return opensOnCanvas(flow.type) && isDraft(loadFlowGraph(flow, handler));
+        const handler = {
+          method: operation.method,
+          fullPath: operation.fullPath ?? operation.path,
+          declaredStatuses: operation.declaredResponses.map(r => r.status),
+        };
+        return opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow, handler));
       }),
       catchError(() => of(false)),
     );
