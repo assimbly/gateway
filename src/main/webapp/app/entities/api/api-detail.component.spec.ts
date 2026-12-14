@@ -101,6 +101,21 @@ describe('ApiDetailComponent', () => {
     location.replaceState('/');
   });
 
+  it('starts a new API with the name typed in the Add a Flow dialog, and a base path of it', () => {
+    const fixture = newApi();
+    const location = TestBed.inject(Location);
+    location.replaceState('/rest-apis/new?name=Customer%20orders');
+
+    fixture.detectChanges();
+
+    const { form } = fixture.componentInstance;
+    expect(form.controls.name.value).toBe('Customer orders');
+    expect(form.controls.basePath.value).toBe('/customer-orders');
+    form.controls.name.setValue('Orders');
+    expect(form.controls.basePath.value).toBe('/orders');
+    location.replaceState('/');
+  });
+
   it('makes a base path of a name', () => {
     expect(basePathOf('Greetings')).toBe('/greetings');
     expect(basePathOf('  Customer  orders (v2) ')).toBe('/customer-orders-v2');

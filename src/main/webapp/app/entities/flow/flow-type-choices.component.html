@@ -1,3 +1,18 @@
+<div class="flow-name">
+  <label class="form-label fw-bold" [for]="nameId">Name</label>
+  <input
+    type="text"
+    class="form-control"
+    [id]="nameId"
+    [attr.aria-describedby]="nameId + '-hint'"
+    data-cy="new-flow-name"
+    ngbAutofocus
+    [value]="name()"
+    (input)="onNameInput($event)"
+  />
+  <div class="form-text" [id]="nameId + '-hint'">Optional: you can also name it in the editor.</div>
+</div>
+
 @if (showIntegrations()) {
   <div class="flow-integration">
     <label class="form-label fw-bold" [for]="selectId">Integration</label>
@@ -15,7 +30,7 @@
     <a
       class="flow-type-choice"
       [routerLink]="choice.link"
-      [queryParams]="choice.editor ? editorQuery(choice.editor, choice.template) : undefined"
+      [queryParams]="choice.editor ? editorQuery(choice.editor, choice.template) : nameQuery()"
       (click)="chosen.emit()"
     >
       <fa-icon class="flow-type-choice__icon" [icon]="choice.icon" [fixedWidth]="true" />

@@ -30,7 +30,7 @@ describe('Flow type choices', () => {
 
   it('asks for the Integration, sorted by name, and preselects the given one', () => {
     const fixture = render([orders, invoices], 1);
-    const label: HTMLLabelElement = fixture.nativeElement.querySelector('label');
+    const label: HTMLLabelElement = fixture.nativeElement.querySelector('.flow-integration label');
 
     expect(label.textContent!.trim()).toBe('Integration');
     expect(label.htmlFor).toBe(select(fixture)!.id);
@@ -86,6 +86,27 @@ describe('Flow type choices', () => {
       '/flow/editor?mode=edit&editor=flow&template=folder-to-folder&integration=2&returnTo=%2Fintegrations%2F2',
       '/flow/editor?mode=edit&editor=flow&template=scheduled-http-poll&integration=2&returnTo=%2Fintegrations%2F2',
       '/flow/editor?mode=edit&editor=flow&template=route-by-content&integration=2&returnTo=%2Fintegrations%2F2',
+    ]);
+  });
+
+  it('starts the new Flow or API with the name typed above the cards, and passes none while it is blank', () => {
+    const fixture = render([orders], 1);
+    const name: HTMLInputElement = fixture.nativeElement.querySelector('[data-cy="new-flow-name"]');
+
+    expect(fixture.nativeElement.querySelector(`label[for="${name.id}"]`).textContent.trim()).toBe('Name');
+    expect(links(fixture).filter(link => link.includes('name='))).toEqual([]);
+
+    name.value = '  Orders to ERP ';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(links(fixture).slice(0, 6)).toEqual([
+      '/flow/editor?mode=edit&editor=flow&name=Orders%20to%20ERP',
+      '/flow/editor?mode=edit&editor=flow&template=mapper&name=Orders%20to%20ERP',
+      '/flow/editor?mode=edit&editor=route&name=Orders%20to%20ERP',
+      '/flow/editor?mode=edit&editor=script&name=Orders%20to%20ERP',
+      '/rest-apis/new?name=Orders%20to%20ERP',
+      '/flow/editor?mode=edit&editor=flow&template=folder-to-folder&name=Orders%20to%20ERP',
     ]);
   });
 

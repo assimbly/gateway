@@ -1,5 +1,10 @@
+.flow-name,
 .flow-integration {
   margin-bottom: 1rem;
+
+  .form-control {
+    max-width: 24rem;
+  }
 
   .form-select {
     width: auto;

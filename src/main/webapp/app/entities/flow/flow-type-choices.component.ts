@@ -1,4 +1,4 @@
-import { Component, computed, input, linkedSignal, output } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
 import { Params, RouterLink } from '@angular/router';
 
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
@@ -69,7 +69,7 @@ let nextId = 0;
 
 /**
  * The Flow types as cards that open the editor for a new Flow, and the Example Flows a Visual Flow can start from.
- * With more than one Integration it first asks which one the new Flow belongs to.
+ * It first takes an optional name for the new Flow and, with more than one Integration, asks which one it belongs to.
  */
 @Component({
   selector: 'jhi-flow-type-choices',
@@ -86,7 +86,9 @@ export class FlowTypeChoicesComponent {
   readonly chosen = output<void>();
   readonly flowTypes = FLOW_TYPES;
   readonly examples = FLOW_TEMPLATES;
-  protected readonly selectId = `new-flow-integration-${nextId++}`;
+  protected readonly selectId = `new-flow-integration-${nextId}`;
+  protected readonly nameId = `new-flow-name-${nextId++}`;
+  protected readonly name = signal('');
 
   protected readonly showIntegrations = computed(() => this.integrations().length > 1);
   protected readonly integrationOptions = computed(() =>
@@ -99,9 +101,18 @@ export class FlowTypeChoicesComponent {
   /** The `integration` query parameter of the editor links; none while there is only one Integration to go to. */
   protected readonly integrationParam = computed(() => (this.showIntegrations() ? this.chosenIntegration() : undefined));
 
+  /** The `name` query parameter the new Flow or API starts with; none while the field is blank. */
+  protected nameQuery(): Params {
+    return { name: this.name().trim() || undefined };
+  }
+
   /** The query parameters of a link to the editor; an absent one is left out of the link. */
   protected editorQuery(editor: string, template?: string): Params {
-    return { mode: 'edit', editor, template, integration: this.integrationParam(), returnTo: this.returnTo() };
+    return { mode: 'edit', editor, template, ...this.nameQuery(), integration: this.integrationParam(), returnTo: this.returnTo() };
+  }
+
+  protected onNameInput(event: Event): void {
+    this.name.set((event.target as HTMLInputElement).value);
   }
 
   protected onIntegrationChange(event: Event): void {

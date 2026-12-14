@@ -294,6 +294,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   indexIntegration!: number;
   /** The `integration` query parameter: the Integration a new Flow goes to. */
   private newFlowIntegrationId?: number;
+  /** The name typed when the new Flow was added, if any; it goes before an Example Flow's title. */
+  private newFlowName?: string;
 
   createRoute!: number;
   predicate: any;
@@ -389,6 +391,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.tabLayout = 'panel';
       this.applyMode(params['id'] && hasModes(nextEditor) && params['view'] === 'test' ? 'test' : 'design');
       this.template = nextTemplate;
+      this.newFlowName = params['id'] ? undefined : params['name'];
       // Kept until the Integrations arrive; another Flow type or Example Flow for the new Flow keeps its Integration.
       if (params['integration'] || !editorChanged) {
         this.newFlowIntegrationId = params['integration'] ? Number(params['integration']) : undefined;
@@ -530,6 +533,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.flow.integrationId = integration?.id;
 
     this.initializeForm(this.flow);
+    if (this.newFlowName) {
+      this.nameControl.setValue(this.newFlowName);
+    }
 
     this.numberOfSteps = 1;
 

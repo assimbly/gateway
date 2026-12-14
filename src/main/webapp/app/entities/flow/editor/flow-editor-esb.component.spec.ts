@@ -1249,6 +1249,24 @@ describe('Flow editor Integration of a new Flow', () => {
     expect(component.flow.integrationId).toBe(4);
   });
 
+  it('starts a new Flow with the name typed when it was added, also from an Example Flow', () => {
+    const { component, params } = editor();
+
+    params.next({ mode: 'edit', editor: 'flow', template: 'folder-to-folder', name: 'Orders to ERP' });
+    expect(component.nameControl.value).toBe('Orders to ERP');
+
+    params.next({ mode: 'edit', editor: 'route', name: 'Invoices' });
+    expect(component.nameControl.value).toBe('Invoices');
+  });
+
+  it('starts an Example Flow with its title when no name was typed', () => {
+    const { component, params } = editor();
+
+    params.next({ mode: 'edit', editor: 'flow', template: 'folder-to-folder' });
+
+    expect(component.nameControl.value).toBe('Folder to folder');
+  });
+
   it('saves a clone in the Integration of the Flow it was made from', () => {
     const { component, params, create } = editor({ flow: Object.assign(new Flow(7, 'Send invoice'), { integrationId: 4 }) });
 

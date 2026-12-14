@@ -155,8 +155,10 @@ export class ApiDetailComponent implements OnInit {
         const operationId = Number(queryParams['operationId']);
         this.load(Number(id), true, Number.isInteger(operationId) ? operationId : undefined);
       } else {
+        // The name typed when the API was added from the Add a Flow dialog, if any.
+        const name = this.router.parseUrl(this.location.path()).queryParams['name'] ?? '';
         this.api.set({ name: '', basePath: '/', operations: [] });
-        this.form.reset({ name: '', basePath: '/', versionLabel: '1.0', description: '' });
+        this.form.reset({ name, basePath: basePathOf(name), versionLabel: '1.0', description: '' });
         this.mode.set('design');
         // a new API starts with its name; the field is there once the API is rendered
         afterNextRender(() => this.header()?.focusName(), { injector: this.injector });
