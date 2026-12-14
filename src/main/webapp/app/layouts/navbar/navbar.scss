@@ -61,12 +61,6 @@
   object-fit: contain;
 }
 
-.app-sidebar__brand-full {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .app-sidebar__stage {
   flex-shrink: 0;
 }
@@ -205,7 +199,6 @@
     justify-content: center;
   }
 
-  .app-sidebar__brand-full,
   .app-sidebar__stage,
   .app-sidebar__label,
   .app-sidebar__chevron {

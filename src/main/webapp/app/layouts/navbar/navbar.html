@@ -5,13 +5,11 @@
       class="app-sidebar__brand"
       routerLink="/"
       (click)="collapseNavbar()"
-      [attr.aria-label]="iconOnly ? brandName() : null"
-      [ngbTooltip]="iconOnly ? brandName() : ''"
-      [disableTooltip]="!iconOnly"
+      [attr.aria-label]="brandName()"
+      [ngbTooltip]="brandName()"
       placement="end"
     >
       <img class="app-sidebar__brand-icon" [src]="brandIcon()" alt="" aria-hidden="true" />
-      <span class="app-sidebar__brand-full navbar-title">Gateway</span>
       @if (stage.label(); as stageLabel) {
       <span class="badge app-sidebar__stage" [class]="stage.tone()" data-cy="gateway-stage">{{ stageLabel }}</span>
       }
