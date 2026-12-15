@@ -483,6 +483,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       if (this.statsView()) {
         this.flowStats.set(new Map());
         this.readStats();
+        // The sidebar narrows the canvas, which could hide the Flows on the right under it.
+        afterNextRender({ read: () => this.fit() }, { injector: this.injector });
       } else {
         this.statsReads?.unsubscribe();
       }

@@ -231,9 +231,8 @@ describe('Integrations → canvas', () => {
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const fixture = TestBed.createComponent(IntegrationCanvasComponent);
     fixture.componentRef.setInput('id', '1');
-    if (options.view) {
-      fixture.componentRef.setInput('view', options.view);
-    }
+    // Always set, as the router does, so a later switch of the view is no first change.
+    fixture.componentRef.setInput('view', options.view);
     fixture.detectChanges();
     return fixture;
   }
@@ -4690,6 +4689,20 @@ describe('Integrations → canvas', () => {
       fixture.detectChanges();
 
       expect([fixture.componentInstance.unsaved(), modal.mock.calls.length, navigate.mock.calls.length]).toEqual([false, 0, 2]);
+    });
+
+    it('fits the Flows into view when the sidebar of the Stats view narrows the canvas, not when leaving it', () => {
+      const fixture = open(orderFlows);
+      const canvas = fixture.debugElement.query(By.directive(FCanvasComponent)).injector.get(FCanvasComponent);
+      const fitToScreen = jest.spyOn(canvas, 'fitToScreen').mockImplementation(() => undefined);
+
+      showView(fixture, 'stats');
+      TestBed.tick();
+      expect(fitToScreen).toHaveBeenCalledTimes(1);
+
+      showView(fixture, undefined);
+      TestBed.tick();
+      expect(fitToScreen).toHaveBeenCalledTimes(1);
     });
 
     it("opens a card's Flow in Test mode, also one of another Integration, but not on a pan or the second click of a double click", () => {

@@ -19,9 +19,13 @@
           <ol class="breadcrumb mb-0">
             <li class="breadcrumb-item"><a routerLink="/integrations">Integrations</a></li>
             <li class="breadcrumb-item">
-              <a [routerLink]="['/integrations', integration()!.id]" [title]="integration()!.name" data-cy="breadcrumb-integration">{{
-                integration()!.name
-              }}</a>
+              <a
+                [routerLink]="['/integrations', integration()!.id]"
+                [queryParams]="integrationQuery()"
+                [title]="integration()!.name"
+                data-cy="breadcrumb-integration"
+                >{{ integration()!.name }}</a
+              >
             </li>
           </ol>
         </nav>

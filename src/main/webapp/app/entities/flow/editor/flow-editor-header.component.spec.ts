@@ -181,6 +181,20 @@ describe('Flow editor header', () => {
     expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
   });
 
+  it("leads back to the canvas's Stats view when opened from there, but not from another Integration's", () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3?view=stats');
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3?view=stats']);
+
+    // A Flow of another Integration opened from this canvas: its own Integration opens as usual.
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['default', '/integrations/1']);
+  });
+
   it('goes back to the API it was opened from, with the Operation open, next to the breadcrumb', () => {
     fixture.componentRef.setInput('returnTo', '/rest-apis/5?operationId=8');
     fixture.componentRef.setInput('returnName', 'Greetings');
