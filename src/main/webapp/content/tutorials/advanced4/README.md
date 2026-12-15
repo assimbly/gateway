@@ -1,94 +1,135 @@
-# Advanced tutorial 4: Using the API
+# Advanced tutorial 4: Running scripts
 
-<!-- tutorial: {"id":"advanced4","wiki":"tutorial6-using-the-api","title":"Advanced tutorial 4: Using the API","minutes":5,"track":"Advanced"} -->
+<!-- tutorial: {"id":"advanced4","wiki":"tutorial6-running-scripts","title":"Advanced tutorial 4: Running scripts","minutes":10,"track":"Advanced"} -->
 
 **What you'll learn**
 
-- Find the id of a Flow
-- Call the REST API of the Gateway from the **Gateway REST API** page
+- Create a Script Flow
+- Write scripts in Simple and in Groovy
+- Run two scripts one after the other
 
 **What you build**
 
-Nothing new. You pause _TestFlow_ with a call to the REST API, without the **Pause** button.
+A **Script** Flow runs your own scripts. Use it when a few lines of code are quicker than a Flow with many Steps. You build a small clock, _Clock_. Every 10 seconds the first script writes a greeting with the current time. The second script saves the greeting in a file.
 
-It takes about 5 minutes.
+**Scheduler (Source)** → **Simple (Script)** → **Groovy (Script)** → **Log Data (Sink)**
+
+> **What are the parts of a Script Flow?**
+>
+> - The **Source** starts the Flow, as in a visual Flow.
+> - A **Script** runs your script. The result of the script becomes the message. When there are more Scripts, each Script gets the message that the Script before it made.
+> - The **Sink** gets the result of the last Script. A new Script Flow has the Sink **Log Data**. It writes each result to the log.
+> - The **Error handler** handles a message when a script fails. A new Script Flow writes the error to the Gateway log.
+
+> **Which languages can I use?** Simple (the language of Camel), Groovy, JavaScript, Python, JSLT and XSLT.
+
+It takes about 10 minutes.
 
 <!-- web-only -->
 
 > You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
-## Before you start
+## Step 1: Create a Script Flow
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). It must be running, because you can only pause a Flow that runs. Check this on the **Flows** page.
+<!-- step: {"check":"route:editor=script"} -->
 
-## Step 1: Get the id of TestFlow
-
-<!-- step: {"check":"route:/flow/editor"} -->
-
-Every Flow has an id, which is a number. The API uses this id to find the Flow.
+You create a Flow of the type **Script**.
 
 1. Go to **Flows**.
-2. Click _TestFlow_. <!-- show: tr[data-flow-name="TestFlow"] td a @ / -->
-3. Look at the address bar of your browser. In `/flow/editor/1052?...` the id is `1052`.
+2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
+3. Choose **Script**. <!-- show: a.flow-type-choice[href*="editor=script"] -->
 
-You now know the id of your _TestFlow_. This tutorial uses `1052` as an example. Use your own id.
+The script editor opens on the **Scripts** tab. The other tabs are **Source & result**, **Error handler** and **Notes**.
 
-## Step 2: Open the pause endpoint
+![Add a Script Flow](01-add-flow.png)
 
-<!-- step: {"check":"route:/explorer/integration"} -->
+## Step 2: Set the Source
 
-An endpoint is one address of the API that you can call. You open the endpoint that pauses a Flow.
+A new Script Flow runs once, when it starts. You change the Source to a Scheduler, so the Flow runs every 10 seconds.
 
-1. Click **Gateway REST API** in the menu on the left. <!-- show: #api-menu -->
-2. Choose **Flows**.
-3. Click **Flow manager**.
-4. Click **GET /api/integration/flow/{flowId}/pause**.
+1. In _Flow name_, at the top left, type `Clock`. <!-- show: #field_flowName -->
+2. Click the **Source & result** tab. <!-- show: [data-cy="script-tab-source"] -->
+3. Under **Source**, in **Component**, choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
+4. In **Name**, type `clock`. <!-- show: [formcontrolname="uri"] -->
+5. Under **Options**, choose **Delay**. <!-- show: .option-row -->
+6. In **Delay**, type `10000`.
 
-The endpoint opens. It shows its parameter, **flowId**.
+The Source is now a Scheduler with a delay of 10000.
 
-![The API documentation](01-api-docs.png)
+![The Source](02-source.png)
 
-> **Why an API?** With every click, your browser calls this API. You can call it too, from a script or from another application.
+> **Why 10000?** The delay is in milliseconds. 10000 milliseconds is 10 seconds. So the scripts run every 10 seconds.
 
-## Step 3: Pause the Flow
+## Step 3: Write a script in Simple
 
-<!-- step: {"check":"flowStatus:TestFlow:paused"} -->
+The first script makes a greeting with the current time.
 
-You call the endpoint with the id of your Flow.
+1. Click the **Scripts** tab. <!-- show: [data-cy="script-tab-scripts"] -->
+2. In **Language**, choose **Simple**.
+3. In the **Script** field, replace the example with this text: <!-- show: [data-tour="script-content"] -->
 
-1. In **flowId**, type the id of your Flow.
-2. Click **Execute**.
+   ```
+   Hello, Assimbly! The time is ${date:now:HH:mm:ss}
+   ```
 
-**Response body** shows the answer of the Gateway. _TestFlow_ is paused.
+4. Click **Try it**. <!-- show: [data-tour="script-try"] -->
 
-> **Why do I not need to log in?** The **Gateway REST API** page calls the API as you, the user who is logged in. A script must log in itself and send a token with every call. Above the response, the page shows the `curl` command of your call. You can use it as a start for your own script.
+**Resulting body** shows what the script makes, for example `Hello, Assimbly! The time is 14:05:10`.
 
-## Step 4: Check the result
+> **How does Simple work?** [Simple](https://camel.apache.org/components/latest/languages/simple-language.html) is a small language that comes with Camel. It copies your text as it is, and it replaces every `${...}`. For example, it replaces `${date:now:HH:mm:ss}` with the current time.
 
-<!-- step: {"check":"route:/flow"} -->
+> **Does Try it start the Flow?** No. It only runs this script, so you can check it first.
 
-You check on the **Flows** page that the Flow is paused. Then you let it run again.
+## Step 4: Add a script in Groovy
 
-1. Go to **Flows**.
-2. Look at the row of _TestFlow_. It shows **Resume** where **Pause** was.
-3. Click **Resume**.
+The second script saves the greeting in a file.
 
-Your call to the API paused _TestFlow_. Now it runs again.
+1. Click **Add script** under the script.
+2. In the **Script** field of the new Script, type this code:
 
-> **What is the difference between paused and stopped?** A paused Flow stays loaded, but it takes no new messages until you resume it. A stopped Flow must start again.
+   ```groovy
+   new File("@{messages}/out/clock.txt").text = body
+   body
+   ```
 
-> **Try it yourself: other endpoints** Every endpoint works the same way. Open it, fill in its parameters and click **Execute**. On **Flow manager**, try `resume`, `status` and `lasterror` with the same id. The counters of the messages are under **Gateway REST API → Observability**, in **Statistics**. **All endpoints** shows the whole API.
+The Flow now has two Scripts. The new Script has the language **Groovy**.
+
+![The two scripts](03-scripts.png)
+
+> **What does this script do?** In a script, `body` is the message. Here it is the greeting that the Simple script made. The first line writes the greeting to the file `clock.txt` in `@{messages}/out`. The second line, `body`, is the result of the script. So the message stays the same.
+
+## Step 5: Run the Flow and read the result
+
+<!-- step: {"check":"flowCompleted:Clock"} -->
+
+You run the Flow. Then you look at what the two scripts made.
+
+1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:Clock -->
+2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:Clock:test -->
+3. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ flow:Clock:test -->
+4. Open the file `clock.txt` in the folder `@{messages}/out`.
+5. Click the **Log** tab. <!-- show: [data-cy="test-view-log"] @ flow:Clock:test -->
+
+The Flow starts, and **Run** sends one test message through the scripts. After that the scripts run every 10 seconds. The **Stats** tab counts each run under **Completed**. The file `clock.txt` holds the greeting. When you open it again a little later, the time is different. The log shows each greeting after `Body:`.
+
+![The Flow is running](04-flow-running.png)
 
 ## Summary
 
-**Done!** You called the REST API of the Gateway. This was the last tutorial of Assimbly Gateway 6.
+**Done!** You ran your own scripts in a Script Flow.
 
-| What             | Where                                                                               |
-| ---------------- | ----------------------------------------------------------------------------------- |
-| Find a Flow id   | The address bar of the Flow editor, for example `/flow/editor/1052`.                |
-| Call an endpoint | **Gateway REST API**: open the endpoint, fill in its parameters, click **Execute**. |
-| Pause a Flow     | `GET /api/integration/flow/{flowId}/pause`                                          |
+| Step   | Language      | What it does                                                              |
+| ------ | ------------- | ------------------------------------------------------------------------- |
+| Source | **Scheduler** | Starts the Flow every 10 seconds (**Delay** `10000`).                     |
+| Script | **Simple**    | Makes the greeting with the current time. The result becomes the message. |
+| Script | **Groovy**    | Writes the message (`body`) to `clock.txt` and keeps it as the result.    |
+| Sink   | **Log Data**  | Writes each result to the log.                                            |
 
-**Clean up:** Nothing. You resumed _TestFlow_ in the last step.
+**Clean up:**
 
-**Next:** Read the [user guide](https://github.com/assimbly/gateway/wiki/user-guide) and the rest of the [wiki](https://github.com/assimbly/gateway/wiki). Do you have a question or a problem? [Open an issue](https://github.com/assimbly/gateway/issues).
+1. Click the **Scripts** tab.
+2. Click **■** (Stop) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Clock:test -->
+
+If you do not stop the Flow, it keeps writing the file every 10 seconds.
+
+**Next:** [Advanced tutorial 5: Using the API](https://github.com/assimbly/gateway/wiki/tutorial6-using-the-api)

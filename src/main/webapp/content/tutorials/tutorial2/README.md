@@ -122,4 +122,4 @@ This time _DebugFlow_ starts. The Tester shows **Failed**, with the error under 
 
 1. Click **■** (Stop) in the **Test** panel of _DebugFlow_. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
 
-**Next:** [Tutorial 3: Calling a REST API](https://github.com/assimbly/gateway/wiki/tutorial6-calling-a-rest-api)
+**Next:** [Tutorial 3: Your first Integration](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-integration)

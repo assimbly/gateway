@@ -48,9 +48,9 @@ export class IntegrationService {
     return this.http.get<IIntegration>(`${this.resourceUrl}/${id}`, { observe: 'response' });
   }
 
-  query(req?: any): Observable<EntityArrayResponseType> {
+  query(req?: any, context?: HttpContext): Observable<EntityArrayResponseType> {
     const options = createRequestOption(req);
-    return this.http.get<IIntegration[]>(this.resourceUrl, { params: options, observe: 'response' });
+    return this.http.get<IIntegration[]>(this.resourceUrl, { params: options, observe: 'response', context });
   }
 
   /**

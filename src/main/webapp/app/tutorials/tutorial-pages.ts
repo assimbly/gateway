@@ -9,12 +9,17 @@ import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.intercept
 import { ApiService } from 'app/entities/api/api.service';
 import { editorParam } from 'app/entities/flow/designer/flow-graph';
 import { FlowService } from 'app/entities/flow/flow.service';
+import { IntegrationService } from 'app/entities/integration/integration.service';
 
-/** A Flow or API the user hasn't made yet is an answer, not an error to show. */
+/** A Flow, API or Integration the user hasn't made yet is an answer, not an error to show. */
 const QUIET = new HttpContext().set(HANDLES_OWN_ERRORS, true);
+
+/** The kinds of page a tutorial names by what the user called it. */
+const NAMED_KINDS = ['flow', 'api', 'integration'];
 
 /** The routes the tutorials send the user to, by the name the user knows them by. */
 const ROUTE_NAMES: Record<string, string> = {
+  '/integrations': 'Integrations',
   '/': 'Flows',
   '/rest-apis': 'APIs',
   '/rest-apis/new': 'new API',
@@ -30,6 +35,7 @@ const ROUTE_NAMES: Record<string, string> = {
  * - `/queue`: a route, as it is
  * - `flow:<name>`: the editor of the Flow with this name; `flow:<name>:test` opens it in Test
  * - `api:<name>`: the editor of the API with this name; `api:<name>:test` opens it in Test
+ * - `integration:<name>`: the canvas of the Integration with this name; `integration:<name>:stats` opens it in Stats
  */
 @Service()
 export class TutorialPages {
@@ -37,8 +43,9 @@ export class TutorialPages {
   private readonly location = inject(Location);
   private readonly flowService = inject(FlowService);
   private readonly apiService = inject(ApiService);
+  private readonly integrationService = inject(IntegrationService);
 
-  /** Where the page is, or undefined when the tutorial's Flow or API isn't there (yet). */
+  /** Where the page is, or undefined when the tutorial's Flow, API or Integration isn't there (yet). */
   url(page: string): Observable<UrlTree | undefined> {
     if (page.startsWith('/')) {
       return of(this.router.parseUrl(page));
@@ -68,6 +75,17 @@ export class TutorialPages {
         catchError(() => of(undefined)),
       );
     }
+    if (kind === 'integration') {
+      return this.integrationService.query(undefined, QUIET).pipe(
+        map(response => (response.body ?? []).find(integration => integration.name?.toLowerCase() === name.toLowerCase())),
+        map(integration =>
+          integration?.id === undefined
+            ? undefined
+            : this.router.createUrlTree(['/integrations', integration.id], { queryParams: view === 'stats' ? { view } : {} }),
+        ),
+        catchError(() => of(undefined)),
+      );
+    }
     return of(undefined);
   }
 
@@ -81,15 +99,15 @@ export class TutorialPages {
 }
 
 /**
- * What the user calls a page: the name of its Flow or API, as in `flow:TestFlow:test`, or of a route the tutorials
- * use. Undefined for a page without a name.
+ * What the user calls a page: the name of its Flow, API or Integration, as in `flow:TestFlow:test`, or of a route the
+ * tutorials use. Undefined for a page without a name.
  */
 export function pageName(page: string): string | undefined {
   if (page.startsWith('/')) {
     return ROUTE_NAMES[page];
   }
   const [kind, name] = page.split(':');
-  return (kind === 'flow' || kind === 'api') && name ? name : undefined;
+  return NAMED_KINDS.includes(kind) && name ? name : undefined;
 }
 
 function pathOf(url: UrlTree): string {

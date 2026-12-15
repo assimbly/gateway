@@ -1,16 +1,20 @@
-# Tutorial 3: Calling a REST API
+# Tutorial 3: Your first Integration
 
-<!-- tutorial: {"id":"tutorial3","wiki":"tutorial6-calling-a-rest-api","title":"Tutorial 3: Calling a REST API","minutes":10,"track":"Connect systems","fixtures":{"TestFlow":"TestFlow.xml"}} -->
+<!-- tutorial: {"id":"tutorial3","wiki":"tutorial6-your-first-integration","title":"Tutorial 3: Your first Integration","minutes":10,"track":"Integrate systems"} -->
 
 **What you'll learn**
 
-- Start a Flow on a timer with a **Scheduler**
-- Call a REST API with **HTTPS**
-- Save the answer in a file with a fixed name
+- Create an Integration and open its canvas
+- Add an API as the Source Flow of the Integration
+- Call the API with an invoice
 
 **What you build**
 
-_Weather_ gets the weather in Amsterdam every 30 seconds and saves it as a file: **Scheduler (Source)** → **HTTPS (Action)** → **File (Sink)**
+The Integration _Invoice_. In Tutorials 3, 4 and 5 it grows into one process that takes in invoices, maps them to JSON and delivers them to another system:
+
+**Invoices (API)** → **MapInvoice (Mapper)** → **SendInvoice (REST call)**
+
+In this tutorial you build the first Flow: the API _Invoices_.
 
 It takes about 10 minutes.
 
@@ -18,111 +22,88 @@ It takes about 10 minutes.
 
 > You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
-## Before you start
+## Step 1: Create the Integration
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial3/TestFlow.xml) on the **Flows** page.
-- Internet access. The Flow calls the free weather API of [Open-Meteo](https://open-meteo.com/). You do not need an account or a key.
+<!-- step: {"check":"integrationExists:Invoice"} -->
 
-## Step 1: Clone TestFlow
+An Integration holds the Flows of one business process.
 
-<!-- step: {"check":"route:mode=clone"} -->
+1. Go to **Integrations**.
+2. Click **New Integration**. <!-- show: [aria-label="New Integration"] @ /integrations -->
+3. In **Name**, type `Invoice`. <!-- show: #field_name -->
+4. Click **Save**.
 
-You make a copy of _TestFlow_ and give it the name _Weather_.
+The Integration _Invoice_ is on the page, as a tile.
 
-1. Go to **Flows**.
-2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
-3. Choose **Clone**.
-4. In _Flow name_, at the top left, type `Weather`. <!-- show: #field_flowName -->
+> **What is an Integration?** A business process, such as _Invoice_ or _Order_. It has three levels: an Integration is made of Flows, and a Flow is made of Steps. You draw the Flows of an Integration on its canvas.
 
-The editor shows the copy, with the name _Weather_.
+## Step 2: Add the API
 
-## Step 2: Use a Scheduler as Source
+<!-- step: {"check":"apiExists:Invoices"} -->
 
-A Scheduler starts the Flow again and again, with a fixed time between two runs.
+You add the first Flow to the Integration. It is an API, so other systems can send invoices to it.
 
-1. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
-2. In **Component**, choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
-3. In **Name**, type `weather`. <!-- show: [formcontrolname="uri"] -->
-4. Under **Options**, choose **Delay**. <!-- show: .option-row -->
-5. In **Delay**, type `30000`.
+1. Click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+2. Click **Add a Flow** in the middle of the canvas. <!-- show: [data-cy="canvas-add-first"] @ integration:Invoice -->
+3. In **Name**, type `Invoices`. <!-- show: #add-flow-name -->
+4. Under **Role**, leave **Source**.
+5. Under **Flow type**, choose **API**. <!-- show: [data-cy="add-flow-type-api"] -->
+6. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
 
-The Source is now a Scheduler with a delay of 30000.
+The card _Invoices_ is on the canvas. It is a **Source** Flow of the type **API**, and it serves `POST /invoices`.
 
-![Configure the Scheduler](01-scheduler-source.png)
+> **What is a Source Flow?** Every Flow has a role in its Integration:
+>
+> - A **Source** Flow takes messages in from outside, here from the callers of an API.
+> - An **Action** Flow receives from another Flow and sends to the next one.
+> - A **Sink** Flow delivers the message to its final destination.
 
-> **Why 30000?** The delay is in milliseconds. 30000 milliseconds is 30 seconds. So the Flow runs every 30 seconds.
+> **What did the Gateway create?** The API _Invoices_ with the base path `/invoices`, and one Operation, `POST /`. The card on the canvas is the Handler Flow of that Operation: the Flow that answers each request.
 
-## Step 3: Call the REST API
+## Step 3: Call the API
 
-You add a Step between the Source and the Sink. This Step calls the weather API.
+<!-- step: {"check":"flowCompleted:Invoices"} -->
 
-1. Click the **+** on the line between the Source and the Sink. <!-- show: [aria-label="Insert a Step here"] -->
-2. In the search box, type `http`.
-3. Choose **HTTP**.
-4. In **Http Uri**, type this address: <!-- show: [formcontrolname="uri"] -->
+You send an invoice to the API from its Test panel.
 
+1. Click the card _Invoices_. <!-- show: [aria-label="Flow Invoices"] @ integration:Invoice -->
+2. In the panel on the right, click **⋮** (_More actions_). <!-- show: aside[aria-label="Flow Invoices"] [aria-label="More actions"] @ integration:Invoice -->
+3. Choose **Open API Designer**.
+4. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Invoices -->
+5. In **Body**, type this invoice: <!-- show: #try-body @ api:Invoices:test -->
+
+   ```xml
+   <Invoice number="INV-1001">
+     <Date>2026-12-15</Date>
+     <Customer>
+       <Name>Acme Corp</Name>
+     </Customer>
+     <Total>250.00</Total>
+   </Invoice>
    ```
-   https://api.open-meteo.com/v1/forecast?latitude=52.37&longitude=4.89&current=temperature_2m,wind_speed_10m
-   ```
 
-The new Step is on the canvas, between the Source and the Sink.
+6. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Invoices:test -->
 
-![Configure the HTTPS Action](02-https-action.png)
+**Send** starts the Handler Flow first. The answer has status `200` and holds the invoice that you sent.
 
-> **What does this address ask for?** The current temperature and wind speed in the centre of Amsterdam.
-
-## Step 4: Give the saved file a fixed name
-
-You tell the Sink which file name to use.
-
-1. Click the **Sink** on the canvas. <!-- show: .flow-step-sink -->
-2. Under **Options**, choose **File Name**. <!-- show: .option-row -->
-3. In **File Name**, type `weather.json`.
-
-The Sink now saves every answer in the file `weather.json`.
-
-![Configure the Sink](03-sink-file-name.png)
-
-> **Why a fixed name?** Without it, the Sink saves each answer as a new file with a generated name.
-
-## Step 5: Run the Flow and read the weather
-
-<!-- step: {"check":"flowCompleted:Weather"} -->
-
-You run the Flow. Then you look at the file that it writes.
-
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:Weather:test -->
-3. Open the file `weather.json` in the folder `@{messages}/out`.
-
-The Flow starts, and **Run** sends one test message through it. The Steps on the canvas count their messages. Every 30 seconds the numbers go up. The file holds the current weather, for example:
-
-```json
-{
-  "current": {
-    "time": "2026-10-15T13:00",
-    "temperature_2m": 18.5,
-    "wind_speed_10m": 18.7
-  }
-}
-```
-
-![The Flow is running](04-flow-running.png)
+> **Why does it answer with the invoice?** The Handler Flow doesn't do anything with the invoice yet. It answers with the message as it came in. In Tutorial 4 you add a Flow that maps it to JSON.
 
 ## Summary
 
-**Done!** You built a Flow that calls a REST API on a timer and saves the answer.
+**Done!** You created an Integration and gave it an API as its Source Flow.
 
-| Step   | Component     | What it does                                                            |
-| ------ | ------------- | ----------------------------------------------------------------------- |
-| Source | **Scheduler** | Starts the Flow every 30 seconds (**Delay** `30000`).                   |
-| Action | **HTTPS**     | Calls the REST API with a GET. The answer becomes the message.          |
-| Sink   | **File**      | Saves the answer as `weather.json` (**File Name**) in the `out` folder. |
+| What                   | Where                                      | What it does                                                             |
+| ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
+| Integration _Invoice_  | **Integrations → New Integration**         | Holds the Flows of one business process, on its canvas.                  |
+| Source Flow _Invoices_ | **Add a Flow** on the canvas, type **API** | Takes invoices in through `POST /invoices`.                              |
+| API _Invoices_         | **Open API Designer** in the Flow's panel  | The API that the Gateway made for the Flow. Test it on its **Test** tab. |
 
-**Clean up:**
+**Clean up:** Keep the Integration _Invoice_. Tutorial 4 builds on it. Stop _Invoices_:
 
-1. Click **■** (Stop) in the **Test** panel of _Weather_. <!-- show: [data-tour="flow-status-controls"] @ flow:Weather:test -->
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+2. Click the card _Invoices_. <!-- show: [aria-label="Flow Invoices"] @ integration:Invoice -->
+3. Click **■** (Stop) at the top of the panel on the right. <!-- show: aside[aria-label="Flow Invoices"] [data-cy="panel-controls"] @ integration:Invoice -->
 
-If you do not stop the Flow, it keeps calling the API every 30 seconds.
+A running Flow keeps the design it had when it started. Tutorial 4 joins _Invoices_ to a new Flow, and Tutorial 5 starts it again with that design.
 
-**Next:** [Tutorial 4: Creating a REST API](https://github.com/assimbly/gateway/wiki/tutorial6-creating-a-rest-api)
+**Next:** [Tutorial 4: Map the invoice](https://github.com/assimbly/gateway/wiki/tutorial6-map-the-invoice)

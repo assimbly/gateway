@@ -29,78 +29,64 @@
   },
   {
     "id": "tutorial3",
-    "wiki": "tutorial6-calling-a-rest-api",
-    "title": "Tutorial 3: Calling a REST API",
+    "wiki": "tutorial6-your-first-integration",
+    "title": "Tutorial 3: Your first Integration",
     "minutes": 10,
-    "track": "Connect systems",
-    "fixtures": {
-      "TestFlow": "TestFlow.xml"
-    }
+    "track": "Integrate systems",
+    "fixtures": {}
   },
   {
     "id": "tutorial4",
-    "wiki": "tutorial6-creating-a-rest-api",
-    "title": "Tutorial 4: Creating a REST API",
+    "wiki": "tutorial6-map-the-invoice",
+    "title": "Tutorial 4: Map the invoice",
     "minutes": 10,
-    "track": "Connect systems",
+    "track": "Integrate systems",
     "fixtures": {}
   },
   {
     "id": "tutorial5",
-    "wiki": "tutorial6-mapping-data",
-    "title": "Tutorial 5: Mapping data",
-    "minutes": 10,
-    "track": "Connect systems",
-    "fixtures": {
-      "TestFlow": "TestFlow.xml"
-    }
-  },
-  {
-    "id": "tutorial6",
-    "wiki": "tutorial6-create-a-new-broker",
-    "title": "Tutorial 6: Manage the broker",
-    "minutes": 10,
-    "track": "Messaging",
+    "wiki": "tutorial6-deliver-through-a-queue",
+    "title": "Tutorial 5: Deliver the invoice through a queue",
+    "minutes": 15,
+    "track": "Integrate systems",
     "fixtures": {}
   },
   {
-    "id": "tutorial7",
-    "wiki": "tutorial6-message-queueing",
-    "title": "Tutorial 7: Message Queueing",
-    "minutes": 15,
-    "track": "Messaging",
-    "fixtures": {
-      "TestFlow": "TestFlow.xml"
-    }
-  },
-  {
     "id": "advanced1",
-    "wiki": "tutorial6-simple-route",
-    "title": "Advanced tutorial 1: Create a simple route",
+    "wiki": "tutorial6-create-a-new-broker",
+    "title": "Advanced tutorial 1: Manage the broker",
     "minutes": 10,
     "track": "Advanced",
     "fixtures": {}
   },
   {
     "id": "advanced2",
-    "wiki": "tutorial6-routes-with-split",
-    "title": "Advanced tutorial 2: A route with queues and a split",
-    "minutes": 15,
-    "track": "Advanced",
-    "fixtures": {}
-  },
-  {
-    "id": "advanced3",
-    "wiki": "tutorial6-running-scripts",
-    "title": "Advanced tutorial 3: Running scripts",
+    "wiki": "tutorial6-simple-route",
+    "title": "Advanced tutorial 2: Create a simple route",
     "minutes": 10,
     "track": "Advanced",
     "fixtures": {}
   },
   {
+    "id": "advanced3",
+    "wiki": "tutorial6-routes-with-split",
+    "title": "Advanced tutorial 3: A route with queues and a split",
+    "minutes": 15,
+    "track": "Advanced",
+    "fixtures": {}
+  },
+  {
     "id": "advanced4",
+    "wiki": "tutorial6-running-scripts",
+    "title": "Advanced tutorial 4: Running scripts",
+    "minutes": 10,
+    "track": "Advanced",
+    "fixtures": {}
+  },
+  {
+    "id": "advanced5",
     "wiki": "tutorial6-using-the-api",
-    "title": "Advanced tutorial 4: Using the API",
+    "title": "Advanced tutorial 5: Using the API",
     "minutes": 5,
     "track": "Advanced",
     "fixtures": {}

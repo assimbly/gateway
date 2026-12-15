@@ -64,7 +64,7 @@
       @for (integration of filteredIntegrations; track integration.id) {
         @let tile = tiles().get(integration.id!);
         @let progress = running().get(integration.id!);
-        <li class="integration-tile" data-cy="integration-tile">
+        <li class="integration-tile" data-cy="integration-tile" [attr.data-integration-name]="integration.name">
           <div class="integration-tile__header">
             <h2 class="integration-tile__name">
               <a [routerLink]="['/integrations', integration.id]" data-cy="integration-open">{{ integration.name }}</a>
