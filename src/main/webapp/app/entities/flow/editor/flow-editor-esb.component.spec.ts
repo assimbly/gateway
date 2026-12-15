@@ -2,6 +2,7 @@ import { FormArray, FormControl, FormGroup } from '@angular/forms';
 import { DefaultUrlSerializer, UrlTree } from '@angular/router';
 import { Subject, of } from 'rxjs';
 
+import { pathRule } from 'app/shared/camel/endpoint';
 import { Flow } from 'app/shared/model/flow.model';
 import { IStep, Step, StepType } from 'app/shared/model/step.model';
 
@@ -1229,6 +1230,7 @@ describe('Flow editor Integration of a new Flow', () => {
     const { component, params, create } = editor();
     params.next({ mode: 'edit', editor: 'flow', integration: '4' });
     Object.assign(component, {
+      schemas: { pathRule: () => undefined },
       designer: { current: { steps: [{ key: 'step-0', kind: 'SOURCE' }], links: [] } },
       stepKeys: ['step-0'],
       steps: [new Step(undefined, StepType.SOURCE)],
@@ -1237,6 +1239,37 @@ describe('Flow editor Integration of a new Flow', () => {
     (component as any).saveDesigner();
 
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 4 }));
+  });
+
+  it.each([
+    ['', false],
+    ['in', true],
+  ])('switches auto-start off when it saves a Flow with an empty required path: "%s"', (uri, autoStart) => {
+    const { component, params, create } = editor();
+    params.next({ mode: 'edit', editor: 'flow' });
+    const fileRule = pathRule('file:directoryName', [
+      { name: 'directoryName', kind: 'path', displayName: 'Directory Name', required: true },
+    ]);
+    Object.assign(component, {
+      schemas: { pathRule: () => fileRule },
+      designer: {
+        current: {
+          steps: [
+            { key: 'step-0', kind: 'SOURCE', componentType: 'file', uri },
+            { key: 'step-1', kind: 'SINK', componentType: 'file', uri: 'out' },
+          ],
+          links: [{ from: 'step-0', to: 'step-1', transport: 'sync' }],
+        },
+      },
+      stepKeys: ['step-0', 'step-1'],
+      steps: [new Step(undefined, StepType.SOURCE), new Step(undefined, StepType.SINK)],
+      syncedGraph: () => component['designer']!.current,
+    });
+    component.flow.autoStart = true;
+
+    (component as any).saveDesigner();
+
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ autoStart }));
   });
 
   it.each([

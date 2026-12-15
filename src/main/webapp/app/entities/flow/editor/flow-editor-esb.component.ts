@@ -3116,7 +3116,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     });
 
     // A Draft can't run, so it is never started automatically; the setting can be switched on again once it is complete.
-    if (isDraft(graph)) {
+    if (isDraft(graph, this.schemas.pathRule)) {
       this.flow.autoStart = false;
     }
 

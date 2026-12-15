@@ -1,5 +1,5 @@
 import { IApiHandler } from 'app/entities/api/api.model';
-import { FlowGraph, isDraft, loadFlowGraph, opensOnCanvas, stepsToSave } from 'app/entities/flow/designer/flow-graph';
+import { FlowGraph, PathRules, isDraft, loadFlowGraph, opensOnCanvas, stepsToSave } from 'app/entities/flow/designer/flow-graph';
 import { FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { ISystemPlacement, LineDirection } from 'app/shared/model/integration.model';
 import { IStep, StepType } from 'app/shared/model/step.model';
@@ -38,21 +38,26 @@ export interface ChangedFlow {
 /**
  * What Save sends for the Flows the canvas changed (story 30): each Flow of `edited` that is not the same object as
  * the Flow with its id in `saved`, as the edits of integration-edit.ts return them. Steps the edits added have a
- * temporary negative id, which is left out so the server creates them.
+ * temporary negative id, which is left out so the server creates them. `pathRules` tell a Draft as the canvas does.
  */
-export function changedFlowsToSave(saved: IFlow[], edited: IFlow[], handlers: Record<number, IApiHandler>): ChangedFlow[] {
+export function changedFlowsToSave(
+  saved: IFlow[],
+  edited: IFlow[],
+  handlers: Record<number, IApiHandler>,
+  pathRules: PathRules,
+): ChangedFlow[] {
   return edited
     .map(flow => ({ flow, before: saved.find(other => other.id === flow.id) }))
     .filter(({ flow, before }) => flow !== before)
-    .map(({ flow, before }) => changedFlow(flow, before, loadFlowGraph(flow, handlers[flow.id!])));
+    .map(({ flow, before }) => changedFlow(flow, before, loadFlowGraph(flow, handlers[flow.id!]), pathRules));
 }
 
-function changedFlow(flow: IFlow, before: IFlow | undefined, graph: FlowGraph): ChangedFlow {
+function changedFlow(flow: IFlow, before: IFlow | undefined, graph: FlowGraph, pathRules: PathRules): ChangedFlow {
   const kept = new Set((flow.steps ?? []).map(step => step.id));
   return {
     id: flow.id!,
     // As the Integration canvas marks a Draft.
-    draft: opensOnCanvas(flow.editorType) && isDraft(graph),
+    draft: opensOnCanvas(flow.editorType) && isDraft(graph, pathRules),
     steps: stepsToSave(graph, flow.id!).map(({ key, step }) => ({ key, step: isTemporary(step.id) ? { ...step, id: undefined } : step })),
     deletedStepIds: (before?.steps ?? [])
       .filter(step => step.stepType !== StepType.ERROR && !isTemporary(step.id) && !kept.has(step.id))

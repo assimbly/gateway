@@ -9,6 +9,7 @@ import { saveAs } from 'app/shared/util/save-as';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { IFlow } from 'app/shared/model/flow.model';
+import { IStep } from 'app/shared/model/step.model';
 
 import { FluxygenExportDialogComponent, fluxygenExportProblem } from './fluxygen-export-dialog.component';
 import { attachmentName } from './flow.service';
@@ -96,6 +97,21 @@ describe('Export for Fluxygen dialog', () => {
     expect(labels.map(label => !!label.querySelector('.fluxygen-export__draft'))).toEqual([true, false, false]);
     expect(FLOWS.every(flow => flowCheckbox(flow.id!).checked)).toBe(true);
     expect(element<HTMLInputElement>('#fluxygen-export-all').checked).toBe(true);
+  });
+
+  it('marks a Flow with an empty required path as a Draft', () => {
+    const steps = ['SOURCE', 'SINK'].map((stepType, id) => ({ id, stepType, componentType: 'file', uri: id ? '' : 'in' })) as IStep[];
+    const directoryName = { kind: 'path', displayName: 'Directory Name', required: true };
+
+    fixture.componentInstance.load();
+    http
+      .expectOne(request => request.url === 'api/flows/byintegrationid/7')
+      .flush([{ id: 9, name: 'Archive', editorType: 'visual', steps }]);
+    http
+      .expectOne(request => request.url.endsWith('/flow/schema/file'))
+      .flush({ component: { syntax: 'file:directoryName' }, properties: { directoryName } });
+
+    expect(fixture.componentInstance.flows().map(flow => flow.draft)).toEqual([true]);
   });
 
   it("says what is and isn't included, the groupless group and that Fluxygen asks for the passphrase", () => {

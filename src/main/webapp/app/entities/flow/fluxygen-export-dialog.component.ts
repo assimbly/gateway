@@ -1,12 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { map, switchMap } from 'rxjs';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 
 import { IFlow } from 'app/shared/model/flow.model';
-import { isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
+import { ComponentSchemas } from './component-schemas.service';
+import { PathRules, isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
 import { flowTypeLabel } from './flow-status';
 import { FlowService } from './flow.service';
 
@@ -36,12 +38,12 @@ export function fluxygenExportProblem(selected: number, passphrase: string, conf
 }
 
 /** A Flow as the checklist shows it. A Draft is a Visual Flow whose design isn't finished. */
-export function exportFlowOf(flow: IFlow): ExportFlow {
+export function exportFlowOf(flow: IFlow, pathRules: PathRules): ExportFlow {
   return {
     id: flow.id!,
     name: flow.name ?? `Flow ${flow.id}`,
     type: flowTypeLabel(flow.editorType),
-    draft: opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow)),
+    draft: opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow), pathRules),
   };
 }
 
@@ -74,6 +76,7 @@ export class FluxygenExportDialogComponent {
 
   readonly activeModal = inject(NgbActiveModal);
   private readonly flowService = inject(FlowService);
+  private readonly schemas = inject(ComponentSchemas);
 
   /** Opens the dialog for the Flows of the Integration. */
   static open(modalService: NgbModal, integrationId: number): void {
@@ -92,9 +95,12 @@ export class FluxygenExportDialogComponent {
     this.loading.set(true);
     this.failed.set(null);
     // The Flows list shows a page; the export offers every Flow.
-    this.flowService.getFlowByIntegrationId(integrationId, { page: 0, size: 2000, sort: ['name,asc'] }).subscribe({
-      next: response => {
-        const flows = (response.body ?? []).filter(flow => flow.id != null).map(exportFlowOf);
+    const read = this.flowService.getFlowByIntegrationId(integrationId, { page: 0, size: 2000, sort: ['name,asc'] }).pipe(
+      map(response => (response.body ?? []).filter(flow => flow.id != null)),
+      switchMap(flows => this.schemas.loadFor(flows).pipe(map(() => flows.map(flow => exportFlowOf(flow, this.schemas.pathRule))))),
+    );
+    read.subscribe({
+      next: flows => {
         this.flows.set(flows);
         this.selected.set(new Set(flows.map(flow => flow.id)));
         this.loading.set(false);

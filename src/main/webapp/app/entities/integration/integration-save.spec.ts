@@ -1,4 +1,6 @@
 import { IApiHandler } from 'app/entities/api/api.model';
+import { PathRules } from 'app/entities/flow/designer/flow-graph';
+import { pathRule } from 'app/shared/camel/endpoint';
 import { IFlow } from 'app/shared/model/flow.model';
 import { ISystemPlacement } from 'app/shared/model/integration.model';
 import { ILink } from 'app/shared/model/link.model';
@@ -39,7 +41,8 @@ function done(result: ChannelEditResult): IFlow[] {
 }
 
 const handlers: Record<number, IApiHandler> = {};
-const toSave = (saved: IFlow[], edited: IFlow[]): ChangedFlow[] => changedFlowsToSave(saved, edited, handlers);
+const toSave = (saved: IFlow[], edited: IFlow[], pathRules: PathRules = () => undefined): ChangedFlow[] =>
+  changedFlowsToSave(saved, edited, handlers, pathRules);
 const keyOf = (changed: ChangedFlow, id: number): string => changed.steps.find(s => s.step.id === id)!.key;
 const newSteps = (changed: ChangedFlow) => changed.steps.filter(s => s.step.id === undefined);
 
@@ -54,6 +57,17 @@ describe('What Save sends', () => {
 
     expect(toSave(saved, saved)).toEqual([]);
     expect(toSave(saved, done(drawChannel(saved, handlers, { from: 3, wayOutId: 30, to: 2 }))).map(c => c.id)).toEqual([3]);
+  });
+
+  it('saves a Flow with an empty required path as a Draft, so its auto-start goes off', () => {
+    const fileRule = pathRule('file:directoryName', [
+      { name: 'directoryName', kind: 'path', displayName: 'Directory Name', required: true },
+    ]);
+    const rules: PathRules = component => (component === 'file' ? fileRule : undefined);
+    const edited = [flow(1, 'Order intake', chain(1, [timer(10), fileSink(11, '')]))];
+
+    expect(toSave([intake], edited, rules).map(({ draft }) => draft)).toEqual([true]);
+    expect(toSave([intake], [{ ...intake }], rules).map(({ draft }) => draft)).toEqual([false]);
   });
 
   it('after a draw from an Open end: the new Sink without an id and the Link to it by key', () => {

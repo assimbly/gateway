@@ -178,6 +178,7 @@ describe('Integrations → canvas', () => {
       handlers?: Record<number, IApiHandler>;
       view?: string;
       stats?: (id: number) => Observable<IFlowStats | null>;
+      schema?: (component: string) => Observable<unknown>;
     } = {},
   ): ComponentFixture<IntegrationCanvasComponent> {
     find = jest.fn(() => (options.integration ?? of(integrations[0])).pipe(map(body => new HttpResponse({ body }))));
@@ -219,7 +220,16 @@ describe('Integrations → canvas', () => {
         },
         {
           provide: FlowService,
-          useValue: { query: flowQuery, getFlowStatus, getFlowStats, find: flowFind, update: flowUpdate, ...actions },
+          useValue: {
+            query: flowQuery,
+            getFlowStatus,
+            getFlowStats,
+            find: flowFind,
+            update: flowUpdate,
+            getComponentOptions: (component: string) =>
+              (options.schema?.(component) ?? of({})).pipe(map(body => new HttpResponse({ body }))),
+            ...actions,
+          },
         },
         { provide: ApiService, useValue: { handlers: apiHandlers } },
         { provide: ConnectionService, useValue: { getAllConnections: () => of(new HttpResponse({ body: options.connections ?? [] })) } },
@@ -294,6 +304,25 @@ describe('Integrations → canvas', () => {
     ]);
     expect(intake.querySelector('.table-fx-state__dot')!.getAttribute('data-tone')).toBe('started');
     expect([shown(store, 'node-status'), shown(store, 'node-draft')]).toEqual(['Stopped', 'Draft']);
+  });
+
+  it('marks a Flow with an empty required path as a Draft once the rules of its Component are read, and saves it as one', () => {
+    const directoryName = { kind: 'path', displayName: 'Directory Name', required: true };
+    const fileSchema = new Subject<unknown>();
+    const fixture = open([flow(1, 'Order intake', chain(1, [timer(10), { ...fileSink(11), uri: '' }]))], {
+      schema: component => (component === 'file' ? fileSchema : of({})),
+    });
+    const isDraftShown = (): boolean => shown(nodeNamed(fixture, 'Order intake'), 'node-draft') === 'Draft';
+    expect(isDraftShown()).toBe(false);
+
+    fileSchema.next({ component: { syntax: 'file:directoryName' }, properties: { directoryName } });
+    fileSchema.complete();
+    fixture.detectChanges();
+    expect(isDraftShown()).toBe(true);
+
+    (fixture.componentInstance as any).flows.update((flows: IFlow[]) => flows.map(changed => ({ ...changed })));
+    fixture.componentInstance.save();
+    expect(saveCanvas.mock.calls[0][2].map((changed: ChangedFlow) => changed.draft)).toEqual([true]);
   });
 
   it('shows no Flow status until it has arrived', () => {

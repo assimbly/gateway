@@ -13,9 +13,11 @@ import {
   ViewChild,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -71,6 +73,7 @@ import {
   runtimeStatusOf,
   sourceStepOf,
 } from 'app/entities/flow/flow-status';
+import { ComponentSchemas } from 'app/entities/flow/component-schemas.service';
 import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
 import { FlowStatsSections } from 'app/entities/flow/flow-stats-sections.component';
 import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
@@ -119,6 +122,7 @@ import {
   systemToPlace,
   topicsInUse,
 } from './integration-edit';
+import { xmlByRoute } from './integration-route';
 import { chooseBroker } from './broker-choice-dialog.component';
 import { askTopicName } from './topic-name-dialog.component';
 import {
@@ -220,6 +224,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly apiService = inject(ApiService);
   private readonly connectionService = inject(ConnectionService);
   private readonly routeService = inject(RouteService);
+  private readonly schemas = inject(ComponentSchemas);
   private readonly mapperService = inject(MapperService);
   private readonly stepService = inject(StepService);
   private readonly router = inject(Router);
@@ -353,14 +358,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const id = this.shownId();
     return id === undefined ? undefined : loadIntegrationGraph(id, this.shownFlows(), this.handlers(), this.placements(), this.routes());
   });
-  private readonly drafts = computed(
-    () =>
-      new Set(
-        (this.graph()?.nodes ?? [])
-          .filter(node => opensOnCanvas(node.flow.editorType) && isDraft(loadFlowGraph(node.flow, node.handler)))
-          .map(node => node.flow.id!),
-      ),
-  );
+  /** Goes up when path rules were read: they aren't a signal, and whether a Flow is a Draft depends on them. */
+  private readonly pathRulesRead = signal(0);
+  private readonly drafts = computed(() => {
+    this.pathRulesRead();
+    return new Set(
+      (this.graph()?.nodes ?? [])
+        .filter(node => opensOnCanvas(node.flow.editorType) && isDraft(loadFlowGraph(node.flow, node.handler), this.schemas.pathRule))
+        .map(node => node.flow.id!),
+    );
+  });
   private readonly layout = computed(() => {
     const graph = this.graph();
     return graph ? layoutIntegrationGraph(graph) : new Map<number, NodePosition>();
@@ -496,6 +503,14 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly left = new Subject<void>();
   private fitted = false;
 
+  constructor() {
+    // An edit can bring in a new Component, so the rules are asked for with each picture; those read already cost nothing.
+    effect(() => {
+      const flows = (this.graph()?.nodes ?? []).map(node => node.flow);
+      untracked(() => this.schemas.loadFor(flows).subscribe(() => this.pathRulesRead.update(count => count + 1)));
+    });
+  }
+
   ngOnInit(): void {
     this.load();
     // Like the Flows list: not while the browser tab is hidden, as each Flow is a request.
@@ -622,9 +637,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }).pipe(
       map(({ integration, integrations, flows, handlers, connections, systems, allSystems, routes }) => {
         this.brokers.set(brokersOf(connections));
-        this.routes.set(
-          new Map(routes.flatMap(route => (route.id != null && route.content ? [[route.id, String(route.content)] as const] : []))),
-        );
+        this.routes.set(xmlByRoute(routes));
         this.savedPlacements.set(systems);
         this.placements.set(systems);
         this.allSystems.set(new Map(allSystems.map(system => [system.id!, system])));
@@ -1983,7 +1996,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const graph = this.graph()!;
     const shown = this.positions();
     const flows = graph.nodes.filter(node => !node.foreign).map(({ flow }) => ({ id: flow.id!, ...shown.get(flow.id!)! }));
-    const changedFlows = changedFlowsToSave(this.savedFlows(), this.flows(), this.handlers());
+    const changedFlows = changedFlowsToSave(this.savedFlows(), this.flows(), this.handlers(), this.schemas.pathRule);
     const systems = systemsToSave(this.savedPlacements(), this.placements(), this.systemPositions());
     const roles = rolesToSave(this.savedFlows(), this.chosenRoles());
     const deletedFlows = this.deletedFlowIds();

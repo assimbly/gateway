@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { Observable, catchError, forkJoin, map, of } from 'rxjs';
+import { Observable, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 
+import { ComponentSchemas } from 'app/entities/flow/component-schemas.service';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { RuntimeStatus, runtimeStatusOf } from 'app/entities/flow/flow-status';
 import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
@@ -19,6 +20,7 @@ export interface HandlerFlowState {
 @Injectable({ providedIn: 'root' })
 export class HandlerFlowsService {
   private readonly flowService = inject(FlowService);
+  private readonly schemas = inject(ComponentSchemas);
 
   /** The state of each Operation's Handler Flow, by Flow id. */
   states(api: IApi): Observable<Map<number, HandlerFlowState>> {
@@ -38,14 +40,16 @@ export class HandlerFlowsService {
       catchError(() => of<RuntimeStatus>('inactive')),
     );
     const draft$ = this.flowService.find(flowId).pipe(
-      map(response => {
+      switchMap(response => {
         const flow = response.body!;
         const handler = {
           method: operation.method,
           fullPath: operation.fullPath ?? operation.path,
           declaredStatuses: operation.declaredResponses.map(r => r.status),
         };
-        return opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow, handler));
+        return this.schemas
+          .loadFor([flow])
+          .pipe(map(() => opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow, handler), this.schemas.pathRule)));
       }),
       catchError(() => of(false)),
     );

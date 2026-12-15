@@ -1,4 +1,5 @@
 import { IFlow } from 'app/shared/model/flow.model';
+import { IRoute } from 'app/shared/model/route.model';
 import { StepType } from 'app/shared/model/step.model';
 import type { ChannelKind } from './integration-graph';
 
@@ -30,6 +31,11 @@ export interface RouteRead {
 const SENDING = ['to', 'toD', 'wireTap'];
 const TOPIC = 'topic:';
 const QUEUE = 'queue:';
+
+/** The XML of each Route by id, as `GET /api/routes` returns them. */
+export function xmlByRoute(routes: IRoute[]): Map<number, string> {
+  return new Map(routes.flatMap(route => (route.id != null && route.content ? [[route.id, String(route.content)] as const] : [])));
+}
 
 /**
  * Reads where a Camel route Flow receives from and sends to; `routes` holds the XML of each Route by id. A route

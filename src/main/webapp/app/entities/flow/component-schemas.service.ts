@@ -3,7 +3,9 @@ import { Observable, catchError, forkJoin, map, of, shareReplay } from 'rxjs';
 
 import { Components } from 'app/shared/camel/component-type';
 import { OptionSchema, PathRule, pathRule } from 'app/shared/camel/endpoint';
+import { IFlow } from 'app/shared/model/flow.model';
 
+import { loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
 import { FlowService } from './flow.service';
 
 interface ComponentSchema {
@@ -30,6 +32,12 @@ export class ComponentSchemas {
     const wanted = [...new Set(componentTypes.filter((type): type is string => !!type).map(type => type.toLowerCase()))];
     const loads = wanted.filter(type => !this.rules.has(type)).map(type => this.loadOne(type));
     return loads.length ? forkJoin(loads).pipe(map((): void => undefined)) : of(undefined);
+  }
+
+  /** Reads what `isDraft` needs of these Flows, each Component once. Script and Route Flows are never Drafts. */
+  loadFor(flows: IFlow[]): Observable<void> {
+    const designed = flows.filter(flow => opensOnCanvas(flow.editorType));
+    return this.load(designed.flatMap(flow => loadFlowGraph(flow).steps.map(step => step.componentType)));
   }
 
   private loadOne(componentType: string): Observable<void> {
