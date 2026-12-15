@@ -51,13 +51,17 @@ public class ImportXMLFlows {
     @Autowired
     private ExternalSystemService externalSystemService;
 
+    @Autowired
+    private ImportXMLChannels importXMLChannels;
+
     @Autowired(required = false)
     private DataMappingRepository dataMappingRepository;
 
     private Set<Step> steps;
 
     /**
-     * Imports every Flow of the Integration in the file, each with its position on the Integration's canvas.
+     * Imports every Flow of the Integration in the file, each with its position on the Integration's canvas and its
+     * Channels to the others.
      *
      * @return the saved Flows by their id in the file, which is not their id in the database
      */
@@ -68,12 +72,13 @@ public class ImportXMLFlows {
 
         Map<String, Flow> flows = new HashMap<>();
         for (String flowId : flowIds) {
-            Flow flow = setFlowFromXML(doc, integrationId, flowId);
+            Flow flow = flowFromXML(doc, integrationId, flowId);
             if (flow != null) {
                 setPositionFromXML(doc, flowId, flow);
                 flows.put(flowId, flow);
             }
         }
+        importXMLChannels.setTargets(flows);
 
         log.info("Importing flows finished");
         return flows;
@@ -146,6 +151,15 @@ public class ImportXMLFlows {
 
     /** Imports the Flow with this DIL id; returns the saved Flow, or null when the Flow or the Integration isn't found. */
     public Flow setFlowFromXML(Document doc, Long integrationId, String flowId) throws Exception {
+        Flow flow = flowFromXML(doc, integrationId, flowId);
+        if (flow != null) {
+            // A Camel route receives under its own Flow's id
+            importXMLChannels.setTargets(Map.of(flowId, flow));
+        }
+        return flow;
+    }
+
+    private Flow flowFromXML(Document doc, Long integrationId, String flowId) throws Exception {
         log.info("Importing flow: {}", flowId);
 
         XPath xPath = XPathFactory.newInstance().newXPath();

@@ -205,7 +205,7 @@ Each changeset is shown for approval before it goes in, with its slice.
 ### DIL export and import
 
 - **Description** is written as the integration's `notes`, **a Flow's position** as `coordinates` on the flow, and **Systems** in the integration's `properties`. The runtime's `dil.xsd` already allows all three at those levels.
-- **Channels are not exported as such.** They are the Flows' Steps, which are exported as today.
+- **Channels are not exported as such.** They are the Flows' Steps, which are exported as today. A Step or Camel route names the receiving Flow by its id, which can be another one after an import, so the import changes it for every Flow in the file. A Flow of another Integration is not in the file and keeps the id the file has.
 - **A Flow's role** is written as the flow's `type`, its **editor type** under the flow's `options`. An old export, whose `type` is the editor type, still imports.
 - **A System's website** is written as an optional `url` after its `description`. Import treats it as the description: a System that already exists keeps its own, and a url that is not an http or https one is skipped with a warning while the System is still imported. A new System whose name or description is too long is skipped with a warning.
 - **Gateway settings** in the file are used only when the Gateway has no other Integration. Otherwise the Gateway keeps its own, so an import never gives one Integration other settings than the rest.
