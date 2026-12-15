@@ -1,5 +1,8 @@
 package org.assimbly.gateway.service.impl;
 
+import static org.assimbly.gateway.service.CanvasChecks.checkCoordinates;
+import static org.assimbly.gateway.service.CanvasChecks.orEmpty;
+
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashMap;
@@ -106,8 +109,6 @@ public class IntegrationServiceImpl implements IntegrationService {
 
     private static final String NEW_FLOW = "The new Flow";
 
-    private static final int MAX_DESCRIPTION = 2000;
-
     public IntegrationServiceImpl(
         IntegrationRepository integrationRepository,
         IntegrationMapper integrationMapper,
@@ -159,9 +160,7 @@ public class IntegrationServiceImpl implements IntegrationService {
         log.debug("Request to save Integration : {}", integrationDTO);
 
         String description = integrationDTO.getDescription();
-        if (description != null && description.length() > MAX_DESCRIPTION) {
-            throw new ApiRuleException("An Integration's description has at most " + MAX_DESCRIPTION + " characters.");
-        }
+        IntegrationService.checkDescription(description);
         Long id = integrationDTO.getId();
         Integration integration = id == null ? newIntegration(integrationDTO) : existingIntegration(id);
         integration.setName(integrationDTO.getName());
@@ -250,6 +249,13 @@ public class IntegrationServiceImpl implements IntegrationService {
                     flows +
                     (flows == 1 ? " Flow" : " Flows") +
                     ". Move them to another Integration or delete them first."
+            );
+        }
+        // An API without Operations has no Flow. It can't be moved to another Integration, so that isn't suggested.
+        long apis = apiRepository.countByIntegrationId(id);
+        if (apis > 0) {
+            throw new ApiRuleException(
+                "This Integration still has " + apis + (apis == 1 ? " API. Delete it first." : " APIs. Delete them first.")
             );
         }
         externalSystemService.deletePlacements(id);
@@ -429,6 +435,7 @@ public class IntegrationServiceImpl implements IntegrationService {
         if ((newApi.x() == null) != (newApi.y() == null)) {
             throw new ApiRuleException("The new API needs both an x and a y, or neither.");
         }
+        checkCoordinates("The new API", newApi.x(), newApi.y());
         // Its Handler Flow takes the API's name, which a DIL import finds the Flow by
         if (newApi.name() != null && flowRepository.findFirstByNameOrderByIdAsc(newApi.name().strip()).isPresent()) {
             throw new ApiRuleException("There already is a Flow named \"" + newApi.name().strip() + "\". Choose another name.");
@@ -457,8 +464,9 @@ public class IntegrationServiceImpl implements IntegrationService {
             throw new ApiRuleException(NEW_FLOW + " needs a name.");
         }
         // A DIL import finds the Flow it replaces by its name
-        if (flowRepository.findFirstByNameOrderByIdAsc(newFlow.name()).isPresent()) {
-            throw new ApiRuleException("There already is a Flow named \"" + newFlow.name() + "\". Choose another name.");
+        String name = newFlow.name().strip();
+        if (flowRepository.findFirstByNameOrderByIdAsc(name).isPresent()) {
+            throw new ApiRuleException("There already is a Flow named \"" + name + "\". Choose another name.");
         }
         if (newFlow.type() != null && !Flow.ROLES.contains(newFlow.type())) {
             throw new ApiRuleException(NEW_FLOW + " needs a role of source, action or sink.");
@@ -471,13 +479,14 @@ public class IntegrationServiceImpl implements IntegrationService {
         if ((newFlow.x() == null) != (newFlow.y() == null)) {
             throw new ApiRuleException(NEW_FLOW + " needs both an x and a y, or neither.");
         }
+        checkCoordinates(NEW_FLOW, newFlow.x(), newFlow.y());
     }
 
     // As the Flow editor starts a new Flow (startNewFlow in flow-editor-esb.component.ts). saveChangedFlow then gives it
     // version 1 and its last-modified date.
     private static Flow newFlow(NewFlowDTO newFlow, Integration integration) {
         Flow flow = new Flow()
-            .name(newFlow.name())
+            .name(newFlow.name().strip())
             .editorType(orElse(newFlow.editorType(), "visual"))
             .type(newFlow.type())
             .notes("")
@@ -501,6 +510,7 @@ public class IntegrationServiceImpl implements IntegrationService {
             if (position.x() == null || position.y() == null) {
                 throw new ApiRuleException("Flow " + position.id() + " needs both an x and a y.");
             }
+            checkCoordinates("Flow " + position.id(), position.x(), position.y());
         }
     }
 
@@ -573,6 +583,8 @@ public class IntegrationServiceImpl implements IntegrationService {
             if (keyed.step() == null || keyed.step().getStepType() == null) {
                 throw new ApiRuleException(flow + " needs a Step type for Step \"" + keyed.key() + "\".");
             }
+            String what = "Step \"" + keyed.key() + "\" of " + flow;
+            checkCoordinates(what, keyed.step().getCoordinateX(), keyed.step().getCoordinateY());
             if (id != null && !stepIds.contains(id)) {
                 throw new ApiRuleException(flow + " has no Step " + id + ".");
             }
@@ -645,9 +657,5 @@ public class IntegrationServiceImpl implements IntegrationService {
             .expression(orElse(link.expression(), null));
         Link in = new Link().name(name).bound("in").transport(link.transport()).step(to);
         linkRepository.saveAll(List.of(out, in));
-    }
-
-    private static <T> List<T> orEmpty(List<T> list) {
-        return list == null ? List.of() : list;
     }
 }

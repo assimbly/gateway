@@ -1,6 +1,7 @@
 package org.assimbly.gateway.config.dil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.StringReader;
 import java.io.StringWriter;
@@ -31,11 +32,13 @@ import org.assimbly.gateway.repository.ExternalSystemRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.service.ExternalSystemService;
+import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.ExternalSystemPlacementDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -83,12 +86,7 @@ class IntegrationCanvasDilIntTest {
 
     @BeforeEach
     void createIntegrationWithFlowsAndSystems() {
-        integration = new Integration();
-        integration.setName("orders");
-        integration.setType(GatewayType.FULL);
-        integration.setStage(EnvironmentType.TEST);
-        integration.setDescription("Orders from the shop to the warehouse");
-        integration = integrationRepository.save(integration);
+        integration = integration("orders");
 
         positioned = flow("receive", 120.5, 80.0);
         unpositioned = flow("deliver", null, null);
@@ -324,6 +322,91 @@ class IntegrationCanvasDilIntTest {
         Flow receive = flowRepository.findById(positioned.getId()).orElseThrow();
         assertThat(receive.getCoordinateX()).isEqualTo(1.0);
         assertThat(receive.getCoordinateY()).isEqualTo(2.0);
+        assertThat(linesByFlowName(placements().getFirst())).containsExactlyInAnyOrder("receive TO_FLOW", "deliver FROM_FLOW");
+    }
+
+    @Test
+    void aFlowImportedIntoAnotherIntegrationLeavesItsPositionAndLinesBehind() throws Exception {
+        String flowDil = dilExport.convertDBToFlowConfiguration(positioned.getId(), "application/xml", false);
+
+        dilImport.importFlow(integration("invoices").getId(), "application/xml", flowDil, false);
+
+        Flow receive = flowRepository.findById(positioned.getId()).orElseThrow();
+        assertThat(receive.getIntegration().getName()).isEqualTo("invoices");
+        assertThat(linesByFlowName(placements().getFirst())).containsExactly("deliver FROM_FLOW");
+        assertThat(receive.getCoordinateX()).isNull();
+        assertThat(receive.getCoordinateY()).isNull();
+    }
+
+    @Test
+    void aBackupImportedIntoAnotherIntegrationTakesItsFlowsWithThePositionsAndLinesOfTheFile() throws Exception {
+        String backup = exportIntegrationAsXml();
+        positioned.setCoordinateX(1.0);
+        unpositioned.setCoordinateX(1.0);
+        unpositioned.setCoordinateY(2.0);
+        Integration orders = integration;
+        integration = integration("invoices");
+
+        dilImport.convertConfigurationToDB(integration.getId(), "application/xml", backup);
+
+        assertThat(importedFlow("receive").getCoordinateX()).isEqualTo(120.5);
+        assertThat(importedFlow("deliver").getCoordinateX()).as("the old canvas's, as the file has none").isNull();
+        assertThat(linesByFlowName(placements().getFirst())).containsExactlyInAnyOrder("receive TO_FLOW", "deliver FROM_FLOW");
+        integration = orders;
+        assertThat(placements()).allSatisfy(placement -> assertThat(placement.lines()).isEmpty());
+    }
+
+    // Without the test's own transaction, so that the import's transaction really commits or rolls back
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void aSystemWithATooLongNameOrDescriptionIsSkippedAndTheRestImported() throws Exception {
+        try {
+            Document dil = exportIntegration();
+            Element systems = (Element) xPath.evaluate("/dil/integrations/integration/properties/systems", dil, XPathConstants.NODE);
+            Element crm = addElement(systems, "system", null);
+            addElement(crm, "name", "CRM");
+            addElement(crm, "description", "x".repeat(2001));
+            addElement(addElement(systems, "system", null), "name", "x".repeat(256));
+            setText(dil, "/dil/integrations/integration/notes", "From the file");
+            externalSystemService.deletePlacements(integration.getId());
+
+            dilImport.convertConfigurationToDB(integration.getId(), "application/xml", toXml(dil));
+
+            assertThat(integrationRepository.findById(integration.getId()).orElseThrow().getDescription()).isEqualTo("From the file");
+            assertThat(placements()).extracting(ExternalSystemPlacementDTO::name).containsExactly("Shop", "Warehouse");
+            assertThat(linesByFlowName(placements().getFirst())).containsExactlyInAnyOrder("receive TO_FLOW", "deliver FROM_FLOW");
+            assertThat(externalSystemRepository.findAll())
+                .extracting(ExternalSystem::getName)
+                .containsExactlyInAnyOrder("Shop", "Warehouse");
+        } finally {
+            externalSystemService.deletePlacements(integration.getId());
+            externalSystemRepository.deleteAll();
+            flowRepository.deleteAll(flowRepository.findAllByIntegrationId(integration.getId()));
+            integrationRepository.deleteById(integration.getId());
+        }
+    }
+
+    @Test
+    void notesOfMoreThan2000CharactersAreRefusedWithTheReason() throws Exception {
+        Document dil = exportIntegration();
+        setText(dil, "/dil/integrations/integration/notes", "x".repeat(2001));
+
+        assertThatThrownBy(() -> dilImport.convertConfigurationToDB(integration.getId(), "application/xml", toXml(dil)))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("An Integration's description has at most 2000 characters.");
+    }
+
+    @Test
+    void aCoordinateThatIsNotAFiniteNumberCountsAsNone() throws Exception {
+        Document dil = exportIntegration();
+        setText(dil, "//flows/flow[name='receive']/coordinates/x", "NaN");
+        setText(dil, "//systems/system[name='Shop']/coordinates/y", "1e999");
+
+        dilImport.convertConfigurationToDB(integration.getId(), "application/xml", toXml(dil));
+
+        assertThat(importedFlow("receive").getCoordinateX()).as("it keeps the position it has").isEqualTo(120.5);
+        assertThat(placements().getFirst().x()).isNull();
+        assertThat(placements().getFirst().y()).isNull();
     }
 
     private Flow importedFlow(String name) {
@@ -356,6 +439,10 @@ class IntegrationCanvasDilIntTest {
         }
     }
 
+    private void setText(Document dil, String expression, String text) throws Exception {
+        ((Node) xPath.evaluate(expression, dil, XPathConstants.NODE)).setTextContent(text);
+    }
+
     private static void addLine(Element lines, String flowId, String direction) {
         Element line = addElement(lines, "line", null);
         addElement(line, "flow", flowId);
@@ -380,6 +467,15 @@ class IntegrationCanvasDilIntTest {
     private void assertLine(Element line, Flow flow, String direction) throws Exception {
         assertThat(xPath.evaluate("flow", line)).isEqualTo(flow.getId().toString());
         assertThat(xPath.evaluate("direction", line)).isEqualTo(direction);
+    }
+
+    private Integration integration(String name) {
+        Integration created = new Integration();
+        created.setName(name);
+        created.setType(GatewayType.FULL);
+        created.setStage(EnvironmentType.TEST);
+        created.setDescription("Orders from the shop to the warehouse");
+        return integrationRepository.save(created);
     }
 
     private Flow flow(String name, Double x, Double y) {

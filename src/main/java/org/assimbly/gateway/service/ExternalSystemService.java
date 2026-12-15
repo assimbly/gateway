@@ -1,5 +1,8 @@
 package org.assimbly.gateway.service;
 
+import static org.assimbly.gateway.service.CanvasChecks.checkCoordinates;
+import static org.assimbly.gateway.service.CanvasChecks.orEmpty;
+
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Comparator;
@@ -37,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @Transactional
 public class ExternalSystemService {
+
+    private static final int MAX_NAME = 255;
 
     private static final int MAX_DESCRIPTION = 2000;
 
@@ -90,8 +95,8 @@ public class ExternalSystemService {
     }
 
     /**
-     * Creates a System. Refused without a name, with a name another System has in any case, with a too long description,
-     * or with a url {@link #checkUrl} refuses.
+     * Creates a System. Refused without a name, with a name another System has in any case, with a too long name or
+     * description, or with a url {@link #checkUrl} refuses.
      */
     public ExternalSystemDTO create(ExternalSystemDTO dto) {
         log.debug("Request to create System : {}", dto);
@@ -117,14 +122,25 @@ public class ExternalSystemService {
                 throw new ApiRuleException("There is already a System named \"" + other.getName() + "\".");
             });
         String description = dto.description() == null || dto.description().isBlank() ? null : dto.description();
-        if (description != null && description.length() > MAX_DESCRIPTION) {
-            throw new ApiRuleException("A System's description has at most " + MAX_DESCRIPTION + " characters.");
-        }
+        checkLengths(name, description);
         String url = checkUrl(dto.url());
         system.setName(name);
         system.setDescription(description);
         system.setUrl(url);
         return toDto(systemRepository.save(system));
+    }
+
+    /**
+     * Refuses a System's name of more than 255 and description of more than 2000 characters. An import checks this
+     * before it creates a System, as a refusal by {@link #create} would undo the whole import.
+     */
+    public static void checkLengths(String name, String description) {
+        if (name.length() > MAX_NAME) {
+            throw new ApiRuleException("A System's name has at most " + MAX_NAME + " characters.");
+        }
+        if (description != null && description.length() > MAX_DESCRIPTION) {
+            throw new ApiRuleException("A System's description has at most " + MAX_DESCRIPTION + " characters.");
+        }
     }
 
     /**
@@ -200,8 +216,9 @@ public class ExternalSystemService {
      * Makes the Systems on the canvas of the "integrationId" Integration match {@code wanted}, the complete wanted
      * state: new placements are made, placed ones move and get exactly the wanted lines, and those left out go with
      * their lines. Everything is checked before anything is written. Refused for an unknown System, the same System
-     * twice, a placement id that is not that System's placement on this canvas, a line without a direction or twice
-     * the same line, and a line to a Flow that is not in this Integration.
+     * twice, a placement id that is not that System's placement on this canvas, a coordinate that is not a finite
+     * number, a null entry in a list, a line without a direction or twice the same line, and a line to a Flow that is
+     * not in this Integration.
      * <p>
      * The canvas also draws the Flows of other Integrations that exchange messages with its own, but only their Steps
      * tell which ones those are, and only the frontend reads Channels from Steps. So a line to such a Flow is refused
@@ -235,7 +252,7 @@ public class ExternalSystemService {
         Set<Long> flowIds
     ) {
         Map<Long, ExternalSystem> systems = new HashMap<>();
-        for (ExternalSystemPlacementDTO placement : wanted) {
+        for (ExternalSystemPlacementDTO placement : orEmpty(wanted)) {
             ExternalSystem system = Optional.ofNullable(placement.systemId())
                 .flatMap(systemRepository::findById)
                 .orElseThrow(() -> new ApiRuleException("System " + placement.systemId() + " does not exist."));
@@ -248,6 +265,7 @@ public class ExternalSystemService {
                     "Placement " + placement.id() + " is not the placement of " + system.getName() + " on this canvas."
                 );
             }
+            checkCoordinates(system.getName(), placement.x(), placement.y());
             checkLines(system, orEmpty(placement.lines()), flowIds);
         }
         return systems;
@@ -362,9 +380,5 @@ public class ExternalSystemService {
 
     private static String key(Long flowId, LineDirection direction) {
         return flowId + " " + direction;
-    }
-
-    private static <T> List<T> orEmpty(List<T> list) {
-        return list == null ? List.of() : list;
     }
 }

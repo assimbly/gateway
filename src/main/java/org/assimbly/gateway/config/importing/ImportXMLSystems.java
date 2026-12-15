@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import javax.xml.xpath.XPath;
@@ -74,7 +75,7 @@ public class ImportXMLSystems {
             } else if (!names.add(name.toLowerCase(Locale.ROOT))) {
                 log.warn("Skipped System {}: the file has it twice and the first one is imported.", name);
             } else {
-                wanted.add(placement(xPath, system, name, flows));
+                placement(xPath, system, name, flows).ifPresent(wanted::add);
             }
         }
 
@@ -84,7 +85,8 @@ public class ImportXMLSystems {
         log.info("Importing systems finished");
     }
 
-    private ExternalSystemPlacementDTO placement(
+    /** The System on the canvas; empty when it doesn't exist yet and can't be created. */
+    private Optional<ExternalSystemPlacementDTO> placement(
         XPath xPath,
         Node system,
         String name,
@@ -92,18 +94,31 @@ public class ImportXMLSystems {
     ) throws XPathExpressionException {
         String description = xPath.evaluate("description", system);
         String url = xPath.evaluate("url", system);
-        Long systemId = externalSystemRepository
-            .findFirstByNameIgnoreCase(name)
-            .map(ExternalSystem::getId)
-            .orElseGet(() -> externalSystemService.create(new ExternalSystemDTO(null, name, description, checkedUrl(url, name))).id());
-        Double x = parseCoordinate(xPath.evaluate("coordinates/x", system));
-        Double y = parseCoordinate(xPath.evaluate("coordinates/y", system));
+        Optional<Long> existing = externalSystemRepository.findFirstByNameIgnoreCase(name).map(ExternalSystem::getId);
+        if (existing.isEmpty() && !fits(name, description)) {
+            return Optional.empty();
+        }
+        Long systemId = existing.orElseGet(() ->
+            externalSystemService.create(new ExternalSystemDTO(null, name, description, checkedUrl(url, name))).id()
+        );
+        Double x = ImportXMLUtil.parseCoordinate(xPath.evaluate("coordinates/x", system));
+        Double y = ImportXMLUtil.parseCoordinate(xPath.evaluate("coordinates/y", system));
         // The export writes both coordinates or neither
         if (x == null || y == null) {
             x = null;
             y = null;
         }
-        return new ExternalSystemPlacementDTO(null, systemId, name, null, null, x, y, lines(xPath, system, name, flows));
+        return Optional.of(new ExternalSystemPlacementDTO(null, systemId, name, null, null, x, y, lines(xPath, system, name, flows)));
+    }
+
+    private boolean fits(String name, String description) {
+        try {
+            ExternalSystemService.checkLengths(name, description);
+            return true;
+        } catch (ApiRuleException e) {
+            log.warn("Skipped System {}: {}", name, e.getMessage());
+            return false;
+        }
     }
 
     // The url itself is not logged: it may hold a user name and password
@@ -147,14 +162,6 @@ public class ImportXMLSystems {
         try {
             return LineDirection.valueOf(direction);
         } catch (IllegalArgumentException _) {
-            return null;
-        }
-    }
-
-    private static Double parseCoordinate(String coordinate) {
-        try {
-            return coordinate.isEmpty() ? null : Double.valueOf(coordinate);
-        } catch (NumberFormatException _) {
             return null;
         }
     }

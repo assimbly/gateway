@@ -160,6 +160,35 @@ class IntegrationServiceIntTest {
     }
 
     @Test
+    void anIntegrationWithAnApiWithoutOperationsIsOnlyDeletedWithIt() {
+        integration("Invoices");
+        Integration orders = integration("Orders");
+        // Made in the API designer, so without Operations and their Handler Flows
+        apiService.createApi(new ApiDTO(null, "Order intake", "/order-intake", "1.0", null, orders.getId(), 0, null));
+
+        assertDeleteRefused(orders, "This Integration still has 1 API. Delete it first.");
+        apiService.createApi(new ApiDTO(null, "Order returns", "/order-returns", "1.0", null, orders.getId(), 0, null));
+        assertDeleteRefused(orders, "This Integration still has 2 APIs. Delete them first.");
+
+        integrationService.deleteWithFlows(orders.getId());
+        entityManager.flush();
+        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
+        assertThat(apiRepository.findAllByIntegrationId(orders.getId())).isEmpty();
+    }
+
+    private void assertDeleteRefused(Integration integration, String message) {
+        entityManager.flush();
+        entityManager.clear();
+        assertThatThrownBy(() -> {
+            integrationService.delete(integration.getId());
+            // As at the end of a request, when the database checks its foreign keys
+            entityManager.flush();
+        })
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(message);
+    }
+
+    @Test
     void anIntegrationLeavesItsMappersAndVariablesToTheOldestIntegrationThatRemains() {
         noIntegrations();
         Integration invoices = integration("Invoices");
@@ -1231,6 +1260,20 @@ class IntegrationServiceIntTest {
             new NewFlowDTO("Take orders", null, null, 400.0, null, steps, null),
             "The new Flow needs both an x and a y, or neither."
         );
+        assertNewFlowRefused(
+            orders,
+            new NewFlowDTO("Take orders", null, null, Double.NaN, 20.0, steps, null),
+            "The new Flow needs finite numbers for its x and y."
+        );
+    }
+
+    @Test
+    void aNewFlowIsStoredAndComparedWithoutTheSpacesAroundItsName() {
+        Integration orders = integration("Orders");
+        List<KeyedStepDTO> steps = List.of(keyed("a", null, StepType.SOURCE, "once", null, null));
+
+        assertThat(create(orders.getId(), newFlow(" Take orders ", steps)).orElseThrow().getName()).isEqualTo("Take orders");
+        assertNewFlowRefused(orders, newFlow("Take orders ", steps), "There already is a Flow named \"Take orders\". Choose another name.");
     }
 
     private static NewFlowDTO newFlow(String name, List<KeyedStepDTO> steps) {

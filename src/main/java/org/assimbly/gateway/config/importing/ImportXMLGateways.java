@@ -10,6 +10,7 @@ import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
 import org.assimbly.gateway.domain.enumeration.GatewayType;
 import org.assimbly.gateway.repository.IntegrationRepository;
+import org.assimbly.gateway.service.IntegrationService;
 import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.slf4j.Logger;
@@ -74,8 +75,9 @@ public class ImportXMLGateways {
             // An older export has no notes, and then the Integration keeps its description
             Node notes = (Node) xPath.evaluate("//integrations/integration/notes", doc, XPathConstants.NODE);
             if (notes != null) {
-                String description = notes.getTextContent();
-                integration.setDescription(description.isBlank() ? null : description);
+                String description = notes.getTextContent().isBlank() ? null : notes.getTextContent();
+                IntegrationService.checkDescription(description);
+                integration.setDescription(description);
             }
 
             // create environment variables

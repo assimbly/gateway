@@ -97,6 +97,13 @@ class ExternalSystemServiceIntTest {
         assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, "Exact", "x".repeat(2001), null)))
             .isInstanceOf(ApiRuleException.class)
             .hasMessage("A System's description has at most 2000 characters.");
+        assertThatThrownBy(() -> {
+            externalSystemService.create(new ExternalSystemDTO(null, "x".repeat(256), null, null));
+            entityManager.flush();
+        })
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("A System's name has at most 255 characters.");
+        assertThat(system("x".repeat(255)).name()).hasSize(255);
 
         assertThat(externalSystemService.update(sap.id(), new ExternalSystemDTO(null, "sap", null, null)))
             .as("a System may change the case of its own name")

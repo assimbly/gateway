@@ -16,6 +16,7 @@ import org.assimbly.gateway.domain.*;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.*;
+import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.api.ResponseSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -46,6 +47,9 @@ public class ImportXMLFlows {
 
     @Autowired
     private StepRepository stepRepository;
+
+    @Autowired
+    private ExternalSystemService externalSystemService;
 
     @Autowired(required = false)
     private DataMappingRepository dataMappingRepository;
@@ -82,8 +86,8 @@ public class ImportXMLFlows {
     private void setPositionFromXML(Document doc, String flowId, Flow flow) throws XPathExpressionException {
         XPath xPath = XPathFactory.newInstance().newXPath();
         String coordinatesXPath = "//flows/flow[id='" + flowId + "']/coordinates/";
-        Double x = parseCoordinate(xPath.evaluate(coordinatesXPath + "x", doc));
-        Double y = parseCoordinate(xPath.evaluate(coordinatesXPath + "y", doc));
+        Double x = ImportXMLUtil.parseCoordinate(xPath.evaluate(coordinatesXPath + "x", doc));
+        Double y = ImportXMLUtil.parseCoordinate(xPath.evaluate(coordinatesXPath + "y", doc));
         if (x != null && y != null) {
             flow.setCoordinateX(x);
             flow.setCoordinateY(y);
@@ -171,6 +175,7 @@ public class ImportXMLFlows {
                 return null;
             } else {
                 Integration integration = integrationOptional.get();
+                leaveOtherCanvas(flow, integration);
                 flow.setIntegration(integration);
             }
 
@@ -248,6 +253,16 @@ public class ImportXMLFlows {
         } else {
             log.warn("Flow not found: {}", flowId);
             return null;
+        }
+    }
+
+    // As when a Flow is saved into another Integration: its position and its lines to Systems belong to the old canvas
+    private void leaveOtherCanvas(Flow flow, Integration integration) {
+        Integration old = flow.getIntegration();
+        if (old != null && !old.getId().equals(integration.getId())) {
+            externalSystemService.deleteLines(flow.getId(), old.getId());
+            flow.setCoordinateX(null);
+            flow.setCoordinateY(null);
         }
     }
 
@@ -422,8 +437,8 @@ public class ImportXMLFlows {
         step.setUri(uri);
         step.setFlow(flow);
         step.setOptions(response != null ? response.toOptions() : options.toString());
-        step.setCoordinateX(parseCoordinate(coordinateX));
-        step.setCoordinateY(parseCoordinate(coordinateY));
+        step.setCoordinateX(ImportXMLUtil.parseCoordinate(coordinateX));
+        step.setCoordinateY(ImportXMLUtil.parseCoordinate(coordinateY));
 
         if (name == null || name.isEmpty()) {
             step.setName(id);
@@ -594,14 +609,6 @@ public class ImportXMLFlows {
             language == null || language.isEmpty() ? null : language,
             headers
         );
-    }
-
-    private Double parseCoordinate(String coordinate) {
-        try {
-            return coordinate.isEmpty() ? null : Double.valueOf(coordinate);
-        } catch (NumberFormatException _) {
-            return null;
-        }
     }
 
     private String getStepXPath(XPath xPath, Document doc, String flowId, Step step) throws XPathExpressionException {

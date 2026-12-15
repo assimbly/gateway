@@ -6,7 +6,7 @@ import java.util.List;
  * A System: an outside application, such as SAP, defined once and placed on any Integration's canvas.
  *
  * @param id           its id; null for a new System
- * @param name         required and unique, whatever its case
+ * @param name         required and unique, whatever its case; at most 255 characters
  * @param description  optional, at most 2000 characters
  * @param url          its website: optional, an absolute http or https url of at most 2048 characters
  * @param integrations the Integrations whose canvas it is placed on, by name; read-only, ignored on create and update

@@ -20,11 +20,16 @@ import org.assimbly.gateway.repository.ApiRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.StepRepository;
+import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.api.ApiService;
 import org.assimbly.gateway.service.dto.ApiDTO;
+import org.assimbly.gateway.service.dto.ExternalSystemDTO;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -56,6 +61,9 @@ class IntegrationResourceIntTest {
 
     @Autowired
     private ApiService apiService;
+
+    @Autowired
+    private ExternalSystemService externalSystemService;
 
     private MockMvc mockMvc;
 
@@ -140,6 +148,54 @@ class IntegrationResourceIntTest {
             .perform(putCanvas(orders.getId(), invoice.getId()))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.detail").value("Flow " + invoice.getId() + " is not in this Integration."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "{'flows':[null]}",
+            "{'roles':[null]}",
+            "{'deletedFlows':[null]}",
+            "{'changedFlows':[null]}",
+            "{'changedFlows':[{'id':FLOW,'steps':[null]}]}",
+            "{'changedFlows':[{'id':FLOW,'deletedStepIds':[null]}]}",
+            "{'changedFlows':[{'id':FLOW,'links':[null]}]}",
+            "{'systems':[null]}",
+            "{'systems':[{'systemId':SYSTEM,'lines':[null]}]}",
+        }
+    )
+    void aNullInAListOfTheCanvasIsRefusedWithTheReason(String canvas) throws Exception {
+        assertCanvasRefused(canvas, "A list in the request has an empty (null) entry.");
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        quoteCharacter = '~',
+        value = {
+            "{'flows':[{'id':FLOW,'x':'NaN','y':1}]} | Flow FLOW",
+            "{'flows':[{'id':FLOW,'x':1,'y':1e999}]} | Flow FLOW",
+            "{'systems':[{'systemId':SYSTEM,'x':'-Infinity','y':1}]} | SAP",
+            "{'changedFlows':[{'id':FLOW,'steps':[{'key':'a','step':{'stepType':'SOURCE','coordinateY':'NaN'}}]}]} | Step \"a\" of Flow FLOW",
+        }
+    )
+    void aCoordinateThatIsNotAFiniteNumberIsRefusedWithTheReason(String canvas, String what) throws Exception {
+        assertCanvasRefused(canvas, what + " needs finite numbers for its x and y.");
+    }
+
+    // FLOW and SYSTEM stand for the ids of a Flow of the Integration and of a System
+    private void assertCanvasRefused(String canvas, String reason) throws Exception {
+        String flow = flow(orders).getId().toString();
+        String system = externalSystemService
+            .create(new ExternalSystemDTO(null, "SAP", null, null))
+            .id()
+            .toString();
+        String json = canvas.replace('\'', '"').replace("FLOW", flow).replace("SYSTEM", system);
+
+        mockMvc
+            .perform(put("/api/integrations/{id}/canvas", orders.getId()).contentType(MediaType.APPLICATION_JSON).content(json))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value(reason.replace("FLOW", flow)));
     }
 
     @Test
@@ -328,6 +384,10 @@ class IntegrationResourceIntTest {
             .perform(postApi(orders.getId(), "Order refunds", "/order-refunds", "\"x\":0"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.detail").value("The new API needs both an x and a y, or neither."));
+        mockMvc
+            .perform(postApi(orders.getId(), "Order refunds", "/order-refunds", "\"x\":\"NaN\",\"y\":0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("The new API needs finite numbers for its x and y."));
 
         assertThat(apiRepository.findByName("Order refunds")).isEmpty();
         assertThat(apiRepository.findByName("Receive orders")).isEmpty();

@@ -130,11 +130,11 @@ public class IntegrationResource {
      * @param id the id of the integrationDTO to delete
      * @param withFlows whether its Flows and APIs are deleted with it
      * @return the ResponseEntity with status 200 (OK), or with status 400 (Bad Request) when it is the only integration,
-     * while it still has Flows and withFlows is false, or when withFlows is true and one of its Flows is running or paused
+     * while it still has Flows or APIs and withFlows is false, or when withFlows is true and one of its Flows is running or paused
      */
     @Operation(
         summary = "Delete an integration",
-        description = "Refused (400) when it is the only integration, which holds the Gateway settings, and while it still has Flows. With withFlows=true, its APIs with their Handler Flows and its other Flows are deleted with it, all or nothing; refused (400), deleting nothing, while one of its Flows is running or paused in the runtime, or when the runtime can't say."
+        description = "Refused (400) when it is the only integration, which holds the Gateway settings, and while it still has Flows or APIs. With withFlows=true, its APIs with their Handler Flows and its other Flows are deleted with it, all or nothing; refused (400), deleting nothing, while one of its Flows is running or paused in the runtime, or when the runtime can't say."
     )
     @DeleteMapping("/integrations/{id}")
     public ResponseEntity<Void> deleteIntegration(
@@ -167,7 +167,7 @@ public class IntegrationResource {
      */
     @Operation(
         summary = "Save an integration's canvas",
-        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type, or when a role names a Flow that is not in this integration or is not source, action or sink. With roles, those Flows get that role. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
+        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type, or when a role names a Flow that is not in this integration or is not source, action or sink, or when a coordinate is not a finite number or a list has a null entry. With roles, those Flows get that role. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
     )
     @PutMapping("/integrations/{id}/canvas")
     public ResponseEntity<Void> saveCanvas(@PathVariable("id") Long id, @RequestBody IntegrationCanvasDTO canvas) {
@@ -187,7 +187,7 @@ public class IntegrationResource {
      */
     @Operation(
         summary = "Create a Flow on an integration's canvas",
-        description = "Creates a Visual or Mapper Flow at once, with the Steps it starts with, as a new Flow from the Flow editor starts: version 1, no auto-start, log level off. Refused (400), creating nothing, without a name or with the name of another Flow, with a role (type) that is not source, action or sink, an editor type other than visual or mapper, only one of x and y, or a Step or Link the canvas save refuses: a Step with an id, without a key or Step type, two Steps with one key, or a Link between keys that are not its Steps'."
+        description = "Creates a Visual or Mapper Flow at once, with the Steps it starts with, as a new Flow from the Flow editor starts: version 1, no auto-start, log level off. Refused (400), creating nothing, without a name or with the name of another Flow, with a role (type) that is not source, action or sink, an editor type other than visual or mapper, only one of x and y or one that is not a finite number, or a Step or Link the canvas save refuses: a Step with an id, without a key or Step type, two Steps with one key, or a Link between keys that are not its Steps'."
     )
     @PostMapping("/integrations/{id}/flows")
     public ResponseEntity<FlowDTO> createFlow(@PathVariable("id") Long id, @RequestBody NewFlowDTO newFlow) throws URISyntaxException {
@@ -213,7 +213,7 @@ public class IntegrationResource {
      */
     @Operation(
         summary = "Create an API on an integration's canvas",
-        description = "Creates an API in the integration with one Operation, POST /, as the API designer does, and returns that Operation's Handler Flow: a Source named as the API, at the given position, which stands for the API on the canvas. Refused (400), creating nothing, when the name or base path breaks a rule of the API designer, such as a name or base path another API has or a base path that does not start with /, when another Flow has the name, or with only one of x and y."
+        description = "Creates an API in the integration with one Operation, POST /, as the API designer does, and returns that Operation's Handler Flow: a Source named as the API, at the given position, which stands for the API on the canvas. Refused (400), creating nothing, when the name or base path breaks a rule of the API designer, such as a name or base path another API has or a base path that does not start with /, when another Flow has the name, or with only one of x and y or one that is not a finite number."
     )
     @PostMapping("/integrations/{id}/apis")
     public ResponseEntity<FlowDTO> createApi(@PathVariable("id") Long id, @RequestBody NewApiDTO newApi) throws URISyntaxException {

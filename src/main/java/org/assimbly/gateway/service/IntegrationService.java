@@ -2,6 +2,7 @@ package org.assimbly.gateway.service;
 
 import java.util.List;
 import java.util.Optional;
+import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
@@ -13,9 +14,19 @@ import org.assimbly.gateway.service.dto.NewFlowDTO;
  * Service Interface for managing Integration.
  */
 public interface IntegrationService {
+    int MAX_DESCRIPTION = 2000;
+
+    /** Refuses an Integration's description of more than 2000 characters, which the database can't hold. */
+    static void checkDescription(String description) {
+        if (description != null && description.length() > MAX_DESCRIPTION) {
+            throw new ApiRuleException("An Integration's description has at most " + MAX_DESCRIPTION + " characters.");
+        }
+    }
+
     /**
-     * Save a integration. A new one gets each Gateway setting it leaves empty from the existing Integrations or,
-     * when it is the first, the settings first start uses ({@link GatewaySettingsDTO#FIRST_START}).
+     * Save a integration: its name and description. A new one gets the Gateway settings of the existing Integrations;
+     * only the first keeps the ones it is given, with those first start uses
+     * ({@link GatewaySettingsDTO#FIRST_START}) for the ones it leaves empty.
      *
      * @param integrationDTO the entity to save
      * @return the persisted entity
@@ -39,7 +50,7 @@ public interface IntegrationService {
 
     /**
      * Delete the "id" integration, with the Systems placed on its canvas. Refused when it is the only one, because it
-     * holds the Gateway settings, and while it still has Flows.
+     * holds the Gateway settings, and while it still has Flows or APIs.
      *
      * @param id the id of the entity
      */
