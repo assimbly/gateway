@@ -6,6 +6,7 @@ import {
   FlowStatsRead,
   NodeView,
   channelView,
+  flowStatsPanel,
   nodeViews,
   statsRows,
   systemLineViews,
@@ -202,7 +203,6 @@ describe('Integration canvas view', () => {
         [3, 'Order intake', undefined, undefined],
         [1, 'Order store', undefined, undefined],
       ]);
-      expect(rows[0].testQuery).toEqual({ ...editorQuery(4, 'flow'), view: 'test', returnTo: '/integrations/1?view=stats' });
     });
 
     it('shows the messages of a started Flow and its times only when there are any', () => {
@@ -233,6 +233,19 @@ describe('Integration canvas view', () => {
         ['Stats could not be read', false],
         [undefined, true],
       ]);
+    });
+
+    it("gives a selected Flow's stats as the stats popover does, and says why there are none", () => {
+      const panel = (read: FlowStatsRead | undefined): unknown[] => {
+        const { loading, empty, emptyMessage, sections } = flowStatsPanel(read);
+        return [loading, empty, emptyMessage, sections.map(section => section.title)];
+      };
+
+      expect(panel(undefined)).toEqual([true, false, '', []]);
+      expect(panel(started({ status: 'Started' }))).toEqual([false, false, '', ['Runtime', 'Messages', 'Processing time']]);
+      expect(panel(started({ status: 'stopped' }))).toEqual([false, true, "There are no stats while the Flow isn't running.", []]);
+      expect(panel(null)).toEqual([false, true, "There are no stats while the Flow isn't running.", []]);
+      expect(panel('unread')).toEqual([false, true, 'The stats could not be read.', []]);
     });
   });
 });

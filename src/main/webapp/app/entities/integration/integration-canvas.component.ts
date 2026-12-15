@@ -70,10 +70,11 @@ import {
   sourceStepOf,
 } from 'app/entities/flow/flow-status';
 import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
+import { FlowStatsSections } from 'app/entities/flow/flow-stats-sections.component';
 import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
 import { StepService } from 'app/entities/step/step.service';
-import { isTypingTarget } from 'app/shared/keyboard/keyboard';
+import { isRunShortcut, isTypingTarget } from 'app/shared/keyboard/keyboard';
 import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
@@ -136,6 +137,7 @@ import {
   channelView,
   droppedSystemLine,
   flowLinesConnectorId,
+  flowStatsPanel,
   mapperStepWithoutMapper,
   nodeViews,
   statsRows,
@@ -188,7 +190,7 @@ const DOING: Record<PanelAction, string> = { start: 'Starting…', resume: 'Resu
   templateUrl: './integration-canvas.component.html',
   styleUrl: './integration-canvas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, FontAwesomeModule, FFlowModule, NgbDropdownModule, NgbTooltip, StatusControls],
+  imports: [NgTemplateOutlet, RouterLink, FontAwesomeModule, FFlowModule, NgbDropdownModule, NgbTooltip, StatusControls, FlowStatsSections],
   host: {
     '(document:keydown.escape)': 'closePanel()',
     '(document:keydown.delete)': 'onDeleteKey($event)',
@@ -214,9 +216,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly id = input<string>();
   /** The `view` query parameter: `stats` shows the Stats view, anything else the Design view. */
   readonly view = input<string>();
-  /** The same canvas, read-only, with the stats of every Flow of this Integration in its sidebar. */
+  /** The same canvas, read-only, with the stats of every Flow of this Integration, or of the selected one, in its sidebar. */
   readonly statsView = computed(() => this.view() === 'stats');
-  /** The stats of the Flows of this Integration, by Flow id, read only in the Stats view; a Flow is missing until read. */
+  /**
+   * The stats of the Flows of this Integration, and of a selected Flow of another, by Flow id, read only in the Stats
+   * view; a Flow is missing until read.
+   */
   private readonly flowStats = signal<Map<number, FlowStatsRead>>(new Map());
   readonly statsRows = computed(() => statsRows(this.nodes(), this.flowStats()));
   readonly statsLoading = computed(() => this.statsRows().some(row => !row.counts && !row.note));
@@ -292,8 +297,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly storingName = signal(false);
   /** While a new Mapper is being created and attached to a Mapper Flow's Mapper Step. */
   readonly storingMapper = signal(false);
-  /** A save, a rename or an attached Mapper stores Flows as they are, so undo and redo wait for them. */
-  private readonly storing = computed(() => this.saving() || this.storingName() || this.storingMapper());
+  /** The Flow whose notes are being edited in its side panel, with the text typed so far; unset while none is. */
+  readonly editingNotes = signal<{ id: number; notes: string } | undefined>(undefined);
+  /** While a Flow's notes are being stored. */
+  readonly storingNotes = signal(false);
+  /** A save, a rename, new notes or an attached Mapper store Flows as they are, so undo, redo and the others wait for them. */
+  readonly storing = computed(() => this.saving() || this.storingName() || this.storingNotes() || this.storingMapper());
   readonly canUndo = computed(() => {
     this.historyVersion();
     return this.history.canUndo && !this.storing();
@@ -384,6 +393,20 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** The Flow whose side panel is open. Its panel closes by itself when a Refresh no longer draws it. */
   readonly selectedId = signal<number | undefined>(undefined);
   readonly selected = computed(() => this.nodes().find(node => node.id === this.selectedId()));
+  /** The stats of the Flow selected in the Stats view, as the stats popover of the Flows list shows them. */
+  readonly selectedStats = computed(() => {
+    const node = this.selected();
+    if (!node || !this.statsView()) {
+      return undefined;
+    }
+    const editorType = this.graph()?.nodes.find(shown => shown.flow.id === node.id)?.flow.editorType;
+    return {
+      node,
+      ...flowStatsPanel(this.flowStats().get(node.id)),
+      detailsLink: opensOnCanvas(editorType) ? ['/flow', node.id, 'stats'] : undefined,
+      testQuery: testModeQuery(node.editorQuery),
+    };
+  });
   /** The Channel whose side panel is open, by its key; it closes by itself when the Channel is no longer drawn. */
   readonly selectedChannelKey = signal<string | undefined>(undefined);
   readonly selectedChannel = computed(() => this.channels().find(channel => channel.key === this.selectedChannelKey()));
@@ -435,10 +458,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   @ViewChild(FZoomDirective) private zoom?: FZoomDirective;
   @ViewChild('area') private area?: ElementRef<HTMLElement>;
   @ViewChild('renameInput') private renameInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('notesInput') private notesInput?: ElementRef<HTMLTextAreaElement>;
 
   private readonly injector = inject(Injector);
   /** Where the pointer was pressed on a Flow, to tell a click from a pan that started on it. */
   private pressedAt?: { x: number; y: number };
+  /** The same for the canvas around the Flows, where a click in Stats goes back to the list of every Flow. */
+  private canvasPressedAt?: { x: number; y: number };
   /**
    * The Flow the first click of a double click selected. The panel that click opens can move what lies under the
    * pointer, so the second click may land on the panel or the background, which then gets the double click.
@@ -510,8 +536,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * are and chosen roles stay too.
    */
   async refresh(): Promise<void> {
-    // A Refresh would read the Flow whose new name is still being stored with its old one.
-    if (this.storingName()) {
+    // A Refresh would read the Flow whose new name or notes are still being stored with the old ones.
+    if (this.storingName() || this.storingNotes()) {
       return;
     }
     if (this.lostOnReload()) {
@@ -641,10 +667,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     });
   }
 
-  /** The stats of every Flow of this Integration, a request per Flow; each is shown as it arrives. */
+  /**
+   * The stats of every Flow of this Integration, and of the selected Flow when it belongs to another, a request per
+   * Flow; each is shown as it arrives.
+   */
   private readStats(): void {
     const ids = this.nodes()
-      .filter(node => !node.foreign)
+      .filter(node => !node.foreign || node.id === this.selectedId())
       .map(node => node.id);
     this.statsReads?.unsubscribe();
     this.statsReads = merge(
@@ -694,16 +723,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.pressedAt = { x: event.clientX, y: event.clientY };
   }
 
-  /** The browser also clicks when a pan started and ended on the same Flow, which moved along: that selects nothing. */
+  /**
+   * The browser also clicks when a pan started and ended on the same Flow, which moved along: that selects nothing. In
+   * Stats as well a click selects the Flow, there to show its stats, and a double click opens it.
+   */
   onClick(event: MouseEvent, id: number, card: HTMLElement): void {
     const clicked = this.isClick(event);
-    if (this.statsView()) {
-      // The first click of a double click opened the Flow already.
-      if (clicked && event.detail <= 1) {
-        this.openTest(id);
-      }
-      return;
-    }
     if (clicked) {
       this.select(id, card);
     }
@@ -726,12 +751,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private isClick(event: MouseEvent): boolean {
     const pressed = this.pressedAt;
     this.pressedAt = undefined;
-    return !pressed || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_SLACK;
+    return stayedPut(event, pressed);
+  }
+
+  onCanvasPress(event: PointerEvent): void {
+    this.canvasPressedAt = { x: event.clientX, y: event.clientY };
   }
 
   /**
    * Runs after a Flow's or System's own click: a first click beside every Flow forgets the Flow, and beside every System
-   * the System, so a double click there opens nothing.
+   * the System, so a double click there opens nothing. In Stats a click on the empty canvas, but not a pan, goes back
+   * from the selected Flow's stats to the list of every Flow.
    */
   onBodyClick(event: MouseEvent): void {
     if (event.detail > 1) {
@@ -744,16 +774,29 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (!target.closest('.integration-system')) {
       this.firstClickedSystem = undefined;
     }
+    const pressed = this.canvasPressedAt;
+    this.canvasPressedAt = undefined;
+    const onEmptyCanvas =
+      !!target.closest('.integration-canvas') && !target.closest('.integration-node, .integration-system, f-connection');
+    if (this.statsView() && onEmptyCanvas && stayedPut(event, pressed)) {
+      this.closePanel();
+    }
   }
 
   /**
-   * A Flow opens in its editor, but not while saving: opening the editor saves first, as the panel's Open editor does,
-   * which is disabled meanwhile. A System opens its website in a new tab, when it has one.
+   * A Flow opens in its editor, from Stats in the editor's Test mode, but not while saving: opening the editor saves
+   * first, as the panel's Open editor does, which is disabled meanwhile. A System opens its website in a new tab, when
+   * it has one.
    */
   onDoubleClick(): void {
     const node = this.nodes().find(shown => shown.id === this.firstClicked);
     if (node) {
-      if (!this.saving() && !this.statsView()) {
+      if (this.saving()) {
+        return;
+      }
+      if (this.statsView()) {
+        this.openTest(node.id);
+      } else {
         this.openEditor(node);
       }
       return;
@@ -765,14 +808,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  /** Without its card, as for a Flow just added, the card is looked up once it is drawn. In Stats it opens Test mode instead. */
+  /**
+   * Without its card, as for a Flow just added, the card is looked up once it is drawn. In Stats the sidebar shows the
+   * Flow's stats instead of its panel; those of a Flow of another Integration are only read once it is selected.
+   */
   select(id: number, card?: HTMLElement): void {
-    if (this.statsView()) {
-      this.openTest(id);
-      return;
-    }
     this.closePanel();
     this.selectedId.set(id);
+    const foreign = this.nodes().find(node => node.id === id)?.foreign;
+    if (this.statsView() && foreign && !this.flowStats().has(id)) {
+      this.readStats();
+    }
     // Measured once the panel is drawn: only then is the canvas as narrow as it gets.
     afterNextRender(
       {
@@ -805,6 +851,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   closePanel(): void {
     this.renaming.set(undefined);
+    this.editingNotes.set(undefined);
     this.selectedId.set(undefined);
     this.selectedChannelKey.set(undefined);
     this.selectedSystemId.set(undefined);
@@ -1094,7 +1141,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    */
   renameFlow(): void {
     const renaming = this.renaming();
-    if (!renaming || this.renameProblem() || this.saving() || this.storingName() || this.storingMapper()) {
+    if (!renaming || this.renameProblem() || this.storing()) {
       return;
     }
     const { id } = renaming;
@@ -1142,13 +1189,85 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
+  /** Turns the notes in a Flow's panel into a field; a Flow of another Integration is changed on its own canvas. */
+  startNotes(node: NodeView): void {
+    if (node.foreign || this.saving()) {
+      return;
+    }
+    this.editingNotes.set({ id: node.id, notes: this.flows().find(flow => flow.id === node.id)?.notes ?? '' });
+    afterNextRender({ write: () => this.notesInput?.nativeElement.focus() }, { injector: this.injector });
+  }
+
+  onNotesInput(event: Event): void {
+    const notes = (event.target as HTMLTextAreaElement).value;
+    this.editingNotes.update(editing => editing && { ...editing, notes });
+  }
+
+  /** Ctrl+Enter stores the notes, as it runs what is edited elsewhere; Enter alone starts a new line. */
+  onNotesKey(event: KeyboardEvent): void {
+    if (isRunShortcut(event)) {
+      event.preventDefault();
+      this.storeNotes();
+    }
+  }
+
+  cancelNotes(): void {
+    this.editingNotes.set(undefined);
+  }
+
+  /**
+   * Stores the notes at once, not with Save, as a rename does: the Flow is read fresh and only its notes change, so the
+   * changes on this canvas stay unsaved and unsent. A running Flow needs no restart, as the runtime doesn't use them.
+   */
+  storeNotes(): void {
+    const editing = this.editingNotes();
+    if (!editing || this.storing()) {
+      return;
+    }
+    const { id, notes } = editing;
+    if (notes === (this.savedFlows().find(flow => flow.id === id)?.notes ?? '')) {
+      this.editingNotes.set(undefined);
+      return;
+    }
+    const name = this.nodes().find(node => node.id === id)?.name ?? `Flow ${id}`;
+    this.storingNotes.set(true);
+    this.refusal.set(undefined);
+    this.flowService
+      .find(id)
+      .pipe(
+        switchMap(response => this.flowService.update({ ...response.body, notes })),
+        finalize(() => this.storingNotes.set(false)),
+      )
+      .subscribe({
+        next: response => this.notesStored(id, response.body?.notes ?? notes),
+        error: (error: HttpErrorResponse) => this.refusal.set({ reason: reasonOf(error, `The notes of ${name} could not be saved.`) }),
+      });
+  }
+
+  /**
+   * As a stored name: the notes go into the saved Flows as well as the shown ones, so the unsaved changes elsewhere stay
+   * unsaved, and into every undo step, so no undo brings back the old notes.
+   */
+  private notesStored(id: number, notes: string): void {
+    const saved = this.savedFlows();
+    const before = saved.find(flow => flow.id === id);
+    const after = { ...before, notes };
+    const withNotes = (flow: IFlow): IFlow => (flow === before ? after : flow.id === id ? { ...flow, notes } : flow);
+    const notedSaved = saved.map(withNotes);
+    const note = (flows: IFlow[]): IFlow[] => (flows === saved ? notedSaved : flows.map(withNotes));
+    this.savedFlows.set(notedSaved);
+    this.flows.set(note(this.flows()));
+    this.history.map(state => ({ ...state, flows: note(state.flows) }));
+    this.editingNotes.set(undefined);
+  }
+
   /**
    * Creates a Mapper for a Mapper Flow whose Mapper Step has none, attaches it as the Step's editor does and opens it.
    * The Step is read fresh and stored at once, as a rename is. The canvas is saved first, as before opening any
    * editor, and not after: its Save sends its own copy of a changed Flow's Steps, which lacks the Mapper.
    */
   async createMapper(node: NodeView): Promise<void> {
-    if (node.foreign || this.saving() || this.storingName() || this.storingMapper()) {
+    if (node.foreign || this.storing()) {
       return;
     }
     // A failed save says why itself, as the Save button's does.
@@ -1315,12 +1434,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (!created) {
       return;
     }
-    this.addCreated(created);
-    if (from && choice.editorType !== 'api') {
-      // A kind switched and a Channel drawn for the new Flow are one step; the Flow itself is stored, so no undo takes it away.
+    if (choice.editorType === 'api') {
+      // Its Handler Flow can't be deleted on the canvas, so no undo may take it away either.
+      this.addCreated(created, false);
+    } else {
+      // The new Flow, a kind switched and a Channel drawn for it are one step. An undone add is a deleted Flow, until Save.
       this.history.begin(this.canvasState());
       try {
-        await this.joinAdded(created, from, change);
+        this.addCreated(created, true);
+        if (from) {
+          await this.joinAdded(created, from, change);
+        }
       } finally {
         this.history.end(this.canvasState());
       }
@@ -1413,9 +1537,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /**
    * The created Flow is saved, so it joins the saved Flows as well as the shown ones, and the unsaved changes elsewhere
-   * stay unsaved; nothing is read again. No other card moves under the user.
+   * stay unsaved; nothing is read again. No other card moves under the user. An `undoable` Flow is left out of the
+   * states before it, so undoing them takes it away again as a deleted Flow would be; otherwise it joins them too.
    */
-  private addCreated(created: IFlow): void {
+  private addCreated(created: IFlow, undoable: boolean): void {
     if (this.flows().some(flow => flow.id === created.id)) {
       return;
     }
@@ -1425,7 +1550,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.pinned.set(this.positions());
     this.savedFlows.set(withCreated);
     this.flows.set(add(this.flows()));
-    this.history.map(state => ({ ...state, flows: add(state.flows) }));
+    if (!undoable) {
+      this.history.map(state => ({ ...state, flows: add(state.flows) }));
+    }
     this.readStatuses();
   }
 
@@ -1780,8 +1907,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * Steps and placements get their real ids before the next edit.
    */
   private saveRequest(): Observable<void> {
-    // A rename or an attached Mapper stores the whole Flow as it read it, Steps included, so a save meanwhile could lose its Step changes.
-    if (this.saving() || this.storingName() || this.storingMapper()) {
+    // A rename, new notes or an attached Mapper store the whole Flow as it was read, Steps included, so a save meanwhile could lose its Step changes.
+    if (this.storing()) {
       return EMPTY;
     }
     const graph = this.graph()!;
@@ -1897,7 +2024,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Leaves only once everything is saved; a failed save keeps the user here, with the reason on the canvas. */
   private saveToLeave(): Promise<boolean> {
-    if (this.saving() || this.storingName() || this.storingMapper()) {
+    if (this.storing()) {
       this.refusal.set({ reason: 'The changes are still being saved. Try again once they are.' });
       return Promise.resolve(false);
     }
@@ -1933,6 +2060,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 function reasonOf(error: unknown, fallback: string): string {
   const detail: unknown = error instanceof HttpErrorResponse ? error.error?.detail : error instanceof Error ? error.message : undefined;
   return typeof detail === 'string' && detail ? detail : fallback;
+}
+
+/** Whether the pointer stayed about where it was pressed, so the browser's click is a click and not the end of a pan. */
+function stayedPut(event: MouseEvent, pressed: { x: number; y: number } | undefined): boolean {
+  return !pressed || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_SLACK;
 }
 
 function without<T>(all: Map<number, T>, id: number): Map<number, T> {

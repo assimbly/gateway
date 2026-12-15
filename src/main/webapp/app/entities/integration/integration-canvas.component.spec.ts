@@ -849,6 +849,81 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
+    describe('undoing the add', () => {
+      const pressCtrl = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string): void => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+      };
+      const names = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+        fixture.componentInstance.nodes().map(node => node.name);
+
+      it('takes a Flow added from the Add menu away again, and Save deletes it after reading its status, which a new Flow has not', async () => {
+        // The runtime answers unconfigured for a Flow that was never started.
+        const fixture = openToAdd(addFlows, { status: id => of(id === 99 ? 'unconfigured' : 'stopped') });
+        answers = [{ role: 'source', name: 'Order webshop', editorType: 'visual' }];
+        fixture.componentInstance.openNewFlow();
+        await settle(fixture);
+        expect([names(fixture), saveState(fixture)]).toEqual([
+          ['Order intake', 'Order store', 'Order archive', 'Order check', 'Order webshop'],
+          '',
+        ]);
+
+        pressCtrl(fixture, 'z');
+        expect([names(fixture), saveState(fixture), panelName(fixture)]).toEqual([
+          ['Order intake', 'Order store', 'Order archive', 'Order check'],
+          'Unsaved changes',
+          undefined,
+        ]);
+        getFlowStatus.mockClear();
+
+        fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+        fixture.detectChanges();
+
+        const [, places, changedFlows, , , deletedFlows] = saveCanvas.mock.calls[0];
+        expect([places.map(({ id }: { id: number }) => id), changedFlows, deletedFlows]).toEqual([[1, 2, 3, 4], [], [99]]);
+        expect(getFlowStatus.mock.calls[0]).toEqual([99]);
+      });
+
+      it('takes a Flow added from a + away with its Channel and the kind it switched, and brings all back before Save', async () => {
+        const fixture = openToAdd();
+        answers = [{ role: 'action', name: 'Order enrich', editorType: 'visual', channel: { kind: 'Async' } }];
+        await click(fixture, plus(fixture, 'Order store', 'before')[0]);
+        expect(channelsShown(fixture)).toEqual(['Order check → Order archive: Queue', 'Order enrich → Order store: Async']);
+
+        pressCtrl(fixture, 'z');
+        expect([names(fixture), channelsShown(fixture)]).toEqual([
+          ['Order intake', 'Order store', 'Order archive', 'Order check'],
+          ['Order check → Order archive: Queue'],
+        ]);
+        expect(fixture.componentInstance.nodes().find(node => node.name === 'Order store')!.receives?.kind).toBe('Sync');
+
+        pressCtrl(fixture, 'y');
+        expect(channelsShown(fixture)).toEqual(['Order check → Order archive: Queue', 'Order enrich → Order store: Async']);
+        expect(fixture.componentInstance.nodes().find(node => node.name === 'Order store')!.receives?.kind).toBe('Async');
+
+        // Brought back, the new Flow is stored as it is shown, so only the Channel waits for Save.
+        fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+        const [, , changedFlows, , , deletedFlows] = saveCanvas.mock.calls[0];
+        expect([(changedFlows as ChangedFlow[]).map(({ id }) => id).sort(), deletedFlows]).toEqual([[2, 99], []]);
+      });
+
+      it('leaves nothing unsaved when the add is undone and redone', async () => {
+        const fixture = openToAdd();
+        answers = [{ role: 'source', name: 'Order webshop', editorType: 'visual' }];
+        fixture.componentInstance.openNewFlow();
+        await settle(fixture);
+
+        pressCtrl(fixture, 'z');
+        pressCtrl(fixture, 'y');
+
+        expect([
+          names(fixture).at(-1),
+          saveState(fixture),
+          fixture.nativeElement.querySelector('[data-cy="canvas-save"]').disabled,
+        ]).toEqual(['Order webshop', '', true]);
+      });
+    });
+
     describe('an API', () => {
       /** The Handler Flow the server creates for the API's POST / Operation, as a Source where it was asked to stand. */
       const handlerFlow = (_id: number, { x, y }: { x: number; y: number }): IFlow =>
@@ -881,6 +956,24 @@ describe('Integrations → canvas', () => {
         expect(panel.querySelector('[data-cy="panel-open-api"]')!.getAttribute('href')).toBe('/rest-apis/17?operationId=18');
         expect([flowQuery.mock.calls.length, saveState(fixture)]).toEqual([1, '']);
         expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('keeps it on Ctrl+Z, as its Handler Flow cannot be deleted on the canvas', async () => {
+        const fixture = openToAdd();
+        createApi.mockImplementation((id: number, newApi: { x: number; y: number }) => of(handlerFlow(id, newApi)));
+        apiHandlers.mockReturnValue(of({ 6: handler, 99: orderApi }));
+        answers = [{ role: 'source', name: 'Order API', editorType: 'api' }];
+        fixture.componentInstance.openNewFlow();
+        await settle(fixture);
+
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
+        fixture.detectChanges();
+
+        expect([nodeNamed(fixture, 'Order API') !== undefined, saveState(fixture), fixture.componentInstance.canUndo()]).toEqual([
+          true,
+          '',
+          false,
+        ]);
       });
 
       it('places it before the Flow whose + added it, without joining it, as its Handler Flow answers with its Response', async () => {
@@ -1413,16 +1506,18 @@ describe('Integrations → canvas', () => {
       expect(shown(panel(fixture)!, 'panel-type')).toBe('Camel route');
     });
 
-    it("shows a Flow's notes on hover of its card and read-only in its panel, and nothing for a Flow without notes", () => {
+    const tooltipOf = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): NgbTooltip =>
+      fixture.debugElement
+        .queryAll(By.css('[data-cy="integration-node"]'))
+        .find(node => node.nativeElement === nodeNamed(fixture, name))!
+        .injector.get(NgbTooltip);
+
+    it("shows a Flow's notes on hover of its card and in its panel, and No notes for a Flow without, each with an edit button", () => {
       const fixture = open([
         flow(1, 'Order intake', chain(1, [timer(10), fileSink(11)]), { notes: ' Takes orders.\nFrom the webshop. ' }),
         flow(2, 'Order store', chain(2, [timer(20), fileSink(21)]), { notes: '  ' }),
       ]);
-      const tooltip = (name: string): NgbTooltip =>
-        fixture.debugElement
-          .queryAll(By.css('[data-cy="integration-node"]'))
-          .find(node => node.nativeElement === nodeNamed(fixture, name))!
-          .injector.get(NgbTooltip);
+      const tooltip = (name: string): NgbTooltip => tooltipOf(fixture, name);
 
       const noted = nodeNamed(fixture, 'Order intake').querySelector('[data-cy="node-notes"]')!;
       expect([noted.querySelector('fa-icon')!.getAttribute('aria-hidden'), noted.textContent!.trim()]).toEqual(['true', 'Has notes']);
@@ -1431,13 +1526,159 @@ describe('Integrations → canvas', () => {
         false,
       ]);
       const shownPanel = click(fixture, 'Order intake');
-      expect(shown(shownPanel, 'panel-notes')).toBe('Takes orders.\nFrom the webshop.');
-      expect(shownPanel.textContent).toContain('Edit the notes in the Flow editor.');
+      expect([shown(shownPanel, 'panel-notes'), shown(shownPanel, 'panel-no-notes')]).toEqual([
+        'Takes orders.\nFrom the webshop.',
+        undefined,
+      ]);
+      expect(shownPanel.querySelector('[data-cy="panel-notes-edit"]')!.getAttribute('aria-label')).toBe('Edit notes');
+      expect(shownPanel.textContent).not.toContain('Edit the notes in the Flow editor.');
 
       expect(nodeNamed(fixture, 'Order store').querySelector('[data-cy="node-notes"]')).toBeNull();
       expect(tooltip('Order store').disableTooltip).toBe(true);
-      expect(click(fixture, 'Order store').querySelector('[data-cy="panel-notes"]')).toBeNull();
-      expect(panel(fixture)!.textContent).not.toContain('Edit the notes');
+      expect([shown(click(fixture, 'Order store'), 'panel-notes'), shown(panel(fixture)!, 'panel-no-notes')]).toEqual([
+        undefined,
+        'No notes',
+      ]);
+      expect(panel(fixture)!.querySelector('[data-cy="panel-notes-edit"]')).not.toBeNull();
+    });
+
+    describe('editing the notes', () => {
+      const notesField = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLTextAreaElement | null =>
+        fixture.nativeElement.querySelector('[data-cy="panel-notes-input"]');
+      /** Opens the Flow's panel and turns its notes into a field, as a click on their pencil does. */
+      const editNotes = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLTextAreaElement => {
+        click(fixture, name).querySelector<HTMLButtonElement>('[data-cy="panel-notes-edit"]')!.click();
+        fixture.detectChanges();
+        TestBed.tick();
+        return notesField(fixture)!;
+      };
+      const typeNotes = (fixture: ComponentFixture<IntegrationCanvasComponent>, field: HTMLTextAreaElement, notes: string): void => {
+        field.value = notes;
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      const pressCtrl = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string, target: EventTarget = document): boolean => {
+        const event = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        fixture.detectChanges();
+        return event.defaultPrevented;
+      };
+      /** A Source that sends nothing yet and a Sync receiver, so a Channel can be drawn between them. */
+      const notesFlows: IFlow[] = [
+        flow(1, 'Order intake', chain(1, [timer(10)]), { type: 'source', notes: 'Takes orders.' }),
+        flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)]), { type: 'sink' }),
+      ];
+
+      it('stores the notes at once on the Flow read fresh with Ctrl+Enter or Save, and shows them on the card and in the panel', () => {
+        const fixture = open(notesFlows);
+        const fresh = flow(2, 'Order store', [], { type: 'sink' });
+        flowFind.mockReturnValueOnce(of(new HttpResponse({ body: fresh })));
+        const field = editNotes(fixture, 'Order store');
+        expect([field.value, document.activeElement === field, shown(panel(fixture)!, 'panel-no-notes')]).toEqual(['', true, undefined]);
+
+        typeNotes(fixture, field, 'Stores orders.\nIn the ERP.');
+        pressCtrl(fixture, 'Enter', field);
+
+        expect(flowFind).toHaveBeenCalledWith(2);
+        expect(flowUpdate).toHaveBeenCalledWith({ ...fresh, notes: 'Stores orders.\nIn the ERP.' });
+        expect([notesField(fixture), shown(panel(fixture)!, 'panel-notes')]).toEqual([null, 'Stores orders.\nIn the ERP.']);
+        expect(nodeNamed(fixture, 'Order store').querySelector('[data-cy="node-notes"]')).not.toBeNull();
+        expect([tooltipOf(fixture, 'Order store').ngbTooltip, tooltipOf(fixture, 'Order store').disableTooltip]).toEqual([
+          'Stores orders.\nIn the ERP.',
+          false,
+        ]);
+        expect([fixture.componentInstance.unsaved(), saveCanvas.mock.calls.length]).toEqual([false, 0]);
+
+        const again = editNotes(fixture, 'Order intake');
+        expect(again.value).toBe('Takes orders.');
+        typeNotes(fixture, again, '');
+        fixture.nativeElement.querySelector('[data-cy="panel-notes-save"]').click();
+        fixture.detectChanges();
+        expect(flowUpdate).toHaveBeenLastCalledWith({ ...notesFlows[0], notes: '' });
+        expect([
+          shown(panel(fixture)!, 'panel-no-notes'),
+          nodeNamed(fixture, 'Order intake').querySelector('[data-cy="node-notes"]'),
+        ]).toEqual(['No notes', null]);
+      });
+
+      it('keeps the unsaved canvas changes unsaved, and no Ctrl+Z brings back the old notes', () => {
+        const fixture = open(notesFlows);
+        const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+        draggable.fCreateConnection.emit(new FCreateConnectionEvent('way-10', 'in-2', { x: 0, y: 0 }));
+        fixture.detectChanges();
+        const channelsShown = (): string[] =>
+          fixture.componentInstance.channels().map(channel => `${channel.fromName} → ${channel.toName}`);
+
+        const field = editNotes(fixture, 'Order intake');
+        typeNotes(fixture, field, 'Takes orders from the webshop.');
+        pressCtrl(fixture, 'Enter', field);
+        expect([channelsShown(), fixture.componentInstance.unsaved()]).toEqual([['Order intake → Order store'], true]);
+
+        pressCtrl(fixture, 'z');
+        expect([channelsShown(), fixture.componentInstance.unsaved(), shown(panel(fixture)!, 'panel-notes')]).toEqual([
+          [],
+          false,
+          'Takes orders from the webshop.',
+        ]);
+        pressCtrl(fixture, 'y');
+        expect([channelsShown(), shown(panel(fixture)!, 'panel-notes')]).toEqual([
+          ['Order intake → Order store'],
+          'Takes orders from the webshop.',
+        ]);
+
+        fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+        const changedFlows: ChangedFlow[] = saveCanvas.mock.calls[0][2];
+        expect(changedFlows.map(({ id }) => id)).toEqual([1]);
+      });
+
+      it('cancels with Escape or Cancel, which leave the panel open, and keeps Delete and Ctrl+Z from the canvas while typing', () => {
+        const fixture = open(notesFlows, { status: () => of('stopped') });
+        const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+        draggable.fCreateConnection.emit(new FCreateConnectionEvent('way-10', 'in-2', { x: 0, y: 0 }));
+        fixture.detectChanges();
+        const field = editNotes(fixture, 'Order intake');
+        typeNotes(fixture, field, 'Something else');
+
+        pressOn(fixture, field, 'Delete');
+        expect(pressCtrl(fixture, 'z', field)).toBe(false);
+        expect([fixture.componentInstance.nodes().length, fixture.componentInstance.channels().length]).toEqual([2, 1]);
+
+        pressOn(fixture, field, 'Escape');
+        expect([notesField(fixture), shown(panel(fixture)!, 'panel-name'), shown(panel(fixture)!, 'panel-notes')]).toEqual([
+          null,
+          'Order intake',
+          'Takes orders.',
+        ]);
+
+        editNotes(fixture, 'Order intake');
+        fixture.nativeElement.querySelector('[data-cy="panel-notes-cancel"]').click();
+        fixture.detectChanges();
+        expect([notesField(fixture), shown(panel(fixture)!, 'panel-notes')]).toEqual([null, 'Takes orders.']);
+        expect([flowFind, flowUpdate].map(mock => mock.mock.calls.length)).toEqual([0, 0]);
+      });
+
+      it("keeps the field with the typed notes and says the server's reason when storing fails", () => {
+        const fixture = open(notesFlows);
+        flowUpdate.mockReturnValueOnce(
+          throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'The notes are too long.' } })),
+        );
+        const field = editNotes(fixture, 'Order intake');
+
+        typeNotes(fixture, field, 'Takes orders from the webshop.');
+        fixture.nativeElement.querySelector('[data-cy="panel-notes-save"]').click();
+        fixture.detectChanges();
+
+        expect([notesField(fixture)?.value, notesField(fixture)?.readOnly]).toEqual(['Takes orders from the webshop.', false]);
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe('The notes are too long.');
+        expect(tooltipOf(fixture, 'Order intake').ngbTooltip).toBe('Takes orders.');
+      });
+
+      it('is not offered for a Flow of another Integration', () => {
+        const fixture = open(orderFlows);
+
+        expect(click(fixture, 'Order lookup').querySelector('[data-cy="panel-notes-edit"]')).toBeNull();
+        expect(shown(panel(fixture)!, 'panel-no-notes')).toBe('No notes');
+      });
     });
 
     it('stays open after a Refresh while the Flow is drawn, and closes once it is gone', () => {
@@ -4352,21 +4593,40 @@ describe('Integrations → canvas', () => {
       expect(channelsShown(fixture)).toEqual(['Order entry → Order store']);
     });
 
-    it('keeps a Flow added from a +, created at once, when the Channel to it and the edits before it are undone', async () => {
+    it('undoes a Flow added from a + with the Channel to it in one step, and redoes both', async () => {
       const fixture = openToUndo();
+      const check = at(fixture, 'Order check');
       move(fixture, 'flow-3', 40, 300);
       answers = [{ role: 'sink', name: 'Order mail', editorType: 'visual', channel: { kind: 'Async' } }];
+      const names = (): string[] => fixture.componentInstance.nodes().map(node => node.name);
 
       nodeNamed(fixture, 'Order intake').querySelector<HTMLElement>('[data-cy="node-add-after"]')!.click();
       await settle(fixture);
       expect(channelsShown(fixture)).toEqual(['Order intake → Order mail']);
 
       press(fixture, 'z');
-      expect([channelsShown(fixture), at(fixture, 'Order check')]).toEqual([[], { x: 40, y: 300 }]);
-      press(fixture, 'z');
+      expect([names(), channelsShown(fixture), at(fixture, 'Order check')]).toEqual([
+        ['Order intake', 'Order store', 'Order check'],
+        [],
+        { x: 40, y: 300 },
+      ]);
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
 
-      expect(nodeNamed(fixture, 'Order mail')).toBeDefined();
-      expect([fixture.componentInstance.unsaved(), buttonsEnabled(fixture)]).toEqual([false, [false, true]]);
+      press(fixture, 'y');
+      expect([names(), channelsShown(fixture)]).toEqual([
+        ['Order intake', 'Order store', 'Order check', 'Order mail'],
+        ['Order intake → Order mail'],
+      ]);
+
+      press(fixture, 'z');
+      press(fixture, 'z');
+      // The Flow is stored, so with the add undone Save would delete it.
+      expect([at(fixture, 'Order check'), names(), fixture.componentInstance.unsaved(), buttonsEnabled(fixture)]).toEqual([
+        check,
+        ['Order intake', 'Order store', 'Order check'],
+        true,
+        [false, true],
+      ]);
     });
 
     it('leaves the keys to a field being typed in, and keeps them from the browser while a dialog is open without undoing', () => {
@@ -4705,36 +4965,160 @@ describe('Integrations → canvas', () => {
       expect(fitToScreen).toHaveBeenCalledTimes(1);
     });
 
-    it("opens a card's Flow in Test mode, also one of another Integration, but not on a pan or the second click of a double click", () => {
+    const panel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement =>
+      fixture.nativeElement.querySelector('[data-cy="stats-panel"]');
+    /** The titles of the stats sections shown, or the message of the stats sections when there are none. */
+    const statsShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] => {
+      const titles = all(panel(fixture), '.flow-stats-section h6').map(title => title.textContent!.trim());
+      return titles.length ? titles : all(panel(fixture), '.flow-stats-empty').map(message => message.textContent!.trim());
+    };
+    const clickOn = (fixture: ComponentFixture<IntegrationCanvasComponent>, target: HTMLElement, init: MouseEventInit = {}): void => {
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, ...init }));
+      fixture.detectChanges();
+    };
+    const pathAndQuery = (link: HTMLElement): unknown[] => {
+      const url = TestBed.inject(Router).parseUrl(link.getAttribute('href')!);
+      return [url.root.children['primary'].segments.map(segment => segment.path), url.queryParams];
+    };
+
+    it("shows a clicked card's Flow with its status and stats as the stats popover of the Flows list does, and marks the card", () => {
       const fixture = open(orderFlows, { view: 'stats' });
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-      const check = nodeNamed(fixture, 'Order check');
 
-      check.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
-      check.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
-      check.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      clickOn(fixture, nodeNamed(fixture, 'Order intake'));
+
+      expect([shown(panel(fixture), 'stats-flow-name'), shown(panel(fixture), 'stats-flow-status')]).toEqual(['Order intake', 'Running']);
+      expect(statsShown(fixture)).toEqual(['Runtime', 'Messages', 'Processing time']);
+      expect(shown(panel(fixture), 'stats-flow')).toContain('Completed12');
+      expect(pathAndQuery(panel(fixture).querySelector('[data-cy="stats-details"]')!)).toEqual([['flow', '1', 'stats'], {}]);
+      expect(pathAndQuery(panel(fixture).querySelector('[data-cy="stats-open-test"]')!)).toEqual([
+        ['flow', 'editor', '1'],
+        { mode: 'edit', editor: 'flow', id: '1', view: 'test', returnTo: '/integrations/1?view=stats' },
+      ]);
+      expect(nodeNamed(fixture, 'Order intake').classList).toContain('integration-node-selected');
+      expect(all(fixture.nativeElement, '[data-cy="stats-row"]')).toEqual([]);
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+
+      clickOn(fixture, nodeNamed(fixture, 'Order check'));
+      expect([shown(panel(fixture), 'stats-flow-name'), statsShown(fixture)]).toEqual([
+        'Order check',
+        ["There are no stats while the Flow isn't running."],
+      ]);
+      expect(panel(fixture).querySelector('[data-cy="stats-details"]')).toBeNull();
+    });
+
+    it('says while the stats of the selected Flow are read and when they could not be, and leaves Show details out for a Camel route', () => {
+      const route = flow(8, 'Order route', [step(80, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' });
+      const fixture = open([...orderFlows, route], {
+        view: 'stats',
+        stats: id => (id === 2 ? throwError(() => new HttpErrorResponse({ status: 500 })) : id === 3 ? NEVER : of(flowStats('started'))),
+      });
+
+      clickOn(fixture, nodeNamed(fixture, 'Order store'));
+      expect(statsShown(fixture)).toEqual(['Loading stats…']);
+      clickOn(fixture, nodeNamed(fixture, 'Order check'));
+      expect(statsShown(fixture)).toEqual(['The stats could not be read.']);
+      clickOn(fixture, nodeNamed(fixture, 'Order route'));
+      expect([statsShown(fixture).length, panel(fixture).querySelector('[data-cy="stats-details"]')]).toEqual([3, null]);
+    });
+
+    it("updates the selected Flow's stats with the poll every 10 seconds", () => {
+      jest.useFakeTimers();
+      try {
+        let checkStatus = 'stopped';
+        const fixture = open(orderFlows, { view: 'stats', stats: id => of(flowStats(id === 2 ? checkStatus : 'stopped')) });
+        clickOn(fixture, nodeNamed(fixture, 'Order check'));
+        expect(statsShown(fixture)).toEqual(["There are no stats while the Flow isn't running."]);
+
+        checkStatus = 'started';
+        jest.advanceTimersByTime(10000);
+        fixture.detectChanges();
+
+        expect(statsShown(fixture)).toEqual(['Runtime', 'Messages', 'Processing time']);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('reads the stats of a selected Flow of another Integration, which the list leaves out', () => {
+      const fixture = open(orderFlows, { view: 'stats' });
+      getFlowStats.mockClear();
+
+      clickOn(fixture, nodeNamed(fixture, 'Order lookup'));
+
+      expect(getFlowStats.mock.calls.map(([id]) => id)).toContain(4);
+      expect([shown(panel(fixture), 'stats-flow-name'), statsShown(fixture)]).toEqual([
+        'Order lookup',
+        ["There are no stats while the Flow isn't running."],
+      ]);
+    });
+
+    it('opens a Flow in Test mode on a double click, also one of another Integration, but not after a pan', () => {
+      const fixture = open(orderFlows, { view: 'stats' });
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const doubleClick = (name: string): void => {
+        const node = nodeNamed(fixture, name);
+        clickOn(fixture, node);
+        clickOn(fixture, node, { detail: 2 });
+        node.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      };
+
+      doubleClick('Order check');
+      doubleClick('Order lookup');
+      const check = nodeNamed(fixture, 'Order check');
       check.dispatchEvent(new MouseEvent('pointerdown', { clientX: 0, clientY: 0 }));
-      check.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 50, clientY: 50 }));
-      nodeNamed(fixture, 'Order lookup').click();
+      clickOn(fixture, check, { clientX: 50, clientY: 50 });
+      check.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
       pressOn(fixture, nodeNamed(fixture, 'Order store'), 'Enter');
 
       expect(navigate.mock.calls).toEqual([
         [['/flow/editor', 2], { queryParams: testQuery(2) }],
         [['/flow/editor', 4], { queryParams: testQuery(4) }],
-        [['/flow/editor', 3], { queryParams: testQuery(3) }],
       ]);
-      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+      expect(shown(panel(fixture), 'stats-flow-name')).toBe('Order store');
     });
 
-    it("opens a row's Flow in Test mode, leading back to the Stats view", () => {
+    it("selects a row's Flow to show its stats instead of opening it", () => {
       const fixture = open(orderFlows, { view: 'stats' });
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const row = all(fixture.nativeElement, '[data-cy="stats-row"]').find(shownRow => shown(shownRow, 'stats-name') === 'Order check')!;
-      const url = TestBed.inject(Router).parseUrl(row.getAttribute('href')!);
 
-      expect([url.root.children['primary'].segments.map(segment => segment.path), url.queryParams]).toEqual([
-        ['flow', 'editor', '2'],
-        { mode: 'edit', editor: 'flow', id: '2', view: 'test', returnTo: '/integrations/1?view=stats' },
-      ]);
+      row.click();
+      fixture.detectChanges();
+
+      expect([
+        shown(panel(fixture), 'stats-flow-name'),
+        nodeNamed(fixture, 'Order check').classList.contains('integration-node-selected'),
+      ]).toEqual(['Order check', true]);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('goes back to every Flow with the back button, Escape or a click on the empty canvas, not after a pan or on a Channel', () => {
+      const fixture = open(orderFlows, { view: 'stats' });
+      const select = (): void => clickOn(fixture, nodeNamed(fixture, 'Order check'));
+      const listed = (): boolean => all(fixture.nativeElement, '[data-cy="stats-row"]').length > 0;
+      const canvas: HTMLElement = fixture.nativeElement.querySelector('f-flow');
+
+      select();
+      fixture.nativeElement.querySelector('[data-cy="stats-back"]').click();
+      fixture.detectChanges();
+      expect(listed()).toBe(true);
+
+      select();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(listed()).toBe(true);
+
+      select();
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 0, clientY: 0 }));
+      clickOn(fixture, canvas, { clientX: 50, clientY: 50 });
+      clickOn(fixture, fixture.nativeElement.querySelector('[data-cy="channel-label"]'));
+      expect([listed(), shown(panel(fixture), 'stats-flow-name')]).toEqual([false, 'Order check']);
+
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 0, clientY: 0 }));
+      clickOn(fixture, canvas, { clientX: 1, clientY: 1 });
+      expect([listed(), fixture.componentInstance.selectedId()]).toEqual([true, undefined]);
     });
 
     it('opens no Channel panel, deletes nothing and undoes nothing', () => {

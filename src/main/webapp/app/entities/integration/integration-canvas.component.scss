@@ -102,9 +102,18 @@
   }
 }
 
-// Plain text from the Flow editor: its line breaks are kept.
+// Plain text: its line breaks are kept.
 .integration-flow-panel-notes {
+  min-width: 0;
   white-space: pre-wrap;
+}
+
+// The pencil sits right of the notes, as it sits right of the name.
+.integration-flow-panel-notes-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
 }
 
 .integration-flow-panel-status {
@@ -132,21 +141,31 @@
   }
 }
 
-// A Flow in the Stats view's sidebar, which opens it in Test mode.
+// A Flow in the Stats view's sidebar, which a click selects to show all its stats.
 .integration-stats-row {
   display: flex;
   flex-direction: column;
   gap: 0.125rem;
+  width: 100%;
   padding: 0.5rem;
+  border: 0;
   border-radius: 6px;
+  background: none;
   color: inherit;
+  font: inherit;
   font-size: 0.875rem;
-  text-decoration: none;
+  text-align: left;
 
   &:hover,
   &:focus-visible {
     background: var(--app-hover);
   }
+}
+
+// The back button comes first, so the name takes the rest of the row.
+.integration-stats-flow-name {
+  flex: 1;
+  align-self: center;
 }
 
 .integration-stats-name {

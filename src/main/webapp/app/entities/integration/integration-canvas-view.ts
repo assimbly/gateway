@@ -4,7 +4,7 @@ import { IconName } from '@fortawesome/fontawesome-svg-core';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { editorParam, hasModes } from 'app/entities/flow/designer/flow-graph';
 import { IFlowStats } from 'app/entities/flow/flow.service';
-import { formatCount, formatTimestamp } from 'app/entities/flow/flow-stats';
+import { FlowStatsSection, flowStatsSections, formatCount, formatTimestamp } from 'app/entities/flow/flow-stats';
 import { flowTypeIcon, flowTypeLabel, sourceStepOf } from 'app/entities/flow/flow-status';
 import { parseMapperIdOption } from 'app/entities/flow/editor/mapper-step-editor.component';
 import { FlowRole, IFlow } from 'app/shared/model/flow.model';
@@ -42,7 +42,7 @@ export interface NodeView {
   role: FlowRole;
   /** The Flow has no stored role, so `role` is the one its Channels suggest. */
   roleSuggested: boolean;
-  /** The Flow's notes, trimmed; unset when it has none. They are edited in the Flow editor, the canvas only shows them. */
+  /** The Flow's notes, trimmed; unset when it has none. */
   notes?: string;
   /** The notes as the card's tooltip shows them, cut so a long text never covers the canvas. */
   notesTooltip?: string;
@@ -213,12 +213,10 @@ export function testModeQuery(editorQuery: Params): Params {
 /** A Flow's stats as the Stats view read them: null when the runtime answered without any, 'unread' when the read failed. */
 export type FlowStatsRead = IFlowStats | null | 'unread';
 
-/** A Flow in the sidebar of the Stats view. */
+/** A Flow in the sidebar of the Stats view, which a click selects to show all its stats. */
 export interface StatsRow {
   id: number;
   name: string;
-  /** Opens the Flow's editor in Test mode, as a click on its card does. */
-  testQuery: Params;
   /** The messages of a started Flow, with the times only when there are any; unset until its stats are read. */
   counts?: { completed: string; failed: string; pending: string; lastCompleted?: string; lastFailed?: string };
   /** Why the row has no counts once its stats are read: the Flow isn't running, or its stats could not be read. */
@@ -229,7 +227,7 @@ export interface StatsRow {
 export function statsRows(nodes: NodeView[], stats: Map<number, FlowStatsRead>): StatsRow[] {
   return nodes
     .filter(node => !node.foreign)
-    .map(node => ({ id: node.id, name: node.name, testQuery: testModeQuery(node.editorQuery), ...statsOf(stats.get(node.id)) }))
+    .map(node => ({ id: node.id, name: node.name, ...statsOf(stats.get(node.id)) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -257,6 +255,29 @@ function statsOf(read: FlowStatsRead | undefined): Pick<StatsRow, 'counts' | 'no
       lastFailed: time(read.lastFailed),
     },
   };
+}
+
+/** The stats of the Flow selected in the Stats view, for `jhi-flow-stats-sections`. */
+export interface FlowStatsPanel {
+  loading: boolean;
+  empty: boolean;
+  /** Why there are no stats, once they are read. */
+  emptyMessage: string;
+  sections: FlowStatsSection[];
+}
+
+/** As in the stats popover of the Flows list: the stats of a started Flow, else why there are none. */
+export function flowStatsPanel(read: FlowStatsRead | undefined): FlowStatsPanel {
+  if (read === undefined) {
+    return { loading: true, empty: false, emptyMessage: '', sections: [] };
+  }
+  if (read === 'unread') {
+    return { loading: false, empty: true, emptyMessage: 'The stats could not be read.', sections: [] };
+  }
+  if (read?.status?.toLowerCase() !== 'started') {
+    return { loading: false, empty: true, emptyMessage: "There are no stats while the Flow isn't running.", sections: [] };
+  }
+  return { loading: false, empty: false, emptyMessage: '', sections: flowStatsSections(read) };
 }
 
 export const NOTES_TOOLTIP_LENGTH = 500;

@@ -130,7 +130,7 @@
       [class.btn-fx-primary]="unsaved()"
       [class.btn-fx-secondary]="!unsaved()"
       type="button"
-      [disabled]="!unsaved() || saving() || storingName() || storingMapper()"
+      [disabled]="!unsaved() || storing()"
       (click)="save()"
       aria-label="Save"
       data-cy="canvas-save"
@@ -142,7 +142,7 @@
     <button
       class="btn btn-fx btn-fx-secondary"
       type="button"
-      [disabled]="saving() || storingName()"
+      [disabled]="saving() || storingName() || storingNotes()"
       (click)="refresh()"
       aria-label="Refresh"
       data-cy="refresh"
@@ -221,6 +221,7 @@
         fDraggable
         fInitialView
         class="integration-canvas"
+        (pointerdown)="onCanvasPress($event)"
         (fFullRendered)="onFullRendered()"
         (fMoveNodes)="onMoveNodes($event)"
         (fCreateConnection)="onCreateConnection($event)"
@@ -597,7 +598,63 @@
       </div>
     </div>
 
-    @if (statsView()) {
+    @if (statsView() && selectedStats(); as stats) {
+      <!-- The selected Flow's stats as the stats popover of the Flows list shows them; Esc goes back to every Flow. -->
+      @let flow = stats.node;
+      <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
+        <div class="integration-flow-panel-head">
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost btn-fx-icon"
+            aria-label="Back to all Flows"
+            title="Back to all Flows (Esc)"
+            data-cy="stats-back"
+            (click)="closePanel()"
+          >
+            <fa-icon icon="arrow-left"></fa-icon>
+          </button>
+          <h2
+            class="integration-flow-panel-name integration-stats-flow-name"
+            id="stats-panel-title"
+            [title]="flow.name"
+            data-cy="stats-flow-name"
+          >
+            {{ flow.name }}
+          </h2>
+        </div>
+        @if (statuses().get(flow.id); as status) {
+          @let shownStatus = statusView(status);
+          <span class="integration-node-status" data-cy="stats-flow-status">
+            <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span>{{ shownStatus.label }}
+          </span>
+        }
+        <div data-cy="stats-flow">
+          <jhi-flow-stats-sections
+            [loading]="stats.loading"
+            [empty]="stats.empty"
+            [emptyMessage]="stats.emptyMessage"
+            [sections]="stats.sections"
+          />
+          @if (stats.detailsLink && !stats.loading && !stats.empty) {
+            <a class="flow-stats-details" [routerLink]="stats.detailsLink" data-cy="stats-details"
+              >Show details <fa-icon icon="arrow-right"></fa-icon
+            ></a>
+          }
+        </div>
+        <div class="integration-flow-panel-actions">
+          <a
+            class="btn btn-fx btn-fx-primary"
+            [routerLink]="['/flow/editor', flow.id]"
+            [queryParams]="stats.testQuery"
+            [class.disabled]="saving()"
+            [attr.aria-disabled]="saving() || null"
+            data-cy="stats-open-test"
+          >
+            <fa-icon icon="flask"></fa-icon> Open in Test mode
+          </a>
+        </div>
+      </aside>
+    } @else if (statsView()) {
       <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
         <div class="integration-flow-panel-head">
           <h2 class="integration-flow-panel-name" id="stats-panel-title">Stats</h2>
@@ -608,12 +665,12 @@
         <ul class="list-unstyled mb-0">
           @for (row of statsRows(); track row.id) {
             <li>
-              <a
+              <button
+                type="button"
                 class="integration-stats-row"
-                [routerLink]="['/flow/editor', row.id]"
-                [queryParams]="row.testQuery"
-                [title]="'Test ' + row.name"
+                [title]="'Show the stats of ' + row.name"
                 data-cy="stats-row"
+                (click)="select(row.id)"
               >
                 <span class="integration-stats-name" data-cy="stats-name">{{ row.name }}</span>
                 @if (statuses().get(row.id); as status) {
@@ -635,13 +692,13 @@
                 } @else if (row.note) {
                   <span class="text-muted" data-cy="stats-note">{{ row.note }}</span>
                 }
-              </a>
+              </button>
             </li>
           }
         </ul>
       </aside>
     }
-    @if (selected(); as flow) {
+    @if (!statsView() && selected(); as flow) {
       <aside class="integration-flow-panel" [attr.aria-label]="'Flow ' + flow.name" data-cy="flow-panel">
         <div class="integration-flow-panel-head">
           @if (renaming()?.id === flow.id) {
@@ -862,15 +919,63 @@
             <dt>Integration</dt>
             <dd data-cy="panel-integration">in {{ flow.integrationName }}</dd>
           }
-          @if (flow.notes) {
-            <dt>Notes</dt>
-            <dd>
-              <!-- The notes keep their line breaks, so any space added around them would show. -->
-              <!-- prettier-ignore -->
-              <div class="integration-flow-panel-notes" data-cy="panel-notes">{{ flow.notes }}</div>
-              <div class="integration-channel-panel-hint">Edit the notes in the Flow editor.</div>
-            </dd>
-          }
+          <dt>Notes</dt>
+          <dd>
+            @if (editingNotes()?.id === flow.id) {
+              <!-- Esc here cancels the edit only; elsewhere it closes the panel. -->
+              <div (keydown.escape)="$event.stopPropagation(); cancelNotes()">
+                <textarea
+                  #notesInput
+                  class="form-control form-control-sm"
+                  rows="6"
+                  aria-label="Notes"
+                  [value]="editingNotes()!.notes"
+                  [readonly]="storingNotes()"
+                  data-cy="panel-notes-input"
+                  (input)="onNotesInput($event)"
+                  (keydown)="onNotesKey($event)"
+                ></textarea>
+                <div class="integration-flow-panel-rename-actions">
+                  <button
+                    type="button"
+                    class="btn btn-fx btn-fx-primary btn-fx-sm"
+                    title="Save the notes (Ctrl+Enter)"
+                    [disabled]="storing()"
+                    data-cy="panel-notes-save"
+                    (click)="storeNotes()"
+                  >
+                    {{ storingNotes() ? 'Saving…' : 'Save' }}
+                  </button>
+                  <button type="button" class="btn btn-fx btn-fx-secondary btn-fx-sm" data-cy="panel-notes-cancel" (click)="cancelNotes()">
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            } @else {
+              <div class="integration-flow-panel-notes-row">
+                @if (flow.notes) {
+                  <!-- The notes keep their line breaks, so any space added around them would show. -->
+                  <!-- prettier-ignore -->
+                  <div class="integration-flow-panel-notes" data-cy="panel-notes">{{ flow.notes }}</div>
+                } @else {
+                  <span class="text-muted" data-cy="panel-no-notes">No notes</span>
+                }
+                @if (!flow.foreign) {
+                  <button
+                    type="button"
+                    class="btn btn-fx btn-fx-ghost btn-fx-icon"
+                    aria-label="Edit notes"
+                    title="Edit notes"
+                    [disabled]="saving()"
+                    data-cy="panel-notes-edit"
+                    (click)="startNotes(flow)"
+                  >
+                    <fa-icon icon="pencil-alt"></fa-icon>
+                  </button>
+                }
+              </div>
+            }
+          </dd>
         </dl>
         <div class="integration-flow-panel-actions">
           <a
@@ -911,7 +1016,7 @@
             <button
               type="button"
               class="btn btn-fx btn-fx-secondary"
-              [disabled]="saving() || storingName() || storingMapper()"
+              [disabled]="storing()"
               data-cy="panel-create-mapper"
               (click)="createMapper(flow)"
             >
@@ -939,7 +1044,7 @@
               <button
                 type="button"
                 class="btn btn-fx btn-fx-danger"
-                [disabled]="saving() || storingName() || storingMapper() || !!flowDeleteReason"
+                [disabled]="storing() || !!flowDeleteReason"
                 [attr.aria-describedby]="flowDeleteReason ? 'panel-delete-reason' : null"
                 title="Deletes the Flow with the Channels into it and its lines to Systems once you save."
                 data-cy="panel-delete"
