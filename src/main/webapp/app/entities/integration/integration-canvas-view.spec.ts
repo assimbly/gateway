@@ -1,7 +1,17 @@
+import { IFlowStats } from 'app/entities/flow/flow.service';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IStep } from 'app/shared/model/step.model';
 
-import { channelView, nodeViews, systemLineViews, warningsOf } from './integration-canvas-view';
+import {
+  FlowStatsRead,
+  NodeView,
+  channelView,
+  nodeViews,
+  statsRows,
+  systemLineViews,
+  testModeQuery,
+  warningsOf,
+} from './integration-canvas-view';
 import {
   IntegrationGraph,
   layoutIntegrationGraph,
@@ -159,5 +169,70 @@ describe('Integration canvas view', () => {
         top: 50,
       },
     ]);
+  });
+
+  describe('the Stats view', () => {
+    const editorQuery = (id: number, editor: string): Record<string, unknown> => ({
+      mode: 'edit',
+      editor,
+      id,
+      returnTo: '/integrations/1',
+    });
+
+    it.each(['flow', 'route', 'script'])('opens the %s editor in Test mode, leading back to the Stats view', editor => {
+      expect(testModeQuery(editorQuery(3, editor))).toEqual({
+        mode: 'edit',
+        editor,
+        id: 3,
+        view: 'test',
+        returnTo: '/integrations/1?view=stats',
+      });
+    });
+
+    const node = (id: number, name: string, foreign = false): NodeView =>
+      ({ id, name, foreign, editorQuery: editorQuery(id, 'flow') }) as unknown as NodeView;
+    const started = (extra: Partial<IFlowStats> = {}): IFlowStats =>
+      ({ id: 'x', status: 'started', transactionsCompleted: 12, transactionsFailed: 1, transactionsPending: 0, ...extra }) as IFlowStats;
+
+    it('lists the Flows of this Integration by name, without those of other Integrations', () => {
+      const rows = statsRows([node(1, 'Order store'), node(2, 'Lookup', true), node(3, 'Order intake'), node(4, 'Audit')], new Map());
+
+      expect(rows.map(row => [row.id, row.name, row.counts, row.note])).toEqual([
+        [4, 'Audit', undefined, undefined],
+        [3, 'Order intake', undefined, undefined],
+        [1, 'Order store', undefined, undefined],
+      ]);
+      expect(rows[0].testQuery).toEqual({ ...editorQuery(4, 'flow'), view: 'test', returnTo: '/integrations/1?view=stats' });
+    });
+
+    it('shows the messages of a started Flow and its times only when there are any', () => {
+      const completedAt = new Date(2026, 11, 15, 9, 30, 5).getTime();
+      const failedAt = new Date(2026, 11, 14, 23, 0, 0).getTime();
+      const stats = new Map<number, FlowStatsRead>([
+        [1, started({ lastCompleted: completedAt, lastFailed: failedAt })],
+        [2, started({ lastCompleted: 0, lastFailed: undefined })],
+      ]);
+
+      expect(statsRows([node(1, 'A'), node(2, 'B')], stats).map(row => row.counts)).toEqual([
+        { completed: '12', failed: '1', pending: '0', lastCompleted: '2026-12-15 09:30:05', lastFailed: '2026-12-14 23:00:00' },
+        { completed: '12', failed: '1', pending: '0', lastCompleted: undefined, lastFailed: undefined },
+      ]);
+    });
+
+    it('says a Flow that is not started is not running, and when its stats could not be read', () => {
+      const stats = new Map<number, FlowStatsRead>([
+        [1, started({ status: 'Stopped' })],
+        [2, null],
+        [3, 'unread'],
+        [4, started({ status: 'Started' })],
+      ]);
+
+      expect(statsRows([node(1, 'A'), node(2, 'B'), node(3, 'C'), node(4, 'D')], stats).map(row => [row.note, !!row.counts])).toEqual([
+        ['Not running', false],
+        ['Not running', false],
+        ['Stats could not be read', false],
+        [undefined, true],
+      ]);
+    });
   });
 });

@@ -117,7 +117,8 @@ export function compactCount(count: number): string {
   return count >= 1000 ? short(count / 1000, 'k') : String(count);
 }
 
-function formatTimestamp(value: unknown): string {
+/** A time as the stats popover shows it, or — when there is none. */
+export function formatTimestamp(value: unknown): string {
   if (value == null || value === '') {
     return '—';
   }
@@ -160,7 +161,7 @@ function formatProcessingTime(value: unknown): string {
   return Number.isFinite(milliseconds) && milliseconds >= 0 ? `${milliseconds} ms` : '—';
 }
 
-function formatCount(value: unknown): string {
+export function formatCount(value: unknown): string {
   const count = Number(value);
   return Number.isFinite(count) ? String(count) : '0';
 }

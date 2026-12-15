@@ -20,7 +20,7 @@ import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
-import { FlowService } from 'app/entities/flow/flow.service';
+import { FlowService, IFlowStats } from 'app/entities/flow/flow.service';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { MapperService } from 'app/entities/mapper/mapper.service';
 import { NewFlow, roleFlow } from 'app/entities/flow/templates/role-flow';
@@ -127,6 +127,9 @@ const orderFlows: IFlow[] = [
   flow(7, 'Order queue', [callFlowSource(70, 'async'), fileSink(71)]),
 ];
 
+const flowStats = (status: string, extra: Partial<IFlowStats> = {}): IFlowStats =>
+  ({ id: 'x', status, transactionsCompleted: 12, transactionsFailed: 1, transactionsPending: 0, ...extra }) as IFlowStats;
+
 const integrations: IIntegration[] = [
   { id: 1, name: 'Order process', description: 'Takes orders from the webshop to the ERP.' },
   { id: 2, name: 'Lookup process' },
@@ -137,6 +140,7 @@ describe('Integrations → canvas', () => {
   let query: jest.Mock;
   let flowQuery: jest.Mock;
   let getFlowStatus: jest.Mock;
+  let getFlowStats: jest.Mock;
   let saveCanvas: jest.Mock;
   let findSystems: jest.Mock;
   let querySystems: jest.Mock;
@@ -172,6 +176,8 @@ describe('Integrations → canvas', () => {
       allSystems?: ISystem[];
       routes?: Observable<IRoute[]>;
       handlers?: Record<number, IApiHandler>;
+      view?: string;
+      stats?: (id: number) => Observable<IFlowStats | null>;
     } = {},
   ): ComponentFixture<IntegrationCanvasComponent> {
     find = jest.fn(() => (options.integration ?? of(integrations[0])).pipe(map(body => new HttpResponse({ body }))));
@@ -179,6 +185,8 @@ describe('Integrations → canvas', () => {
     flowQuery = jest.fn(() => of(new HttpResponse({ body: flows })));
     const status = options.status ?? ((id: number) => of(id === 1 ? 'started' : 'stopped'));
     getFlowStatus = jest.fn((id: number) => status(id).pipe(map(body => new HttpResponse({ body }))));
+    const stats = options.stats ?? ((id: number) => of(flowStats(id === 1 ? 'started' : 'stopped')));
+    getFlowStats = jest.fn((id: number) => stats(id).pipe(map(read => new HttpResponse({ body: { flow: read } }))));
     saveCanvas = jest.fn(() => of(undefined));
     findSystems = jest.fn(() => options.systems ?? of([]));
     querySystems = jest.fn(() => of(options.allSystems ?? []));
@@ -209,7 +217,10 @@ describe('Integrations → canvas', () => {
           provide: IntegrationService,
           useValue: { find, query, saveCanvas, findSystems, querySystems, createFlow, createApi, removeCollector: call('removeCollector') },
         },
-        { provide: FlowService, useValue: { query: flowQuery, getFlowStatus, find: flowFind, update: flowUpdate, ...actions } },
+        {
+          provide: FlowService,
+          useValue: { query: flowQuery, getFlowStatus, getFlowStats, find: flowFind, update: flowUpdate, ...actions },
+        },
         { provide: ApiService, useValue: { handlers: apiHandlers } },
         { provide: ConnectionService, useValue: { getAllConnections: () => of(new HttpResponse({ body: options.connections ?? [] })) } },
         { provide: RouteService, useValue: { query: () => (options.routes ?? of([])).pipe(map(body => new HttpResponse({ body }))) } },
@@ -220,6 +231,9 @@ describe('Integrations → canvas', () => {
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const fixture = TestBed.createComponent(IntegrationCanvasComponent);
     fixture.componentRef.setInput('id', '1');
+    if (options.view) {
+      fixture.componentRef.setInput('view', options.view);
+    }
     fixture.detectChanges();
     return fixture;
   }
@@ -4587,6 +4601,181 @@ describe('Integrations → canvas', () => {
       expect([asked[0]['title'], asked[0]['message']]).toEqual([
         'Discard the unsaved changes?',
         'Refresh reads every Flow again, so the Flows you deleted, the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
+      ]);
+    });
+  });
+
+  describe('the Stats view', () => {
+    const button = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): HTMLButtonElement =>
+      fixture.nativeElement.querySelector(`[data-cy="${cy}"]`);
+    const showView = (fixture: ComponentFixture<IntegrationCanvasComponent>, view: string | undefined): void => {
+      fixture.componentRef.setInput('view', view);
+      fixture.detectChanges();
+    };
+    const fNodes = (fixture: ComponentFixture<IntegrationCanvasComponent>): FNodeDirective[] =>
+      fixture.debugElement.queryAll(By.directive(FNodeDirective)).map(element => element.injector.get(FNodeDirective));
+    /** Which of Add, Undo, Redo and Save are hidden, how many + buttons show, and whether every node is fixed and every dot disabled. */
+    const designControls = (fixture: ComponentFixture<IntegrationCanvasComponent>): unknown[] => [
+      ['canvas-add', 'canvas-undo', 'canvas-redo', 'canvas-save', 'refresh'].map(
+        cy => button(fixture, cy).closest('[hidden], .d-none') !== null,
+      ),
+      all(fixture.nativeElement, '[data-cy="node-add-before"], [data-cy="node-add-after"], [data-cy="node-add-system"]').length > 0,
+      fNodes(fixture).every(node => node.fDraggingDisabled()),
+      all(fixture.nativeElement, '[data-cy="way-out-connector"]').every(dot => dot.classList.contains('f-connector-disabled')),
+    ];
+    const rows = (fixture: ComponentFixture<IntegrationCanvasComponent>): (string | undefined)[][] =>
+      all(fixture.nativeElement, '[data-cy="stats-row"]').map(row => [
+        shown(row, 'stats-name'),
+        shown(row, 'stats-status'),
+        shown(row, 'stats-counts') ?? shown(row, 'stats-note'),
+      ]);
+    const testQuery = (id: number): Record<string, unknown> => ({
+      mode: 'edit',
+      editor: 'flow',
+      id,
+      view: 'test',
+      returnTo: '/integrations/1?view=stats',
+    });
+
+    it('is the same canvas, read-only, with the stats of every Flow of this Integration by name in its sidebar', () => {
+      const fixture = open(orderFlows, { view: 'stats' });
+
+      expect(designControls(fixture)).toEqual([[true, true, true, true, false], false, true, true]);
+      expect(button(fixture, 'canvas-view-stats').getAttribute('aria-pressed')).toBe('true');
+      expect(rows(fixture)).toEqual([
+        ['Create order', 'Stopped', 'Not running'],
+        ['Order audit', 'Stopped', 'Not running'],
+        ['Order check', 'Stopped', 'Not running'],
+        ['Order intake', 'Running', 'Completed 12 · Failed 1 · Pending 0'],
+        ['Order queue', 'Stopped', 'Not running'],
+        ['Order store', 'Stopped', 'Not running'],
+      ]);
+      expect(fixture.nativeElement.querySelector('[data-cy="stats-loading"]')).toBeNull();
+
+      showView(fixture, undefined);
+      expect(designControls(fixture)).toEqual([[false, false, false, false, false], true, false, false]);
+      expect(fixture.nativeElement.querySelector('[data-cy="stats-panel"]')).toBeNull();
+    });
+
+    it('shows the last completed and failed time only when there is one', () => {
+      const completedAt = new Date(2026, 11, 15, 9, 30, 5).getTime();
+      const fixture = open(orderFlows, { view: 'stats', stats: () => of(flowStats('started', { lastCompleted: completedAt })) });
+      const row = all(fixture.nativeElement, '[data-cy="stats-row"]')[0];
+
+      expect([shown(row, 'stats-last-completed'), shown(row, 'stats-last-failed')]).toEqual([
+        'Last completed 2026-12-15 09:30:05',
+        undefined,
+      ]);
+    });
+
+    it('switches by the query parameter only, keeping the unsaved changes and their undo without asking', () => {
+      const fixture = open(orderFlows);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const modal = jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open');
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-3', position: { x: 40, y: 300 } }]));
+      nodeNamed(fixture, 'Order check').click();
+      fixture.detectChanges();
+
+      button(fixture, 'canvas-view-stats').click();
+      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: 'stats' }, queryParamsHandling: 'merge' });
+      showView(fixture, 'stats');
+      expect([fixture.componentInstance.unsaved(), shown(fixture.nativeElement, 'canvas-save-state')]).toEqual([true, 'Unsaved changes']);
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+
+      button(fixture, 'canvas-view-design').click();
+      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: null }, queryParamsHandling: 'merge' });
+      showView(fixture, undefined);
+      button(fixture, 'canvas-undo').click();
+      fixture.detectChanges();
+
+      expect([fixture.componentInstance.unsaved(), modal.mock.calls.length, navigate.mock.calls.length]).toEqual([false, 0, 2]);
+    });
+
+    it("opens a card's Flow in Test mode, also one of another Integration, but not on a pan or the second click of a double click", () => {
+      const fixture = open(orderFlows, { view: 'stats' });
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const check = nodeNamed(fixture, 'Order check');
+
+      check.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      check.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+      check.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      check.dispatchEvent(new MouseEvent('pointerdown', { clientX: 0, clientY: 0 }));
+      check.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1, clientX: 50, clientY: 50 }));
+      nodeNamed(fixture, 'Order lookup').click();
+      pressOn(fixture, nodeNamed(fixture, 'Order store'), 'Enter');
+
+      expect(navigate.mock.calls).toEqual([
+        [['/flow/editor', 2], { queryParams: testQuery(2) }],
+        [['/flow/editor', 4], { queryParams: testQuery(4) }],
+        [['/flow/editor', 3], { queryParams: testQuery(3) }],
+      ]);
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+    });
+
+    it("opens a row's Flow in Test mode, leading back to the Stats view", () => {
+      const fixture = open(orderFlows, { view: 'stats' });
+      const row = all(fixture.nativeElement, '[data-cy="stats-row"]').find(shownRow => shown(shownRow, 'stats-name') === 'Order check')!;
+      const url = TestBed.inject(Router).parseUrl(row.getAttribute('href')!);
+
+      expect([url.root.children['primary'].segments.map(segment => segment.path), url.queryParams]).toEqual([
+        ['flow', 'editor', '2'],
+        { mode: 'edit', editor: 'flow', id: '2', view: 'test', returnTo: '/integrations/1?view=stats' },
+      ]);
+    });
+
+    it('opens no Channel panel, deletes nothing and undoes nothing', () => {
+      const fixture = open(orderFlows);
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-3', position: { x: 40, y: 300 } }]));
+      showView(fixture, 'stats');
+
+      fixture.nativeElement.querySelector('[data-cy="channel-label"]').click();
+      fixture.componentInstance.selectedId.set(3);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }));
+      const undo = new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true });
+      document.dispatchEvent(undo);
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-cy="channel-panel"]')).toBeNull();
+      expect(nodeNamed(fixture, 'Order store')).toBeDefined();
+      expect([undo.defaultPrevented, fixture.componentInstance.unsaved()]).toEqual([false, true]);
+    });
+
+    it('reads the stats on entering the Stats view and every 10 seconds while it shows', () => {
+      jest.useFakeTimers();
+      try {
+        const fixture = open(orderFlows);
+        jest.advanceTimersByTime(10000);
+        expect(getFlowStats).not.toHaveBeenCalled();
+
+        showView(fixture, 'stats');
+        expect(getFlowStats.mock.calls.map(([id]) => id)).toEqual([1, 2, 3, 5, 6, 7]);
+        jest.advanceTimersByTime(10000);
+        expect(getFlowStats).toHaveBeenCalledTimes(12);
+
+        showView(fixture, undefined);
+        jest.advanceTimersByTime(30000);
+        expect(getFlowStats).toHaveBeenCalledTimes(12);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('says while the stats are read, and which could not be read', () => {
+      const fixture = open(orderFlows, {
+        view: 'stats',
+        stats: id => (id === 2 ? throwError(() => new HttpErrorResponse({ status: 500 })) : id === 3 ? NEVER : of(flowStats('started'))),
+      });
+
+      expect(shown(fixture.nativeElement, 'stats-loading')).toBe('Loading…');
+      expect(rows(fixture).map(([name, , stats]) => [name, stats])).toEqual([
+        ['Create order', 'Completed 12 · Failed 1 · Pending 0'],
+        ['Order audit', 'Completed 12 · Failed 1 · Pending 0'],
+        ['Order check', 'Stats could not be read'],
+        ['Order intake', 'Completed 12 · Failed 1 · Pending 0'],
+        ['Order queue', 'Completed 12 · Failed 1 · Pending 0'],
+        ['Order store', undefined],
       ]);
     });
   });

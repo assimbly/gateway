@@ -2,7 +2,9 @@ import { Params } from '@angular/router';
 import { IconName } from '@fortawesome/fontawesome-svg-core';
 
 import { IApiHandler } from 'app/entities/api/api.model';
-import { editorParam } from 'app/entities/flow/designer/flow-graph';
+import { editorParam, hasModes } from 'app/entities/flow/designer/flow-graph';
+import { IFlowStats } from 'app/entities/flow/flow.service';
+import { formatCount, formatTimestamp } from 'app/entities/flow/flow-stats';
 import { flowTypeIcon, flowTypeLabel, sourceStepOf } from 'app/entities/flow/flow-status';
 import { parseMapperIdOption } from 'app/entities/flow/editor/mapper-step-editor.component';
 import { FlowRole, IFlow } from 'app/shared/model/flow.model';
@@ -194,6 +196,67 @@ export function nodeViews(
       ...(node.route ? { route: routeView(node.route) } : {}),
     };
   });
+}
+
+/**
+ * Opens a Flow's editor from the Stats view: in Test mode where the editor has one, and back to the Stats view. A Flow
+ * of another Integration opens in Test mode too, and leads back to this canvas.
+ */
+export function testModeQuery(editorQuery: Params): Params {
+  return {
+    ...editorQuery,
+    ...(hasModes(editorQuery['editor']) ? { view: 'test' } : {}),
+    returnTo: `${editorQuery['returnTo']}?view=stats`,
+  };
+}
+
+/** A Flow's stats as the Stats view read them: null when the runtime answered without any, 'unread' when the read failed. */
+export type FlowStatsRead = IFlowStats | null | 'unread';
+
+/** A Flow in the sidebar of the Stats view. */
+export interface StatsRow {
+  id: number;
+  name: string;
+  /** Opens the Flow's editor in Test mode, as a click on its card does. */
+  testQuery: Params;
+  /** The messages of a started Flow, with the times only when there are any; unset until its stats are read. */
+  counts?: { completed: string; failed: string; pending: string; lastCompleted?: string; lastFailed?: string };
+  /** Why the row has no counts once its stats are read: the Flow isn't running, or its stats could not be read. */
+  note?: string;
+}
+
+/** A row per Flow of this Integration, by name; the Flows of other Integrations are in their own Integration's Stats view. */
+export function statsRows(nodes: NodeView[], stats: Map<number, FlowStatsRead>): StatsRow[] {
+  return nodes
+    .filter(node => !node.foreign)
+    .map(node => ({ id: node.id, name: node.name, testQuery: testModeQuery(node.editorQuery), ...statsOf(stats.get(node.id)) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** As in a Flows row, a Flow has no stats to show unless the runtime says it is started. */
+function statsOf(read: FlowStatsRead | undefined): Pick<StatsRow, 'counts' | 'note'> {
+  if (read === undefined) {
+    return {};
+  }
+  if (read === 'unread') {
+    return { note: 'Stats could not be read' };
+  }
+  if (read?.status?.toLowerCase() !== 'started') {
+    return { note: 'Not running' };
+  }
+  const time = (value: unknown): string | undefined => {
+    const shown = formatTimestamp(value);
+    return shown === '—' ? undefined : shown;
+  };
+  return {
+    counts: {
+      completed: formatCount(read.transactionsCompleted),
+      failed: formatCount(read.transactionsFailed),
+      pending: formatCount(read.transactionsPending),
+      lastCompleted: time(read.lastCompleted),
+      lastFailed: time(read.lastFailed),
+    },
+  };
 }
 
 export const NOTES_TOOLTIP_LENGTH = 500;

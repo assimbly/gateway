@@ -119,6 +119,52 @@
   gap: 0.5rem;
 }
 
+// The Design | Stats switch takes the look of the Flow editor's Design / Test toggle, with a button per view.
+.integration-view-switch .flow-mode-toggle__option {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &.is-active {
+    color: var(--app-primary-accessible, var(--app-primary));
+  }
+}
+
+// A Flow in the Stats view's sidebar, which opens it in Test mode.
+.integration-stats-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: 0.5rem;
+  border-radius: 6px;
+  color: inherit;
+  font-size: 0.875rem;
+  text-decoration: none;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--app-hover);
+  }
+}
+
+.integration-stats-name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// Nothing is drawn in Stats: the dots a line is drawn from are hidden, but kept for the lines that end on them.
+.integration-canvas-stats .integration-connector-out:not(.integration-connector-call) {
+  visibility: hidden;
+
+  .integration-way-out {
+    visibility: visible;
+  }
+}
+
 .integration-canvas {
   display: block;
   height: 100%;

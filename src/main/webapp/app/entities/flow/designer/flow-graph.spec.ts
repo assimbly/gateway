@@ -17,6 +17,7 @@ import {
   endsRequest,
   FlowGraph,
   HandlerInfo,
+  hasModes,
   insertStep,
   isDraft,
   isLockedSource,
@@ -92,6 +93,10 @@ describe('Flow graph', () => {
   ])('opens a Flow of editor type %s with editor=%s, on the canvas: %s', (editorType, param, canvas) => {
     expect(editorParam(editorType)).toBe(param);
     expect(opensOnCanvas(editorType)).toBe(canvas);
+  });
+
+  it.each(['flow', 'route', 'script'])('gives the %s editor a Design and a Test mode', editor => {
+    expect(hasModes(editor)).toBe(true);
   });
 
   describe('loading a Flow', () => {

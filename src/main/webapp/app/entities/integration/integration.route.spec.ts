@@ -1,4 +1,7 @@
-import { ActivatedRouteSnapshot, CanDeactivateFn, RouterStateSnapshot } from '@angular/router';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRouteSnapshot, CanDeactivateFn, Router, RouterStateSnapshot, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 
 import type { IntegrationCanvasComponent } from './integration-canvas.component';
 import { integrationRoute, opensAnEditor } from './integration.route';
@@ -42,5 +45,30 @@ describe('Integration routes', () => {
     );
 
     expect([allowed, canDeactivate.mock.calls]).toEqual([true, [['/flow/editor/3?mode=edit']]]);
+  });
+
+  it("doesn't ask the canvas when only the query changes, as a switch to the Stats view does", async () => {
+    @Component({ template: '' })
+    class CanvasStub {
+      canDeactivate = jest.fn().mockResolvedValue(true);
+    }
+    const canvasRoute = integrationRoute.find(route => route.path === 'integrations/:id')!;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'integrations/:id', component: CanvasStub, canDeactivate: canvasRoute.canDeactivate },
+          { path: 'flows', component: CanvasStub },
+        ]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const canvas = await harness.navigateByUrl('/integrations/1', CanvasStub);
+
+    await harness.navigateByUrl('/integrations/1?view=stats');
+    await TestBed.inject(Router).navigate([], { queryParams: { view: null }, queryParamsHandling: 'merge' });
+    expect([TestBed.inject(Router).url, canvas.canDeactivate.mock.calls]).toEqual(['/integrations/1', []]);
+
+    await harness.navigateByUrl('/flows');
+    expect(canvas.canDeactivate.mock.calls).toEqual([['/flows']]);
   });
 });

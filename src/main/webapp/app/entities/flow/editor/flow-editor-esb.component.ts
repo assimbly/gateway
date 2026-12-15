@@ -109,6 +109,7 @@ import {
   EditResult,
   editorParam,
   FlowGraph,
+  hasModes,
   insertStep,
   isDraft,
   isResponse,
@@ -3235,11 +3236,6 @@ const SCRIPT_TEST_TABS = [{ id: 'flow', label: 'Scripts', icon: 'code' }, ...CAN
 
 /** What the Script editor shows in Code. */
 type ScriptTab = 'scripts' | 'source' | 'errorHandler' | 'notes';
-
-/** The editors with a Design (or Code) and a Test mode: the visual editor, the Route editor and the Script editor. */
-function hasModes(editor: string | undefined): boolean {
-  return opensOnCanvas(editor) || editor === 'route' || editor === 'script';
-}
 
 /** The height in pixels the designer never shrinks below, however small the window. */
 const DESIGNER_MIN_HEIGHT = 400;

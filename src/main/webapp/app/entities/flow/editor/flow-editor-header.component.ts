@@ -71,9 +71,9 @@ export function returnPath(param: string | null | undefined): string {
   return param?.startsWith('/') && !param.startsWith('//') && !param.includes('\\') ? param : '/';
 }
 
-/** The id of the Integration whose canvas `path` is, or null for any other page. */
+/** The id of the Integration whose canvas `path` is, in any view, or null for any other page. */
 export function integrationCanvasOf(path: string): number | null {
-  const match = /^\/integrations\/(\d+)$/.exec(path);
+  const match = /^\/integrations\/(\d+)$/.exec(path.split('?')[0]);
   return match ? Number(match[1]) : null;
 }
 

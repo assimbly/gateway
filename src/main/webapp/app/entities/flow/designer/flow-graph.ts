@@ -63,6 +63,11 @@ export function opensOnCanvas(editorType: string | null | undefined): boolean {
   return editorType !== 'script' && editorType !== 'route';
 }
 
+/** The editors with a Design (or Code) and a Test mode: the visual editor, the Route editor and the Script editor. */
+export function hasModes(editor: string | undefined): boolean {
+  return opensOnCanvas(editor) || editor === 'route' || editor === 'script';
+}
+
 /**
  * The `editor` query parameter that opens a Flow of this editor type. It names the editor screen, not the stored type:
  * bookmarks and `returnTo` links keep `flow` for every Flow designed on the canvas.
