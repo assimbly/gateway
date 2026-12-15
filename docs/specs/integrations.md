@@ -190,6 +190,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **Undo and redo** (slice 16) run in the UI only. Only edits that wait for Save are in the history, and the Flows added on the canvas. A change stored at once is not, and Save, Refresh and opening another Integration clear it.
 - **An undone add** (slice 16) is a deleted Flow: the Flow is stored already, so until Save it is missing from the canvas, which shows unsaved changes, and Save deletes it as a Flow deleted on the canvas, after reading its status (a Flow never started is `unconfigured`, which counts as stopped). Redo before Save brings it back as stored. An added API is not undone, as its Handler Flow can't be deleted on the canvas.
 - **The Stats view** (slice 16) is the same canvas, read-only, chosen by `?view=stats` so a link or a reload keeps it. A click selects a Flow, whose stats come from the same poll as the list's; Escape, the back button or a click on the empty canvas goes back to the list. Opening a Flow from it saves the canvas first, as opening an editor does.
+- **Side panels** (slice 16): status on top, then name, notes and facts; one primary action and a More actions menu, as in the lists.
 
 ### Schema changes (Liquibase)
 

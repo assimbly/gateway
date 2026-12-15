@@ -699,8 +699,69 @@
       </aside>
     }
     @if (!statsView() && selected(); as flow) {
+      @let status = statuses().get(flow.id);
+      @let action = acting().get(flow.id);
       <aside class="integration-flow-panel" [attr.aria-label]="'Flow ' + flow.name" data-cy="flow-panel">
         <div class="integration-flow-panel-head">
+          <div class="integration-flow-panel-status">
+            @if (action) {
+              <span class="text-muted" role="status" data-cy="panel-status">{{ doing[action] }}</span>
+            } @else if (status) {
+              @let view = statusView(status);
+              <span class="integration-node-status" data-cy="panel-status">
+                <span class="table-fx-state__dot" [attr.data-tone]="view.tone" aria-hidden="true"></span>{{ view.label }}
+              </span>
+            } @else {
+              <span class="text-muted">Not known yet</span>
+            }
+            @if (flow.draft) {
+              <span class="badge text-bg-secondary" title="This Flow is a Draft. Finish its design to start it." data-cy="panel-draft"
+                >Draft</span
+              >
+            }
+            @if (restartNeeded().has(flow.id)) {
+              <span class="badge text-bg-warning" [title]="restartTitle" data-cy="panel-restart">Restart to apply</span>
+            }
+            @if (status) {
+              @let stopped = status === 'inactive' || status === 'inactiveError';
+              @let blocked = flow.draft && status !== 'active' ? 'This Flow is a Draft. Finish its design to start it.' : '';
+              <!-- Disabled buttons get no pointer events, so the reason a Draft can't start sits on a wrapper, as on a tile. -->
+              <span class="d-inline-block" [ngbTooltip]="blocked" [disableTooltip]="!blocked" data-cy="panel-controls">
+                <jhi-status-controls
+                  [busy]="!!action"
+                  [tone]="statusView(status).tone"
+                  [showStart]="stopped"
+                  [startDisabled]="flow.draft"
+                  [showResume]="status === 'paused'"
+                  [resumeDisabled]="flow.draft"
+                  [showStop]="!stopped"
+                  (start)="act(flow.id, 'start')"
+                  (resume)="act(flow.id, 'resume')"
+                  (stop)="act(flow.id, 'stop')"
+                />
+              </span>
+            }
+          </div>
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost btn-fx-icon"
+            aria-label="Close"
+            title="Close (Esc)"
+            data-cy="panel-close"
+            (click)="closePanel()"
+          >
+            <fa-icon icon="times"></fa-icon>
+          </button>
+        </div>
+        @if (failures().get(flow.id); as failure) {
+          <div class="alert alert-danger py-2 mb-0" role="alert" data-cy="panel-failure">
+            <div data-cy="panel-failure-summary">{{ failure.summary }}</div>
+            @for (step of failure.steps; track $index) {
+              <div class="small" data-cy="panel-failure-step">{{ step.uri ? step.uri + ': ' : '' }}{{ step.message }}</div>
+            }
+          </div>
+        }
+        <div class="integration-flow-panel-intro">
           @if (renaming()?.id === flow.id) {
             @let problem = renameProblem();
             <!-- Esc here cancels the rename only; elsewhere it closes the panel. -->
@@ -740,33 +801,81 @@
               </div>
             </div>
           } @else {
-            <h2 class="integration-flow-panel-name" [title]="flow.name" data-cy="panel-name">{{ flow.name }}</h2>
-            @if (!flow.foreign) {
-              <button
-                type="button"
-                class="btn btn-fx btn-fx-ghost btn-fx-icon integration-flow-panel-rename-button"
-                aria-label="Rename Flow"
-                title="Rename Flow"
-                [disabled]="saving()"
-                data-cy="panel-rename"
-                (click)="startRename(flow)"
-              >
-                <fa-icon icon="pencil-alt"></fa-icon>
-              </button>
-            }
+            <h2 class="integration-flow-panel-name integration-flow-panel-title" [title]="flow.name" data-cy="panel-name">
+              {{ flow.name }}
+            </h2>
           }
-          <button
-            type="button"
-            class="btn btn-fx btn-fx-ghost btn-fx-icon"
-            aria-label="Close"
-            title="Close (Esc)"
-            data-cy="panel-close"
-            (click)="closePanel()"
-          >
-            <fa-icon icon="times"></fa-icon>
-          </button>
+          @if (editingNotes()?.id === flow.id) {
+            <!-- Esc here cancels the edit only; elsewhere it closes the panel. -->
+            <div (keydown.escape)="$event.stopPropagation(); cancelNotes()">
+              <textarea
+                #notesInput
+                class="form-control form-control-sm"
+                rows="6"
+                aria-label="Notes"
+                [value]="editingNotes()!.notes"
+                [readonly]="storingNotes()"
+                data-cy="panel-notes-input"
+                (input)="onNotesInput($event)"
+                (keydown)="onNotesKey($event)"
+              ></textarea>
+              <div class="integration-flow-panel-rename-actions">
+                <button
+                  type="button"
+                  class="btn btn-fx btn-fx-primary btn-fx-sm"
+                  title="Save the notes (Ctrl+Enter)"
+                  [disabled]="storing()"
+                  data-cy="panel-notes-save"
+                  (click)="storeNotes()"
+                >
+                  {{ storingNotes() ? 'Saving…' : 'Save' }}
+                </button>
+                <button type="button" class="btn btn-fx btn-fx-secondary btn-fx-sm" data-cy="panel-notes-cancel" (click)="cancelNotes()">
+                  Cancel
+                </button>
+              </div>
+            </div>
+          } @else if (flow.notes) {
+            <div class="integration-flow-panel-notes-row">
+              <!-- The notes keep their line breaks, so any space added around them would show. -->
+              <!-- prettier-ignore -->
+              <div class="integration-flow-panel-notes" data-cy="panel-notes">{{ flow.notes }}</div>
+              @if (!flow.foreign) {
+                <button
+                  type="button"
+                  class="btn btn-fx btn-fx-ghost btn-fx-icon btn-fx-sm"
+                  aria-label="Edit notes"
+                  title="Edit notes"
+                  [disabled]="saving()"
+                  data-cy="panel-notes-edit"
+                  (click)="startNotes(flow)"
+                >
+                  <fa-icon icon="pencil-alt"></fa-icon>
+                </button>
+              }
+            </div>
+          } @else if (!flow.foreign) {
+            <!-- The same field as the pencil beside a Flow's notes opens, so it shares its data-cy. -->
+            <button
+              type="button"
+              class="btn btn-link btn-sm p-0 align-self-start integration-flow-panel-add-notes"
+              [disabled]="saving()"
+              data-cy="panel-notes-edit"
+              (click)="startNotes(flow)"
+            >
+              <fa-icon icon="plus"></fa-icon> Add notes
+            </button>
+          } @else {
+            <span class="integration-flow-panel-notes" data-cy="panel-no-notes">No notes</span>
+          }
         </div>
         <dl class="integration-flow-panel-facts">
+          <dt>Flow type</dt>
+          <dd data-cy="panel-type">
+            <span class="integration-flow-type">
+              <fa-icon [icon]="flow.typeIcon" aria-hidden="true" data-cy="panel-type-icon"></fa-icon>{{ flow.type }}
+            </span>
+          </dd>
           <dt>Role</dt>
           <dd data-cy="panel-role">
             <div class="btn-group integration-role" role="group" aria-label="Role">
@@ -790,68 +899,8 @@
               <div class="integration-channel-panel-hint" data-cy="panel-role-suggested">{{ suggestedRoleTitle }}.</div>
             }
           </dd>
-          <dt>Flow type</dt>
-          <dd data-cy="panel-type">
-            <span class="integration-flow-type">
-              <fa-icon [icon]="flow.typeIcon" aria-hidden="true" data-cy="panel-type-icon"></fa-icon>{{ flow.type }}
-            </span>
-          </dd>
-          <dt>Flow status</dt>
-          @let status = statuses().get(flow.id);
-          @let action = acting().get(flow.id);
-          <dd class="integration-flow-panel-status">
-            @if (action) {
-              <span class="text-muted" role="status" data-cy="panel-status">{{ doing[action] }}</span>
-            } @else if (status) {
-              @let view = statusView(status);
-              <span class="integration-node-status" data-cy="panel-status">
-                <span class="table-fx-state__dot" [attr.data-tone]="view.tone" aria-hidden="true"></span>{{ view.label }}
-              </span>
-            } @else {
-              <span class="text-muted">Not known yet</span>
-            }
-            @if (flow.draft) {
-              <span class="badge text-bg-secondary" title="This Flow is a Draft. Finish its design to start it." data-cy="panel-draft"
-                >Draft</span
-              >
-            }
-            @if (restartNeeded().has(flow.id)) {
-              <span class="badge text-bg-warning" [title]="restartTitle" data-cy="panel-restart">Restart to apply</span>
-            }
-          </dd>
-          @if (status) {
-            @let stopped = status === 'inactive' || status === 'inactiveError';
-            @let blocked = flow.draft && status !== 'active' ? 'This Flow is a Draft. Finish its design to start it.' : '';
-            <dd>
-              <!-- Disabled buttons get no pointer events, so the reason a Draft can't start sits on a wrapper, as on a tile. -->
-              <span class="d-inline-block" [ngbTooltip]="blocked" [disableTooltip]="!blocked" data-cy="panel-controls">
-                <jhi-status-controls
-                  [busy]="!!action"
-                  [tone]="statusView(status).tone"
-                  [showStart]="stopped"
-                  [startDisabled]="flow.draft"
-                  [showResume]="status === 'paused'"
-                  [resumeDisabled]="flow.draft"
-                  [showStop]="!stopped"
-                  (start)="act(flow.id, 'start')"
-                  (resume)="act(flow.id, 'resume')"
-                  (stop)="act(flow.id, 'stop')"
-                />
-              </span>
-            </dd>
-          }
-          @if (failures().get(flow.id); as failure) {
-            <dd>
-              <div class="alert alert-danger py-2 mb-0" role="alert" data-cy="panel-failure">
-                <div data-cy="panel-failure-summary">{{ failure.summary }}</div>
-                @for (step of failure.steps; track $index) {
-                  <div class="small" data-cy="panel-failure-step">{{ step.uri ? step.uri + ': ' : '' }}{{ step.message }}</div>
-                }
-              </div>
-            </dd>
-          }
           @if (flow.receives; as receives) {
-            <dt>Receives</dt>
+            <dt>Channel</dt>
             <dd data-cy="panel-receives">
               @let brokerReason = noBroker();
               <div class="btn-group integration-receives" role="group" aria-label="Channel kind">
@@ -894,7 +943,7 @@
           }
           @if (flow.route; as route) {
             <!-- A Camel route sets the kind it receives by its <from>, in its own editor, so there is nothing to choose here. -->
-            <dt>Receives</dt>
+            <dt>Channel</dt>
             <dd data-cy="panel-route-receives">
               @if (route.receives; as receives) {
                 <span data-cy="panel-route-kind">{{ receives.label }}</span>
@@ -919,151 +968,115 @@
             <dt>Integration</dt>
             <dd data-cy="panel-integration">in {{ flow.integrationName }}</dd>
           }
-          <dt>Notes</dt>
-          <dd>
-            @if (editingNotes()?.id === flow.id) {
-              <!-- Esc here cancels the edit only; elsewhere it closes the panel. -->
-              <div (keydown.escape)="$event.stopPropagation(); cancelNotes()">
-                <textarea
-                  #notesInput
-                  class="form-control form-control-sm"
-                  rows="6"
-                  aria-label="Notes"
-                  [value]="editingNotes()!.notes"
-                  [readonly]="storingNotes()"
-                  data-cy="panel-notes-input"
-                  (input)="onNotesInput($event)"
-                  (keydown)="onNotesKey($event)"
-                ></textarea>
-                <div class="integration-flow-panel-rename-actions">
-                  <button
-                    type="button"
-                    class="btn btn-fx btn-fx-primary btn-fx-sm"
-                    title="Save the notes (Ctrl+Enter)"
-                    [disabled]="storing()"
-                    data-cy="panel-notes-save"
-                    (click)="storeNotes()"
-                  >
-                    {{ storingNotes() ? 'Saving…' : 'Save' }}
-                  </button>
-                  <button type="button" class="btn btn-fx btn-fx-secondary btn-fx-sm" data-cy="panel-notes-cancel" (click)="cancelNotes()">
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            } @else {
-              <div class="integration-flow-panel-notes-row">
-                @if (flow.notes) {
-                  <!-- The notes keep their line breaks, so any space added around them would show. -->
-                  <!-- prettier-ignore -->
-                  <div class="integration-flow-panel-notes" data-cy="panel-notes">{{ flow.notes }}</div>
-                } @else {
-                  <span class="text-muted" data-cy="panel-no-notes">No notes</span>
-                }
-                @if (!flow.foreign) {
-                  <button
-                    type="button"
-                    class="btn btn-fx btn-fx-ghost btn-fx-icon"
-                    aria-label="Edit notes"
-                    title="Edit notes"
-                    [disabled]="saving()"
-                    data-cy="panel-notes-edit"
-                    (click)="startNotes(flow)"
-                  >
-                    <fa-icon icon="pencil-alt"></fa-icon>
-                  </button>
-                }
-              </div>
-            }
-          </dd>
         </dl>
-        <div class="integration-flow-panel-actions">
-          <a
-            class="btn btn-fx btn-fx-primary"
-            [routerLink]="['/flow/editor', flow.id]"
-            [queryParams]="flow.editorQuery"
-            [class.disabled]="saving()"
-            [attr.aria-disabled]="saving() || null"
-            data-cy="panel-open-editor"
-          >
-            <fa-icon icon="pencil-alt"></fa-icon> Edit flow
-          </a>
-          @if (flow.handler; as handler) {
+        <!-- The app preserves whitespace, so a menu item inside @if or @for reaches its slot only through a wrapper. -->
+        <div class="integration-flow-panel-footer">
+          <jhi-row-actions>
             <a
-              class="btn btn-fx btn-fx-secondary"
-              [routerLink]="['/rest-apis', handler.apiId]"
-              [queryParams]="{ operationId: handler.operationId }"
+              jhiPrimaryAction
+              class="btn btn-fx btn-fx-primary"
+              [routerLink]="['/flow/editor', flow.id]"
+              [queryParams]="flow.editorQuery"
               [class.disabled]="saving()"
               [attr.aria-disabled]="saving() || null"
-              data-cy="panel-open-api"
+              data-cy="panel-open-editor"
             >
-              <fa-icon icon="plug"></fa-icon> Open API Designer
+              <fa-icon icon="pencil-alt"></fa-icon> Edit flow
             </a>
-          }
-          @for (mapperId of flow.mapperIds; track mapperId) {
-            <a
-              class="btn btn-fx btn-fx-secondary"
-              [routerLink]="['/mappers', mapperId]"
-              [class.disabled]="saving()"
-              [attr.aria-disabled]="saving() || null"
-              data-cy="panel-open-mapper"
-            >
-              <fa-icon icon="arrow-up-right-from-square"></fa-icon>
-              {{ $index > 0 ? 'Open mapper ' + ($index + 1) : 'Open mapper' }}
-            </a>
-          }
-          @if (flow.needsMapper && !flow.foreign) {
-            <button
-              type="button"
-              class="btn btn-fx btn-fx-secondary"
-              [disabled]="storing()"
-              data-cy="panel-create-mapper"
-              (click)="createMapper(flow)"
-            >
-              <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open mapper
-            </button>
-          }
-          @if (!flow.foreign) {
-            <button
-              type="button"
-              class="btn btn-fx btn-fx-secondary"
-              [disabled]="saving()"
-              data-cy="panel-add-system"
-              (click)="attachSystem(flow)"
-            >
-              <fa-icon icon="desktop"></fa-icon> {{ systemByRole[flow.role].label }}
-            </button>
-            @let flowDeleteReason = flowDeleteRefusal();
-            <!-- Disabled buttons get no pointer events, so the reason sits on a wrapper, as for the Start button. -->
-            <span
-              class="d-inline-block"
-              [ngbTooltip]="flowDeleteReason"
-              [disableTooltip]="!flowDeleteReason"
-              data-cy="panel-delete-wrapper"
-            >
-              <button
-                type="button"
-                class="btn btn-fx btn-fx-danger"
-                [disabled]="storing() || !!flowDeleteReason"
-                [attr.aria-describedby]="flowDeleteReason ? 'panel-delete-reason' : null"
-                title="Deletes the Flow with the Channels into it and its lines to Systems once you save."
-                data-cy="panel-delete"
-                (click)="deleteSelectedFlow()"
-              >
-                <fa-icon icon="trash-alt"></fa-icon> Delete flow
-              </button>
-            </span>
-            @if (flowDeleteReason) {
-              <span class="visually-hidden" id="panel-delete-reason">{{ flowDeleteReason }}</span>
-            }
-          }
+            <ng-container ngProjectAs="[jhiOverflowAction]">
+              @if (flow.handler; as handler) {
+                <a
+                  jhiOverflowAction
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [routerLink]="['/rest-apis', handler.apiId]"
+                  [queryParams]="{ operationId: handler.operationId }"
+                  [disabled]="saving()"
+                  data-cy="panel-open-api"
+                >
+                  <fa-icon icon="plug"></fa-icon>
+                  <span>Open API Designer</span>
+                </a>
+              }
+              @for (mapperId of flow.mapperIds; track mapperId) {
+                <a
+                  jhiOverflowAction
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [routerLink]="['/mappers', mapperId]"
+                  [disabled]="saving()"
+                  data-cy="panel-open-mapper"
+                >
+                  <fa-icon icon="arrow-up-right-from-square"></fa-icon>
+                  <span>{{ $index > 0 ? 'Open mapper ' + ($index + 1) : 'Open mapper' }}</span>
+                </a>
+              }
+              @if (flow.needsMapper && !flow.foreign) {
+                <button
+                  jhiOverflowAction
+                  type="button"
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [disabled]="storing()"
+                  data-cy="panel-create-mapper"
+                  (click)="createMapper(flow)"
+                >
+                  <fa-icon icon="arrow-up-right-from-square"></fa-icon>
+                  <span>Open mapper</span>
+                </button>
+              }
+              @if (!flow.foreign) {
+                @let flowDeleteReason = flowDeleteRefusal();
+                <button
+                  jhiOverflowAction
+                  type="button"
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [disabled]="saving()"
+                  data-cy="panel-add-system"
+                  (click)="attachSystem(flow)"
+                >
+                  <fa-icon icon="desktop"></fa-icon>
+                  <span>{{ systemByRole[flow.role].label }}</span>
+                </button>
+                <button
+                  jhiOverflowAction
+                  type="button"
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [disabled]="saving()"
+                  data-cy="panel-rename"
+                  (click)="startRename(flow)"
+                >
+                  <fa-icon icon="edit"></fa-icon>
+                  <span>Rename</span>
+                </button>
+                <div class="dropdown-divider"></div>
+                <button
+                  jhiOverflowAction
+                  type="button"
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                  [disabled]="storing() || !!flowDeleteReason"
+                  [title]="flowDeleteReason ?? 'Deletes the Flow with the Channels into it and its lines to Systems once you save.'"
+                  data-cy="panel-delete"
+                  (click)="deleteSelectedFlow()"
+                >
+                  <fa-icon icon="trash-alt"></fa-icon>
+                  <span>Delete flow</span>
+                </button>
+              }
+            </ng-container>
+          </jhi-row-actions>
         </div>
       </aside>
     }
     @if (selectedSystem(); as system) {
       <aside class="integration-flow-panel" [attr.aria-label]="'System ' + system.name" data-cy="system-panel">
         <div class="integration-flow-panel-head">
-          <h2 class="integration-flow-panel-name" [title]="system.name" data-cy="system-panel-name">{{ system.name }}</h2>
+          <h2 class="integration-flow-panel-name integration-flow-panel-title" [title]="system.name" data-cy="system-panel-name">
+            {{ system.name }}
+          </h2>
           <button
             type="button"
             class="btn btn-fx btn-fx-ghost btn-fx-icon"
@@ -1075,19 +1088,11 @@
             <fa-icon icon="times"></fa-icon>
           </button>
         </div>
-        @if (system.description || system.url || alsoOn().length) {
+        @if (system.description || alsoOn().length) {
           <dl class="integration-flow-panel-facts">
             @if (system.description; as description) {
               <dt>Description</dt>
               <dd data-cy="system-panel-description">{{ description }}</dd>
-            }
-            @if (system.url; as url) {
-              <dt>Website</dt>
-              <dd>
-                <a [href]="url" target="_blank" rel="noopener noreferrer" data-cy="system-panel-url">
-                  <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open website
-                </a>
-              </dd>
             }
             @if (alsoOn().length) {
               <dt>Also on</dt>
@@ -1107,26 +1112,49 @@
           An application outside Assimbly, for illustration only: it and its lines, which show who sends to whom, do nothing at runtime.
           Drag from its dot to a Flow, or from a Flow's way out to it, to draw a line.
         </p>
-        <div class="integration-flow-panel-actions">
-          <button
-            type="button"
-            class="btn btn-fx btn-fx-secondary"
-            [disabled]="saving()"
-            data-cy="system-edit"
-            (click)="editSystem(system)"
-          >
-            <fa-icon icon="pencil-alt"></fa-icon> Edit
-          </button>
-          <button
-            type="button"
-            class="btn btn-fx btn-fx-secondary"
-            [disabled]="saving()"
-            title="Takes the System and its lines off this canvas once you save. The System stays in the Gateway."
-            data-cy="system-remove"
-            (click)="removeSystem(system.id)"
-          >
-            <fa-icon icon="times"></fa-icon> Remove from canvas
-          </button>
+        <div class="integration-flow-panel-footer">
+          <jhi-row-actions>
+            <button
+              jhiPrimaryAction
+              type="button"
+              class="btn btn-fx btn-fx-secondary"
+              [disabled]="saving()"
+              data-cy="system-edit"
+              (click)="editSystem(system)"
+            >
+              <fa-icon icon="pencil-alt"></fa-icon> Edit
+            </button>
+            <ng-container ngProjectAs="[jhiOverflowAction]">
+              @if (system.url; as url) {
+                <a
+                  jhiOverflowAction
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [href]="url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-cy="system-panel-url"
+                >
+                  <fa-icon icon="arrow-up-right-from-square"></fa-icon>
+                  <span>Open website</span>
+                </a>
+                <div class="dropdown-divider"></div>
+              }
+            </ng-container>
+            <button
+              jhiOverflowAction
+              type="button"
+              ngbDropdownItem
+              class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+              [disabled]="saving()"
+              title="Takes the System and its lines off this canvas once you save. The System stays in the Gateway."
+              data-cy="system-remove"
+              (click)="removeSystem(system.id)"
+            >
+              <fa-icon icon="times"></fa-icon>
+              <span>Remove from canvas</span>
+            </button>
+          </jhi-row-actions>
         </div>
       </aside>
     }
@@ -1156,34 +1184,40 @@
         </p>
         <!-- A line that enriches goes both ways, so it has nothing to reverse. -->
         @let reverseReason = line.enrich ? undefined : reverseRefusal();
-        <div class="integration-flow-panel-actions">
-          @if (!line.enrich) {
+        <div class="integration-flow-panel-footer">
+          <jhi-row-actions>
+            <ng-container ngProjectAs="[jhiOverflowAction]">
+              @if (!line.enrich) {
+                <button
+                  jhiOverflowAction
+                  type="button"
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [disabled]="saving() || !!reverseReason"
+                  [title]="reverseReason ?? ''"
+                  data-cy="system-line-reverse"
+                  (click)="reverseSelectedLine()"
+                >
+                  <fa-icon icon="exchange-alt"></fa-icon>
+                  <span>Reverse</span>
+                </button>
+                <div class="dropdown-divider"></div>
+              }
+            </ng-container>
             <button
+              jhiOverflowAction
               type="button"
-              class="btn btn-fx btn-fx-secondary"
-              [disabled]="saving() || !!reverseReason"
-              [attr.aria-describedby]="reverseReason ? 'system-line-reverse-reason' : null"
-              data-cy="system-line-reverse"
-              (click)="reverseSelectedLine()"
+              ngbDropdownItem
+              class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+              [disabled]="saving()"
+              data-cy="system-line-delete"
+              (click)="deleteSelectedLine()"
             >
-              <fa-icon icon="exchange-alt"></fa-icon> Reverse
+              <fa-icon icon="trash-alt"></fa-icon>
+              <span>Delete line</span>
             </button>
-          }
-          <button
-            type="button"
-            class="btn btn-fx btn-fx-danger"
-            [disabled]="saving()"
-            data-cy="system-line-delete"
-            (click)="deleteSelectedLine()"
-          >
-            <fa-icon icon="trash-alt"></fa-icon> Delete line
-          </button>
+          </jhi-row-actions>
         </div>
-        @if (reverseReason) {
-          <p class="integration-channel-panel-hint" id="system-line-reverse-reason" data-cy="system-line-reverse-reason">
-            Can't reverse: {{ reverseReason }}
-          </p>
-        }
       </aside>
     }
     @if (selectedChannel(); as channel) {
@@ -1229,23 +1263,23 @@
           }
         </p>
         @let deleteReason = deleteRefusal();
-        <div class="integration-flow-panel-actions">
-          <button
-            type="button"
-            class="btn btn-fx btn-fx-danger"
-            [disabled]="saving() || !!deleteReason"
-            [attr.aria-describedby]="deleteReason ? 'channel-delete-reason' : null"
-            data-cy="channel-delete"
-            (click)="deleteSelectedChannel()"
-          >
-            <fa-icon icon="trash-alt"></fa-icon> Delete Channel
-          </button>
+        <div class="integration-flow-panel-footer">
+          <jhi-row-actions>
+            <button
+              jhiOverflowAction
+              type="button"
+              ngbDropdownItem
+              class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+              [disabled]="saving() || !!deleteReason"
+              [title]="deleteReason ?? ''"
+              data-cy="channel-delete"
+              (click)="deleteSelectedChannel()"
+            >
+              <fa-icon icon="trash-alt"></fa-icon>
+              <span>Delete Channel</span>
+            </button>
+          </jhi-row-actions>
         </div>
-        @if (deleteReason) {
-          <p class="integration-channel-panel-hint" id="channel-delete-reason" data-cy="channel-delete-reason">
-            Can't delete: {{ deleteReason }}
-          </p>
-        }
       </aside>
     }
   </div>

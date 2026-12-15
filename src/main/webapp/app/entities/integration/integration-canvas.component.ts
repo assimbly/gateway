@@ -79,7 +79,7 @@ import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
 import { IRoute } from 'app/shared/model/route.model';
-import { StatusControls } from 'app/shared/table';
+import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
 import { opensAnEditor } from './integration.route';
 import { AddFlowChoice, AddFlowSetup, addAFlow } from './add-flow-dialog.component';
@@ -190,9 +190,21 @@ const DOING: Record<PanelAction, string> = { start: 'Starting…', resume: 'Resu
   templateUrl: './integration-canvas.component.html',
   styleUrl: './integration-canvas.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [NgTemplateOutlet, RouterLink, FontAwesomeModule, FFlowModule, NgbDropdownModule, NgbTooltip, StatusControls, FlowStatsSections],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    FontAwesomeModule,
+    FFlowModule,
+    NgbDropdownModule,
+    NgbTooltip,
+    StatusControls,
+    FlowStatsSections,
+    RowActions,
+    PrimaryActionDirective,
+    OverflowActionDirective,
+  ],
   host: {
-    '(document:keydown.escape)': 'closePanel()',
+    '(document:keydown.escape)': 'onEscape()',
     '(document:keydown.delete)': 'onDeleteKey($event)',
     '(document:keydown.backspace)': 'onDeleteKey($event)',
     '(document:keydown)': 'onHistoryKey($event)',
@@ -846,6 +858,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const box = card?.getBoundingClientRect();
     if (area && box && (box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom)) {
       this.canvas?.centerGroupOrNode(nodeId, animated);
+    }
+  }
+
+  /**
+   * Esc closes the side panel, but with a menu open, such as a panel's More actions, it closes only that menu, which
+   * ng-bootstrap does. The menu is put in the body, so it is found by its class rather than inside the panel.
+   */
+  onEscape(): void {
+    if (!document.querySelector('.dropdown-menu.show')) {
+      this.closePanel();
     }
   }
 

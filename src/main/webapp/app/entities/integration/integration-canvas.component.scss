@@ -44,6 +44,7 @@
   min-width: 0;
 }
 
+// Every side panel has one frame, spaced 0.75rem apart: a header, the facts, then a divider with the actions.
 .integration-flow-panel {
   display: flex;
   flex: 0 0 16rem;
@@ -70,13 +71,35 @@
   font-weight: 600;
 }
 
-// The pencil sits right after the name; the close button stays at the end.
-.integration-flow-panel-rename-button {
-  margin-right: auto;
+// The name of a Flow or System wraps to two lines at most; its title has the whole name.
+.integration-flow-panel-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// A Flow's status bar: the status with its badges and Start or Stop, left of the close button.
+.integration-flow-panel-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+  min-height: var(--app-btn-height);
+  font-size: 0.875rem;
+}
+
+// The name with the notes under it, as a heading with its description.
+.integration-flow-panel-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 
 .integration-flow-panel-rename {
-  flex: 1;
   min-width: 0;
 }
 
@@ -86,29 +109,16 @@
   margin-top: 0.5rem;
 }
 
-.integration-flow-panel-facts {
-  margin: 0;
-  font-size: 0.875rem;
-
-  dt {
-    font-weight: 400;
-    color: var(--app-text-muted, #667085);
-    font-size: 0.75rem;
-  }
-
-  dd {
-    margin-bottom: 0.5rem;
-    overflow-wrap: anywhere;
-  }
-}
-
 // Plain text: its line breaks are kept.
 .integration-flow-panel-notes {
   min-width: 0;
+  color: var(--app-text-muted, #667085);
+  font-size: 0.875rem;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
-// The pencil sits right of the notes, as it sits right of the name.
+// The pencil sits right of the notes.
 .integration-flow-panel-notes-row {
   display: flex;
   align-items: flex-start;
@@ -116,16 +126,58 @@
   gap: 0.5rem;
 }
 
-.integration-flow-panel-status {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
+.integration-flow-panel-add-notes {
+  font-size: 0.875rem;
+  text-decoration: none;
 }
 
+// Each label above its value, small, uppercase and muted, as the sections of a Flow's stats.
+.integration-flow-panel-facts {
+  margin: 0;
+  font-size: 0.875rem;
+
+  dt {
+    margin-bottom: 0.25rem;
+    color: var(--app-text-muted, #667085);
+    font-size: 0.68rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  dd {
+    margin-bottom: 0.75rem;
+    overflow-wrap: anywhere;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
+// The actions of the Stats view's panel.
 .integration-flow-panel-actions {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+// A divider the width of the panel, then the primary action left and the More actions menu right.
+.integration-flow-panel-footer {
+  margin-inline: -0.75rem;
+  padding: 0.75rem 0.75rem 0;
+  border-top: 1px solid var(--app-border, #d0d5dd);
+}
+
+// jhi-row-actions lays out the actions of a table row; across a panel its menu goes to the right, also without a primary action.
+:host ::ng-deep .integration-flow-panel-footer {
+  .table-fx-actions {
+    width: 100%;
+  }
+
+  .table-fx-overflow {
+    margin-left: auto;
+  }
 }
 
 // The Design | Stats switch takes the look of the Flow editor's Design / Test toggle, with a button per view.

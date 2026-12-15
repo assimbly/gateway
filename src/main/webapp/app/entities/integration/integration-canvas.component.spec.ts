@@ -1378,6 +1378,22 @@ describe('Integrations → canvas', () => {
       expect(panel(fixture)).toBeNull();
     });
 
+    it('closes only the More actions menu with Escape while it is open, and then the panel', () => {
+      const fixture = open(orderFlows);
+      click(fixture, 'Order check').querySelector<HTMLButtonElement>('[aria-label="More actions"]')!.click();
+      fixture.detectChanges();
+      const menu = (): Element | null => document.querySelector('.dropdown-menu.show');
+      expect(menu()?.querySelector('[data-cy="panel-rename"]')).not.toBeNull();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect([menu(), panel(fixture) !== null]).toEqual([null, true]);
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect(panel(fixture)).toBeNull();
+    });
+
     describe('renaming the Flow', () => {
       const field = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLInputElement | null =>
         fixture.nativeElement.querySelector('[data-cy="panel-rename-input"]');
@@ -1512,7 +1528,7 @@ describe('Integrations → canvas', () => {
         .find(node => node.nativeElement === nodeNamed(fixture, name))!
         .injector.get(NgbTooltip);
 
-    it("shows a Flow's notes on hover of its card and in its panel, and No notes for a Flow without, each with an edit button", () => {
+    it("shows a Flow's notes on hover of its card and under its name in the panel with an edit button, and Add notes for a Flow without", () => {
       const fixture = open([
         flow(1, 'Order intake', chain(1, [timer(10), fileSink(11)]), { notes: ' Takes orders.\nFrom the webshop. ' }),
         flow(2, 'Order store', chain(2, [timer(20), fileSink(21)]), { notes: '  ' }),
@@ -1535,11 +1551,35 @@ describe('Integrations → canvas', () => {
 
       expect(nodeNamed(fixture, 'Order store').querySelector('[data-cy="node-notes"]')).toBeNull();
       expect(tooltip('Order store').disableTooltip).toBe(true);
-      expect([shown(click(fixture, 'Order store'), 'panel-notes'), shown(panel(fixture)!, 'panel-no-notes')]).toEqual([
-        undefined,
-        'No notes',
+      expect([
+        shown(click(fixture, 'Order store'), 'panel-notes'),
+        shown(panel(fixture)!, 'panel-no-notes'),
+        shown(panel(fixture)!, 'panel-notes-edit'),
+      ]).toEqual([undefined, undefined, 'Add notes']);
+    });
+
+    it('shows the status bar first, then the name, the notes and the facts, with Edit flow and the menu last', () => {
+      const fixture = open([
+        flow(1, 'Order intake', chain(1, [timer(10), fileSink(11)]), { notes: 'Takes orders.' }),
+        flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)]), { type: 'sink' }),
       ]);
-      expect(panel(fixture)!.querySelector('[data-cy="panel-notes-edit"]')).not.toBeNull();
+      const shownPanel = click(fixture, 'Order intake');
+      const order = ['panel-status', 'panel-close', 'panel-name', 'panel-notes', 'panel-type', 'panel-role', 'panel-open-editor'];
+      const at = (cy: string): HTMLElement => shownPanel.querySelector(`[data-cy="${cy}"]`)!;
+
+      for (let i = 1; i < order.length; i++) {
+        expect([order[i - 1], at(order[i - 1]).compareDocumentPosition(at(order[i])) & Node.DOCUMENT_POSITION_FOLLOWING]).toEqual([
+          order[i - 1],
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        ]);
+      }
+      expect(all(shownPanel, 'dt').map(label => label.textContent!.trim())).toEqual(['Flow type', 'Role']);
+      expect(all(shownPanel, '.dropdown-menu .dropdown-item').map(item => item.getAttribute('data-cy'))).toEqual([
+        'panel-add-system',
+        'panel-rename',
+        'panel-delete',
+      ]);
+      expect(all(click(fixture, 'Order store'), 'dt').map(label => label.textContent!.trim())).toEqual(['Flow type', 'Role', 'Channel']);
     });
 
     describe('editing the notes', () => {
@@ -1596,9 +1636,10 @@ describe('Integrations → canvas', () => {
         fixture.detectChanges();
         expect(flowUpdate).toHaveBeenLastCalledWith({ ...notesFlows[0], notes: '' });
         expect([
-          shown(panel(fixture)!, 'panel-no-notes'),
+          shown(panel(fixture)!, 'panel-notes'),
+          shown(panel(fixture)!, 'panel-notes-edit'),
           nodeNamed(fixture, 'Order intake').querySelector('[data-cy="node-notes"]'),
-        ]).toEqual(['No notes', null]);
+        ]).toEqual([undefined, 'Add notes', null]);
       });
 
       it('keeps the unsaved canvas changes unsaved, and no Ctrl+Z brings back the old notes', () => {
@@ -3505,13 +3546,7 @@ describe('Integrations → canvas', () => {
         selectChannel(fixture, 'Order route', 'Order store');
 
         const button = channelPanel(fixture)!.querySelector<HTMLButtonElement>('[data-cy="channel-delete"]')!;
-        expect([button.disabled, shown(channelPanel(fixture)!, 'channel-delete-reason')]).toEqual([
-          true,
-          'Can\'t delete: Remove <to uri="sync:2"/> from Order route in its editor.',
-        ]);
-        expect(fixture.nativeElement.querySelector(`#${button.getAttribute('aria-describedby')}`).textContent.trim()).toBe(
-          'Can\'t delete: Remove <to uri="sync:2"/> from Order route in its editor.',
-        );
+        expect([button.disabled, button.title]).toEqual([true, 'Remove <to uri="sync:2"/> from Order route in its editor.']);
         expect(shown(channelPanel(fixture)!, 'channel-kind-hint')).toBe(
           'The kind is set on the receiving Flow: select Order store to change it.',
         );
@@ -3529,7 +3564,7 @@ describe('Integrations → canvas', () => {
         expect(shown(channelPanel(fixture)!, 'channel-kind-hint')).toBe(
           'The kind is set on the receiving Flow: Order route is a Camel route, which sets it in its own editor.',
         );
-        expect(shown(channelPanel(fixture)!, 'channel-delete-reason')).toBeUndefined();
+        expect(channelPanel(fixture)!.querySelector<HTMLButtonElement>('[data-cy="channel-delete"]')!.title).toBe('');
         click(fixture, 'channel-delete');
         expect(channelsShown(fixture)).not.toContain('Order forward → in-8: Sync');
         expect(saveState(fixture)).toBe('Unsaved changes');
@@ -4180,8 +4215,8 @@ describe('Integrations → canvas', () => {
 
           selectLine(fixture, '2-3-FROM_FLOW');
 
-          expect(fixture.nativeElement.querySelector('[data-cy="system-line-reverse"]').disabled).toBe(true);
-          expect(shown(linePanel(fixture)!, 'system-line-reverse-reason')).toBe("Can't reverse: SAP already sends to Order store.");
+          const reverse: HTMLButtonElement = fixture.nativeElement.querySelector('[data-cy="system-line-reverse"]');
+          expect([reverse.disabled, reverse.title]).toEqual([true, 'SAP already sends to Order store.']);
         });
 
         it('deletes the selected line with its button, the Delete key or Backspace, unless the user is typing', () => {
@@ -4724,8 +4759,6 @@ describe('Integrations → canvas', () => {
     ];
     const deleteButton = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement =>
       fixture.nativeElement.querySelector('[data-cy="panel-delete"]');
-    const tooltip = (fixture: ComponentFixture<IntegrationCanvasComponent>): NgbTooltip =>
-      fixture.debugElement.query(By.css('[data-cy="panel-delete-wrapper"]')).injector.get(NgbTooltip);
     const save = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
       fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
       fixture.detectChanges();
@@ -4771,17 +4804,19 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
-    it("has a Delete flow button in the panel, disabled with the reason in a tooltip when the Flow can't be deleted", () => {
+    it("has a Delete flow item in the panel's menu, disabled with the reason as its title when the Flow can't be deleted", () => {
       const fixture = openToDelete();
       select(fixture, 'Create order');
-      expect([deleteButton(fixture).disabled, tooltip(fixture).disableTooltip, tooltip(fixture).ngbTooltip]).toEqual([
+      expect([deleteButton(fixture).disabled, deleteButton(fixture).title]).toEqual([
         true,
-        false,
         'Create order handles POST /orders of the API Orders, so it goes when that Operation is deleted in the API Designer.',
       ]);
 
       select(fixture, 'Order check');
-      expect([deleteButton(fixture).disabled, tooltip(fixture).disableTooltip]).toEqual([false, true]);
+      expect([deleteButton(fixture).disabled, deleteButton(fixture).title]).toEqual([
+        false,
+        'Deletes the Flow with the Channels into it and its lines to Systems once you save.',
+      ]);
       deleteButton(fixture).click();
       fixture.detectChanges();
 
