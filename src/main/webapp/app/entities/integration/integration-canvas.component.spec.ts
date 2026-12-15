@@ -4155,4 +4155,245 @@ describe('Integrations → canvas', () => {
       expect(fixture.nativeElement.querySelector('[data-cy="canvas-refusal"]')).toBeNull();
     });
   });
+
+  describe('undo and redo', () => {
+    /** A Source that sends nothing yet, a Sync receiver and a Flow without a role, beside a System without lines. */
+    const undoFlows: IFlow[] = [
+      flow(1, 'Order intake', chain(1, [timer(10)]), { type: 'source' }),
+      flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)]), { type: 'sink' }),
+      flow(3, 'Order check', chain(3, [timer(30)])),
+    ];
+    const webshop: ISystem = { id: 1, name: 'Webshop', integrations: [{ id: 1, name: 'Order process' }] };
+    const crm: ISystem = { id: 3, name: 'CRM', integrations: [] };
+    const webshopPlaced: ISystemPlacement = { id: 10, systemId: 1, name: 'Webshop', x: 1200, y: 0, lines: [] };
+
+    /** What each dialog closes with, in turn; none closes it without one. */
+    let answers: unknown[];
+
+    function openToUndo(): ComponentFixture<IntegrationCanvasComponent> {
+      const fixture = open(undoFlows, { systems: of([webshopPlaced]), allSystems: [webshop, crm] });
+      answers = [];
+      jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(() => {
+        const answer = answers.shift();
+        return {
+          componentInstance: {},
+          result: answer ? Promise.resolve(answer) : Promise.reject(new Error('closed')),
+        } as NgbModalRef;
+      });
+      return fixture;
+    }
+
+    const settle = async (fixture: ComponentFixture<IntegrationCanvasComponent>): Promise<void> => {
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+      }
+      fixture.detectChanges();
+    };
+    /** Presses Ctrl and the key; whether the browser was kept from handling it. */
+    const press = (
+      fixture: ComponentFixture<IntegrationCanvasComponent>,
+      key: string,
+      init: KeyboardEventInit = {},
+      target: EventTarget = document,
+    ): boolean => {
+      const event = new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true, ...init });
+      target.dispatchEvent(event);
+      fixture.detectChanges();
+      return event.defaultPrevented;
+    };
+    const emit = (fixture: ComponentFixture<IntegrationCanvasComponent>): FDraggableDirective =>
+      fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+    const drop = (fixture: ComponentFixture<IntegrationCanvasComponent>, sourceId: string, targetId: string): void => {
+      emit(fixture).fCreateConnection.emit(new FCreateConnectionEvent(sourceId, targetId, { x: 0, y: 0 }));
+      fixture.detectChanges();
+    };
+    const move = (fixture: ComponentFixture<IntegrationCanvasComponent>, id: string, x: number, y: number): void => {
+      emit(fixture).fMoveNodes.emit(new FMoveNodesEvent([{ id, position: { x, y } }]));
+      fixture.detectChanges();
+    };
+    const button = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): HTMLButtonElement =>
+      fixture.nativeElement.querySelector(`[data-cy="${cy}"]`);
+    const buttonsEnabled = (fixture: ComponentFixture<IntegrationCanvasComponent>): boolean[] =>
+      ['canvas-undo', 'canvas-redo'].map(cy => !button(fixture, cy).disabled);
+    const channelsShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      fixture.componentInstance.channels().map(channel => `${channel.fromName} → ${channel.toName}`);
+    const linesShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      all(fixture.nativeElement, '[data-cy="system-line"]').map(line => line.getAttribute('aria-label')!);
+    const systemsShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      fixture.componentInstance.systems().map(system => `${system.name} ${system.position.x},${system.position.y}`);
+    const at = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): { x: number; y: number } =>
+      fixture.componentInstance.nodes().find(node => node.name === name)!.position;
+    const role = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): string | undefined =>
+      shown(nodeNamed(fixture, name), 'node-role');
+    const nodeView = (
+      fixture: ComponentFixture<IntegrationCanvasComponent>,
+      name: string,
+    ): ReturnType<IntegrationCanvasComponent['nodes']>[number] => fixture.componentInstance.nodes().find(node => node.name === name)!;
+    const drawIntakeToStore = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => drop(fixture, 'way-10', 'in-2');
+
+    it('undoes a drawn Channel with Ctrl+Z or Undo and redoes it with Ctrl+Y, Ctrl+Shift+Z or Redo, keeping every card where it is', () => {
+      const fixture = openToUndo();
+      const positions = fixture.componentInstance.nodes().map(node => node.position);
+      expect(buttonsEnabled(fixture)).toEqual([false, false]);
+      expect(button(fixture, 'canvas-undo').title).toBe('Undo the last change on the canvas (Ctrl+Z)');
+
+      drawIntakeToStore(fixture);
+      expect([channelsShown(fixture), buttonsEnabled(fixture)]).toEqual([['Order intake → Order store'], [true, false]]);
+
+      expect(press(fixture, 'z')).toBe(true);
+      expect([channelsShown(fixture), buttonsEnabled(fixture), fixture.componentInstance.unsaved()]).toEqual([[], [false, true], false]);
+      expect(fixture.componentInstance.nodes().map(node => node.position)).toEqual(positions);
+
+      expect(press(fixture, 'y')).toBe(true);
+      expect([channelsShown(fixture), buttonsEnabled(fixture)]).toEqual([['Order intake → Order store'], [true, false]]);
+
+      button(fixture, 'canvas-undo').click();
+      fixture.detectChanges();
+      expect(channelsShown(fixture)).toEqual([]);
+      press(fixture, 'Z', { shiftKey: true });
+      expect(channelsShown(fixture)).toEqual(['Order intake → Order store']);
+      press(fixture, 'z', { ctrlKey: false, metaKey: true });
+      button(fixture, 'canvas-redo').click();
+      fixture.detectChanges();
+      expect(channelsShown(fixture)).toEqual(['Order intake → Order store']);
+    });
+
+    it('undoes a move, a role, a placed System, a moved System and a line to a System, one step each, the last first', async () => {
+      const fixture = openToUndo();
+      const check = at(fixture, 'Order check');
+      const systems = systemsShown(fixture);
+
+      move(fixture, 'flow-3', 40, 300);
+      fixture.componentInstance.chooseRole(nodeView(fixture, 'Order check'), 'action');
+      fixture.detectChanges();
+      answers = [crm];
+      fixture.nativeElement.querySelector('[data-cy="canvas-add"]').click();
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-cy="canvas-place-system"]').click();
+      await settle(fixture);
+      const placed = systemsShown(fixture);
+      move(fixture, 'system-1', 1300, 40);
+      drop(fixture, 'system-out-1', 'in-3');
+      expect(linesShown(fixture)).toEqual(['Webshop sends to Order check']);
+      expect(systemsShown(fixture)).toEqual([`Webshop 1300,40`, placed[1]]);
+
+      press(fixture, 'z');
+      expect(linesShown(fixture)).toEqual([]);
+      press(fixture, 'z');
+      expect(systemsShown(fixture)).toEqual(placed);
+      press(fixture, 'z');
+      expect(systemsShown(fixture)).toEqual(systems);
+      expect(role(fixture, 'Order check')).toBe('Action');
+      press(fixture, 'z');
+      expect([role(fixture, 'Order check'), at(fixture, 'Order check')]).toEqual(['Source', { x: 40, y: 300 }]);
+      press(fixture, 'z');
+      expect([at(fixture, 'Order check'), fixture.componentInstance.unsaved(), buttonsEnabled(fixture)]).toEqual([
+        check,
+        false,
+        [false, true],
+      ]);
+    });
+
+    it('records nothing for a drop where a card already stands, nor for a refused edit', () => {
+      const fixture = openToUndo();
+      const check = at(fixture, 'Order check');
+
+      move(fixture, 'flow-3', check.x, check.y);
+      drop(fixture, 'system-out-1', 'in-3');
+      drop(fixture, 'system-out-1', 'in-3');
+      press(fixture, 'z');
+
+      expect([linesShown(fixture), buttonsEnabled(fixture)]).toEqual([[], [false, true]]);
+    });
+
+    it('undoes a System attached to a Flow, placed and lined, in one step', async () => {
+      const fixture = openToUndo();
+      answers = [crm];
+
+      nodeNamed(fixture, 'Order store').querySelector<HTMLButtonElement>('[data-cy="node-add-system"]')!.click();
+      await settle(fixture);
+      expect(linesShown(fixture)).toEqual(['Order store sends to CRM']);
+
+      press(fixture, 'z');
+      expect([linesShown(fixture), fixture.componentInstance.systems().map(system => system.name), buttonsEnabled(fixture)]).toEqual([
+        [],
+        ['Webshop'],
+        [false, true],
+      ]);
+      press(fixture, 'y');
+      expect(linesShown(fixture)).toEqual(['Order store sends to CRM']);
+    });
+
+    it('keeps a new name, stored at once, when the Channel drawn before it is undone', () => {
+      const fixture = openToUndo();
+      drawIntakeToStore(fixture);
+      const field = renameField(fixture, 'Order intake');
+      typeName(fixture, field, 'Order entry');
+      pressOn(fixture, field, 'Enter');
+
+      press(fixture, 'z');
+
+      expect([channelsShown(fixture), shown(nodeNamed(fixture, 'Order entry'), 'node-name')]).toEqual([[], 'Order entry']);
+      expect(fixture.componentInstance.unsaved()).toBe(false);
+      press(fixture, 'y');
+      expect(channelsShown(fixture)).toEqual(['Order entry → Order store']);
+    });
+
+    it('keeps a Flow added from a +, created at once, when the Channel to it and the edits before it are undone', async () => {
+      const fixture = openToUndo();
+      move(fixture, 'flow-3', 40, 300);
+      answers = [{ role: 'sink', name: 'Order mail', editorType: 'visual', channel: { kind: 'Async' } }];
+
+      nodeNamed(fixture, 'Order intake').querySelector<HTMLElement>('[data-cy="node-add-after"]')!.click();
+      await settle(fixture);
+      expect(channelsShown(fixture)).toEqual(['Order intake → Order mail']);
+
+      press(fixture, 'z');
+      expect([channelsShown(fixture), at(fixture, 'Order check')]).toEqual([[], { x: 40, y: 300 }]);
+      press(fixture, 'z');
+
+      expect(nodeNamed(fixture, 'Order mail')).toBeDefined();
+      expect([fixture.componentInstance.unsaved(), buttonsEnabled(fixture)]).toEqual([false, [false, true]]);
+    });
+
+    it('leaves the keys to a field being typed in, and keeps them from the browser while a dialog is open without undoing', () => {
+      const fixture = openToUndo();
+      drawIntakeToStore(fixture);
+      const field = document.createElement('input');
+      fixture.nativeElement.appendChild(field);
+
+      expect(press(fixture, 'z', {}, field)).toBe(false);
+      expect(channelsShown(fixture)).toEqual(['Order intake → Order store']);
+
+      jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'hasOpenModals').mockReturnValue(true);
+      expect(press(fixture, 'z')).toBe(true);
+      expect(channelsShown(fixture)).toEqual(['Order intake → Order store']);
+    });
+
+    it('neither undoes nor redoes while saving', () => {
+      const fixture = openToUndo();
+      drawIntakeToStore(fixture);
+
+      fixture.componentInstance.saving.set(true);
+      fixture.detectChanges();
+      press(fixture, 'z');
+
+      expect([channelsShown(fixture), buttonsEnabled(fixture)]).toEqual([['Order intake → Order store'], [false, false]]);
+    });
+
+    it('forgets every step on Save and on Refresh', async () => {
+      const fixture = openToUndo();
+      drawIntakeToStore(fixture);
+
+      button(fixture, 'canvas-save').click();
+      fixture.detectChanges();
+      expect([saveCanvas.mock.calls.length, buttonsEnabled(fixture)]).toEqual([1, [false, false]]);
+
+      move(fixture, 'flow-3', 40, 300);
+      expect(buttonsEnabled(fixture)).toEqual([true, false]);
+      await fixture.componentInstance.refresh();
+      fixture.detectChanges();
+      expect([buttonsEnabled(fixture), at(fixture, 'Order check')]).toEqual([[false, false], { x: 40, y: 300 }]);
+    });
+  });
 });

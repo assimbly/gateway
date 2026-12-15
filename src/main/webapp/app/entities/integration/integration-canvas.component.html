@@ -77,6 +77,28 @@
       </div>
     </div>
     <button
+      type="button"
+      class="btn btn-fx btn-fx-secondary"
+      title="Undo the last change on the canvas (Ctrl+Z)"
+      aria-label="Undo"
+      data-cy="canvas-undo"
+      [disabled]="!canUndo()"
+      (click)="undo()"
+    >
+      <fa-icon icon="undo"></fa-icon>
+    </button>
+    <button
+      type="button"
+      class="btn btn-fx btn-fx-secondary"
+      title="Redo the change that was undone (Ctrl+Y)"
+      aria-label="Redo"
+      data-cy="canvas-redo"
+      [disabled]="!canRedo()"
+      (click)="redo()"
+    >
+      <fa-icon icon="redo"></fa-icon>
+    </button>
+    <button
       class="btn btn-fx"
       [class.btn-fx-primary]="unsaved()"
       [class.btn-fx-secondary]="!unsaved()"

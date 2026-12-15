@@ -72,6 +72,7 @@ import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designe
 import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
 import { StepService } from 'app/entities/step/step.service';
+import { isTypingTarget } from 'app/shared/keyboard/keyboard';
 import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
@@ -140,6 +141,7 @@ import {
   withPlace,
   withRole,
 } from './integration-canvas-view';
+import { CanvasState, IntegrationHistory } from './integration-history';
 
 /** Every Flow of the Gateway at once, as the Flows list reads them: a Channel may lead to a Flow of any Integration. */
 const ALL_FLOWS = 1000;
@@ -185,6 +187,7 @@ const DOING: Record<PanelAction, string> = { start: 'Starting…', resume: 'Resu
     '(document:keydown.escape)': 'closePanel()',
     '(document:keydown.delete)': 'onDeleteKey($event)',
     '(document:keydown.backspace)': 'onDeleteKey($event)',
+    '(document:keydown)': 'onHistoryKey($event)',
     '(window:beforeunload)': 'onBeforeUnload($event)',
   },
 })
@@ -258,6 +261,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** Changes that reading everything again would lose; moved Flows and chosen roles survive it. */
   readonly lostOnReload = computed(() => this.flowsChanged() || this.systemsChanged());
   readonly saving = signal(false);
+  /** Undo and redo of the edits that wait for Save; the version tells the template when what they can do changes. */
+  private readonly historyVersion = signal(0);
+  private readonly history = new IntegrationHistory(() => this.historyVersion.update(version => version + 1));
   readonly saveError = signal<string | undefined>(undefined);
   /**
    * Why the last Channel change was refused, with the Endpoint to put in a Camel route when the route has to change
@@ -272,6 +278,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly storingName = signal(false);
   /** While a new Mapper is being created and attached to a Mapper Flow's Mapper Step. */
   readonly storingMapper = signal(false);
+  /** A save, a rename or an attached Mapper stores Flows as they are, so undo and redo wait for them. */
+  private readonly storing = computed(() => this.saving() || this.storingName() || this.storingMapper());
+  readonly canUndo = computed(() => {
+    this.historyVersion();
+    return this.history.canUndo && !this.storing();
+  });
+  readonly canRedo = computed(() => {
+    this.historyVersion();
+    return this.history.canRedo && !this.storing();
+  });
   /** Why the typed name can't be the Flow's, as the Add a Flow dialog says it: no Flow of the Gateway has it in any case. */
   readonly renameProblem = computed(() => {
     const renaming = this.renaming();
@@ -433,7 +449,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.polls?.unsubscribe();
   }
 
+  /** Reading everything again drops the history: its states hold Flows and Steps as they were before. */
   load(): void {
+    this.history.clear();
     this.loads?.unsubscribe();
     this.loads = this.read().subscribe(() => this.pinned.set(new Map()));
   }
@@ -784,7 +802,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
     this.refusal.set(undefined);
     const shown = this.systemPositions();
-    this.placements.set(result.placements.map(placement => ({ ...placement, ...shown.get(placement.systemId) })));
+    this.recorded(() => this.placements.set(result.placements.map(placement => ({ ...placement, ...shown.get(placement.systemId) }))));
   }
 
   /**
@@ -881,8 +899,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (node.foreign || this.saving() || (node.role === role && !node.roleSuggested)) {
       return;
     }
-    this.pinned.set(this.positions());
-    this.chosenRoles.update(roles => new Map(roles).set(node.id, role));
+    this.recorded(() => {
+      this.pinned.set(this.positions());
+      this.chosenRoles.update(roles => new Map(roles).set(node.id, role));
+    });
     this.refusal.set(undefined);
   }
 
@@ -949,13 +969,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * and no card moves. A running Flow keeps its old name in the runtime, in its logs and metadata, until it is started again.
    */
   private renamed(id: number, name: string): void {
-    const unchanged = this.flows() === this.savedFlows();
-    const before = this.savedFlows().find(flow => flow.id === id);
+    const saved = this.savedFlows();
+    const before = saved.find(flow => flow.id === id);
     const after = { ...before, name };
     const withName = (flow: IFlow): IFlow => (flow === before ? after : flow.id === id ? { ...flow, name } : flow);
+    const renamedSaved = saved.map(withName);
+    const rename = (flows: IFlow[]): IFlow[] => (flows === saved ? renamedSaved : flows.map(withName));
     this.pinned.set(this.positions());
-    this.savedFlows.update(all => all.map(withName));
-    this.flows.set(unchanged ? this.savedFlows() : this.flows().map(withName));
+    this.savedFlows.set(renamedSaved);
+    this.flows.set(rename(this.flows()));
+    // The name is stored already, so no undo brings back the old one.
+    this.history.map(state => ({ ...state, flows: rename(state.flows) }));
     this.renaming.set(undefined);
     if (['active', 'paused'].includes(this.statuses().get(id) ?? '')) {
       this.restartNeeded.update(ids => new Set([...ids, id]));
@@ -1045,16 +1069,19 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** As a rename: the attached Mapper goes into the saved Flows as well as the shown ones, so nothing looks unsaved. */
   private mapperAttached(id: number, stepId: number | undefined, uri: string, options: string): void {
-    const unchanged = this.flows() === this.savedFlows();
-    const before = this.savedFlows().find(flow => flow.id === id);
+    const saved = this.savedFlows();
+    const before = saved.find(flow => flow.id === id);
     const attach = (flow: IFlow): IFlow => ({
       ...flow,
       steps: flow.steps?.map(step => (step.id === stepId ? { ...step, uri, options } : step)),
     });
     const after = before && attach(before);
     const withMapper = (flow: IFlow): IFlow => (flow === before ? after! : flow.id === id ? attach(flow) : flow);
-    this.savedFlows.update(all => all.map(withMapper));
-    this.flows.set(unchanged ? this.savedFlows() : this.flows().map(withMapper));
+    const attachedSaved = saved.map(withMapper);
+    const attachIn = (flows: IFlow[]): IFlow[] => (flows === saved ? attachedSaved : flows.map(withMapper));
+    this.savedFlows.set(attachedSaved);
+    this.flows.set(attachIn(this.flows()));
+    this.history.map(state => ({ ...state, flows: attachIn(state.flows) }));
   }
 
   openEditor(node: NodeView): void {
@@ -1116,7 +1143,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
     this.addCreated(created);
     if (from && choice.editorType !== 'api') {
-      await this.joinAdded(created, from, change);
+      // A kind switched and a Channel drawn for the new Flow are one step; the Flow itself is stored, so no undo takes it away.
+      this.history.begin(this.canvasState());
+      try {
+        await this.joinAdded(created, from, change);
+      } finally {
+        this.history.end(this.canvasState());
+      }
     }
     this.select(created.id!);
   }
@@ -1212,10 +1245,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (this.flows().some(flow => flow.id === created.id)) {
       return;
     }
+    const saved = this.savedFlows();
+    const withCreated = [...saved, created];
+    const add = (flows: IFlow[]): IFlow[] => (flows === saved ? withCreated : [...flows, created]);
     this.pinned.set(this.positions());
-    const unchanged = this.flows() === this.savedFlows();
-    this.savedFlows.update(all => [...all, created]);
-    this.flows.set(unchanged ? this.savedFlows() : [...this.flows(), created]);
+    this.savedFlows.set(withCreated);
+    this.flows.set(add(this.flows()));
+    this.history.map(state => ({ ...state, flows: add(state.flows) }));
     this.readStatuses();
   }
 
@@ -1304,10 +1340,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     this.allSystems.update(all => new Map(all).set(system.id!, system));
-    if (!this.placements().some(placement => placement.systemId === system.id)) {
-      this.place(system, systemSpotBeside(flowPosition, side, this.positions(), this.systemPositions()));
-    }
-    this.editedLines(drawSystemLine(this.placements(), { systemId: system.id!, flowId: node.id, direction }, node.name));
+    // Placing the System and drawing its line are one step.
+    this.recorded(() => {
+      if (!this.placements().some(placement => placement.systemId === system.id)) {
+        this.place(system, systemSpotBeside(flowPosition, side, this.positions(), this.systemPositions()));
+      }
+      this.editedLines(drawSystemLine(this.placements(), { systemId: system.id!, flowId: node.id, direction }, node.name));
+    });
     // Beside a Flow near the edge, the System lands out of sight; once drawn, it is brought into view.
     const nodeId = `system-${system.id}`;
     afterNextRender(
@@ -1325,9 +1364,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const id = system.id!;
     const saved = this.savedPlacements().find(placement => placement.systemId === id);
     const drawn = new Set(this.graph()!.nodes.map(node => node.flow.id!));
-    this.placements.update(all => [...all, systemToPlace(system, saved, drawn)]);
-    const spot = at ?? this.systemPositions().get(id)!;
-    this.placements.update(all => all.map(placement => (placement.systemId === id ? { ...placement, ...spot } : placement)));
+    this.recorded(() => {
+      this.placements.update(all => [...all, systemToPlace(system, saved, drawn)]);
+      const spot = at ?? this.systemPositions().get(id)!;
+      this.placements.update(all => all.map(placement => (placement.systemId === id ? { ...placement, ...spot } : placement)));
+    });
     this.refusal.set(undefined);
   }
 
@@ -1346,12 +1387,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       );
     this.savedPlacements.update(renamed);
     this.placements.update(renamed);
+    this.history.map(state => ({ ...state, placements: renamed(state.placements) }));
     this.allSystems.update(all => new Map(all).set(system.id!, { ...all.get(system.id!), ...system }));
   }
 
   /** Takes a System off this canvas, with its lines, until Save; the System itself stays in the Gateway. */
   removeSystem(id: number): void {
-    this.placements.update(all => all.filter(placement => placement.systemId !== id));
+    this.recorded(() => this.placements.update(all => all.filter(placement => placement.systemId !== id)));
     this.selectedSystemId.set(undefined);
     this.refusal.set(undefined);
   }
@@ -1370,14 +1412,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       });
     const moved = dropped(this.positions(), 'flow-');
     const systems = new Map(dropped(this.systemPositions(), 'system-'));
-    if (moved.length) {
-      this.moves.update(moves => new Map([...moves, ...moved]));
-    }
-    if (systems.size) {
-      this.placements.update(all =>
-        all.map(placement => (systems.has(placement.systemId) ? { ...placement, ...systems.get(placement.systemId) } : placement)),
-      );
-    }
+    this.recorded(() => {
+      if (moved.length) {
+        this.moves.update(moves => new Map([...moves, ...moved]));
+      }
+      if (systems.size) {
+        this.placements.update(all =>
+          all.map(placement => (systems.has(placement.systemId) ? { ...placement, ...systems.get(placement.systemId) } : placement)),
+        );
+      }
+    });
     if (moved.length || systems.size) {
       this.refusal.set(undefined);
     }
@@ -1459,11 +1503,80 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   private edited(result: ChannelEditResult): void {
     if (result.outcome === 'done') {
-      this.pinned.set(this.positions());
-      this.flows.set(result.flows);
+      this.recorded(() => {
+        this.pinned.set(this.positions());
+        this.flows.set(result.flows);
+      });
     } else if (result.outcome === 'refused') {
       const { reason, endpoint } = result;
       this.refusal.set(endpoint ? { reason, endpoint } : { reason });
+    }
+  }
+
+  private canvasState(): CanvasState {
+    return {
+      flows: this.flows(),
+      placements: this.placements(),
+      moves: this.moves(),
+      chosenRoles: this.chosenRoles(),
+      pinned: this.pinned(),
+    };
+  }
+
+  /** Runs an edit as one undo step, kept only when it changed something; the edits it makes inside join that step. */
+  private recorded(edit: () => void): void {
+    this.history.begin(this.canvasState());
+    try {
+      edit();
+    } finally {
+      this.history.end(this.canvasState());
+    }
+  }
+
+  undo(): void {
+    if (!this.storing()) {
+      this.restore(this.history.undo(this.canvasState()));
+    }
+  }
+
+  redo(): void {
+    if (!this.storing()) {
+      this.restore(this.history.redo(this.canvasState()));
+    }
+  }
+
+  /** A panel whose Channel, System or line is gone closes by itself. */
+  private restore(state: CanvasState | undefined): void {
+    if (state) {
+      this.flows.set(state.flows);
+      this.placements.set(state.placements);
+      this.moves.set(state.moves);
+      this.chosenRoles.set(state.chosenRoles);
+      this.pinned.set(state.pinned);
+      this.refusal.set(undefined);
+    }
+  }
+
+  /**
+   * Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo (Cmd on a Mac), as in the Flow editor, but not while typing. The browser
+   * never gets them, as its own undo would take back text typed earlier in a field.
+   */
+  onHistoryKey(event: Event): void {
+    if (!(event instanceof KeyboardEvent) || !(event.ctrlKey || event.metaKey) || event.altKey || isTypingTarget(event.target)) {
+      return;
+    }
+    const key = event.key?.toLowerCase();
+    if (key !== 'z' && key !== 'y') {
+      return;
+    }
+    event.preventDefault();
+    if (this.modalService.hasOpenModals()) {
+      return;
+    }
+    if (key === 'z' && !event.shiftKey) {
+      this.undo();
+    } else {
+      this.redo();
     }
   }
 
@@ -1532,6 +1645,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.flows.set(flows);
     this.moves.set(new Map());
     this.chosenRoles.set(new Map());
+    // What is saved can't be undone, and the read after a save gives new Steps their ids.
+    this.history.clear();
     if (systems) {
       this.savedPlacements.set(this.placements());
     }
