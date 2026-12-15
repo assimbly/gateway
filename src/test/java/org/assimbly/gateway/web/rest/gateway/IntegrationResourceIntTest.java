@@ -68,6 +68,24 @@ class IntegrationResourceIntTest {
     }
 
     @Test
+    void anUpdateThatBreaksARuleIsRefusedWithTheReason() throws Exception {
+        String json = "{\"id\":%d,\"name\":\"Orders\",\"description\":\"%s\"}";
+
+        mockMvc
+            .perform(
+                put("/api/integrations")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.formatted(orders.getId(), "x".repeat(2001)))
+            )
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("An Integration's description has at most 2000 characters."));
+        mockMvc
+            .perform(put("/api/integrations").contentType(MediaType.APPLICATION_JSON).content(json.formatted(987654321L, "None")))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("Integration 987654321 doesn't exist."));
+    }
+
+    @Test
     void aCanvasIsSavedFromJson() throws Exception {
         Flow receive = flow(orders);
 

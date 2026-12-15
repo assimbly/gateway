@@ -318,17 +318,7 @@ class IntegrationServiceIntTest {
 
         integrationService.saveGatewaySettings(SETTINGS);
 
-        assertThat(integrationRepository.findAll())
-            .contains(orders, invoices)
-            .allSatisfy(integration -> {
-                assertThat(integration.getType()).isEqualTo(GatewayType.FULL);
-                assertThat(integration.getStage()).isEqualTo(EnvironmentType.ACCEPTANCE);
-                assertThat(integration.getEnvironmentName()).isEqualTo("Acc1");
-                assertThat(integration.getConnectorType()).isEqualTo(ConnectorType.CAMEL);
-                assertThat(integration.getDefaultFromComponentType()).isEqualTo("sftp");
-                assertThat(integration.getDefaultToComponentType()).isEqualTo("kafka");
-                assertThat(integration.getDefaultErrorComponentType()).isEqualTo("log");
-            });
+        assertThat(integrationRepository.findAll()).contains(orders, invoices).allSatisfy(IntegrationServiceIntTest::assertHasTheSettings);
         assertThat(integrationService.findGatewaySettings()).contains(SETTINGS);
     }
 
@@ -366,26 +356,58 @@ class IntegrationServiceIntTest {
     }
 
     @Test
-    void aNewIntegrationTakesOverTheGatewaySettingsItLeavesEmpty() {
+    void aNewIntegrationTakesOverTheGatewaySettingsWhateverItSends() {
         integration("Orders");
         integrationService.saveGatewaySettings(SETTINGS);
 
-        IntegrationDTO invoices = new IntegrationDTO();
-        invoices.setName("Invoices");
-        invoices.setDescription("Sends invoices to the ERP");
-        invoices.setEnvironmentName(" ");
-        invoices.setDefaultToComponentType("file");
-        IntegrationDTO saved = integrationService.save(invoices);
+        Long withOthers = integrationService.save(withOtherSettings(null, "Invoices", "Sends invoices to the ERP")).getId();
+        Long withNone = integrationService.save(withoutSettings(null, "Returns", null)).getId();
+        entityManager.flush();
+        entityManager.clear();
 
-        IntegrationDTO found = integrationService.findOne(saved.getId()).orElseThrow();
-        assertThat(found.getDescription()).isEqualTo("Sends invoices to the ERP");
-        assertThat(found.getType()).isEqualTo(GatewayType.FULL);
-        assertThat(found.getStage()).isEqualTo(EnvironmentType.ACCEPTANCE);
-        assertThat(found.getEnvironmentName()).isEqualTo("Acc1");
-        assertThat(found.getConnectorType()).isEqualTo(ConnectorType.CAMEL);
-        assertThat(found.getDefaultFromComponentType()).isEqualTo("sftp");
-        assertThat(found.getDefaultToComponentType()).as("a value the request gives is kept").isEqualTo("file");
-        assertThat(found.getDefaultErrorComponentType()).isEqualTo("log");
+        Integration invoices = integrationRepository.findById(withOthers).orElseThrow();
+        assertThat(invoices.getName()).isEqualTo("Invoices");
+        assertThat(invoices.getDescription()).isEqualTo("Sends invoices to the ERP");
+        assertHasTheSettings(invoices);
+        assertHasTheSettings(integrationRepository.findById(withNone).orElseThrow());
+    }
+
+    @Test
+    void anUpdateWithOtherGatewaySettingsChangesOnlyTheNameAndDescription() {
+        Integration orders = integration("Orders");
+        integration("Invoices");
+        integrationService.saveGatewaySettings(SETTINGS);
+
+        assertOnlyNameAndDescriptionChange(withOtherSettings(orders.getId(), "Order processing", "From shop to warehouse"));
+    }
+
+    @Test
+    void anUpdateWithoutGatewaySettingsChangesOnlyTheNameAndDescription() {
+        Integration orders = integration("Orders");
+        integration("Invoices");
+        integrationService.saveGatewaySettings(SETTINGS);
+
+        assertOnlyNameAndDescriptionChange(withoutSettings(orders.getId(), "Order processing", "From shop to warehouse"));
+    }
+
+    @Test
+    void anUpdateOfAnIntegrationThatDoesNotExistIsRefused() {
+        assertThatThrownBy(() -> integrationService.save(withoutSettings(987654321L, "Orders", null)))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("Integration 987654321 doesn't exist.");
+    }
+
+    @Test
+    void aDescriptionOfMoreThan2000CharactersIsRefused() {
+        Integration orders = integration("Orders");
+        String longest = "x".repeat(2000);
+
+        for (Long id : Arrays.asList(orders.getId(), null)) {
+            assertThatThrownBy(() -> integrationService.save(withoutSettings(id, "Orders", longest + "x")))
+                .isInstanceOf(ApiRuleException.class)
+                .hasMessage("An Integration's description has at most 2000 characters.");
+            assertThat(integrationService.save(withoutSettings(id, "Orders", longest)).getDescription()).isEqualTo(longest);
+        }
     }
 
     @Test
@@ -1421,6 +1443,49 @@ class IntegrationServiceIntTest {
                 )
             )
             .toList();
+    }
+
+    private void assertOnlyNameAndDescriptionChange(IntegrationDTO update) {
+        IntegrationDTO saved = integrationService.save(update);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(saved.getStage()).as("the answer has the stored settings").isEqualTo(EnvironmentType.ACCEPTANCE);
+        Integration found = integrationRepository.findById(update.getId()).orElseThrow();
+        assertThat(found.getName()).isEqualTo(update.getName());
+        assertThat(found.getDescription()).isEqualTo(update.getDescription());
+        assertThat(integrationRepository.findAll()).allSatisfy(IntegrationServiceIntTest::assertHasTheSettings);
+    }
+
+    private static void assertHasTheSettings(Integration integration) {
+        assertThat(integration.getType()).isEqualTo(GatewayType.FULL);
+        assertThat(integration.getStage()).isEqualTo(EnvironmentType.ACCEPTANCE);
+        assertThat(integration.getEnvironmentName()).isEqualTo("Acc1");
+        assertThat(integration.getConnectorType()).isEqualTo(ConnectorType.CAMEL);
+        assertThat(integration.getDefaultFromComponentType()).isEqualTo("sftp");
+        assertThat(integration.getDefaultToComponentType()).isEqualTo("kafka");
+        assertThat(integration.getDefaultErrorComponentType()).isEqualTo("log");
+    }
+
+    private static IntegrationDTO withoutSettings(Long id, String name, String description) {
+        IntegrationDTO integration = new IntegrationDTO();
+        integration.setId(id);
+        integration.setName(name);
+        integration.setDescription(description);
+        return integration;
+    }
+
+    /** Every Gateway setting differs from {@link #SETTINGS}. */
+    private static IntegrationDTO withOtherSettings(Long id, String name, String description) {
+        IntegrationDTO integration = withoutSettings(id, name, description);
+        integration.setType(GatewayType.BROKER);
+        integration.setStage(EnvironmentType.PRODUCTION);
+        integration.setEnvironmentName("Prod1");
+        integration.setConnectorType(ConnectorType.CURL);
+        integration.setDefaultFromComponentType("http");
+        integration.setDefaultToComponentType("http");
+        integration.setDefaultErrorComponentType("http");
+        return integration;
     }
 
     private Integration integration(String name) {

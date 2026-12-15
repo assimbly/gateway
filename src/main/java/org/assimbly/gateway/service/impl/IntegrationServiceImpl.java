@@ -106,6 +106,8 @@ public class IntegrationServiceImpl implements IntegrationService {
 
     private static final String NEW_FLOW = "The new Flow";
 
+    private static final int MAX_DESCRIPTION = 2000;
+
     public IntegrationServiceImpl(
         IntegrationRepository integrationRepository,
         IntegrationMapper integrationMapper,
@@ -143,8 +145,11 @@ public class IntegrationServiceImpl implements IntegrationService {
     }
 
     /**
-     * Save a integration. A new one takes over each Gateway setting it leaves empty from the existing Integrations,
-     * or, as the first, from the settings first start uses.
+     * Save a integration. Its Gateway settings are not changed here, as they hold for every Integration and only
+     * {@link #saveGatewaySettings} writes them: an update changes the name and description, and a new one takes over
+     * the settings of the existing Integrations. Only the first Integration keeps the settings it is given, with those
+     * first start uses for the ones it leaves empty. Refused when the one to update doesn't exist, or when the
+     * description is too long.
      *
      * @param integrationDTO the entity to save
      * @return the persisted entity
@@ -153,15 +158,29 @@ public class IntegrationServiceImpl implements IntegrationService {
     public IntegrationDTO save(IntegrationDTO integrationDTO) {
         log.debug("Request to save Integration : {}", integrationDTO);
 
-        Integration integration = integrationMapper.toEntity(integrationDTO);
-        if (integration.getId() == null) {
-            GatewaySettingsDTO settings = integrationRepository
-                .findFirstByOrderByIdAsc()
-                .map(IntegrationServiceImpl::settingsOf)
-                .orElse(GatewaySettingsDTO.FIRST_START);
-            takeOverGatewaySettings(integration, settings);
+        String description = integrationDTO.getDescription();
+        if (description != null && description.length() > MAX_DESCRIPTION) {
+            throw new ApiRuleException("An Integration's description has at most " + MAX_DESCRIPTION + " characters.");
         }
+        Long id = integrationDTO.getId();
+        Integration integration = id == null ? newIntegration(integrationDTO) : existingIntegration(id);
+        integration.setName(integrationDTO.getName());
+        integration.setDescription(description);
         return toDto(integrationRepository.save(integration));
+    }
+
+    private Integration existingIntegration(Long id) {
+        return integrationRepository.findById(id).orElseThrow(() -> new ApiRuleException("Integration " + id + " doesn't exist."));
+    }
+
+    private Integration newIntegration(IntegrationDTO integrationDTO) {
+        Integration integration = integrationMapper.toEntity(integrationDTO);
+        integrationRepository
+            .findFirstByOrderByIdAsc()
+            .map(GatewaySettingsDTO::of)
+            .orElseGet(() -> orFirstStart(GatewaySettingsDTO.of(integration)))
+            .applyTo(integration);
+        return integration;
     }
 
     private IntegrationDTO toDto(Integration integration) {
@@ -170,27 +189,17 @@ public class IntegrationServiceImpl implements IntegrationService {
         return dto;
     }
 
-    // The Gateway settings hold for every Integration, and every export and Flow start reads its type and stage,
-    // so a new one starts with them rather than with nothing
-    private static void takeOverGatewaySettings(Integration integration, GatewaySettingsDTO settings) {
-        integration.setType(orElse(integration.getType(), settings.type()));
-        integration.setStage(orElse(integration.getStage(), settings.stage()));
-        integration.setEnvironmentName(orElse(integration.getEnvironmentName(), settings.environmentName()));
-        integration.setConnectorType(orElse(integration.getConnectorType(), settings.connectorType()));
-        integration.setDefaultFromComponentType(orElse(integration.getDefaultFromComponentType(), settings.defaultFromComponentType()));
-        integration.setDefaultToComponentType(orElse(integration.getDefaultToComponentType(), settings.defaultToComponentType()));
-        integration.setDefaultErrorComponentType(orElse(integration.getDefaultErrorComponentType(), settings.defaultErrorComponentType()));
-    }
-
-    private static GatewaySettingsDTO settingsOf(Integration integration) {
+    // Every export and Flow start reads the type and stage, so the first Integration can't leave them empty
+    private static GatewaySettingsDTO orFirstStart(GatewaySettingsDTO settings) {
+        GatewaySettingsDTO defaults = GatewaySettingsDTO.FIRST_START;
         return new GatewaySettingsDTO(
-            integration.getType(),
-            integration.getStage(),
-            integration.getEnvironmentName(),
-            integration.getConnectorType(),
-            integration.getDefaultFromComponentType(),
-            integration.getDefaultToComponentType(),
-            integration.getDefaultErrorComponentType()
+            orElse(settings.type(), defaults.type()),
+            orElse(settings.stage(), defaults.stage()),
+            orElse(settings.environmentName(), defaults.environmentName()),
+            orElse(settings.connectorType(), defaults.connectorType()),
+            orElse(settings.defaultFromComponentType(), defaults.defaultFromComponentType()),
+            orElse(settings.defaultToComponentType(), defaults.defaultToComponentType()),
+            orElse(settings.defaultErrorComponentType(), defaults.defaultErrorComponentType())
         );
     }
 
@@ -318,7 +327,7 @@ public class IntegrationServiceImpl implements IntegrationService {
     @Override
     @Transactional(readOnly = true)
     public Optional<GatewaySettingsDTO> findGatewaySettings() {
-        return integrationRepository.findFirstByOrderByIdAsc().map(IntegrationServiceImpl::settingsOf);
+        return integrationRepository.findFirstByOrderByIdAsc().map(GatewaySettingsDTO::of);
     }
 
     @Override
@@ -329,15 +338,7 @@ public class IntegrationServiceImpl implements IntegrationService {
             throw new ApiRuleException("The Gateway settings need both a type and a stage.");
         }
         List<Integration> integrations = integrationRepository.findAll();
-        integrations.forEach(integration -> {
-            integration.setType(settings.type());
-            integration.setStage(settings.stage());
-            integration.setEnvironmentName(settings.environmentName());
-            integration.setConnectorType(settings.connectorType());
-            integration.setDefaultFromComponentType(settings.defaultFromComponentType());
-            integration.setDefaultToComponentType(settings.defaultToComponentType());
-            integration.setDefaultErrorComponentType(settings.defaultErrorComponentType());
-        });
+        integrations.forEach(settings::applyTo);
         integrationRepository.saveAll(integrations);
         return settings;
     }

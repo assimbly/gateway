@@ -59,7 +59,7 @@ public class IntegrationResource {
      */
     @Operation(
         summary = "Create an integration",
-        description = "Each Gateway setting left empty is taken from the existing integrations or, for the first one, from the first-start defaults."
+        description = "The Gateway settings are taken from the existing integrations, whatever is sent for them. Only the first integration keeps the ones it sends, with the first-start defaults for those left empty. Refused (400) when the description has more than 2000 characters."
     )
     @PostMapping("/integrations")
     public ResponseEntity<IntegrationDTO> createIntegration(@RequestBody IntegrationDTO integrationDTO) throws URISyntaxException {
@@ -78,11 +78,14 @@ public class IntegrationResource {
      *
      * @param integrationDTO the integrationDTO to update
      * @return the ResponseEntity with status 200 (OK) and with body the updated integrationDTO,
-     * or with status 400 (Bad Request) if the integrationDTO is not valid,
+     * or with status 400 (Bad Request) if the integrationDTO is not valid or there is no such integration,
      * or with status 500 (Internal Server Error) if the integrationDTO couldn't be updated
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
-    @Operation(summary = "Update an integration")
+    @Operation(
+        summary = "Update an integration",
+        description = "Changes the name and description. The Gateway settings stay as they are, whatever is sent for them; PUT /api/gateway-settings changes those. Refused (400) when the integration doesn't exist or the description has more than 2000 characters."
+    )
     @PutMapping("/integrations")
     public ResponseEntity<IntegrationDTO> updateIntegration(@RequestBody IntegrationDTO integrationDTO) throws URISyntaxException {
         log.debug("REST request to update Integration : {}", integrationDTO);

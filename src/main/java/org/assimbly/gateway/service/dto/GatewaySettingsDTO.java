@@ -1,5 +1,6 @@
 package org.assimbly.gateway.service.dto;
 
+import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.enumeration.ConnectorType;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
 import org.assimbly.gateway.domain.enumeration.GatewayType;
@@ -26,4 +27,26 @@ public record GatewaySettingsDTO(
         "file",
         "file"
     );
+
+    public static GatewaySettingsDTO of(Integration integration) {
+        return new GatewaySettingsDTO(
+            integration.getType(),
+            integration.getStage(),
+            integration.getEnvironmentName(),
+            integration.getConnectorType(),
+            integration.getDefaultFromComponentType(),
+            integration.getDefaultToComponentType(),
+            integration.getDefaultErrorComponentType()
+        );
+    }
+
+    public void applyTo(Integration integration) {
+        integration.setType(type);
+        integration.setStage(stage);
+        integration.setEnvironmentName(environmentName);
+        integration.setConnectorType(connectorType);
+        integration.setDefaultFromComponentType(defaultFromComponentType);
+        integration.setDefaultToComponentType(defaultToComponentType);
+        integration.setDefaultErrorComponentType(defaultErrorComponentType);
+    }
 }

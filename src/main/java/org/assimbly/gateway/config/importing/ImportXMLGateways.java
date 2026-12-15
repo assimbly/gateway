@@ -1,15 +1,17 @@
 package org.assimbly.gateway.config.importing;
 
 import java.util.Map;
-import java.util.Optional;
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathExpressionException;
 import javax.xml.xpath.XPathFactory;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
 import org.assimbly.gateway.domain.enumeration.GatewayType;
 import org.assimbly.gateway.repository.IntegrationRepository;
+import org.assimbly.gateway.service.api.ApiRuleException;
+import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,55 +55,21 @@ public class ImportXMLGateways {
         XPath xPath = XPathFactory.newInstance().newXPath();
         String integrationId = xPath.evaluate("//integrations/integration/id", doc);
         String name = xPath.evaluate("//integrations/integration/name", doc);
-        String type = xPath.evaluate("//integrations/integration/type", doc);
-        String environmentName = xPath.evaluate("//integrations/integration/options/environment", doc);
-        String stage = xPath.evaluate("//integrations/integration/options/stage", doc);
-        String defaultFromComponentType = xPath.evaluate("//integrations/integration/options/defaultFromComponentType", doc);
-        String defaultToComponentType = xPath.evaluate("//integrations/integration/options/defaultToComponentType", doc);
-        String defaultErrorComponentType = xPath.evaluate("//integrations/integration/options/defaultErrorComponentType", doc);
-
-        if (defaultFromComponentType.isEmpty()) {
-            defaultFromComponentType = "file";
-        }
-        if (defaultToComponentType.isEmpty()) {
-            defaultToComponentType = "file";
-        }
-        if (defaultErrorComponentType.isEmpty()) {
-            defaultErrorComponentType = "file";
-        }
 
         log.info("IntegrationId=" + integrationId);
 
         if (!integrationId.isEmpty()) {
             log.info("Importing integration: " + name);
 
-            Optional<Integration> integrationOptional = integrationRepository.findById(integrationIdLong);
+            Integration integration = integrationRepository
+                .findById(integrationIdLong)
+                .orElseThrow(() -> new ApiRuleException("Integration " + integrationIdLong + " doesn't exist."));
 
-            Integration integration;
-            if (integrationOptional.isEmpty()) {
-                integration = new Integration();
-            } else {
-                integration = integrationOptional.get();
-            }
-
-            if (type == null || type.isEmpty()) {
-                type = "FULL";
-            } else {
-                try {
-                    GatewayType.valueOf(type);
-                } catch (Exception _) {
-                    type = "FULL";
-                }
-            }
-
-            integration.setId(integrationIdLong);
             integration.setName(name);
-            integration.setEnvironmentName(environmentName);
-            integration.setType(GatewayType.valueOf(type));
-            integration.setStage(EnvironmentType.valueOf(stage));
-            integration.setDefaultFromComponentType(defaultFromComponentType);
-            integration.setDefaultToComponentType(defaultToComponentType);
-            integration.setDefaultErrorComponentType(defaultErrorComponentType);
+            // The settings hold for the whole Gateway, so a file can't change them for the other Integrations
+            if (integrationRepository.findFirstByIdNotOrderByIdAsc(integrationIdLong).isEmpty()) {
+                settingsFromXML(doc, integration).applyTo(integration);
+            }
 
             // An older export has no notes, and then the Integration keeps its description
             Node notes = (Node) xPath.evaluate("//integrations/integration/notes", doc, XPathConstants.NODE);
@@ -136,5 +104,32 @@ public class ImportXMLGateways {
             log.error("Can't import integration. No valid integration id found.");
             throw new Exception("Can't import integration. No valid integration id found.");
         }
+    }
+
+    private static GatewaySettingsDTO settingsFromXML(Document doc, Integration integration) throws XPathExpressionException {
+        XPath xPath = XPathFactory.newInstance().newXPath();
+        String options = "//integrations/integration/options/";
+        return new GatewaySettingsDTO(
+            typeOf(xPath.evaluate("//integrations/integration/type", doc)),
+            EnvironmentType.valueOf(xPath.evaluate(options + "stage", doc)),
+            xPath.evaluate(options + "environment", doc),
+            // not in the file
+            integration.getConnectorType(),
+            orFile(xPath.evaluate(options + "defaultFromComponentType", doc)),
+            orFile(xPath.evaluate(options + "defaultToComponentType", doc)),
+            orFile(xPath.evaluate(options + "defaultErrorComponentType", doc))
+        );
+    }
+
+    private static GatewayType typeOf(String type) {
+        try {
+            return GatewayType.valueOf(type);
+        } catch (IllegalArgumentException _) {
+            return GatewayType.FULL;
+        }
+    }
+
+    private static String orFile(String componentType) {
+        return componentType.isEmpty() ? "file" : componentType;
     }
 }
