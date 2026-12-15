@@ -133,6 +133,48 @@ class FlowTypesDilIntTest {
         assertThat(flow.getEditorType()).isEqualTo("visual");
     }
 
+    @Test
+    void anOldMapperExportIsAMapperFlow() throws Exception {
+        Flow flow = importOldExport(step("source", "file:in"), step("action", "mapper:orders"), step("sink", "file:out"));
+
+        assertThat(flow.getEditorType()).isEqualTo("mapper");
+        assertThat(flow.getType()).isNull();
+    }
+
+    @Test
+    void anOldExportWithAMapperAndAnotherActionIsAVisualFlow() throws Exception {
+        Flow flow = importOldExport(
+            step("source", "file:in"),
+            step("action", "mapper:orders"),
+            step("action", "log:orders"),
+            step("sink", "file:out")
+        );
+
+        assertThat(flow.getEditorType()).isEqualTo("visual");
+    }
+
+    @Test
+    void anOldMapperExportThatReplacesAFlowIsAMapperFlow() throws Exception {
+        Flow replaced = importOldExport(step("source", "file:in"), step("action", "log:orders"), step("sink", "file:out"));
+        assertThat(replaced.getEditorType()).isEqualTo("visual");
+
+        Flow flow = importOldExport(step("source", "file:in"), step("action", "mapper:orders"), step("sink", "file:out"));
+
+        assertThat(flow.getId()).isEqualTo(replaced.getId());
+        assertThat(flow.getEditorType()).isEqualTo("mapper");
+    }
+
+    /** Imports empty-flow.xml, which has an error handler Step and no editor type, with the given Steps added. */
+    private Flow importOldExport(String... steps) throws Exception {
+        String dil = readFixture("empty-flow.xml").replace("</steps>", String.join("", steps) + "</steps>");
+        dilImport.convertConfigurationToDB(integration.getId(), "application/xml", dil);
+        return flowRepository.findByName("EmptyFlow").orElseThrow();
+    }
+
+    private static String step(String type, String uri) {
+        return "<step><id>" + type + "-" + uri + "</id><type>" + type + "</type><uri>" + uri + "</uri></step>";
+    }
+
     /** Imports empty-flow.xml with its {@code <type>esb</type>} replaced by the given elements. */
     private Flow importFixture(String typeElements) throws Exception {
         String dil = readFixture("empty-flow.xml").replace("<type>esb</type>", typeElements);

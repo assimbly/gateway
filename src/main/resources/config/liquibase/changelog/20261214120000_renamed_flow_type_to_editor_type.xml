@@ -10,17 +10,26 @@
     </changeSet>
 
     <changeSet id="20261214120000-2" author="gateway">
+        <!-- The checksum from before this changeset was corrected: a database that ran it then would refuse to start without this -->
+        <validCheckSum>9:b4e0c2887149316a076813a69a87b956</validCheckSum>
+        <!-- First, so the checks below hold in any case -->
+        <update tableName="flow">
+            <column name="editor_type" valueComputed="lower(editor_type)"/>
+            <where>editor_type is not null</where>
+        </update>
         <!-- Handler Flows -->
         <update tableName="flow">
             <column name="editor_type" value="api"/>
             <where>id in (select handler_flow_id from api_operation where handler_flow_id is not null)</where>
         </update>
-        <!-- Mapper Flows: Source, one Mapper Step, Sink -->
+        <!-- Mapper Flows: one Source, one Mapper Step, one Sink; the error handler Step doesn't count -->
         <update tableName="flow">
             <column name="editor_type" value="mapper"/>
             <where>(editor_type is null or editor_type not in ('script', 'route', 'api'))
-                and (select count(*) from step s where s.flow_id = flow.id) = 3
-                and exists (select 1 from step s where s.flow_id = flow.id and s.component_type = 'mapper')</where>
+                and (select count(*) from step s where s.flow_id = flow.id and (s.step_type is null or s.step_type &lt;&gt; 'ERROR')) = 3
+                and exists (select 1 from step s where s.flow_id = flow.id and s.step_type = 'SOURCE')
+                and exists (select 1 from step s where s.flow_id = flow.id and s.step_type = 'SINK')
+                and exists (select 1 from step s where s.flow_id = flow.id and s.step_type = 'ACTION' and lower(s.component_type) = 'mapper')</where>
         </update>
         <!-- Everything else (flow, esb, connector, empty) is a Visual Flow -->
         <update tableName="flow">

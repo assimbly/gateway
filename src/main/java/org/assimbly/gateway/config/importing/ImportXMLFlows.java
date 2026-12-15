@@ -110,9 +110,10 @@ public class ImportXMLFlows {
     /**
      * Sets the Flow's role ({@code <type>}: source, action or sink) and editor type ({@code <options><editorType>}).
      * Older exports have no editor type and hold it in {@code <type>} instead (flow, esb, connector, script or route):
-     * script and route stay as they are, anything else is a Visual Flow, and such a Flow has no role yet.
+     * script and route stay as they are, anything else is a Mapper or Visual Flow, depending on its Steps, and such a
+     * Flow has no role yet.
      */
-    private static void setTypes(Flow flow, String type, String editorType) {
+    private static void setTypes(Flow flow, String type, String editorType, Set<Step> steps) {
         String typeValue = StringUtils.lowerCase(StringUtils.trimToEmpty(type));
         String role = Flow.ROLES.contains(typeValue) ? typeValue : null;
         flow.setType(role);
@@ -121,8 +122,25 @@ public class ImportXMLFlows {
         } else if ("script".equals(typeValue) || "route".equals(typeValue)) {
             flow.setEditorType(typeValue);
         } else {
-            flow.setEditorType("visual");
+            flow.setEditorType(isMapperFlow(steps) ? "mapper" : "visual");
         }
+    }
+
+    /**
+     * Whether the Steps are one Source, one Mapper Step and one Sink, the same rule as in the database migration.
+     * The Flow editor saves an error handler Step with every Flow, so that one doesn't count.
+     */
+    private static boolean isMapperFlow(Set<Step> steps) {
+        List<Step> counted = steps
+            .stream()
+            .filter(step -> step.getStepType() != StepType.ERROR)
+            .toList();
+        return (
+            counted.size() == 3 &&
+            counted.stream().anyMatch(step -> step.getStepType() == StepType.SOURCE) &&
+            counted.stream().anyMatch(step -> step.getStepType() == StepType.SINK) &&
+            counted.stream().anyMatch(step -> step.getStepType() == StepType.ACTION && "mapper".equals(step.getComponentType()))
+        );
     }
 
     /** Imports the Flow with this DIL id; returns the saved Flow, or null when the Flow or the Integration isn't found. */
@@ -168,7 +186,7 @@ public class ImportXMLFlows {
 
             flow.setName(ImportXMLUtil.setStringValue(flowName, flowId));
 
-            setTypes(flow, flowType, flowEditorType);
+            setTypes(flow, flowType, flowEditorType, steps);
 
             flow.setNotes(ImportXMLUtil.setStringValue(flowNotes, ""));
 
