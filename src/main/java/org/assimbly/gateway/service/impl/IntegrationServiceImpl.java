@@ -4,6 +4,7 @@ import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -251,7 +252,7 @@ public class IntegrationServiceImpl implements IntegrationService {
     public void deleteWithFlows(Long id) {
         log.debug("Request to delete Integration {} with its Flows", id);
         checkNotTheOnlyOne(id);
-        checkNoFlowRuns(flowRepository.findAllByIntegrationId(id));
+        checkNoFlowRuns(flowRepository.findAllByIntegrationId(id), "Stop these Flows first, then delete the Integration with its Flows: ");
         // An API goes first: its Handler Flows are deleted with its Operations, never on their own
         apiRepository.findAllByIntegrationId(id).forEach(api -> apiService.deleteApi(api.getId()));
         flowRepository.findAllByIntegrationId(id).forEach(flow -> flowService.delete(flow.getId()));
@@ -286,7 +287,7 @@ public class IntegrationServiceImpl implements IntegrationService {
     }
 
     // A Flow that runs or is paused lives on in the runtime, so deleting it would leave it running without its design
-    private void checkNoFlowRuns(List<Flow> flows) {
+    private void checkNoFlowRuns(List<Flow> flows, String stopFirst) {
         List<String> busy = new LinkedList<>();
         for (Flow flow : flows) {
             String status = flowStatus(flow);
@@ -297,9 +298,7 @@ public class IntegrationServiceImpl implements IntegrationService {
             }
         }
         if (!busy.isEmpty()) {
-            throw new ApiRuleException(
-                "Stop these Flows first, then delete the Integration with its Flows: " + String.join(", ", busy) + "."
-            );
+            throw new ApiRuleException(stopFirst + String.join(", ", busy) + ".");
         }
     }
 
@@ -352,6 +351,7 @@ public class IntegrationServiceImpl implements IntegrationService {
         List<FlowPositionDTO> positions = orEmpty(canvas.flows());
         List<ChangedFlowDTO> changes = orEmpty(canvas.changedFlows());
         List<FlowRoleDTO> roles = orEmpty(canvas.roles());
+        Set<Long> deleted = new LinkedHashSet<>(orEmpty(canvas.deletedFlows()));
         Map<Long, Flow> flows = flowRepository
             .findAllByIntegrationId(integrationId)
             .stream()
@@ -361,9 +361,13 @@ public class IntegrationServiceImpl implements IntegrationService {
         checkPositions(positions, flows);
         checkRoles(roles, flows);
         Map<Long, Flow> changedFlows = checkChangedFlows(changes);
+        checkDeletedFlows(deleted, flows, positions, roles, changes);
+        // A line to a Flow that goes is refused like any line to a Flow outside this Integration
+        Set<Long> kept = new HashSet<>(flows.keySet());
+        kept.removeAll(deleted);
         // Last, because it writes its part as soon as that is checked; the positions and changed Flows are checked by now
         if (canvas.systems() != null) {
-            externalSystemService.saveCanvas(integrationId, canvas.systems(), flows.keySet());
+            externalSystemService.saveCanvas(integrationId, canvas.systems(), kept);
         }
 
         List<Flow> moved = positions
@@ -386,6 +390,9 @@ public class IntegrationServiceImpl implements IntegrationService {
             .toList();
         flowRepository.saveAll(withRole);
         changes.forEach(change -> saveChangedFlow(changedFlows.get(change.id()), change));
+        // After the changed Flows, so their hand-overs to a deleted Flow have gone first. As the Flows list deletes one:
+        // with its lines to Systems and the Routes no other Flow uses.
+        deleted.forEach(flowService::delete);
         return true;
     }
 
@@ -505,6 +512,32 @@ public class IntegrationServiceImpl implements IntegrationService {
                 throw new ApiRuleException("Flow " + role.id() + " needs a role of source, action or sink.");
             }
         }
+    }
+
+    // A Flow is deleted on its own Integration's canvas, and only while it is stopped: a running Flow would live on in
+    // the runtime without its design
+    private void checkDeletedFlows(
+        Set<Long> deleted,
+        Map<Long, Flow> flows,
+        List<FlowPositionDTO> positions,
+        List<FlowRoleDTO> roles,
+        List<ChangedFlowDTO> changes
+    ) {
+        Set<Long> written = new HashSet<>();
+        positions.forEach(position -> written.add(position.id()));
+        roles.forEach(role -> written.add(role.id()));
+        changes.forEach(change -> written.add(change.id()));
+        for (Long id : deleted) {
+            if (!flows.containsKey(id)) {
+                throw new ApiRuleException("Flow " + id + " is not in this Integration, so it can't be deleted on its canvas.");
+            }
+            if (written.contains(id)) {
+                throw new ApiRuleException("Flow " + id + " is deleted, so it can't also move, get a role or change.");
+            }
+            apiService.checkFlowDeletable(id);
+        }
+        List<Flow> deletedFlows = deleted.stream().map(flows::get).toList();
+        checkNoFlowRuns(deletedFlows, "Stop these Flows first, then delete them: ");
     }
 
     // A changed Flow may be in another Integration: changing a Channel's kind rewrites every sender

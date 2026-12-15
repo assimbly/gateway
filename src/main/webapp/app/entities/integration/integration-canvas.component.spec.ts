@@ -1869,7 +1869,7 @@ describe('Integrations → canvas', () => {
 
       save(fixture);
 
-      expect(saveCanvas).toHaveBeenCalledWith(1, [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)], [], undefined, []);
+      expect(saveCanvas).toHaveBeenCalledWith(1, [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)], [], undefined, [], []);
       expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
       expect(grid.map(({ id }) => fNode(fixture, id).position())).toEqual(
         [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)].map(({ x, y }) => ({ x, y })),
@@ -1985,7 +1985,7 @@ describe('Integrations → canvas', () => {
         expect(saveError(fixture)!.textContent!.trim()).toBe('The changes could not be saved. Not now.');
 
         expect(await fixture.componentInstance.canDeactivate()).toBe(true);
-        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, []);
+        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, [], []);
         expect(fixture.componentInstance.unsaved()).toBe(false);
       });
 
@@ -2009,7 +2009,7 @@ describe('Integrations → canvas', () => {
         ]);
 
         expect(await fixture.componentInstance.canDeactivate('/flow/editor/3?mode=edit')).toBe(true);
-        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, []);
+        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, [], []);
         expect([fixture.componentInstance.unsaved(), ask.mock.calls.length]).toEqual([false, 0]);
       });
 
@@ -4394,6 +4394,200 @@ describe('Integrations → canvas', () => {
       await fixture.componentInstance.refresh();
       fixture.detectChanges();
       expect([buttonsEnabled(fixture), at(fixture, 'Order check')]).toEqual([[false, false], { x: 40, y: 300 }]);
+    });
+  });
+
+  describe('deleting a Flow', () => {
+    /** A running sender, the stopped Sync receiver it sends to, which has a line to a System, a Flow on its own and a Handler Flow. */
+    const deleteFlows: IFlow[] = [
+      flow(1, 'Order intake', chain(1, [timer(10), callFlow(11, 'SINK', 2)])),
+      flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+      flow(3, 'Order check', chain(3, [timer(30)])),
+      flow(6, 'Create order', chain(6, [step(60, 'SOURCE', 'rest'), fileSink(61)])),
+    ];
+    const webshopPlaced: ISystemPlacement = {
+      id: 10,
+      systemId: 1,
+      name: 'Webshop',
+      x: 1200,
+      y: 0,
+      lines: [{ flowId: 2, direction: 'FROM_FLOW' }],
+    };
+
+    let asked: Record<string, unknown>[];
+
+    function openToDelete(options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> {
+      const fixture = open(deleteFlows, { systems: of([webshopPlaced]), ...options });
+      asked = [];
+      jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(() => {
+        const instance = {};
+        asked.push(instance);
+        return { componentInstance: instance, result: Promise.reject(new Error('closed')) } as NgbModalRef;
+      });
+      return fixture;
+    }
+
+    const select = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): void => {
+      nodeNamed(fixture, name).click();
+      fixture.detectChanges();
+    };
+    const pressKey = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string): void => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      fixture.detectChanges();
+    };
+    const pressCtrl = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string): void => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+    };
+    const names = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      fixture.componentInstance.nodes().map(node => node.name);
+    const channelsShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      fixture.componentInstance.channels().map(channel => `${channel.fromName} → ${channel.toName}`);
+    const linesShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      all(fixture.nativeElement, '[data-cy="system-line"]').map(line => line.getAttribute('aria-label')!);
+    const positions = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] => [
+      ...fixture.componentInstance.nodes().map(node => `${node.name} ${node.position.x},${node.position.y}`),
+      ...fixture.componentInstance.systems().map(system => `${system.name} ${system.position.x},${system.position.y}`),
+    ];
+    const deleteButton = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement =>
+      fixture.nativeElement.querySelector('[data-cy="panel-delete"]');
+    const tooltip = (fixture: ComponentFixture<IntegrationCanvasComponent>): NgbTooltip =>
+      fixture.debugElement.query(By.css('[data-cy="panel-delete-wrapper"]')).injector.get(NgbTooltip);
+    const save = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+      fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+      fixture.detectChanges();
+    };
+
+    it('deletes the selected stopped Flow with the Delete key, with the Channel into it and its line, keeping every other card and System where it is', () => {
+      const fixture = openToDelete();
+      const before = positions(fixture).filter(shownAt => !shownAt.startsWith('Order store'));
+      expect([channelsShown(fixture), linesShown(fixture)]).toEqual([['Order intake → Order store'], ['Order store sends to Webshop']]);
+
+      select(fixture, 'Order store');
+      pressKey(fixture, 'Delete');
+
+      expect(names(fixture)).toEqual(['Order intake', 'Order check', 'Create order']);
+      expect([channelsShown(fixture), linesShown(fixture), positions(fixture)]).toEqual([[], [], before]);
+      expect([fixture.componentInstance.selected(), fixture.componentInstance.unsaved()]).toEqual([undefined, true]);
+      expect(fixture.nativeElement.querySelector('[data-cy="canvas-refusal"]')).toBeNull();
+    });
+
+    it('also deletes with Backspace, and is refused in the banner for a running Flow', () => {
+      const fixture = openToDelete();
+      select(fixture, 'Order intake');
+      pressKey(fixture, 'Backspace');
+
+      expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe('Order intake is running. Stop it first, then delete it.');
+      expect(names(fixture)).toContain('Order intake');
+
+      select(fixture, 'Order check');
+      pressKey(fixture, 'Backspace');
+      expect(names(fixture)).not.toContain('Order check');
+    });
+
+    it('is refused in the banner for a Flow whose status is not known yet', () => {
+      const unknown = openToDelete({ status: id => (id === 3 ? NEVER : of('stopped')) });
+      select(unknown, 'Order check');
+      pressKey(unknown, 'Delete');
+      expect(shown(unknown.nativeElement, 'canvas-refusal-reason')).toBe(
+        "The status of Order check is not known yet, so it can't be deleted. Try again in a moment.",
+      );
+      expect([names(unknown), unknown.componentInstance.unsaved()]).toEqual([
+        ['Order intake', 'Order store', 'Order check', 'Create order'],
+        false,
+      ]);
+    });
+
+    it("has a Delete flow button in the panel, disabled with the reason in a tooltip when the Flow can't be deleted", () => {
+      const fixture = openToDelete();
+      select(fixture, 'Create order');
+      expect([deleteButton(fixture).disabled, tooltip(fixture).disableTooltip, tooltip(fixture).ngbTooltip]).toEqual([
+        true,
+        false,
+        'Create order handles POST /orders of the API Orders, so it goes when that Operation is deleted in the API Designer.',
+      ]);
+
+      select(fixture, 'Order check');
+      expect([deleteButton(fixture).disabled, tooltip(fixture).disableTooltip]).toEqual([false, true]);
+      deleteButton(fixture).click();
+      fixture.detectChanges();
+
+      expect([names(fixture), fixture.componentInstance.selected()]).toEqual([['Order intake', 'Order store', 'Create order'], undefined]);
+    });
+
+    it('brings the Flow back with its Channel and its line on Ctrl+Z, and deletes it again on Ctrl+Y', () => {
+      const fixture = openToDelete();
+      const before = positions(fixture);
+      select(fixture, 'Order store');
+      pressKey(fixture, 'Delete');
+
+      pressCtrl(fixture, 'z');
+      expect([names(fixture), channelsShown(fixture), linesShown(fixture), positions(fixture)]).toEqual([
+        ['Order intake', 'Order store', 'Order check', 'Create order'],
+        ['Order intake → Order store'],
+        ['Order store sends to Webshop'],
+        before,
+      ]);
+      expect(fixture.componentInstance.unsaved()).toBe(false);
+
+      pressCtrl(fixture, 'y');
+      expect([names(fixture), channelsShown(fixture), linesShown(fixture)]).toEqual([
+        ['Order intake', 'Order check', 'Create order'],
+        [],
+        [],
+      ]);
+    });
+
+    it('saves the deleted Flow with the sender that lost its hand-over and the System without the line, after reading its status again', () => {
+      const fixture = openToDelete();
+      select(fixture, 'Order store');
+      pressKey(fixture, 'Delete');
+      getFlowStatus.mockClear();
+
+      save(fixture);
+
+      expect(saveCanvas).toHaveBeenCalledTimes(1);
+      const [id, places, changedFlows, systems, roles, deletedFlows] = saveCanvas.mock.calls[0];
+      expect([id, places.map((place: { id: number }) => place.id), roles, deletedFlows]).toEqual([1, [1, 3, 6], [], [2]]);
+      expect([(changedFlows as ChangedFlow[]).map(changed => changed.id), systems]).toEqual([
+        [1],
+        [{ id: 10, systemId: 1, x: 1200, y: 0, lines: [] }],
+      ]);
+      expect(getFlowStatus.mock.calls[0]).toEqual([2]);
+      expect(getFlowStatus.mock.invocationCallOrder[0]).toBeLessThan(saveCanvas.mock.invocationCallOrder[0]);
+      // Read again, as after every saved Flow change.
+      expect(flowQuery).toHaveBeenCalledTimes(2);
+    });
+
+    it('refuses the Save, sending nothing, when the deleted Flow was started since', () => {
+      let storeStatus = 'stopped';
+      const fixture = openToDelete({ status: id => of(id === 2 ? storeStatus : 'stopped') });
+      select(fixture, 'Order store');
+      pressKey(fixture, 'Delete');
+      storeStatus = 'started';
+
+      save(fixture);
+
+      expect(saveCanvas).not.toHaveBeenCalled();
+      expect(shown(fixture.nativeElement, 'canvas-save-error')).toBe('Flow Order store is running. Stop it or undo the delete.');
+      expect([names(fixture), fixture.componentInstance.unsaved(), fixture.componentInstance.saving()]).toEqual([
+        ['Order intake', 'Order check', 'Create order'],
+        true,
+        false,
+      ]);
+    });
+
+    it('names the deleted Flows when a Refresh asks before dropping the changes', async () => {
+      const fixture = openToDelete();
+      select(fixture, 'Order check');
+      pressKey(fixture, 'Delete');
+
+      await fixture.componentInstance.refresh();
+
+      expect([asked[0]['title'], asked[0]['message']]).toEqual([
+        'Discard the unsaved changes?',
+        'Refresh reads every Flow again, so the Flows you deleted, the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
+      ]);
     });
   });
 });

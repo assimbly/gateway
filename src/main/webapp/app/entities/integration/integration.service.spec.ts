@@ -59,6 +59,14 @@ describe('Integration service', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
   });
 
+  it('puts the deleted Flows with the canvas when there are any', () => {
+    service.saveCanvas(3, [], [], undefined, [], [12, 13]).subscribe();
+
+    const request = http.expectOne('api/integrations/3/canvas');
+    expect(request.request.body).toStrictEqual({ flows: [], changedFlows: [], deletedFlows: [12, 13] });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
   it('posts a new Flow to its Integration, returns it as created, and says itself why that failed', () => {
     const newFlow = roleFlow({ name: 'Deliver orders', role: 'sink', position: { x: 400, y: 160 } });
     let created: unknown;

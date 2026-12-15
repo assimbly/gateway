@@ -724,6 +724,60 @@ function removeHandOver(graph: FlowGraph, key: string): EditResult {
 }
 
 /**
+ * Deletes a Flow of the `integrationId` Integration from its canvas (story 58): it leaves `flows`, its own Steps go with
+ * it, and each Channel into it goes as `deleteChannel` takes it away, without asking. A Topic sender keeps its Step
+ * while other Flows listen to that Topic. Refused for a Flow of another Integration, an API's Handler Flow, and a Flow
+ * with a Channel into it that can't be deleted, such as one a Camel route sends, read from the XML of its Routes in
+ * `routes`. Whether the Flow runs is not known here, so the canvas checks that itself.
+ */
+export function deleteFlow(
+  flows: IFlow[],
+  handlers: Record<number, IApiHandler>,
+  integrationId: number,
+  flowId: number,
+  routes = new Map<number, string>(),
+): ChannelEditResult {
+  const deleted = flows.find(flow => flow.id === flowId);
+  if (!deleted) {
+    return refused(`There is no Flow ${flowId}.`);
+  }
+  const name = nameOf(deleted);
+  if (deleted.integrationId !== integrationId) {
+    return refused(`${name} belongs to another Integration, so it is deleted on that Integration's canvas.`);
+  }
+  const handler = handlers[flowId];
+  if (handler) {
+    return refused(
+      `${name} handles ${handler.method} ${handler.fullPath} of the API ${handler.apiName}, so it goes when that Operation is deleted in the API Designer.`,
+    );
+  }
+  let edited = flows;
+  const into = loadIntegrationGraph(integrationId, flows, handlers, [], routes).channels.filter(c => c.to === flowId && c.from !== flowId);
+  for (const channel of into) {
+    if (otherListeners(edited, handlers, channel, routes)) {
+      continue;
+    }
+    const result = deleteChannel(edited, handlers, { ...channel, confirmed: true }, routes);
+    if (result.outcome === 'refused') {
+      const sender = nameOf(edited.find(flow => flow.id === channel.from)!);
+      return refused(`${name} can't be deleted while ${sender} sends to it. ${result.reason}`, result.endpoint);
+    }
+    if (result.outcome === 'done') {
+      edited = result.flows;
+    }
+  }
+  return { outcome: 'done', flows: edited.filter(flow => flow.id !== flowId) };
+}
+
+/** Whether other Flows receive from the Step that sends the Channel too, which only a Topic has. */
+function otherListeners(flows: IFlow[], handlers: Record<number, IApiHandler>, channel: Channel, routes: Map<number, string>): boolean {
+  const sender = flows.find(flow => flow.id === channel.from)!;
+  return loadIntegrationGraph(sender.integrationId!, flows, handlers, [], routes).channels.some(
+    c => c.from === channel.from && c.fromStepId === channel.fromStepId && c.to !== channel.to,
+  );
+}
+
+/**
  * Changes the Channel kind a Flow receives (story 28). All Channels into one Flow share it (ADR 0006), so its Source
  * and the hand-over Step of every sender change together; while other Flows send to it, that needs a yes first. The
  * same Call Flow kind rewrites the ends the runtime would not take in that form, which is how such a Channel is

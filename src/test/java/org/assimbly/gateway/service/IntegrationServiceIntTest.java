@@ -20,6 +20,7 @@ import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
+import org.assimbly.gateway.domain.Route;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.ConnectorType;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
@@ -33,6 +34,7 @@ import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.LinkRepository;
+import org.assimbly.gateway.repository.RouteRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.api.ApiService;
@@ -101,6 +103,9 @@ class IntegrationServiceIntTest {
 
     @Autowired
     private LinkRepository linkRepository;
+
+    @Autowired
+    private RouteRepository routeRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -932,6 +937,154 @@ class IntegrationServiceIntTest {
     }
 
     @Test
+    void aDeletedFlowGoesWithItsStepsLinksSystemLinesAndOrphanedRouteWhileItsSenderIsSaved() {
+        Integration orders = integration("Orders");
+        SimpleFlow send = simpleFlow(orders);
+        SimpleFlow receive = simpleFlow(orders);
+        Route route = routeRepository.save(new Route().name("receive-orders"));
+        receive.source().setRouteId(route.getId().intValue());
+        stepRepository.save(receive.source());
+        ExternalSystemDTO sap = externalSystemService.create(new ExternalSystemDTO(null, "SAP", null, null));
+        save(orders, new IntegrationCanvasDTO(List.of(), null, List.of(placement(sap, line(receive.flow())))));
+
+        // As the canvas sends it: the sender loses its hand-over Sink, and the System is left without the line
+        boolean saved = save(
+            orders,
+            new IntegrationCanvasDTO(
+                List.of(new FlowPositionDTO(send.flow().getId(), 400.0, 160.0)),
+                List.of(change(send.flow(), List.of(keyed("a", send.source())), List.of(send.sink().getId()))),
+                List.of(placement(sap)),
+                null,
+                List.of(receive.flow().getId())
+            )
+        );
+
+        assertThat(saved).isTrue();
+        assertThat(flowRepository.findById(receive.flow().getId())).isEmpty();
+        assertThat(stepRepository.findByFlowId(receive.flow().getId())).isEmpty();
+        assertThat(linkRepository.findAll())
+            .extracting(Link::getName)
+            .doesNotContain(receive.flow().getId() + "-" + receive.sink().getId());
+        assertThat(routeRepository.findById(route.getId())).isEmpty();
+        assertThat(externalSystemService.findPlacements(orders.getId()).orElseThrow())
+            .as("the System stays, without the line")
+            .singleElement()
+            .extracting(ExternalSystemPlacementDTO::lines)
+            .isEqualTo(List.of());
+        assertThat(stepRepository.findByFlowId(send.flow().getId())).extracting(Step::getId).containsExactly(send.source().getId());
+        assertPosition(send.flow(), 400.0, 160.0);
+    }
+
+    @Test
+    void aDeletedFlowTakesItsSystemLinesAlongWhenTheSystemsAreNotSent() {
+        Integration orders = integration("Orders");
+        Flow receive = flow(orders);
+        ExternalSystemDTO sap = externalSystemService.create(new ExternalSystemDTO(null, "SAP", null, null));
+        save(orders, new IntegrationCanvasDTO(List.of(), null, List.of(placement(sap, line(receive)))));
+
+        save(orders, deleting(receive.getId()));
+
+        assertThat(flowRepository.findById(receive.getId())).isEmpty();
+        assertThat(externalSystemService.findPlacements(orders.getId()).orElseThrow())
+            .as("the System stays, without the line")
+            .singleElement()
+            .extracting(ExternalSystemPlacementDTO::lines)
+            .isEqualTo(List.of());
+    }
+
+    @Test
+    void aLineToADeletedFlowIsRefusedAndNothingIsDeleted() {
+        Integration orders = integration("Orders");
+        Flow receive = flow(orders);
+        ExternalSystemDTO sap = externalSystemService.create(new ExternalSystemDTO(null, "SAP", null, null));
+        IntegrationCanvasDTO canvas = new IntegrationCanvasDTO(
+            List.of(),
+            null,
+            List.of(placement(sap, line(receive))),
+            null,
+            List.of(receive.getId())
+        );
+
+        assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), canvas))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("SAP has a line to Flow " + receive.getId() + ", which is not in this Integration.");
+        assertThat(flowRepository.findById(receive.getId())).isPresent();
+    }
+
+    @Test
+    void aFlowOfAnotherIntegrationIsNotDeletedAndNothingIsWritten() {
+        Integration orders = integration("Orders");
+        SimpleFlow earlier = simpleFlow(orders);
+        Flow invoice = flow(integration("Invoices"));
+        List<String> before = picture(earlier.flow(), invoice);
+
+        for (Long id : List.of(invoice.getId(), -1L)) {
+            IntegrationCanvasDTO canvas = new IntegrationCanvasDTO(
+                List.of(new FlowPositionDTO(earlier.flow().getId(), 400.0, 160.0)),
+                List.of(toFlowlink(earlier)),
+                null,
+                List.of(new FlowRoleDTO(earlier.flow().getId(), "source")),
+                List.of(id)
+            );
+            assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), canvas))
+                .isInstanceOf(ApiRuleException.class)
+                .hasMessage("Flow " + id + " is not in this Integration, so it can't be deleted on its canvas.");
+        }
+
+        assertThat(picture(earlier.flow(), invoice)).isEqualTo(before);
+        assertThat(found(earlier.flow()).getType()).isNull();
+    }
+
+    @Test
+    void aHandlerFlowIsNotDeletedOnTheCanvas() {
+        Integration orders = integration("Orders");
+        Long handlerFlowId = integrationService
+            .createApi(orders.getId(), new NewApiDTO("Order intake", "/order-intake", null, null))
+            .orElseThrow()
+            .getId();
+
+        assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), deleting(handlerFlowId)))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessageStartingWith("This Flow handles ")
+            .hasMessageEndingWith("Delete the Operation instead; its Handler Flow goes with it.");
+        assertThat(flowRepository.findById(handlerFlowId)).isPresent();
+    }
+
+    @Test
+    void aDeletedFlowThatAlsoMovesGetsARoleOrChangesIsRefused() {
+        Integration orders = integration("Orders");
+        SimpleFlow receive = simpleFlow(orders);
+        Long id = receive.flow().getId();
+        String message = "Flow " + id + " is deleted, so it can't also move, get a role or change.";
+        List<IntegrationCanvasDTO> canvases = List.of(
+            new IntegrationCanvasDTO(List.of(new FlowPositionDTO(id, 400.0, 160.0)), null, null, null, List.of(id)),
+            new IntegrationCanvasDTO(List.of(), null, null, List.of(new FlowRoleDTO(id, "sink")), List.of(id)),
+            new IntegrationCanvasDTO(List.of(), List.of(toFlowlink(receive)), null, null, List.of(id))
+        );
+
+        for (IntegrationCanvasDTO canvas : canvases) {
+            assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), canvas))
+                .isInstanceOf(ApiRuleException.class)
+                .hasMessage(message);
+        }
+        assertThat(flowRepository.findById(id)).isPresent();
+    }
+
+    @Test
+    void aRunningOrPausedFlowIsNotDeletedOnTheCanvas() throws Exception {
+        Integration orders = integration("Orders");
+        Flow receive = named(flow(orders), "Receive orders");
+        Flow send = named(flow(orders), "Send orders");
+        Flow archive = named(flow(orders), "Archive orders");
+        IntegrationService service = withRuntime(runtime(Map.of(receive.getId(), "started", send.getId(), "suspended")));
+
+        assertThatThrownBy(() -> service.saveCanvas(orders.getId(), deleting(receive.getId(), send.getId(), archive.getId())))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("Stop these Flows first, then delete them: \"Receive orders\" (running), \"Send orders\" (paused).");
+        assertThat(flowRepository.findAllByIntegrationId(orders.getId())).hasSize(3);
+    }
+
+    @Test
     void aNewFlowIsCreatedWithItsStepsLinksRoleEditorTypeAndPosition() {
         Integration orders = integration("Orders");
         Instant before = Instant.now().truncatedTo(ChronoUnit.MILLIS);
@@ -1158,6 +1311,18 @@ class IntegrationServiceIntTest {
 
     private static IntegrationCanvasDTO changes(ChangedFlowDTO... flows) {
         return new IntegrationCanvasDTO(List.of(), List.of(flows));
+    }
+
+    private static IntegrationCanvasDTO deleting(Long... flowIds) {
+        return new IntegrationCanvasDTO(List.of(), null, null, null, List.of(flowIds));
+    }
+
+    private static ExternalSystemPlacementDTO placement(ExternalSystemDTO system, ExternalSystemLineDTO... lines) {
+        return new ExternalSystemPlacementDTO(null, system.id(), null, null, null, 10.0, 20.0, List.of(lines));
+    }
+
+    private static ExternalSystemLineDTO line(Flow flow) {
+        return new ExternalSystemLineDTO(null, flow.getId(), LineDirection.TO_FLOW);
     }
 
     // Saves as a request does: from a fresh persistence context, and written to the database before anything is read back

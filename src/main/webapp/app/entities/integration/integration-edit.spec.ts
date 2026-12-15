@@ -15,6 +15,7 @@ import {
   brokersOf,
   changeKind,
   deleteChannel,
+  deleteFlow,
   deleteSystemLine,
   drawChannel,
   drawSystemLine,
@@ -1053,6 +1054,92 @@ describe('Deleting a Channel', () => {
       // A Camel route's Channel, read from its Routes, leaves by its Route Step.
       expect(refusal({ from: 19, fromStepId: 190, to: 2 })).toBe(
         "The Channel from Order route to Order store can't be deleted: Order route is not a Visual Flow, so it is changed in its own editor.",
+      );
+    });
+  });
+});
+
+describe('Deleting a Flow', () => {
+  const forward = flow(5, 'Order forward', chain(5, [timer(50), callFlowSink(51, 2)]));
+  /** In another Integration, so it is drawn on this canvas as it sends to Order store. */
+  const mail = flow(6, 'Order mail', chain(6, [timer(60), callFlowSink(61, 2)]), { integrationId: 2 });
+  const published = flow(5, 'Order forward', chain(5, [timer(50), topicSink(51)]));
+
+  const deleteFlowOn = (flows: IFlow[], flowId: number, handlers: Record<number, IApiHandler> = {}, routes = new Map<number, string>()) =>
+    editOn(flows, given => deleteFlow(given, handlers, 1, flowId, routes));
+  const stepIdsOf = (f: IFlow): number[] => f.steps!.map(s => s.id!);
+  const flowIds = (flows: IFlow[]): number[] => flows.map(f => f.id!);
+
+  it('takes a Flow without Channels away, leaving every other Flow as it was', () => {
+    expect(doneFlows(deleteFlowOn([intake, check, store], 3))).toEqual([intake, store]);
+  });
+
+  it('takes its own Steps with it, and a Flow it sends to keeps its Source', () => {
+    const flows = doneFlows(deleteFlowOn([forward, store], 5));
+
+    expect(flows).toHaveLength(1);
+    expect(flows[0]).toBe(store);
+  });
+
+  it("takes every Sync sender's hand-over away, also of a sender in another Integration", () => {
+    const flows = doneFlows(deleteFlowOn([forward, store, mail, intake], 2));
+
+    expect(flowIds(flows)).toEqual([5, 6, 1]);
+    expect([stepIdsOf(flowIn(flows, 5)), stepIdsOf(flowIn(flows, 6))]).toEqual([[50], [60]]);
+    expect(flowIn(flows, 1)).toBe(intake);
+  });
+
+  it("takes an Async sender's and a Queue sender's hand-over away", () => {
+    const toAudit = flow(11, 'Order async', chain(11, [timer(110), asyncSink(111, 4)]));
+    const queued = flow(12, 'Order queued', chain(12, [timer(120), queueSink(121, 6)]));
+
+    const withoutAudit = doneFlows(deleteFlowOn([toAudit, audit], 4));
+    const withoutQueue = doneFlows(deleteFlowOn([queued, orderQueue], 6));
+
+    expect([flowIds(withoutAudit), stepIdsOf(flowIn(withoutAudit, 11))]).toEqual([[11], [110]]);
+    expect([flowIds(withoutQueue), stepIdsOf(flowIn(withoutQueue, 12))]).toEqual([[12], [120]]);
+  });
+
+  it('leaves a Topic sender its Step while another Flow listens to that Topic, without asking', () => {
+    const flows = doneFlows(deleteFlowOn([published, topicAudit, orderReport], 8));
+
+    expect(flows).toEqual([published, orderReport]);
+    expect(channelsFrom(flows, 5).map(c => c.to)).toEqual([9]);
+  });
+
+  it('takes a Topic sender its Step when no other Flow listens to that Topic', () => {
+    const flows = doneFlows(deleteFlowOn([published, topicAudit], 8));
+
+    expect([flowIds(flows), stepIdsOf(flowIn(flows, 5))]).toEqual([[5], [50]]);
+  });
+
+  describe('refused', () => {
+    const lookup = flow(4, 'Order lookup', chain(4, [callFlowSource(40), fileSink(41)]), { integrationId: 2 });
+    const handlerFlow = flow(20, 'Create order', chain(20, [step(200, 'SOURCE', 'rest'), fileSink(201)]));
+    const route = flow(12, 'Order route', [step(120, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' });
+    const routes = new Map([
+      [100, '<routes xmlns="http://camel.apache.org/schema/spring"><route><from uri="timer:tick"/><to uri="sync:2"/></route></routes>'],
+    ]);
+
+    it('for an unknown Flow', () => {
+      expect(reasonOf(deleteFlowOn([intake], 99))).toBe('There is no Flow 99.');
+    });
+
+    it('for a Flow of another Integration', () => {
+      expect(reasonOf(deleteFlowOn([intake, lookup], 4))).toBe(
+        "Order lookup belongs to another Integration, so it is deleted on that Integration's canvas.",
+      );
+    });
+
+    it("for an API's Handler Flow", () => {
+      expect(reasonOf(deleteFlowOn([handlerFlow], 20, { 20: handler }))).toBe(
+        'Create order handles POST /orders of the API Orders, so it goes when that Operation is deleted in the API Designer.',
+      );
+    });
+
+    it('for a Flow a Camel route sends to, with the Endpoint to remove from the route', () => {
+      expect(reasonOf(deleteFlowOn([forward, store, route], 2, {}, routes))).toBe(
+        'Order store can\'t be deleted while Order route sends to it. Remove <to uri="sync:2"/> from Order route in its editor.',
       );
     });
   });

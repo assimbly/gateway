@@ -145,6 +145,36 @@ class IntegrationResourceIntTest {
     }
 
     @Test
+    void aDeletedFlowIsDeletedFromJsonAndOneOfAnotherIntegrationIsRefusedWithTheReason() throws Exception {
+        Flow receive = flow(orders);
+        step(receive, StepType.SOURCE, "once");
+        Flow invoice = flow(integration("Invoices"));
+        String json = "{\"flows\":[],\"changedFlows\":[],\"deletedFlows\":[%d]}";
+
+        mockMvc
+            .perform(
+                put("/api/integrations/{id}/canvas", orders.getId())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.formatted(invoice.getId()))
+            )
+            .andExpect(status().isBadRequest())
+            .andExpect(
+                jsonPath("$.detail").value("Flow " + invoice.getId() + " is not in this Integration, so it can't be deleted on its canvas.")
+            );
+        mockMvc
+            .perform(
+                put("/api/integrations/{id}/canvas", orders.getId())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.formatted(receive.getId()))
+            )
+            .andExpect(status().isNoContent());
+
+        assertThat(flowRepository.findById(receive.getId())).isEmpty();
+        assertThat(stepRepository.findByFlowId(receive.getId())).isEmpty();
+        assertThat(flowRepository.findById(invoice.getId())).isPresent();
+    }
+
+    @Test
     void theCanvasOfAnUnknownIntegrationIsNotFound() throws Exception {
         mockMvc.perform(putCanvas(-1L, flow(orders).getId())).andExpect(status().isNotFound());
     }

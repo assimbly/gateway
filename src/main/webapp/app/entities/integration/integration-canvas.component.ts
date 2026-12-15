@@ -45,6 +45,7 @@ import {
   of,
   switchMap,
   tap,
+  throwError,
 } from 'rxjs';
 
 import { createEmptyMapping, generateDataSonnet } from '@assimbly/mapper-core';
@@ -91,6 +92,7 @@ import {
   layoutIntegrationGraph,
   layoutSystems,
   loadIntegrationGraph,
+  nameOf,
   newFlowPosition,
   routeChannels,
   routeSystemLines,
@@ -106,6 +108,7 @@ import {
   brokersOf,
   changeKind,
   deleteChannel,
+  deleteFlow,
   deleteSystemLine,
   drawChannel,
   drawSystemLine,
@@ -391,6 +394,22 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const result = shown?.fromRoute ? deleteChannel(this.flows(), this.handlers(), shown.channel, this.routes()) : undefined;
     return result?.outcome === 'refused' ? result.reason : undefined;
   });
+  /** Why the selected Flow can't be deleted; unset while it can. */
+  readonly flowDeleteRefusal = computed(() => {
+    const shown = this.selected();
+    const result = shown && this.flowDelete(shown.id);
+    return result?.outcome === 'refused' ? result.reason : undefined;
+  });
+  /** The Flows of this Integration deleted on the canvas since the last save: read or saved, and no longer among the Flows. */
+  private readonly deletedFlowIds = computed(() => {
+    const saved = this.savedFlows();
+    const flows = this.flows();
+    if (flows === saved) {
+      return [];
+    }
+    const kept = new Set(flows.map(flow => flow.id));
+    return saved.filter(flow => flow.integrationId === this.shownId() && !kept.has(flow.id)).map(flow => flow.id!);
+  });
   /** The other Integrations whose canvas the selected System is on, by name. */
   readonly alsoOn = computed(() =>
     (this.allSystems().get(this.selectedSystemId()!)?.integrations ?? []).filter(other => other.id !== this.shownId()),
@@ -466,15 +485,21 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     if (this.lostOnReload()) {
+      const deleted = this.deletedFlowIds().length > 0;
       const [title, message] = this.systemsChanged()
         ? [
             'Discard the unsaved changes?',
-            'Refresh reads every Flow and System again, so the Channels you drew or deleted, the kinds you changed, the Systems you placed, moved or removed and the lines you drew, reversed or deleted since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
+            `Refresh reads every Flow and System again, so ${deleted ? 'the Flows you deleted, ' : ''}the Channels you drew or deleted, the kinds you changed, the Systems you placed, moved or removed and the lines you drew, reversed or deleted since the last save are lost. Where you moved Flows to and the roles you chose are kept.`,
           ]
-        : [
-            'Discard the unsaved Channel changes?',
-            'Refresh reads every Flow again, so the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
-          ];
+        : deleted
+          ? [
+              'Discard the unsaved changes?',
+              'Refresh reads every Flow again, so the Flows you deleted, the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
+            ]
+          : [
+              'Discard the unsaved Channel changes?',
+              'Refresh reads every Flow again, so the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
+            ];
       const choice = await confirmChoice(this.modalService, title, message, [
         { value: 'stay', label: 'Keep editing', style: 'secondary' },
         { value: 'discard', label: 'Discard the changes', style: 'danger' },
@@ -754,16 +779,76 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  /** Delete takes the selected Channel or line to a System away, unless the user is typing or a dialog is open. */
+  /** Delete takes the selected Flow, Channel or line to a System away, unless the user is typing or a dialog is open. */
   onDeleteKey(event: Event): void {
     const target = event.target;
     if (!(target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], .modal, [role="dialog"]'))) {
       if (this.selectedLine()) {
         this.deleteSelectedLine();
+      } else if (this.selected()) {
+        this.deleteSelectedFlow();
       } else {
         void this.deleteSelectedChannel();
       }
     }
+  }
+
+  /**
+   * Takes the selected Flow off the canvas with the Channels into it and its lines to Systems, until Save, as one undo
+   * step; the Systems stay placed. Every other card and System stays where it is shown.
+   */
+  deleteSelectedFlow(): void {
+    const shown = this.selected();
+    if (!shown || this.storing()) {
+      return;
+    }
+    const result = this.flowDelete(shown.id);
+    if (result.outcome !== 'done') {
+      this.edited(result);
+      return;
+    }
+    const { id } = shown;
+    const lined = this.placements().some(placement => placement.lines.some(line => line.flowId === id));
+    // As for a deleted line, Systems are kept where they are shown, as fewer lines change where the layout puts them.
+    const systemsShown = this.systemPositions();
+    this.refusal.set(undefined);
+    this.recorded(() => {
+      this.pinned.set(this.positions());
+      this.flows.set(result.flows);
+      this.moves.update(moves => without(moves, id));
+      this.chosenRoles.update(roles => without(roles, id));
+      if (lined) {
+        this.placements.update(all =>
+          all.map(placement => ({
+            ...placement,
+            ...systemsShown.get(placement.systemId),
+            lines: placement.lines.filter(line => line.flowId !== id),
+          })),
+        );
+      }
+    });
+    this.closePanel();
+  }
+
+  /**
+   * Deleting a Flow as the domain rule has it, and only while this page has seen the Flow stopped: a running one would
+   * live on in the runtime without its design. Save reads the status again before it deletes.
+   */
+  private flowDelete(id: number): ChannelEditResult {
+    const result = deleteFlow(this.flows(), this.handlers(), this.shownId()!, id, this.routes());
+    if (result.outcome !== 'done') {
+      return result;
+    }
+    const name = nameOf(this.flows().find(flow => flow.id === id)!);
+    // An action on the Flow that runs meanwhile sets the status once it answers.
+    const status = this.acting().has(id) ? undefined : this.statuses().get(id);
+    if (status === undefined) {
+      return { outcome: 'refused', reason: `The status of ${name} is not known yet, so it can't be deleted. Try again in a moment.` };
+    }
+    if (status === 'active' || status === 'paused') {
+      return { outcome: 'refused', reason: `${name} is ${status === 'paused' ? 'paused' : 'running'}. Stop it first, then delete it.` };
+    }
+    return result;
   }
 
   /** A line to a System is only a note on the picture, so it goes without asking, until Save. */
@@ -1613,17 +1698,51 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const changedFlows = changedFlowsToSave(this.savedFlows(), this.flows(), this.handlers());
     const systems = systemsToSave(this.savedPlacements(), this.placements(), this.systemPositions());
     const roles = rolesToSave(this.savedFlows(), this.chosenRoles());
+    const deletedFlows = this.deletedFlowIds();
     this.saving.set(true);
-    return this.integrationService.saveCanvas(graph.integrationId, flows, changedFlows, systems, roles).pipe(
-      tap({
-        next: () => this.saved(flows, changedFlows, roles, systems),
-        error: (error: HttpErrorResponse) => {
-          const detail: unknown = error.error?.detail;
-          this.saveError.set(`The changes could not be saved.${typeof detail === 'string' && detail ? ` ${detail}` : ''}`);
-        },
-      }),
-      switchMap(() => (changedFlows.length || systems ? this.read() : of(undefined))),
+    return this.stoppedToDelete(deletedFlows).pipe(
+      switchMap(() =>
+        this.integrationService.saveCanvas(graph.integrationId, flows, changedFlows, systems, roles, deletedFlows).pipe(
+          tap({
+            next: () => this.saved(flows, changedFlows, roles, systems),
+            error: (error: HttpErrorResponse) => {
+              const detail: unknown = error.error?.detail;
+              this.saveError.set(`The changes could not be saved.${typeof detail === 'string' && detail ? ` ${detail}` : ''}`);
+            },
+          }),
+        ),
+      ),
+      switchMap(() => (changedFlows.length || systems || deletedFlows.length ? this.read() : of(undefined))),
       finalize(() => this.saving.set(false)),
+    );
+  }
+
+  /**
+   * Reads the status of each Flow to delete again, as the Flows list's delete does, as it may have been started since
+   * this page saw it stopped; one that runs, or whose status can't be read, refuses the save.
+   */
+  private stoppedToDelete(ids: number[]): Observable<unknown> {
+    if (!ids.length) {
+      return of(undefined);
+    }
+    const nameOfSaved = (id: number): string => nameOf(this.savedFlows().find(flow => flow.id === id)!);
+    const refuse = (reason: string): Observable<never> => {
+      this.saveError.set(reason);
+      return throwError(() => new Error(reason));
+    };
+    return forkJoin(
+      ids.map(id =>
+        this.flowService.getFlowStatus(id).pipe(
+          map(response => ({ id, status: runtimeStatusOf(response.body) })),
+          catchError(() => refuse(`The status of Flow ${nameOfSaved(id)} could not be read, so nothing was saved. Try again.`)),
+        ),
+      ),
+    ).pipe(
+      switchMap(read => {
+        const busy = read.find(({ status }) => status === 'active' || status === 'paused');
+        const word = busy?.status === 'paused' ? 'paused' : 'running';
+        return busy ? refuse(`Flow ${nameOfSaved(busy.id)} is ${word}. Stop it or undo the delete.`) : of(undefined);
+      }),
     );
   }
 

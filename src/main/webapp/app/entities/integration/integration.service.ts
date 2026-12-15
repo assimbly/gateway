@@ -56,7 +56,8 @@ export class IntegrationService {
   /**
    * Stores where the Flows of an Integration stand on its canvas and the Flows the canvas changed, which may belong to
    * other Integrations: all of it, or nothing when one part can't be stored. Without `systems` the Systems on the
-   * canvas stay as they are; with it they become exactly those. `roles` gives Flows of this Integration a role.
+   * canvas stay as they are; with it they become exactly those. `roles` gives Flows of this Integration a role, and the
+   * Flows of this Integration in `deletedFlows` are deleted, after the changed Flows are stored.
    */
   saveCanvas(
     id: number,
@@ -64,8 +65,15 @@ export class IntegrationService {
     changedFlows: ChangedFlow[],
     systems?: PlacementToSave[],
     roles: RoleToSave[] = [],
+    deletedFlows: number[] = [],
   ): Observable<void> {
-    const body = { flows, changedFlows, ...(systems ? { systems } : {}), ...(roles.length ? { roles } : {}) };
+    const body = {
+      flows,
+      changedFlows,
+      ...(systems ? { systems } : {}),
+      ...(roles.length ? { roles } : {}),
+      ...(deletedFlows.length ? { deletedFlows } : {}),
+    };
     return this.http.put<void>(`${this.resourceUrl}/${id}/canvas`, body, { context: OWN_ERRORS });
   }
 

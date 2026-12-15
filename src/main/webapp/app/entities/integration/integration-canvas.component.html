@@ -851,6 +851,29 @@
             >
               <fa-icon icon="desktop"></fa-icon> {{ systemByRole[flow.role].label }}
             </button>
+            @let flowDeleteReason = flowDeleteRefusal();
+            <!-- Disabled buttons get no pointer events, so the reason sits on a wrapper, as for the Start button. -->
+            <span
+              class="d-inline-block"
+              [ngbTooltip]="flowDeleteReason"
+              [disableTooltip]="!flowDeleteReason"
+              data-cy="panel-delete-wrapper"
+            >
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-danger"
+                [disabled]="saving() || storingName() || storingMapper() || !!flowDeleteReason"
+                [attr.aria-describedby]="flowDeleteReason ? 'panel-delete-reason' : null"
+                title="Deletes the Flow with the Channels into it and its lines to Systems once you save."
+                data-cy="panel-delete"
+                (click)="deleteSelectedFlow()"
+              >
+                <fa-icon icon="trash-alt"></fa-icon> Delete flow
+              </button>
+            </span>
+            @if (flowDeleteReason) {
+              <span class="visually-hidden" id="panel-delete-reason">{{ flowDeleteReason }}</span>
+            }
           }
         </div>
       </aside>
