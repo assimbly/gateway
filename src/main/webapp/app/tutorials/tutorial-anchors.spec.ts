@@ -71,6 +71,29 @@ describe('tutorial anchors', () => {
     expect(`${templates}\n${menu}`).toMatch(new RegExp(`(routerLink|href)="${page}"|route: '${page}'`));
   });
 
+  it.each([...new Set(selectors.flatMap(selector => [...selector.matchAll(/\[aria-label="([^"]+)"\]/g)].map(match => match[1])))])(
+    'a template has aria-label="%s"',
+    label => {
+      // Also as a bound name after fixed words, as in [attr.aria-label]="'Flow ' + node.name", or with those words in a
+      // variable of the template, as in @let addLabel = 'Add a Flow that receives from ' + node.name.
+      const variables = [...templates.matchAll(/\[attr\.aria-label\]="(\w+)"/g)].map(match => match[1]);
+      const bound = [
+        ...[...templates.matchAll(/\[attr\.aria-label\]="([^"]*)"/g)].map(match => match[1]),
+        ...[...templates.matchAll(/@let (\w+) =([^;]*);/g)].filter(match => variables.includes(match[1])).map(match => match[2]),
+      ];
+      const fixedWords = bound.flatMap(value => [...value.matchAll(/'([^']+ )'\s*\+/g)].map(match => match[1]));
+      expect(templates.includes(` aria-label="${label}"`) || fixedWords.some(words => label.startsWith(words))).toBe(true);
+    },
+  );
+
+  it('finds the labels of the Show me buttons', () => {
+    expect(selectors.filter(selector => selector.includes('[aria-label=')).length).toBeGreaterThan(10);
+  });
+
+  it('an Integration tile carries the name of its Integration', () => {
+    expect(templates).toContain('[attr.data-integration-name]="integration.name"');
+  });
+
   it('a Flows list row carries the name of its Flow', () => {
     expect(templates).toContain('[attr.data-flow-name]="flow.name"');
   });

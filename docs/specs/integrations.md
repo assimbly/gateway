@@ -162,8 +162,8 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 ### Backend
 
-- **Integration:** a description; a delete guard that refuses while it has Flows, unless asked to delete them with it while none runs or is paused; its Mappers and environment variables, used Gateway-wide, move to the oldest Integration that remains; create copies the Gateway settings of the existing Integrations.
-- **Gateway settings:** one update that writes to every Integration. Administrators only.
+- **Integration:** a description; a delete guard that refuses while it has Flows or APIs, unless asked to delete them with it while none runs or is paused; its Mappers and environment variables, used Gateway-wide, move to the oldest Integration that remains; create copies the Gateway settings of the existing Integrations. Create and update ignore the Gateway settings they are sent, except for the very first Integration.
+- **Gateway settings:** one update that writes to every Integration. Administrators only. It is the only way to change them, besides an import into a Gateway without another Integration.
 - **Flow:** its position on the Integration canvas. Moving a Flow is an update of its Integration.
 - **A new save endpoint** stores an Integration, its Flows' positions and the changed Steps and Links of several Flows in one transaction. The Flow designer saves through the existing Step and Link resources; that can't be all or nothing across Flows.
 - **Systems:** CRUD, placement on an Integration's canvas, and lines to Flows.
@@ -207,7 +207,9 @@ Each changeset is shown for approval before it goes in, with its slice.
 - **Description** is written as the integration's `notes`, **a Flow's position** as `coordinates` on the flow, and **Systems** in the integration's `properties`. The runtime's `dil.xsd` already allows all three at those levels.
 - **Channels are not exported as such.** They are the Flows' Steps, which are exported as today.
 - **A Flow's role** is written as the flow's `type`, its **editor type** under the flow's `options`. An old export, whose `type` is the editor type, still imports.
-- **A System's website** is written as an optional `url` after its `description`. Import treats it as the description: a System that already exists keeps its own, and a url that is not an http or https one is skipped with a warning while the System is still imported.
+- **A System's website** is written as an optional `url` after its `description`. Import treats it as the description: a System that already exists keeps its own, and a url that is not an http or https one is skipped with a warning while the System is still imported. A new System whose name or description is too long is skipped with a warning.
+- **Gateway settings** in the file are used only when the Gateway has no other Integration. Otherwise the Gateway keeps its own, so an import never gives one Integration other settings than the rest.
+- **A Flow keeps exactly the Steps in the file.** Imported into another Integration than the one it is in, it leaves its position and its lines to Systems behind.
 
 ## Testing Decisions
 
