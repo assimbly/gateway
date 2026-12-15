@@ -45,9 +45,6 @@ public class ImportXMLFlows {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private LinkRepository linkRepository;
-
-    @Autowired
     private StepRepository stepRepository;
 
     @Autowired(required = false)
@@ -166,15 +163,8 @@ public class ImportXMLFlows {
             Optional<Flow> flowOptional = flowRepository.findByName(flowName);
             Optional<Integration> integrationOptional = integrationRepository.findById(integrationId);
 
-            Flow flow;
-            if (flowOptional.isEmpty()) {
-                flow = new Flow();
-
-                steps = getStepsFromXML(flowId, doc, flow, true);
-            } else {
-                flow = flowOptional.get();
-                steps = getStepsFromXML(flow.getId().toString(), doc, flow, false);
-            }
+            Flow flow = flowOptional.orElseGet(Flow::new);
+            steps = getStepsFromXML(flowId, doc, flow);
 
             if (integrationOptional.isEmpty()) {
                 log.warn("Integration not found: {}", integrationId);
@@ -237,6 +227,8 @@ public class ImportXMLFlows {
                 flow.created(Instant.now());
             }
 
+            // New Steps take the place of the stored ones, so nothing the file doesn't have stays behind
+            stepRepository.deleteAll(flow.getSteps());
             flow.setSteps(steps);
 
             flow = flowRepository.save(flow);
@@ -259,37 +251,19 @@ public class ImportXMLFlows {
         }
     }
 
-    private Set<Step> getStepsFromXML(String id, Document doc, Flow flow, boolean newFlow) throws Exception {
-        if (newFlow) {
-            steps = new HashSet<>();
-            XPath xPath = XPathFactory.newInstance().newXPath();
-            int numberOfSteps = Integer.parseInt(xPath.evaluate("count(//flows/flow[id='" + id + "']/steps/step)", doc));
-            numberOfSteps = numberOfSteps + 1;
+    private Set<Step> getStepsFromXML(String id, Document doc, Flow flow) throws Exception {
+        steps = new HashSet<>();
+        XPath xPath = XPathFactory.newInstance().newXPath();
+        int numberOfSteps = Integer.parseInt(xPath.evaluate("count(//flows/flow[id='" + id + "']/steps/step)", doc));
 
-            for (int i = 1; i < numberOfSteps; i++) {
-                String index = Integer.toString(i);
-                Step step = getStepFromXML(id, doc, flow, null, index);
-                steps.add(step);
-            }
-        } else {
-            steps = flow.getSteps();
-
-            Integer index = 1;
-
-            for (Step step : steps) {
-                XPath xPath = XPathFactory.newInstance().newXPath();
-                id = xPath.evaluate("//flows/flow[name='" + flow.getName() + "']/id", doc);
-
-                step = getStepFromXML(id, doc, flow, step, index.toString());
-                steps.add(step);
-                index++;
-            }
+        for (int i = 1; i <= numberOfSteps; i++) {
+            steps.add(getStepFromXML(id, doc, flow, Integer.toString(i)));
         }
 
         return steps;
     }
 
-    private Step getStepFromXML(String flowId, Document doc, Flow flow, Step step, String index) throws Exception {
+    private Step getStepFromXML(String flowId, Document doc, Flow flow, String index) throws Exception {
         XPath xPath = XPathFactory.newInstance().newXPath();
 
         String stepXPath = "/dil/integrations/integration/flows/flow[id='" + flowId + "']/steps/step[" + index + "]/";
@@ -327,7 +301,7 @@ public class ImportXMLFlows {
             path = "";
         }
         // Components are listed in lower case, so this is the name that gets selected
-        componentType = componentType.strip().replace("-", "").toLowerCase(Locale.ROOT);
+        componentType = componentType.strip().toLowerCase(Locale.ROOT);
         if (componentType.equals("http") || componentType.equals("https")) {
             if (path.regionMatches(true, 0, "https://", 0, 8)) {
                 componentType = "https";
@@ -439,9 +413,7 @@ public class ImportXMLFlows {
             responseId = Integer.parseInt(responseIdAsString);
         }
 
-        if (step == null) {
-            step = new Step();
-        }
+        Step step = new Step();
 
         step.setStepType(stepType);
 
@@ -547,22 +519,8 @@ public class ImportXMLFlows {
                     linkName = flow.getId() + "-" + downstreamStep.getId();
                 }
 
-                Optional<Set<Link>> linkSet = linkRepository.findByName(linkName);
-
-                Link link = null;
-                if (linkSet.isPresent()) {
-                    for (Link existingLink : linkSet.get()) {
-                        if (existingLink.getBound().equals(linkBound)) {
-                            link = existingLink;
-                        }
-                    }
-                    if (link == null) {
-                        link = new Link();
-                    }
-                } else {
-                    link = new Link();
-                }
-
+                // The Steps are new, so a stored Link with this name is another Flow's
+                Link link = new Link();
                 link.setName(linkName);
                 link.setBound(linkBound);
                 link.setPattern(linkPattern);
