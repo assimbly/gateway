@@ -102,6 +102,11 @@
   }
 }
 
+// Plain text from the Flow editor: its line breaks are kept.
+.integration-flow-panel-notes {
+  white-space: pre-wrap;
+}
+
 .integration-flow-panel-status {
   display: flex;
   align-items: center;
@@ -226,6 +231,13 @@
 .integration-node-restart {
   flex: none;
   font-size: 0.625rem;
+}
+
+// Right after the name, so it stays in view when a long name is cut.
+.integration-node-notes {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--app-text-muted, #667085);
 }
 
 .integration-node-name {
@@ -691,4 +703,14 @@
       }
     }
   }
+}
+
+// A Flow's notes on hover of its card. The tooltip is put in the body, outside this component, so the rule is global.
+::ng-deep .integration-notes-tooltip .tooltip-inner {
+  max-width: 20rem;
+  max-height: 15rem;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
 }

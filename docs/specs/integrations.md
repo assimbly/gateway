@@ -123,6 +123,13 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 54. As a user, I want adding an API on the canvas to create it in the Integration with a `POST /` Operation and show that Operation's Handler Flow, named as the API, as a Source card, placed as a new Visual Flow is but not joined to another Flow, from which Edit flow opens the Handler Flow and Open API Designer opens the API, so that I see my API on the canvas first and design it from there.
 55. As a user, I want a Channel drawn from an API's Response on the canvas, by dragging or by its + after, to call the next Flow over Sync or Async: the canvas puts a Call Flow that waits for the answer right before the Response, so the API answers with that Flow's result, and deleting that Channel takes the Call Flow out again, so that an API can hand its request to another Flow without the Flow editor.
 
+### Slice 16: Demo feedback
+
+56. As an architect, I want a Flow's notes shown on the canvas, on hover of its card and read-only in its side panel, while they are still edited in the Flow editor, so that I can read what a Flow is for without opening it.
+57. As a user, I want Ctrl+Z and Ctrl+Y (or Ctrl+Shift+Z) and Undo and Redo buttons beside Save to undo and redo the canvas edits that wait for Save (moves, roles, Channels, kinds, Systems and their lines, Flow deletes), while changes stored at once (a rename, an attached Mapper, an added Flow, an edited System) are never undone, and Save, Refresh and opening another Integration clear the history, so that I can try things on the canvas without fear.
+58. As a user, I want to delete a Flow of this Integration from the canvas with the Delete key or its panel's Delete button, when it is stopped, is not an API's Handler Flow and no Camel route sends to it, taking its Channels (the senders' hand-over Steps; a Topic sender keeps its Step while other listeners remain) and its System lines with it, waiting for Save and undoable until then, with Save refusing while it runs, so that I can clean up a process where I see it.
+59. As an operator, I want a Design | Stats switch (`?view=stats`) whose read-only Stats view lists every Flow of the Integration in its sidebar with its status, completed, failed and pending messages and its last completed and failed time, and where a click on a card or row opens the Flow in the Flow editor's Test mode, saving unsaved canvas changes first, so that I can see how a process runs and test the Flow that needs it.
+
 ## Implementation Decisions
 
 ### Domain rules
@@ -163,6 +170,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **A Flow added on the canvas** is created by its own endpoint (`POST /api/integrations/{id}/flows`) with its role, editor type (Visual or Mapper), position and first Steps, in one transaction. Its Channel is saved with the canvas Save, which also stores picked roles.
 - **An API added on the canvas** is created by its own endpoint (`POST /api/integrations/{id}/apis`) with its name, base path and position, in one transaction: the API, one `POST /` Operation and its Handler Flow, through the API designer's rules. The Handler Flow gets the API's name, which no other Flow may have, the role Source and the position, and is returned.
 - **Roles:** any signed-in user may create and edit Integrations and Systems, as with Flows.
+- **Deleting Flows on the canvas** (slice 16): the canvas save DTO gets an additive `deletedFlows` list of Flow ids. Save deletes them in the same transaction as the rest and refuses while one of them runs.
 
 ### Runtime mapping (no runtime change)
 
@@ -178,6 +186,9 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **New module: the Integration graph model.** Plain TypeScript, next to the Flow graph model, with no Angular or Foblex dependency. It builds Flows and Channels from the Flows' Steps, applies the operations (draw, delete, change kind, move, add), answers the queries (status summary, start order, warnings) and returns the Flows that changed.
 - **The canvas** is built on Foblex Flow, like the Flow designer. Unlike there, connectors are draggable.
 - **Starting and stopping an Integration runs in the UI**, through the calls a Flows row uses, one Flow at a time: only the Flow graph model knows whether a Flow is a Draft.
+- **A Flow's notes** (slice 16) show in a tooltip on its card, after a short delay and cut after about 500 characters, and in full in its side panel. The tooltip closes when the card is pressed, so it never covers a drag. The canvas never edits them.
+- **Undo and redo** (slice 16) run in the UI only. Only edits that wait for Save are in the history; a change stored at once is not, and Save, Refresh and opening another Integration clear it.
+- **The Stats view** (slice 16) is the same canvas, read-only, chosen by `?view=stats` so a link or a reload keeps it. Opening a Flow from it saves the canvas first, as opening an editor does.
 
 ### Schema changes (Liquibase)
 
@@ -219,6 +230,7 @@ Each changeset is shown for approval before it goes in, with its slice.
 - Rewriting a Camel route's XML.
 - Tying a System to a Connection or a Step, or checking its lines against what a Flow does.
 - Message counts on Channels and other monitoring on the canvas beyond Flow status.
+- Stats badges on the Flow cards; the Stats view shows the numbers in its sidebar only.
 - One landscape picture across all Integrations and Systems.
 - A settings table for the Gateway.
 - Changing the start page.

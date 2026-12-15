@@ -110,6 +110,32 @@ describe('Integration canvas view', () => {
     ]);
   });
 
+  it("gives a Flow's notes trimmed, none when they are empty or blank, and cuts long ones for the tooltip", () => {
+    const long = `${'a'.repeat(499)} ${'b'.repeat(20)}`;
+    const noted = loadIntegrationGraph(
+      1,
+      [
+        flow(1, 'Order store', [], { notes: '  Keeps every order.\nFor a year.\n' }),
+        flow(2, 'Order mail', [], { notes: '' }),
+        flow(3, 'Order audit', [], { notes: ' \n ' }),
+        flow(4, 'Order intake', []),
+        flow(5, 'Order check', [], { notes: long }),
+      ],
+      {},
+      [],
+      new Map(),
+    );
+    const nodes = nodeViews(noted, layoutIntegrationGraph(noted), new Set(), new Map());
+
+    expect(nodes.map(({ name, notes, notesTooltip }) => [name, notes, notesTooltip])).toEqual([
+      ['Order store', 'Keeps every order.\nFor a year.', 'Keeps every order.\nFor a year.'],
+      ['Order mail', undefined, undefined],
+      ['Order audit', undefined, undefined],
+      ['Order intake', undefined, undefined],
+      ['Order check', long, `${'a'.repeat(499)}…`],
+    ]);
+  });
+
   it('shows what a Camel route Flow receives by, or that it receives nothing, and lets a Channel be drawn from its way out', () => {
     const nodes = nodeViews(graph, layoutIntegrationGraph(graph), new Set(), new Map());
 

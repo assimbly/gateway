@@ -1400,6 +1400,33 @@ describe('Integrations → canvas', () => {
       expect(shown(panel(fixture)!, 'panel-type')).toBe('Camel route');
     });
 
+    it("shows a Flow's notes on hover of its card and read-only in its panel, and nothing for a Flow without notes", () => {
+      const fixture = open([
+        flow(1, 'Order intake', chain(1, [timer(10), fileSink(11)]), { notes: ' Takes orders.\nFrom the webshop. ' }),
+        flow(2, 'Order store', chain(2, [timer(20), fileSink(21)]), { notes: '  ' }),
+      ]);
+      const tooltip = (name: string): NgbTooltip =>
+        fixture.debugElement
+          .queryAll(By.css('[data-cy="integration-node"]'))
+          .find(node => node.nativeElement === nodeNamed(fixture, name))!
+          .injector.get(NgbTooltip);
+
+      const noted = nodeNamed(fixture, 'Order intake').querySelector('[data-cy="node-notes"]')!;
+      expect([noted.querySelector('fa-icon')!.getAttribute('aria-hidden'), noted.textContent!.trim()]).toEqual(['true', 'Has notes']);
+      expect([tooltip('Order intake').ngbTooltip, tooltip('Order intake').disableTooltip]).toEqual([
+        'Takes orders.\nFrom the webshop.',
+        false,
+      ]);
+      const shownPanel = click(fixture, 'Order intake');
+      expect(shown(shownPanel, 'panel-notes')).toBe('Takes orders.\nFrom the webshop.');
+      expect(shownPanel.textContent).toContain('Edit the notes in the Flow editor.');
+
+      expect(nodeNamed(fixture, 'Order store').querySelector('[data-cy="node-notes"]')).toBeNull();
+      expect(tooltip('Order store').disableTooltip).toBe(true);
+      expect(click(fixture, 'Order store').querySelector('[data-cy="panel-notes"]')).toBeNull();
+      expect(panel(fixture)!.textContent).not.toContain('Edit the notes');
+    });
+
     it('stays open after a Refresh while the Flow is drawn, and closes once it is gone', () => {
       const fixture = open(orderFlows);
       click(fixture, 'Order store');

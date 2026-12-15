@@ -40,6 +40,10 @@ export interface NodeView {
   role: FlowRole;
   /** The Flow has no stored role, so `role` is the one its Channels suggest. */
   roleSuggested: boolean;
+  /** The Flow's notes, trimmed; unset when it has none. They are edited in the Flow editor, the canvas only shows them. */
+  notes?: string;
+  /** The notes as the card's tooltip shows them, cut so a long text never covers the canvas. */
+  notesTooltip?: string;
   draft: boolean;
   foreign: boolean;
   /** The name of the Integration a Flow of another Integration belongs to. */
@@ -163,6 +167,7 @@ export function nodeViews(
   return graph.nodes.map(node => {
     const { flow, foreign, handler } = node;
     const { role, suggested } = roleOf(node, graph);
+    const notes = flow.notes?.trim() || undefined;
     return {
       id: flow.id!,
       name: flow.name || `Flow ${flow.id}`,
@@ -170,6 +175,8 @@ export function nodeViews(
       typeIcon: flowTypeIcon(flow.editorType),
       role,
       roleSuggested: suggested,
+      notes,
+      notesTooltip: notes && cutNotes(notes),
       draft: drafts.has(flow.id!),
       foreign,
       integrationName: foreign ? integrationNames.get(flow.integrationId!) || 'another Integration' : undefined,
@@ -187,6 +194,13 @@ export function nodeViews(
       ...(node.route ? { route: routeView(node.route) } : {}),
     };
   });
+}
+
+export const NOTES_TOOLTIP_LENGTH = 500;
+
+/** Notes cut after `NOTES_TOOLTIP_LENGTH` characters, with "…" to say there is more; the side panel shows them all. */
+export function cutNotes(notes: string): string {
+  return notes.length > NOTES_TOOLTIP_LENGTH ? `${notes.slice(0, NOTES_TOOLTIP_LENGTH).trimEnd()}…` : notes;
 }
 
 /** The first Mapper Step that has no Mapper attached, as its editor attaches one: by `mapperId` in its options. */

@@ -270,6 +270,7 @@
 
           <ng-container ngProjectAs="[fNodes]">
             @for (node of nodes(); track node.id) {
+              <!-- The notes tooltip closes on pointerdown, which also cancels one still waiting to open, so it never covers a drag. -->
               <div
                 #card
                 fNode
@@ -287,6 +288,12 @@
                 role="button"
                 [attr.aria-label]="'Flow ' + node.name"
                 data-cy="integration-node"
+                [ngbTooltip]="node.notesTooltip"
+                [disableTooltip]="!node.notesTooltip"
+                triggers="mouseenter:mouseleave mouseenter:pointerdown"
+                [openDelay]="500"
+                container="body"
+                tooltipClass="integration-notes-tooltip"
                 (pointerdown)="onPress($event)"
                 (click)="onClick($event, node.id, card)"
                 (keydown.enter)="select(node.id, card)"
@@ -330,6 +337,11 @@
                 <!-- The badges take room from the name, which has its title, so the card keeps its size. -->
                 <div class="integration-node-head">
                   <div class="integration-node-name" [title]="node.name" data-cy="node-name">{{ node.name }}</div>
+                  @if (node.notes) {
+                    <span class="integration-node-notes" data-cy="node-notes">
+                      <fa-icon icon="file-alt" aria-hidden="true"></fa-icon><span class="visually-hidden">Has notes</span>
+                    </span>
+                  }
                   <span
                     class="integration-node-role"
                     [attr.data-role]="node.role"
@@ -750,6 +762,15 @@
           @if (flow.foreign) {
             <dt>Integration</dt>
             <dd data-cy="panel-integration">in {{ flow.integrationName }}</dd>
+          }
+          @if (flow.notes) {
+            <dt>Notes</dt>
+            <dd>
+              <!-- The notes keep their line breaks, so any space added around them would show. -->
+              <!-- prettier-ignore -->
+              <div class="integration-flow-panel-notes" data-cy="panel-notes">{{ flow.notes }}</div>
+              <div class="integration-channel-panel-hint">Edit the notes in the Flow editor.</div>
+            </dd>
           }
         </dl>
         <div class="integration-flow-panel-actions">
