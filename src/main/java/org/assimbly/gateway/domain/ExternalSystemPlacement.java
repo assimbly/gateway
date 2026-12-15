@@ -22,11 +22,11 @@ public class ExternalSystemPlacement implements Serializable {
     @Column(name = "id")
     private Long id;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "system_id", nullable = false)
     private ExternalSystem system;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "integration_id", nullable = false)
     private Integration integration;
 

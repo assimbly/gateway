@@ -9,6 +9,9 @@ import org.springframework.stereotype.Repository;
 public interface ExternalSystemLineRepository extends JpaRepository<ExternalSystemLine, Long> {
     List<ExternalSystemLine> findAllByPlacementIdOrderByIdAsc(Long placementId);
 
+    /** The lines of every System on the Integration's canvas. */
+    List<ExternalSystemLine> findAllByPlacementIntegrationIdOrderByIdAsc(Long integrationId);
+
     void deleteByPlacementId(Long placementId);
 
     void deleteByFlowId(Long flowId);

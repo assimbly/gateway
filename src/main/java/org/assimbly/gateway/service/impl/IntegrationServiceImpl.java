@@ -183,8 +183,12 @@ public class IntegrationServiceImpl implements IntegrationService {
     }
 
     private IntegrationDTO toDto(Integration integration) {
+        return toDto(integration, externalSystemService.countPlacements(integration.getId()));
+    }
+
+    private IntegrationDTO toDto(Integration integration, long systemCount) {
         IntegrationDTO dto = integrationMapper.toDto(integration);
-        dto.setSystemCount(externalSystemService.countPlacements(integration.getId()));
+        dto.setSystemCount(systemCount);
         return dto;
     }
 
@@ -216,7 +220,12 @@ public class IntegrationServiceImpl implements IntegrationService {
     @Transactional(readOnly = true)
     public List<IntegrationDTO> findAll() {
         log.debug("Request to get all Integrations");
-        return integrationRepository.findAll().stream().map(this::toDto).collect(Collectors.toCollection(LinkedList::new));
+        Map<Long, Long> systemCounts = externalSystemService.countPlacements();
+        return integrationRepository
+            .findAll()
+            .stream()
+            .map(integration -> toDto(integration, systemCounts.getOrDefault(integration.getId(), 0L)))
+            .collect(Collectors.toCollection(LinkedList::new));
     }
 
     /**

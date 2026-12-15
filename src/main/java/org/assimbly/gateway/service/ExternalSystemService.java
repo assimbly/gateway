@@ -22,6 +22,7 @@ import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.enumeration.LineDirection;
 import org.assimbly.gateway.repository.ExternalSystemLineRepository;
 import org.assimbly.gateway.repository.ExternalSystemPlacementRepository;
+import org.assimbly.gateway.repository.ExternalSystemPlacementRepository.IntegrationCount;
 import org.assimbly.gateway.repository.ExternalSystemRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
@@ -202,14 +203,31 @@ public class ExternalSystemService {
         if (!integrationRepository.existsById(integrationId)) {
             return Optional.empty();
         }
+        List<ExternalSystemPlacement> placements = placementRepository.findAllByIntegrationIdOrderBySystemNameAsc(integrationId);
+        Map<Long, List<ExternalSystemLine>> lines = lineRepository
+            .findAllByPlacementIntegrationIdOrderByIdAsc(integrationId)
+            .stream()
+            .collect(Collectors.groupingBy(line -> line.getPlacement().getId()));
         return Optional.of(
-            placementRepository.findAllByIntegrationIdOrderBySystemNameAsc(integrationId).stream().map(this::toDto).toList()
+            placements
+                .stream()
+                .map(placement -> toDto(placement, lines.getOrDefault(placement.getId(), List.of())))
+                .toList()
         );
     }
 
     @Transactional(readOnly = true)
     public long countPlacements(Long integrationId) {
         return placementRepository.countByIntegrationId(integrationId);
+    }
+
+    /** The number of Systems on the canvas of each Integration, by its id; one without Systems is left out. */
+    @Transactional(readOnly = true)
+    public Map<Long, Long> countPlacements() {
+        return placementRepository
+            .countPerIntegration()
+            .stream()
+            .collect(Collectors.toMap(IntegrationCount::getIntegrationId, IntegrationCount::getPlacements));
     }
 
     /**
@@ -335,12 +353,7 @@ public class ExternalSystemService {
         placementRepository.delete(placement);
     }
 
-    private ExternalSystemPlacementDTO toDto(ExternalSystemPlacement placement) {
-        List<ExternalSystemLineDTO> lines = lineRepository
-            .findAllByPlacementIdOrderByIdAsc(placement.getId())
-            .stream()
-            .map(line -> new ExternalSystemLineDTO(line.getId(), line.getFlow().getId(), line.getDirection()))
-            .toList();
+    private static ExternalSystemPlacementDTO toDto(ExternalSystemPlacement placement, List<ExternalSystemLine> lines) {
         ExternalSystem system = placement.getSystem();
         return new ExternalSystemPlacementDTO(
             placement.getId(),
@@ -351,6 +364,9 @@ public class ExternalSystemService {
             placement.getCoordinateX(),
             placement.getCoordinateY(),
             lines
+                .stream()
+                .map(line -> new ExternalSystemLineDTO(line.getId(), line.getFlow().getId(), line.getDirection()))
+                .toList()
         );
     }
 

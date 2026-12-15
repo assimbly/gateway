@@ -9,14 +9,18 @@ import static org.assimbly.gateway.domain.enumeration.LineDirection.TO_FLOW;
 
 import jakarta.persistence.EntityManager;
 import java.util.List;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
+import org.assimbly.gateway.domain.Link;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.LineDirection;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
+import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.ChangedFlowDTO;
@@ -30,6 +34,8 @@ import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
 import org.assimbly.gateway.service.dto.KeyedStepDTO;
 import org.assimbly.gateway.service.dto.StepDTO;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -60,6 +66,9 @@ class ExternalSystemServiceIntTest {
 
     @Autowired
     private StepRepository stepRepository;
+
+    @Autowired
+    private LinkRepository linkRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -468,6 +477,61 @@ class ExternalSystemServiceIntTest {
             .isEqualTo(2L);
     }
 
+    @Test
+    void readingACanvasTakesAsManyQueriesForThreeSystemsAsForOneAndLoadsNoFlows() {
+        Integration invoices = integration("Invoices");
+        save(invoices, placements(placement(null, system("Bank"), 10.0, 20.0, line(flowWithLink(invoices), TO_FLOW))));
+        Integration orders = integration("Orders");
+        ExternalSystemPlacementDTO[] wanted = Stream.of("CRM", "SAP", "Shop")
+            .map(name ->
+                placement(null, system(name), 10.0, 20.0, line(flowWithLink(orders), TO_FLOW), line(flowWithLink(orders), FROM_FLOW))
+            )
+            .toArray(ExternalSystemPlacementDTO[]::new);
+        save(orders, placements(wanted));
+
+        // Whether the Integration exists, its placements with their Systems, and their lines
+        assertThat(List.of(queries(() -> placementsOf(invoices)), queries(() -> placementsOf(orders)))).containsExactly(3L, 3L);
+        assertThat(List.of(loaded(Flow.class), loaded(Step.class), loaded(Link.class)))
+            .as("loaded Flows, Steps and Links")
+            .containsExactly(0L, 0L, 0L);
+    }
+
+    @Test
+    void listingIntegrationsTakesAsManyQueriesForManyAsForFew() {
+        save(integration("Orders"), placements(placement(null, system("SAP"), 10.0, 20.0)));
+        long few = queries(integrationService::findAll);
+        save(integration("Invoices"), placements(placement(null, system("Bank"), 10.0, 20.0)));
+        save(integration("Returns"), placements(placement(null, system("Shop"), 10.0, 20.0)));
+
+        // The Integrations, and the number of Systems on each
+        assertThat(List.of(few, queries(integrationService::findAll))).containsExactly(2L, 2L);
+    }
+
+    // The number of queries "read" sends to the database from a fresh persistence context
+    private long queries(Supplier<?> read) {
+        entityManager.flush();
+        entityManager.clear();
+        Statistics statistics = statistics();
+        boolean enabled = statistics.isStatisticsEnabled();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        try {
+            read.get();
+            return statistics.getPrepareStatementCount();
+        } finally {
+            statistics.setStatisticsEnabled(enabled);
+        }
+    }
+
+    // How many "entity" rows the last call of queries() loaded
+    private long loaded(Class<?> entity) {
+        return statistics().getEntityStatistics(entity.getName()).getLoadCount();
+    }
+
+    private Statistics statistics() {
+        return entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+    }
+
     private void assertRefused(Integration integration, String message, ExternalSystemPlacementDTO... wanted) {
         assertThatThrownBy(() -> integrationService.saveCanvas(integration.getId(), placements(wanted)))
             .isInstanceOf(ApiRuleException.class)
@@ -547,6 +611,12 @@ class ExternalSystemServiceIntTest {
         flow.setEditorType("visual");
         flow.setIntegration(integration);
         return flowRepository.save(flow);
+    }
+
+    private Flow flowWithLink(Integration integration) {
+        Flow flow = flow(integration);
+        linkRepository.save(new Link().name("orders").bound("out").transport("sync").step(step(flow)));
+        return flow;
     }
 
     private Step step(Flow flow) {

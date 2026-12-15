@@ -23,11 +23,11 @@ public class ExternalSystemLine implements Serializable {
     @Column(name = "id")
     private Long id;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "placement_id", nullable = false)
     private ExternalSystemPlacement placement;
 
-    @ManyToOne(optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "flow_id", nullable = false)
     private Flow flow;
 
