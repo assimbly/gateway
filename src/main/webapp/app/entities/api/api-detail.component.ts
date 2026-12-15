@@ -28,7 +28,7 @@ import { EditorMode } from 'app/shared/editor';
 import { SaveShortcutDirective } from 'app/shared/keyboard';
 import { StatusControls } from 'app/shared/table';
 import { ApiEditorHeaderComponent } from './api-editor-header.component';
-import { IApi, IApiHandler, IApiOperation, handlerFlowQueryParams } from './api.model';
+import { IApi, IApiHandler, IApiOperation, basePathOf, handlerFlowQueryParams } from './api.model';
 import { ApiService, errorMessage } from './api.service';
 import { ApiStatus, apiStatus } from './api-status';
 import { HandlerFlowState, HandlerFlowsService } from './handler-flows.service';
@@ -547,12 +547,3 @@ export class ApiDetailComponent implements OnInit {
 
 /** As low as the Flow editor's canvas gets, so a short window still shows a few Operations. */
 const LAYOUT_MIN_HEIGHT = 400;
-
-/** The base path a new API starts with, from its name: `/customer-orders` for "Customer orders". */
-export function basePathOf(name: string): string {
-  const words = name
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(word => word);
-  return '/' + words.join('-');
-}

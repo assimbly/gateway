@@ -14,6 +14,7 @@ import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
+import org.assimbly.gateway.service.dto.NewApiDTO;
 import org.assimbly.gateway.service.dto.NewFlowDTO;
 import org.assimbly.gateway.web.rest.errors.BadRequestAlertException;
 import org.assimbly.gateway.web.rest.util.FlowLogFilter;
@@ -124,18 +125,29 @@ public class IntegrationResource {
      * DELETE  /integrations/:id : delete the "id" integration.
      *
      * @param id the id of the integrationDTO to delete
-     * @return the ResponseEntity with status 200 (OK), or with status 400 (Bad Request) when it is the only integration
-     * or while it still has Flows
+     * @param withFlows whether its Flows and APIs are deleted with it
+     * @return the ResponseEntity with status 200 (OK), or with status 400 (Bad Request) when it is the only integration,
+     * while it still has Flows and withFlows is false, or when withFlows is true and one of its Flows is running or paused
      */
     @Operation(
         summary = "Delete an integration",
-        description = "Refused (400) when it is the only integration, which holds the Gateway settings, and while it still has Flows."
+        description = "Refused (400) when it is the only integration, which holds the Gateway settings, and while it still has Flows. With withFlows=true, its APIs with their Handler Flows and its other Flows are deleted with it, all or nothing; refused (400), deleting nothing, while one of its Flows is running or paused in the runtime, or when the runtime can't say."
     )
     @DeleteMapping("/integrations/{id}")
-    public ResponseEntity<Void> deleteIntegration(@PathVariable("id") Long id) {
-        log.debug("REST request to delete Integration : {}", id);
+    public ResponseEntity<Void> deleteIntegration(
+        @PathVariable("id") Long id,
+        @Parameter(description = "Also delete its Flows and APIs") @RequestParam(
+            value = "withFlows",
+            defaultValue = "false"
+        ) boolean withFlows
+    ) {
+        log.debug("REST request to delete Integration : {} with Flows : {}", id, withFlows);
 
-        integrationService.delete(id);
+        if (withFlows) {
+            integrationService.deleteWithFlows(id);
+        } else {
+            integrationService.delete(id);
+        }
         return ResponseEntity.ok().headers(HeaderUtil.createEntityDeletionAlert(ENTITY_NAME, id.toString())).build();
     }
 
@@ -178,6 +190,32 @@ public class IntegrationResource {
     public ResponseEntity<FlowDTO> createFlow(@PathVariable("id") Long id, @RequestBody NewFlowDTO newFlow) throws URISyntaxException {
         log.debug("REST request to create a Flow in Integration {} : {}", id, newFlow);
         Optional<FlowDTO> created = integrationService.createFlow(id, newFlow);
+        if (created.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        FlowDTO result = created.get();
+        return ResponseEntity.created(new URI("/api/flows/" + result.getId()))
+            .headers(HeaderUtil.createEntityCreationAlert("flow", result.getId().toString()))
+            .body(result);
+    }
+
+    /**
+     * POST  /integrations/:id/apis : creates an API on the "id" integration's canvas, with one Operation, POST /, all or nothing.
+     *
+     * @param id the id of the integration
+     * @param newApi the API's name and base path, and where its Handler Flow stands
+     * @return the ResponseEntity with status 201 (Created) and with body the Operation's Handler Flow with its Steps, with
+     * status 400 (Bad Request) when the API breaks a rule, or with status 404 (Not Found) when there is no such integration
+     * @throws URISyntaxException if the Location URI syntax is incorrect
+     */
+    @Operation(
+        summary = "Create an API on an integration's canvas",
+        description = "Creates an API in the integration with one Operation, POST /, as the API designer does, and returns that Operation's Handler Flow: a Source named as the API, at the given position, which stands for the API on the canvas. Refused (400), creating nothing, when the name or base path breaks a rule of the API designer, such as a name or base path another API has or a base path that does not start with /, when another Flow has the name, or with only one of x and y."
+    )
+    @PostMapping("/integrations/{id}/apis")
+    public ResponseEntity<FlowDTO> createApi(@PathVariable("id") Long id, @RequestBody NewApiDTO newApi) throws URISyntaxException {
+        log.debug("REST request to create an API in Integration {} : {}", id, newApi);
+        Optional<FlowDTO> created = integrationService.createApi(id, newApi);
         if (created.isEmpty()) {
             return ResponseEntity.notFound().build();
         }

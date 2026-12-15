@@ -67,6 +67,7 @@ class ExternalSystemResourceIntTest {
             .andExpect(jsonPath("$[0].systemId").value(systemId))
             .andExpect(jsonPath("$[0].name").value("SAP"))
             .andExpect(jsonPath("$[0].description").value("Orders and invoices"))
+            .andExpect(jsonPath("$[0].url").value("https://sap.example.com"))
             .andExpect(jsonPath("$[0].x").value(10.0))
             .andExpect(jsonPath("$[0].y").value(20.5))
             .andExpect(jsonPath("$[0].lines[0].flowId").value(receive.getId()))
@@ -112,6 +113,22 @@ class ExternalSystemResourceIntTest {
     }
 
     @Test
+    void aWebsiteThatIsNotHttpOrHttpsIsRefusedWithTheReason() throws Exception {
+        long systemId = createSap();
+
+        mockMvc
+            .perform(
+                post("/api/systems").contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"Shop\",\"url\":\"javascript:alert(1)\"}")
+            )
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("A System's website is an http or https url, such as https://www.example.com."));
+        mockMvc
+            .perform(put("/api/systems/{id}", systemId).contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"SAP\",\"url\":\"\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.url").doesNotExist());
+    }
+
+    @Test
     void theSystemsOfAnUnknownIntegrationAreNotFound() throws Exception {
         mockMvc.perform(get("/api/integrations/{id}/systems", -1L)).andExpect(status().isNotFound());
     }
@@ -121,9 +138,10 @@ class ExternalSystemResourceIntTest {
             .perform(
                 post("/api/systems")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content("{\"name\":\"SAP\",\"description\":\"Orders and invoices\"}")
+                    .content("{\"name\":\"SAP\",\"description\":\"Orders and invoices\",\"url\":\" https://sap.example.com \"}")
             )
             .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.url").value("https://sap.example.com"))
             .andExpect(jsonPath("$.integrations").isEmpty())
             .andReturn()
             .getResponse()

@@ -1,5 +1,7 @@
 package org.assimbly.gateway.service;
 
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -37,6 +39,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class ExternalSystemService {
 
     private static final int MAX_DESCRIPTION = 2000;
+
+    private static final int MAX_URL = 2048;
+
+    private static final String NOT_A_WEBSITE = "A System's website is an http or https url, such as https://www.example.com.";
 
     private final Logger log = LoggerFactory.getLogger(ExternalSystemService.class);
 
@@ -83,7 +89,10 @@ public class ExternalSystemService {
         return systemRepository.findById(id).map(this::toDto);
     }
 
-    /** Creates a System. Refused without a name, with a name another System has in any case, or with a too long description. */
+    /**
+     * Creates a System. Refused without a name, with a name another System has in any case, with a too long description,
+     * or with a url {@link #checkUrl} refuses.
+     */
     public ExternalSystemDTO create(ExternalSystemDTO dto) {
         log.debug("Request to create System : {}", dto);
         return write(new ExternalSystem(), dto);
@@ -111,9 +120,37 @@ public class ExternalSystemService {
         if (description != null && description.length() > MAX_DESCRIPTION) {
             throw new ApiRuleException("A System's description has at most " + MAX_DESCRIPTION + " characters.");
         }
+        String url = checkUrl(dto.url());
         system.setName(name);
         system.setDescription(description);
+        system.setUrl(url);
         return toDto(systemRepository.save(system));
+    }
+
+    /**
+     * A System's url as it is stored: null when blank, else trimmed. Refused unless it is an absolute http or https url
+     * with a host, of at most 2048 characters, as the canvas opens nothing else.
+     */
+    public static String checkUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        String trimmed = url.trim();
+        if (trimmed.length() > MAX_URL) {
+            throw new ApiRuleException("A System's website has at most " + MAX_URL + " characters.");
+        }
+        URI uri;
+        try {
+            uri = new URI(trimmed);
+        } catch (URISyntaxException _) {
+            throw new ApiRuleException(NOT_A_WEBSITE);
+        }
+        String scheme = uri.getScheme();
+        boolean web = "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+        if (!web || uri.getHost() == null) {
+            throw new ApiRuleException(NOT_A_WEBSITE);
+        }
+        return trimmed;
     }
 
     /**
@@ -292,6 +329,7 @@ public class ExternalSystemService {
             system.getId(),
             system.getName(),
             system.getDescription(),
+            system.getUrl(),
             placement.getCoordinateX(),
             placement.getCoordinateY(),
             lines
@@ -309,7 +347,7 @@ public class ExternalSystemService {
             .map(integration -> new ExternalSystemDTO.PlacedOn(integration.getId(), nameOf(integration)))
             .sorted(Comparator.comparing(ExternalSystemDTO.PlacedOn::name, String.CASE_INSENSITIVE_ORDER))
             .toList();
-        return new ExternalSystemDTO(system.getId(), system.getName(), system.getDescription(), integrations);
+        return new ExternalSystemDTO(system.getId(), system.getName(), system.getDescription(), system.getUrl(), integrations);
     }
 
     private static String nameOf(Integration integration) {

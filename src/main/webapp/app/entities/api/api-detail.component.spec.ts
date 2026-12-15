@@ -10,8 +10,8 @@ import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
 
-import { ApiDetailComponent, basePathOf } from './api-detail.component';
-import { IApi, IApiOperation } from './api.model';
+import { ApiDetailComponent } from './api-detail.component';
+import { IApi, IApiOperation, basePathOf } from './api.model';
 import { ApiService } from './api.service';
 import { HandlerFlowsService } from './handler-flows.service';
 import { OperationPanelComponent } from './operation-panel.component';

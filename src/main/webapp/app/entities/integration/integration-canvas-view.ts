@@ -7,6 +7,7 @@ import { flowTypeIcon, flowTypeLabel, sourceStepOf } from 'app/entities/flow/flo
 import { parseMapperIdOption } from 'app/entities/flow/editor/mapper-step-editor.component';
 import { FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { LineDirection } from 'app/shared/model/integration.model';
+import { IStep } from 'app/shared/model/step.model';
 import {
   Channel,
   ChannelKind,
@@ -25,7 +26,9 @@ import {
   roleOf,
   topicName,
 } from './integration-graph';
+import { RequestEnd, answersRequestAt } from './integration-edit';
 import { RouteRead } from './integration-route';
+import { isWebsite } from './system-dialog.component';
 
 /** What the Integration canvas shows of a Flow; pure functions of the graph, so the component only holds state. */
 export interface NodeView {
@@ -46,6 +49,8 @@ export interface NodeView {
   editorQuery: Params;
   /** The Mappers the Flow's Steps use, each once, in Step order. */
   mapperIds: string[];
+  /** A Mapper Flow with a Mapper Step that has no Mapper yet, which the panel creates one for. */
+  needsMapper: boolean;
   position: NodePosition;
   /** The connectors the Flow's Channels leave from, spread over the right side of the node. */
   connectors: ConnectorView[];
@@ -75,6 +80,11 @@ export interface ConnectorView {
    * the route, so it is drawable too.
    */
   drawable: boolean;
+  /**
+   * Set where a Handler Flow answers the request at this way out: a Channel drawn from its Response calls the receiver
+   * before it and waits for the answer (`waits`); drawing from anywhere else there is refused.
+   */
+  answersRequest?: RequestEnd;
   name?: string;
   title: string;
   top: number;
@@ -108,6 +118,8 @@ export interface SystemView {
   id: number;
   name: string;
   description?: string;
+  /** Its website, only when an http or https url: the canvas opens nothing else. */
+  url?: string;
   position: NodePosition;
   /** The connector its lines end on, which covers the whole node, so a line meets the middle of the side its route uses. */
   connectorId: string;
@@ -168,12 +180,18 @@ export function nodeViews(
           (flow.steps ?? []).filter(step => step.componentType?.toLowerCase() === 'mapper').map(step => parseMapperIdOption(step.options)),
         ),
       ].filter(id => id),
+      needsMapper: flow.editorType === 'mapper' && !!mapperStepWithoutMapper(flow.steps),
       position: positions.get(flow.id!)!,
       connectors: connectorsOf(node, graph.channels),
       receives: receivesOf(node),
       ...(node.route ? { route: routeView(node.route) } : {}),
     };
   });
+}
+
+/** The first Mapper Step that has no Mapper attached, as its editor attaches one: by `mapperId` in its options. */
+export function mapperStepWithoutMapper(steps: IStep[] | null | undefined): IStep | undefined {
+  return steps?.find(step => step.componentType?.toLowerCase() === 'mapper' && !parseMapperIdOption(step.options));
 }
 
 /** Read as changing the kind reads it: a Handler Flow receives from its Operation, whatever its Source says. */
@@ -203,7 +221,7 @@ function routeView({ receives }: RouteRead): NonNullable<NodeView['route']> {
  * Flow's Channels are read from its Routes, so its one way out shows where they leave; a Channel drawn from it is
  * refused with the Endpoint to add to the route.
  */
-function connectorsOf({ flow, waysOut }: FlowNode, channels: Channel[]): ConnectorView[] {
+function connectorsOf({ flow, handler, waysOut }: FlowNode, channels: Channel[]): ConnectorView[] {
   const flowId = flow.id!;
   const route = isRouteFlow(flow);
   const calls = new Set(channels.filter(c => c.from === flowId && c.wayOutId === undefined).map(c => c.fromStepId));
@@ -219,6 +237,7 @@ function connectorsOf({ flow, waysOut }: FlowNode, channels: Channel[]): Connect
       flowId,
       wayOutId: id,
       drawable: true,
+      answersRequest: answersRequestAt(flow, handler, id),
       name,
       title: route
         ? 'The Channels of this Camel route leave here. Change where it sends to in its editor.'
@@ -296,10 +315,11 @@ export const SYSTEM_BY_ROLE: Record<FlowRole, { direction: LineDirection; side: 
 };
 
 export function systemViews(graph: IntegrationGraph, positions: Map<number, NodePosition>): SystemView[] {
-  return graph.systems.map(({ id, name, description }) => ({
+  return graph.systems.map(({ id, name, description, url }) => ({
     id,
     name,
     description,
+    url: url && isWebsite(url) ? url : undefined,
     position: positions.get(id)!,
     connectorId: systemConnectorId(id),
     outConnectorId: `${SYSTEM_OUT}${id}`,

@@ -89,6 +89,18 @@ public class HandlerFlows {
         return flow;
     }
 
+    /** Gives a new Handler Flow another name, with its error handler logging under it as {@link #create} has it log. */
+    public void rename(Flow flow, String name) {
+        flow.setName(name);
+        flow.getSteps()
+            .stream()
+            .filter(step -> step.getStepType() == StepType.ERROR)
+            .forEach(step -> {
+                step.setUri(name + "/" + flow.getId());
+                stepRepository.save(step);
+            });
+    }
+
     /** Rewrites the Handler Flow's Source to serve the Operation's method and full path. */
     public void syncSource(ApiOperation operation) {
         Flow flow = operation.getHandlerFlow();

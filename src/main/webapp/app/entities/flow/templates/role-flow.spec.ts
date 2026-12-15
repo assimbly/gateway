@@ -105,15 +105,25 @@ describe('Role Flow', () => {
 
 describe('newFlowName', () => {
   it.each<[FlowRole, string]>([
-    ['source', 'New Source Flow'],
-    ['action', 'New Action Flow'],
-    ['sink', 'New Sink Flow'],
-  ])('names a new %s Flow after its role', (role, name) => {
-    expect(newFlowName(role, ['Receive orders', undefined, null])).toBe(name);
+    ['source', 'Order Source 1'],
+    ['action', 'Order Action 1'],
+    ['sink', 'Order Sink 1'],
+  ])('names a new %s Flow after its Integration and role', (role, name) => {
+    expect(newFlowName(role, ['Receive orders', undefined, null], ' Order ')).toBe(name);
   });
 
-  it('takes the first number no Flow has yet, in any case', () => {
-    expect(newFlowName('source', ['New Source Flow'])).toBe('New Source Flow 2');
-    expect(newFlowName('source', ['new source flow', 'New Source Flow 2 ', 'New Source Flow 4'])).toBe('New Source Flow 3');
+  it.each<[string | null | undefined]>([[undefined], [null], [''], ['  ']])(
+    'leaves the Integration out without one, as for the default Integration (%p)',
+    integrationName => {
+      expect(newFlowName('source', [], integrationName)).toBe('Source 1');
+      expect(newFlowName('action', ['Source 1'], integrationName)).toBe('Action 1');
+    },
+  );
+
+  it('takes the first number no Flow has yet, in any case, per role', () => {
+    expect(newFlowName('source', ['Order Source 1'], 'Order')).toBe('Order Source 2');
+    expect(newFlowName('source', ['order source 1', 'Order Source 2 ', 'ORDER SOURCE 4'], 'Order')).toBe('Order Source 3');
+    expect(newFlowName('sink', ['Order Source 1', 'Order Action 1'], 'Order')).toBe('Order Sink 1');
+    expect(newFlowName('action', ['source 1', 'action 1', ' Action 2'])).toBe('Action 3');
   });
 });

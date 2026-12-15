@@ -14,13 +14,18 @@ import {
 import { NgbModal, NgbModalRef, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { NEVER, Observable, Subject, defer, map, of, throwError } from 'rxjs';
 
+import { createEmptyMapping, generateDataSonnet } from '@assimbly/mapper-core';
+
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
 import { FlowService } from 'app/entities/flow/flow.service';
+import { IDataMapping } from 'app/entities/mapper/mapper.model';
+import { MapperService } from 'app/entities/mapper/mapper.service';
 import { NewFlow, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
+import { StepService } from 'app/entities/step/step.service';
 import { IConnection } from 'app/shared/model/connection.model';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
@@ -136,8 +141,14 @@ describe('Integrations → canvas', () => {
   let findSystems: jest.Mock;
   let querySystems: jest.Mock;
   let createFlow: jest.Mock;
+  let createApi: jest.Mock;
+  let apiHandlers: jest.Mock;
   let flowFind: jest.Mock;
   let flowUpdate: jest.Mock;
+  let mapperQuery: jest.Mock;
+  let mapperCreate: jest.Mock;
+  let mapperDelete: jest.Mock;
+  let stepsUpdate: jest.Mock;
   /** The start, resume and stop calls made, such as `start 2`, and the answers to give instead of the runtime's usual one. */
   let calls: string[];
   let answers: Record<string, () => Observable<unknown>>;
@@ -160,6 +171,7 @@ describe('Integrations → canvas', () => {
       systems?: Observable<ISystemPlacement[]>;
       allSystems?: ISystem[];
       routes?: Observable<IRoute[]>;
+      handlers?: Record<number, IApiHandler>;
     } = {},
   ): ComponentFixture<IntegrationCanvasComponent> {
     find = jest.fn(() => (options.integration ?? of(integrations[0])).pipe(map(body => new HttpResponse({ body }))));
@@ -171,8 +183,14 @@ describe('Integrations → canvas', () => {
     findSystems = jest.fn(() => options.systems ?? of([]));
     querySystems = jest.fn(() => of(options.allSystems ?? []));
     createFlow = jest.fn((_id: number, newFlow: NewFlow) => of(createdFlow(99, newFlow)));
+    createApi = jest.fn();
+    apiHandlers = jest.fn(() => of(options.handlers ?? { 6: handler }));
     flowFind = jest.fn((id: number) => of(new HttpResponse({ body: flows.find(other => other.id === id) })));
     flowUpdate = jest.fn((body: IFlow) => of(new HttpResponse({ body })));
+    mapperQuery = jest.fn(() => of([]));
+    mapperCreate = jest.fn((mapping: IDataMapping) => of({ ...mapping, id: 55 }));
+    mapperDelete = jest.fn(() => of({}));
+    stepsUpdate = jest.fn((body: IStep[]) => of(new HttpResponse({ body })));
     calls = [];
     answers = {};
     const call =
@@ -189,12 +207,14 @@ describe('Integrations → canvas', () => {
         provideRouter([]),
         {
           provide: IntegrationService,
-          useValue: { find, query, saveCanvas, findSystems, querySystems, createFlow, removeCollector: call('removeCollector') },
+          useValue: { find, query, saveCanvas, findSystems, querySystems, createFlow, createApi, removeCollector: call('removeCollector') },
         },
         { provide: FlowService, useValue: { query: flowQuery, getFlowStatus, find: flowFind, update: flowUpdate, ...actions } },
-        { provide: ApiService, useValue: { handlers: () => of({ 6: handler }) } },
+        { provide: ApiService, useValue: { handlers: apiHandlers } },
         { provide: ConnectionService, useValue: { getAllConnections: () => of(new HttpResponse({ body: options.connections ?? [] })) } },
         { provide: RouteService, useValue: { query: () => (options.routes ?? of([])).pipe(map(body => new HttpResponse({ body }))) } },
+        { provide: MapperService, useValue: { query: mapperQuery, create: mapperCreate, delete: mapperDelete } },
+        { provide: StepService, useValue: { updateMultiple: stepsUpdate } },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -555,6 +575,7 @@ describe('Integrations → canvas', () => {
             brokers: [],
             topics: ['orders'],
             integrationId: 1,
+            integrationName: 'Order process',
             returnTo: '/integrations/1',
           },
         },
@@ -652,6 +673,7 @@ describe('Integrations → canvas', () => {
             brokers: [],
             topics: [],
             integrationId: 1,
+            integrationName: 'Order process',
             returnTo: '/integrations/1',
           },
         ],
@@ -757,6 +779,14 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
+    it('leaves the name of the default Integration out of the names it suggests', async () => {
+      const fixture = openToAdd(addFlows, { integration: of({ id: 1, name: ' Default ' }) });
+
+      await click(fixture, plus(fixture, 'Order archive', 'before')[0]);
+
+      expect(asked[0].instance).toEqual(expect.objectContaining({ integrationId: 1, integrationName: undefined }));
+    });
+
     it('adds a sender before a Sink that has one with the kind fixed to the one it receives', async () => {
       const fixture = openToAdd(addFlows, { connections: [broker] });
       answers = [{ role: 'source', name: 'Webshop intake', editorType: 'visual' }];
@@ -806,6 +836,150 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
+    describe('an API', () => {
+      /** The Handler Flow the server creates for the API's POST / Operation, as a Source where it was asked to stand. */
+      const handlerFlow = (_id: number, { x, y }: { x: number; y: number }): IFlow =>
+        flow(99, 'Order API', chain(99, [step(9900, 'SOURCE', 'rest'), step(9901, 'SINK', 'setmessage', { options: 'status=200' })]), {
+          type: 'source',
+          editorType: 'api',
+          coordinateX: x,
+          coordinateY: y,
+        });
+      const orderApi: IApiHandler = { ...handler, apiId: 17, apiName: 'Order API', operationId: 18, fullPath: '/order-api' };
+
+      it('creates it with its POST / Operation where a Visual Flow would go, and shows its Handler Flow, from which its API opens', async () => {
+        const fixture = openToAdd();
+        const rightMost = Math.max(...fixture.componentInstance.nodes().map(node => node.position.x));
+        createApi.mockImplementation((id: number, newApi: { x: number; y: number }) => of(handlerFlow(id, newApi)));
+        apiHandlers.mockReturnValue(of({ 6: handler, 99: orderApi }));
+        const navigate = jest.spyOn(TestBed.inject(Router), 'navigate');
+        answers = [{ role: 'source', name: 'Order API', editorType: 'api' }];
+
+        fixture.componentInstance.openNewFlow();
+        await settle(fixture);
+
+        expect(createApi).toHaveBeenCalledWith(1, { name: 'Order API', basePath: '/order-api', x: rightMost + 400, y: expect.any(Number) });
+        expect(createFlow).not.toHaveBeenCalled();
+        expect(apiHandlers).toHaveBeenCalledTimes(2);
+        expect(shown(nodeNamed(fixture, 'Order API'), 'node-role')).toBe('Source');
+        expect(panelName(fixture)).toBe('Order API');
+        const panel: HTMLElement = fixture.nativeElement.querySelector('[data-cy="flow-panel"]');
+        expect(shown(panel, 'panel-operation')?.replace(/\s+/g, ' ')).toBe('POST /order-api · Order API');
+        expect(panel.querySelector('[data-cy="panel-open-api"]')!.getAttribute('href')).toBe('/rest-apis/17?operationId=18');
+        expect([flowQuery.mock.calls.length, saveState(fixture)]).toEqual([1, '']);
+        expect(navigate).not.toHaveBeenCalled();
+      });
+
+      it('places it before the Flow whose + added it, without joining it, as its Handler Flow answers with its Response', async () => {
+        const fixture = openToAdd();
+        const store = fixture.componentInstance.nodes().find(node => node.name === 'Order store')!.position;
+        createApi.mockImplementation((id: number, newApi: { x: number; y: number }) => of(handlerFlow(id, newApi)));
+        apiHandlers.mockReturnValue(of({ 6: handler, 99: orderApi }));
+        answers = [{ role: 'source', name: 'Order API', editorType: 'api' }];
+
+        await click(fixture, plus(fixture, 'Order store', 'before')[0]);
+
+        expect(createApi).toHaveBeenCalledWith(1, expect.objectContaining({ x: store.x - 400 }));
+        expect(channelsShown(fixture)).toEqual(['Order check → Order archive: Queue']);
+        expect([saveState(fixture), panelName(fixture), shown(fixture.nativeElement, 'canvas-refusal-reason')]).toEqual([
+          '',
+          'Order API',
+          undefined,
+        ]);
+      });
+
+      it('offers a + after its Response and where it hands over, but none where it answers the request without a Response', () => {
+        const tapping = flow(
+          98,
+          'Order tap',
+          [
+            step(980, 'SOURCE', 'rest', { links: [outbound('98-981')] }),
+            step(981, 'ROUTER', 'wiretap', { links: [inbound('98-981'), outbound('98-982', { rule: 'wiretap' }), outbound('98-983')] }),
+            { ...fileSink(982), links: [inbound('98-982')] },
+            { ...step(983, 'SINK', 'setmessage', { options: 'status=200' }), links: [inbound('98-983')] },
+          ],
+          { type: 'source' },
+        );
+        const unfinished = flow(97, 'Order draft', chain(97, [step(970, 'SOURCE', 'rest')]), { type: 'source' });
+        const fixture = openToAdd([...addFlows, handlerFlow(99, { x: 0, y: 0 }), tapping, unfinished], {
+          handlers: { 97: orderApi, 98: orderApi, 99: orderApi },
+        });
+
+        expect(plus(fixture, 'Order API', 'after').map(add => add.getAttribute('aria-label'))).toEqual([
+          'Add a Flow that receives from Order API',
+        ]);
+        expect(plus(fixture, 'Order tap', 'after').map(add => add.getAttribute('aria-label'))).toEqual([
+          'Add a Flow that receives from Order tap, way out wiretap',
+          'Add a Flow that receives from Order tap, way out default',
+        ]);
+        expect(plus(fixture, 'Order draft', 'after')).toEqual([]);
+        expect(all(nodeNamed(fixture, 'Order draft'), '[data-cy="way-out-connector"]')).toHaveLength(1);
+        expect(plus(fixture, 'Order intake', 'after')).toHaveLength(1);
+      });
+
+      it('adds a Flow after its Response over Sync or Async only, called before the Response, and Save sends the Handler Flow with the call', async () => {
+        const api = flow(
+          96,
+          'Order API',
+          chain(96, [step(960, 'SOURCE', 'rest'), step(961, 'SINK', 'setmessage', { options: 'status=200' })]),
+          {
+            type: 'source',
+            editorType: 'api',
+          },
+        );
+        const fixture = openToAdd([...addFlows, api], { connections: [broker], handlers: { 96: orderApi } });
+        answers = [{ role: 'action', name: 'Order enrich', editorType: 'visual', channel: { kind: 'Async' } }];
+
+        await click(fixture, plus(fixture, 'Order API', 'after')[0]);
+
+        expect(asked[0].instance).toEqual(
+          expect.objectContaining({
+            roles: ['action', 'sink'],
+            askKind: true,
+            kinds: ['Sync', 'Async'],
+            kindsReason:
+              'Order API waits for the answer of the new Flow before its Response, which a Channel gives over Sync or Async only.',
+          }),
+        );
+        expect(channelsShown(fixture)).toContain('Order API → Order enrich: Async');
+        expect(fixture.componentInstance.channels().find(channel => channel.fromName === 'Order API')!.reply).toBe(true);
+        expect(shown(nodeNamed(fixture, 'Order API'), 'node-draft')).toBeUndefined();
+
+        fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+        const changedFlows: ChangedFlow[] = saveCanvas.mock.calls[0][2];
+        expect(changedFlows.map(({ id, draft, deletedStepIds }) => [id, draft, deletedStepIds])).toEqual([[96, false, []]]);
+        const [handlerSaved] = changedFlows;
+        const keyOf = (id: number | undefined): string => handlerSaved.steps.find(({ step: saved }) => saved.id === id)!.key;
+        const call = handlerSaved.steps.find(({ step: saved }) => saved.id === undefined)!;
+        expect(call.step).toEqual(
+          expect.objectContaining({
+            stepType: 'ACTION',
+            componentType: 'flowlink-async',
+            options: 'transport=async&targetFlowId=99&exchangePattern=InOut',
+          }),
+        );
+        expect(handlerSaved.links.map(({ from, to }) => [from, to])).toEqual([
+          [call.key, keyOf(961)],
+          [keyOf(960), call.key],
+        ]);
+      });
+
+      it('shows why the API could not be created, and adds nothing', async () => {
+        const fixture = openToAdd();
+        createApi.mockReturnValue(
+          throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'There is already an API named Order API.' } })),
+        );
+        answers = [{ role: 'source', name: 'Order API', editorType: 'api' }];
+
+        fixture.componentInstance.openNewFlow();
+        await settle(fixture);
+
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe('There is already an API named Order API.');
+        expect([fixture.componentInstance.nodes().length, saveState(fixture), panelName(fixture)]).toEqual([4, '', undefined]);
+        expect(apiHandlers).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('creates nothing when the dialog is closed without a choice, and a + neither drags, selects nor opens its card', async () => {
       const fixture = openToAdd();
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate');
@@ -845,7 +1019,9 @@ describe('Integrations → canvas', () => {
         'Running',
       ]);
       expect(href(shownPanel, 'panel-open-editor')).toBe('/flow/editor/1?mode=edit&editor=flow&id=1&returnTo=%2Fintegrations%2F1');
+      expect(shown(shownPanel, 'panel-open-editor')).toBe('Edit flow');
       expect([href(shownPanel, 'panel-open-api'), href(shownPanel, 'panel-open-mapper')]).toEqual([undefined, undefined]);
+      expect(shownPanel.querySelector('[data-cy="panel-create-mapper"]')).toBeNull();
       expect(nodeNamed(fixture, 'Order intake').classList).toContain('integration-node-selected');
       expect(nodeNamed(fixture, 'Order check').classList).not.toContain('integration-node-selected');
     });
@@ -865,6 +1041,7 @@ describe('Integrations → canvas', () => {
 
       expect(shown(shownPanel, 'panel-operation')?.replace(/\s+/g, ' ')).toBe('POST /orders · Orders');
       expect(href(shownPanel, 'panel-open-api')).toBe('/rest-apis/7?operationId=8');
+      expect(shown(shownPanel, 'panel-open-api')).toBe('Open API Designer');
     });
 
     it('opens each Mapper the Flow uses once, numbered when there are several', () => {
@@ -876,11 +1053,154 @@ describe('Integrations → canvas', () => {
       const links = (shownPanel: HTMLElement): string[][] =>
         all(shownPanel, '[data-cy="panel-open-mapper"]').map(link => [link.textContent!.trim(), link.getAttribute('href')!]);
 
-      expect(links(click(fixture, 'Order mapping'))).toEqual([['Open Mapper', '/mappers/21']]);
+      expect(links(click(fixture, 'Order mapping'))).toEqual([['Open mapper', '/mappers/21']]);
       expect(links(click(fixture, 'Order mappings'))).toEqual([
-        ['Open Mapper 1', '/mappers/31'],
-        ['Open Mapper 2', '/mappers/32'],
+        ['Open mapper', '/mappers/31'],
+        ['Open mapper 2', '/mappers/32'],
       ]);
+    });
+
+    describe('creating the Mapper of a Mapper Flow', () => {
+      const mapperStep = (id: number, extra: Partial<IStep> = {}): IStep => step(id, 'ACTION', 'mapper', extra);
+      /** A Mapper Flow without a Mapper yet, one with its Mapper, a Visual Flow and a Mapper Flow of another Integration. */
+      const mapperFlows: IFlow[] = [
+        flow(1, 'Order mapping', [timer(10), mapperStep(11), fileSink(12)], { editorType: 'mapper' }),
+        flow(2, 'Order mapped', [timer(20), mapperStep(21, { uri: 'Order map', options: 'mapperId=31' }), fileSink(22)], {
+          editorType: 'mapper',
+        }),
+        flow(3, 'Order visual', [timer(30), mapperStep(31), callFlow(32, 'SINK', 4)]),
+        flow(4, 'Order lookup mapping', [callFlowSource(40), mapperStep(41), fileSink(42)], { editorType: 'mapper', integrationId: 2 }),
+      ];
+      const settle = async (fixture: ComponentFixture<IntegrationCanvasComponent>): Promise<void> => {
+        for (let i = 0; i < 20; i++) {
+          await Promise.resolve();
+        }
+        fixture.detectChanges();
+      };
+      const createButton = (shownPanel: HTMLElement): HTMLButtonElement | null =>
+        shownPanel.querySelector('[data-cy="panel-create-mapper"]');
+      const create = async (fixture: ComponentFixture<IntegrationCanvasComponent>): Promise<void> => {
+        createButton(click(fixture, 'Order mapping'))!.click();
+        await settle(fixture);
+      };
+      const moveAFlow = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+        const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+        draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-1', position: { x: 40, y: 300 } }]));
+        fixture.detectChanges();
+      };
+      const attachedSteps = (call = 0): IStep[] => stepsUpdate.mock.calls[call][0];
+      let navigate: jest.SpyInstance;
+
+      function openMappers(): ComponentFixture<IntegrationCanvasComponent> {
+        const fixture = open(mapperFlows);
+        navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        return fixture;
+      }
+
+      it('is offered only for a Mapper Flow of this Integration whose Mapper Step has no Mapper', () => {
+        const fixture = openMappers();
+
+        expect(shown(click(fixture, 'Order mapping'), 'panel-create-mapper')).toBe('Open mapper');
+        expect(href(panel(fixture)!, 'panel-open-mapper')).toBeUndefined();
+        expect(createButton(click(fixture, 'Order mapped'))).toBeNull();
+        expect(href(panel(fixture)!, 'panel-open-mapper')).toBe('/mappers/31');
+        expect(createButton(click(fixture, 'Order visual'))).toBeNull();
+        expect(createButton(click(fixture, 'Order lookup mapping'))).toBeNull();
+      });
+
+      it('creates an empty Mapper under a free name, attaches it to the Flow read fresh and opens it', async () => {
+        const fixture = openMappers();
+        mapperQuery.mockReturnValue(of([{ name: 'order mapping mapper' }, { name: 'Order mapping Mapper 2' }]));
+        const empty = createEmptyMapping();
+
+        await create(fixture);
+
+        const created: IDataMapping = mapperCreate.mock.calls[0][0];
+        expect(created).toEqual({
+          name: 'Order mapping Mapper 3',
+          description: null,
+          sourceMimeType: 'application/json',
+          targetMimeType: 'application/json',
+          mode: 'visual',
+          mappingIr: expect.any(String),
+          compiledScript: generateDataSonnet(empty),
+          integrationId: 1,
+        });
+        expect(JSON.parse(created.mappingIr)).toEqual(empty);
+        expect(empty.mappings).toEqual([]);
+        expect(flowFind).toHaveBeenCalledWith(1);
+        expect(attachedSteps()).toEqual([{ ...mapperFlows[0].steps![1], uri: 'Order mapping Mapper 3', options: 'mapperId=55' }]);
+        expect(flowUpdate).not.toHaveBeenCalled();
+        expect(navigate).toHaveBeenCalledWith(['/mappers', 55]);
+        expect([fixture.componentInstance.unsaved(), saveCanvas.mock.calls.length, mapperDelete.mock.calls.length]).toEqual([false, 0, 0]);
+        expect(href(panel(fixture)!, 'panel-open-mapper')).toBe('/mappers/55');
+        expect(createButton(panel(fixture)!)).toBeNull();
+      });
+
+      it('is disabled while the Mapper is being stored', async () => {
+        const fixture = openMappers();
+        const answer = new Subject<IDataMapping>();
+        mapperCreate.mockReturnValueOnce(answer);
+
+        await create(fixture);
+        expect(createButton(panel(fixture)!)!.disabled).toBe(true);
+
+        answer.next({ ...mapperCreate.mock.calls[0][0], id: 56 });
+        answer.complete();
+        await settle(fixture);
+        expect(navigate).toHaveBeenCalledWith(['/mappers', 56]);
+        expect(createButton(panel(fixture)!)).toBeNull();
+      });
+
+      it('saves the canvas first when it has unsaved changes, and creates nothing when that save fails', async () => {
+        const fixture = openMappers();
+        moveAFlow(fixture);
+        saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Not now.' } })));
+
+        await create(fixture);
+        expect(shown(fixture.nativeElement, 'canvas-save-error')).toBe('The changes could not be saved. Not now.');
+        expect([mapperCreate.mock.calls.length, stepsUpdate.mock.calls.length, navigate.mock.calls.length]).toEqual([0, 0, 0]);
+
+        await create(fixture);
+        expect(saveCanvas).toHaveBeenCalledTimes(2);
+        expect(saveCanvas.mock.invocationCallOrder[1]).toBeLessThan(mapperCreate.mock.invocationCallOrder[0]);
+        expect(attachedSteps()[0].options).toBe('mapperId=55');
+        expect(navigate).toHaveBeenCalledWith(['/mappers', 55]);
+        expect(fixture.componentInstance.unsaved()).toBe(false);
+      });
+
+      it("says the server's reason and opens nothing when creating the Mapper fails", async () => {
+        const fixture = openMappers();
+        mapperCreate.mockReturnValueOnce(
+          throwError(() => new HttpErrorResponse({ status: 400, error: { detail: "A mapping named 'x' already exists." } })),
+        );
+
+        await create(fixture);
+
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe("A mapping named 'x' already exists.");
+        expect([stepsUpdate.mock.calls.length, navigate.mock.calls.length]).toEqual([0, 0]);
+        expect(createButton(panel(fixture)!)!.disabled).toBe(false);
+      });
+
+      it('deletes the new Mapper again when attaching it fails, and says so when that fails too', async () => {
+        const fixture = openMappers();
+        const refused = (): Observable<never> =>
+          throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'The Flow is locked.' } }));
+        stepsUpdate.mockReturnValueOnce(refused());
+
+        await create(fixture);
+        expect(mapperDelete).toHaveBeenCalledWith(55);
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe('The Flow is locked.');
+        expect(navigate).not.toHaveBeenCalled();
+
+        stepsUpdate.mockReturnValueOnce(refused());
+        mapperDelete.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 500 })));
+        await create(fixture);
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toBe(
+          'The Mapper Order mapping Mapper was created but not attached to Order mapping. The Flow is locked.',
+        );
+        expect([navigate.mock.calls.length, fixture.componentInstance.unsaved()]).toEqual([0, false]);
+      });
     });
 
     it('names the Integration of a Flow of another Integration, whose editor still leads back to this canvas', () => {
@@ -2161,16 +2481,34 @@ describe('Integrations → canvas', () => {
         expect(changedFlows.map(({ id, draft, deletedStepIds }) => [id, draft, deletedStepIds])).toEqual([[3, true, [31]]]);
       });
 
-      it('shows why a Channel the model keeps cannot be deleted, and keeps it', () => {
+      it('deletes a Channel from a Call Flow Step that waits for the answer by taking that Step out', () => {
         const fixture = openToDraw(editFlows);
         selectChannel(fixture, 'Order intake', 'Order store');
 
         click(fixture, 'channel-delete');
 
+        expect(channelsShown(fixture)).toEqual(['Order check → in-2: Sync']);
+        expect([saveState(fixture), refusal(fixture)]).toEqual(['Unsaved changes', null]);
+        click(fixture, 'canvas-save');
+        const [changed]: ChangedFlow[] = saveCanvas.mock.calls[0][2];
+        expect([changed.id, changed.draft, changed.deletedStepIds, changed.steps.map(({ step: saved }) => saved.id)]).toEqual([
+          1,
+          false,
+          [11],
+          [10, 12],
+        ]);
+      });
+
+      it('shows why a Channel the model keeps cannot be deleted, and keeps it', () => {
+        const fixture = openToDraw([...editFlows, flow(4, 'Order ask', chain(4, [timer(40), callFlow(41, 'ACTION', 2)]))]);
+        selectChannel(fixture, 'Order ask', 'Order store');
+
+        click(fixture, 'channel-delete');
+
         expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
-          'Order intake waits for the answer of Order store and goes on with it, so that Step is deleted in the Flow editor.',
+          'Order ask waits for the answer of Order store and goes on with it, so that Step is deleted in the Flow editor.',
         );
-        expect([channelsShown(fixture).length, saveState(fixture), selectedChannels(fixture)]).toEqual([2, '', ['channel-11-2']]);
+        expect([channelsShown(fixture).length, saveState(fixture), selectedChannels(fixture)]).toEqual([3, '', ['channel-41-2']]);
       });
 
       it('asks before deleting a Channel to a Topic another Flow listens to, keeps it on Cancel and deletes it after a yes', async () => {
@@ -3059,6 +3397,104 @@ describe('Integrations → canvas', () => {
       expect(shown(clickSystem(fixture, 'SAP')!, 'system-panel-description')).toBeUndefined();
     });
 
+    it('marks every System as illustration only', () => {
+      const fixture = open(orderFlows, { systems: of(placements) });
+
+      expect(all(fixture.nativeElement, '[data-cy="system-node"]').map(node => shown(node, 'system-illustrative'))).toEqual([
+        'Illustration only',
+        'Illustration only',
+      ]);
+    });
+
+    describe('website', () => {
+      /** Webshop has a website; SAP a url the canvas never opens. */
+      const withWebsites: ISystemPlacement[] = [
+        { ...placements[0], url: 'https://shop.example.com/orders' },
+        { ...placements[1], url: 'javascript:alert(1)' },
+      ];
+      let windowOpen: jest.SpyInstance;
+      const clickOnce = (target: HTMLElement): boolean => target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      const doubleClick = (target: HTMLElement): void => {
+        target.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+        target.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      };
+
+      beforeEach(() => {
+        windowOpen = jest.spyOn(window, 'open').mockReturnValue(null);
+      });
+
+      afterEach(() => windowOpen.mockRestore());
+
+      it('links to it from the panel in a new tab, only for an http or https url', () => {
+        const fixture = open(orderFlows, { systems: of(withWebsites) });
+
+        const link = clickSystem(fixture, 'Webshop')!.querySelector<HTMLAnchorElement>('[data-cy="system-panel-url"]')!;
+        expect([link.getAttribute('href'), link.target, link.rel, link.textContent!.trim()]).toEqual([
+          'https://shop.example.com/orders',
+          '_blank',
+          'noopener noreferrer',
+          'Open website',
+        ]);
+        expect(clickSystem(fixture, 'SAP')!.querySelector('[data-cy="system-panel-url"]')).toBeNull();
+      });
+
+      it('shows no link on a System without a url', () => {
+        const fixture = open(orderFlows, { systems: of(placements) });
+
+        expect(clickSystem(fixture, 'Webshop')!.querySelector('[data-cy="system-panel-url"]')).toBeNull();
+        expect(systemNamed(fixture, 'Webshop').querySelector('[data-cy="system-name"]')!.getAttribute('title')).toBe('Webshop');
+      });
+
+      it('opens it in a new tab on a double click, also when the second click lands on the panel', () => {
+        const fixture = open(orderFlows, { systems: of(withWebsites) });
+        const webshop = systemNamed(fixture, 'Webshop');
+        expect(webshop.querySelector('[data-cy="system-name"]')!.getAttribute('title')).toBe('Webshop · Double-click to open its website');
+
+        clickOnce(webshop);
+        doubleClick(webshop);
+        expect(windowOpen).toHaveBeenCalledWith('https://shop.example.com/orders', '_blank', 'noopener,noreferrer');
+
+        clickOnce(webshop);
+        fixture.detectChanges();
+        doubleClick(systemPanel(fixture)!.querySelector('[data-cy="system-panel-name"]')!);
+        expect(windowOpen).toHaveBeenCalledTimes(2);
+      });
+
+      it('opens nothing on a double click on a System with a url that is not http or https', () => {
+        const fixture = open(orderFlows, { systems: of(withWebsites) });
+        const sap = systemNamed(fixture, 'SAP');
+
+        clickOnce(sap);
+        doubleClick(sap);
+
+        expect(windowOpen).not.toHaveBeenCalled();
+      });
+
+      it('opens nothing on a double click on a System without a url', () => {
+        const fixture = open(orderFlows, { systems: of(placements) });
+        const webshop = systemNamed(fixture, 'Webshop');
+
+        clickOnce(webshop);
+        doubleClick(webshop);
+
+        expect(windowOpen).not.toHaveBeenCalled();
+      });
+
+      it("still opens a Flow's editor on a double click on the Flow after a System was clicked", () => {
+        const fixture = open(orderFlows, { systems: of(withWebsites) });
+        const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        clickOnce(systemNamed(fixture, 'Webshop'));
+        fixture.detectChanges();
+        const node = nodeNamed(fixture, 'Order check');
+
+        clickOnce(node);
+        doubleClick(node);
+
+        expect(navigate).toHaveBeenCalledWith(['/flow/editor', 2], expect.anything());
+        expect(windowOpen).not.toHaveBeenCalled();
+      });
+    });
+
     it('closes its panel with the close button and with Escape, and when a Flow is selected', () => {
       const fixture = open(orderFlows, { systems: of(placements) });
       clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-panel-close"]')!.click();
@@ -3157,7 +3593,7 @@ describe('Integrations → canvas', () => {
         await settle(fixture);
 
         expect(opened.map(({ component, instance }) => [component, instance])).toEqual([
-          [SystemDialogComponent, { system: undefined, name: '', description: '' }],
+          [SystemDialogComponent, { system: undefined, name: '', description: '', url: '' }],
         ]);
         expect(names(fixture)).toEqual(['Webshop', 'SAP', 'Billing']);
         expect(saveState(fixture)).toBe('Unsaved changes');
@@ -3275,7 +3711,7 @@ describe('Integrations → canvas', () => {
         await settle(fixture);
 
         expect(opened.map(({ component, instance }) => [component, instance])).toEqual([
-          [SystemDialogComponent, { system: { id: 2, name: 'SAP', description: undefined }, name: 'SAP', description: '' }],
+          [SystemDialogComponent, { system: { id: 2, name: 'SAP', description: undefined }, name: 'SAP', description: '', url: '' }],
         ]);
         expect(names(fixture)).toEqual(['Webshop', 'SAP S/4']);
         expect([shown(systemPanel(fixture)!, 'system-panel-name'), shown(systemPanel(fixture)!, 'system-panel-description')]).toEqual([
@@ -3283,6 +3719,24 @@ describe('Integrations → canvas', () => {
           'The ERP',
         ]);
         expect(saveState(fixture)).toBe('');
+      });
+
+      it('edits the website at once, and the panel then links to it', async () => {
+        const fixture = openToEdit();
+        answers = [{ id: 2, name: 'SAP', url: 'https://sap.example.com' }];
+
+        clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-edit"]')!.click();
+        await settle(fixture);
+
+        expect(systemPanel(fixture)!.querySelector('[data-cy="system-panel-url"]')!.getAttribute('href')).toBe('https://sap.example.com');
+        expect(saveState(fixture)).toBe('');
+
+        answers = [{ id: 2, name: 'SAP', url: null }];
+        systemPanel(fixture)!.querySelector<HTMLButtonElement>('[data-cy="system-edit"]')!.click();
+        await settle(fixture);
+
+        expect(opened[1].instance['url']).toBe('https://sap.example.com');
+        expect(systemPanel(fixture)!.querySelector('[data-cy="system-panel-url"]')).toBeNull();
       });
 
       it('lists the other Integrations a System is on, each linking to its canvas', () => {

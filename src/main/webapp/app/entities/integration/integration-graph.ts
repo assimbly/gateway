@@ -76,6 +76,7 @@ export interface SystemNode {
   placementId?: number;
   name: string;
   description?: string;
+  url?: string;
   /** Where the user placed it; unset until then, and the layout puts it beside the Flows. */
   position?: NodePosition;
 }
@@ -251,11 +252,12 @@ export function loadIntegrationGraph(
 function systemsOf(placements: ISystemPlacement[], nodes: FlowNode[]): Pick<IntegrationGraph, 'systems' | 'systemLines'> {
   const drawn = new Set(nodes.map(node => node.flow.id));
   return {
-    systems: placements.map(({ id, systemId, name, description, x, y }) => ({
+    systems: placements.map(({ id, systemId, name, description, url, x, y }) => ({
       id: systemId,
       placementId: id,
       name,
       description: description || undefined,
+      url: url || undefined,
       position: x != null && y != null ? { x, y } : undefined,
     })),
     systemLines: placements.flatMap(({ systemId, lines }) =>

@@ -127,6 +127,7 @@ describe('Integration canvas view', () => {
         flowId: 2,
         wayOutId: 20,
         drawable: true,
+        answersRequest: undefined,
         name: undefined,
         title: 'The Channels of this Camel route leave here. Change where it sends to in its editor.',
         top: 50,

@@ -3,6 +3,7 @@
   <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss('cancel')"></button>
 </div>
 <div class="modal-body">
+  <p class="text-muted" data-cy="place-system-intro">A System is shown for illustration only: it does nothing at runtime.</p>
   @if (loadFailed()) {
     <p role="alert">The Systems could not be loaded.</p>
   } @else if (candidates(); as candidates) {

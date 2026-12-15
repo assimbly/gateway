@@ -82,13 +82,17 @@ function receivingSource(receiving: ReceivingChannel): HandOverSink {
 
 const ROLE_NAMES: Record<FlowRole, string> = { source: 'Source', action: 'Action', sink: 'Sink' };
 
-/** The name a new Flow of the role gets: New Source Flow, New Source Flow 2, … the first one no Flow has yet, in any case. */
-export function newFlowName(role: FlowRole, taken: (string | null | undefined)[]): string {
+/**
+ * The name a new Flow of the role gets: `<Integration> <Role> <n>`, such as Order Source 1, with n the first number from 1
+ * no Flow has yet, in any case. Without an Integration name, as for the default Integration, it is Source 1.
+ */
+export function newFlowName(role: FlowRole, taken: (string | null | undefined)[], integrationName?: string | null): string {
   const used = new Set(taken.map(name => name?.trim().toLowerCase()).filter(name => !!name));
-  const base = `New ${ROLE_NAMES[role]} Flow`;
-  let name = base;
-  for (let n = 2; used.has(name.toLowerCase()); n++) {
-    name = `${base} ${n}`;
+  const prefix = integrationName?.trim() ? `${integrationName.trim()} ` : '';
+  const base = `${prefix}${ROLE_NAMES[role]}`;
+  let n = 1;
+  while (used.has(`${base} ${n}`.toLowerCase())) {
+    n++;
   }
-  return name;
+  return `${base} ${n}`;
 }

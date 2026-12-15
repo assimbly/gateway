@@ -490,6 +490,7 @@
 
 .integration-system-kind {
   font-size: 0.625rem;
+  line-height: 1.2;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--app-text-muted, #667085);
@@ -500,7 +501,16 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 0.875rem;
+  line-height: 1.3;
   font-weight: 600;
+}
+
+// A System and its lines do nothing at runtime; a third line, so the fixed-size card stays as it is.
+.integration-system-illustrative {
+  font-size: 0.625rem;
+  line-height: 1.2;
+  font-style: italic;
+  color: var(--app-text-muted, #667085);
 }
 
 // Bootstrap takes the pointer from a disabled item, which would hide the title that says why it is disabled.

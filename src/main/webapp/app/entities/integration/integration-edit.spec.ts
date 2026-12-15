@@ -507,7 +507,7 @@ describe('Drawing a Channel', () => {
           "Order script can't send to Topic audit: Order script is not a Visual Flow, so it is changed in its own editor.",
         );
         expect(refusal([answering, orderQueue], { from: 15, wayOutId: 151, to: 6 }, { 15: handler })).toBe(
-          "Create order answers a request at this end, so it can't hand the message over there. Call Order queue from a Step before the Response, in the Flow editor.",
+          'Create order answers a request at this end, so it waits for the answer of Order queue before its Response: on the canvas a Flow waits for an answer over Sync or Async only, and Order queue receives Queue messages.',
         );
       });
     });
@@ -524,24 +524,92 @@ describe('Drawing a Channel', () => {
       { ...response(103), links: [inbound('10-103')] },
     ]);
     const handlers = { 8: handler, 9: { ...handler, method: 'PUT' }, 10: { ...handler, method: 'DELETE' } };
-    const flows = [answering, unfinished, tapping, store];
+    const flows = [answering, unfinished, tapping, store, audit];
+    const channelsOf = (result: IFlow[]): Channel[] => loadIntegrationGraph(1, result, handlers).channels.filter(c => c.from === 8);
 
-    it('refuses an end that answers the request, so the Handler Flow does not become a Draft', () => {
-      const answers = (name: string) =>
-        `${name} answers a request at this end, so it can't hand the message over there. Call Order store from a Step before the Response, in the Flow editor.`;
+    it.each([
+      ['Sync', store, 'flowlink', 'transport=sync&targetFlowId=2&exchangePattern=InOut'],
+      ['Async', audit, 'flowlink-async', 'transport=async&targetFlowId=4&exchangePattern=InOut'],
+    ])('calls a %s receiver from its Response by a Call Flow before it that waits for the answer', (kind, receiver, component, options) => {
+      const result = doneFlows(drawOn(flows, { from: 8, wayOutId: 81, to: receiver.id! }, handlers));
+      const sender = flowIn(result, 8);
+      const [call] = newStepsOf(sender);
 
-      expect(reasonOf(drawOn(flows, { from: 8, wayOutId: 81, to: 2 }, handlers))).toBe(answers('Create order'));
-      expect(reasonOf(drawOn(flows, { from: 9, wayOutId: 90, to: 2 }, handlers))).toBe(answers('Update order'));
+      expect(sender.steps!.map(s => [s.id, s.stepType, s.componentType, s.options])).toEqual([
+        [80, 'SOURCE', 'rest', undefined],
+        [81, 'SINK', 'setmessage', 'status=200'],
+        [call.id, 'ACTION', component, options],
+      ]);
+      expect(sender.steps!.map(s => [s.id, s.links!.map(l => [l.name, l.bound])])).toEqual([
+        [80, [[`8-${call.id}`, 'out']]],
+        [81, [['8-81', 'in']]],
+        [
+          call.id,
+          [
+            [`8-${call.id}`, 'in'],
+            ['8-81', 'out'],
+          ],
+        ],
+      ]);
+      expect(isDraft(loadFlowGraph(sender, handlers[8]))).toBe(false);
+      expect(flowIn(result, receiver.id!)).toBe(receiver);
+      expect(channelsOf(result).map(c => [c.to, c.kind, c.reply, c.fromStepId, c.wayOutId])).toEqual([
+        [receiver.id, kind, true, call.id, undefined],
+      ]);
     });
 
-    it('refuses such an end at once, before asking to replace the Source of the receiver', () => {
+    it('asks first to replace a receiver Source that takes nothing from Flows, and calls it Sync after a yes', () => {
       const reader = flow(6, 'Order files', chain(6, [step(60, 'SOURCE', 'file', { uri: 'orders' }), fileSink(61)]));
 
       expect(drawOn([answering, reader], { from: 8, wayOutId: 81, to: 6 }, handlers)).toEqual({
-        outcome: 'refused',
-        reason:
-          "Create order answers a request at this end, so it can't hand the message over there. Call Order files from a Step before the Response, in the Flow editor.",
+        outcome: 'question',
+        question:
+          'Order files receives from file. Drawing this Channel replaces its Source by one that receives from Flows, and what that Source was set to is lost.',
       });
+      const result = doneFlows(drawOn([answering, reader], { from: 8, wayOutId: 81, to: 6, confirmed: true }, handlers));
+      expect(newStepsOf(flowIn(result, 8)).map(s => [s.componentType, s.options])).toEqual([
+        ['flowlink', 'transport=sync&targetFlowId=6&exchangePattern=InOut'],
+      ]);
+      expect(stepIn(flowIn(result, 6), 60)).toEqual(expect.objectContaining({ componentType: 'flowlink', options: 'transport=sync' }));
+    });
+
+    it('refuses a Queue or Topic receiver, which gives no answer on the canvas', () => {
+      const news = flow(11, 'Order news', chain(11, [topicSource(110), fileSink(111)]));
+      const waits = (to: string, kind: string) =>
+        `Create order answers a request at this end, so it waits for the answer of ${to} before its Response: on the canvas a Flow waits for an answer over Sync or Async only, and ${to} receives ${kind} messages.`;
+
+      expect(reasonOf(drawOn([...flows, orderQueue], { from: 8, wayOutId: 81, to: 6 }, handlers))).toBe(waits('Order queue', 'Queue'));
+      expect(reasonOf(drawOn([...flows, news], { from: 8, wayOutId: 81, to: 11 }, handlers))).toBe(waits('Order news', 'Topic'));
+    });
+
+    it('refuses calling the same Flow twice before the Response, but calls another one after the first', () => {
+      const once = doneFlows(drawOn(flows, { from: 8, wayOutId: 81, to: 2 }, handlers));
+
+      expect(reasonOf(drawOn(once, { from: 8, wayOutId: 81, to: 2 }, handlers))).toBe(
+        'Create order already calls Order store before this Response.',
+      );
+      const twice = doneFlows(drawOn(once, { from: 8, wayOutId: 81, to: 4 }, handlers));
+      expect(channelsOf(twice).map(c => [c.to, c.reply])).toEqual([
+        [2, true],
+        [4, true],
+      ]);
+    });
+
+    it('refuses an end that answers the request without a Response, so the Handler Flow does not become a Draft', () => {
+      expect(reasonOf(drawOn(flows, { from: 9, wayOutId: 90, to: 2 }, handlers))).toBe(
+        "Update order answers a request at this end, so it can't hand the message over there. Call Order store from a Step before the Response, in the Flow editor.",
+      );
+    });
+
+    it('deletes the Channel by taking the Call Flow out, so the Handler Flow reads as before', () => {
+      const drawn = doneFlows(drawOn(flows, { from: 8, wayOutId: 81, to: 2 }, handlers));
+      const [channel] = channelsOf(drawn);
+
+      const result = doneFlows(deleteOn(drawn, channel, handlers));
+
+      expect(design(flowIn(result, 8))).toEqual(design(answering));
+      expect(flowIn(result, 8).steps!.every(s => s.id! > 0)).toBe(true);
+      expect(channelsOf(result)).toEqual([]);
     });
 
     it('draws from an end that does not answer the request, such as the Branch of a wiretap Router', () => {
@@ -869,6 +937,25 @@ describe('Deleting a Channel', () => {
     });
   });
 
+  describe('from a Call Flow Step that waits for the answer', () => {
+    it('takes the Step out and links the Step before it to the one after it', () => {
+      const lookup = flow(
+        10,
+        'Order lookup',
+        chain(10, [
+          timer(100),
+          step(101, 'ACTION', 'flowlink', { options: 'transport=sync&targetFlowId=2&exchangePattern=InOut' }),
+          fileSink(102),
+        ]),
+      );
+
+      const flows = doneFlows(deleteOn([lookup, store], { from: 10, fromStepId: 101, to: 2 }));
+
+      expect(design(flowIn(flows, 10))).toEqual(design(flow(10, 'Order lookup', chain(10, [timer(100), fileSink(102)]))));
+      expect(flowIn(flows, 2)).toBe(store);
+    });
+  });
+
   describe('drawn and not saved yet', () => {
     const fanning = routing(5, 'Order fan', 'link', [[callFlowSink(52, 2)], [fileSink(53)]]);
 
@@ -936,9 +1023,11 @@ describe('Deleting a Channel', () => {
       expect(refusal({ from: 5, fromStepId: 51, to: 4 })).toBe('That Step of Order forward does not hand over to Order audit.');
     });
 
-    it('a Channel sent by a Call Flow or queue Step that waits for the answer', () => {
-      expect(refusal({ from: 10, fromStepId: 101, to: 2 })).toBe(
-        'Order lookup waits for the answer of Order store and goes on with it, so that Step is deleted in the Flow editor.',
+    it('a Channel sent by a queue Step, or a Call Flow Step without a next Step, that waits for the answer', () => {
+      const asking = flow(16, 'Order ask', chain(16, [timer(160), step(161, 'ACTION', 'flowlink', { options: lookup.steps![1].options })]));
+
+      expect(reasonOf(deleteOn([...all, asking], { from: 16, fromStepId: 161, to: 2 }))).toBe(
+        'Order ask waits for the answer of Order store and goes on with it, so that Step is deleted in the Flow editor.',
       );
       expect(refusal({ from: 14, fromStepId: 141, to: 6 })).toBe(
         'Order queue asker waits for the answer of Order queue and goes on with it, so that Step is deleted in the Flow editor.',

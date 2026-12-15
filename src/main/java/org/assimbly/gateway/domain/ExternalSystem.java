@@ -28,6 +28,9 @@ public class ExternalSystem implements Serializable {
     @Column(name = "description", length = 2000)
     private String description;
 
+    @Column(name = "url", length = 2048)
+    private String url;
+
     public Long getId() {
         return id;
     }
@@ -50,6 +53,14 @@ public class ExternalSystem implements Serializable {
 
     public void setDescription(String description) {
         this.description = description;
+    }
+
+    public String getUrl() {
+        return url;
+    }
+
+    public void setUrl(String url) {
+        this.url = url;
     }
 
     @Override

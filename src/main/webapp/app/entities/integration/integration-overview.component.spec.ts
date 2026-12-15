@@ -177,7 +177,7 @@ describe('Integrations → overview', () => {
     expect(tileNames(fixture)).toEqual(['Invoice process']);
   });
 
-  it('edits, exports and deletes the Integration of the tile, telling Delete how many Flows it still has and whether it is the only one', () => {
+  it('edits, exports and deletes the Integration of the tile, telling Delete which Flows it still has and whether it is the only one', () => {
     const fixture = open(of([orders, invoices]), new Map([[2, [flow(1, 'active')]]]));
     const dialogs = openedDialogs(fixture);
     const choose = (action: string): void =>
@@ -195,7 +195,7 @@ describe('Integrations → overview', () => {
 
     choose('Delete');
     expect(dialogs).toHaveBeenLastCalledWith(IntegrationDeleteDialogComponent, expect.anything());
-    expect(dialogs.mock.results[1].value.componentInstance).toEqual({ integration: invoices, flowCount: 1, only: false });
+    expect(dialogs.mock.results[1].value.componentInstance).toEqual({ integration: invoices, flows: [flow(1, 'active')], only: false });
   });
 
   it("tells Delete when the Integration is the Gateway's only one", () => {
@@ -204,7 +204,7 @@ describe('Integrations → overview', () => {
 
     fixture.componentInstance.delete(orders);
 
-    expect(dialogs.mock.results[0].value.componentInstance).toEqual({ integration: orders, flowCount: 0, only: true });
+    expect(dialogs.mock.results[0].value.componentInstance).toEqual({ integration: orders, flows: [], only: true });
   });
 
   it('offers Import to administrators only', () => {

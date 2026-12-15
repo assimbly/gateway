@@ -11,6 +11,7 @@ import {
   deleteBranch,
   deleteStep,
   insertStep,
+  isResponse,
   linksToSave,
   loadFlowGraph,
   opensOnCanvas,
@@ -450,17 +451,12 @@ interface ReceivingFlow {
 /** Writes the Channel into the Flows that hold it, passing on a refusal of the Flow graph model. */
 function drawn(flows: IFlow[], sending: SendingFlow, receiver: ReceivingFlow): ChannelEditResult {
   const { source, change } = receiver.receiving;
-  const sent = addHandOver(sending.graph, sending.end, handOverSink(receiver.receiving, receiver.flow.id!));
-  if (sent.outcome === 'rejected') {
-    return refused(`${nameOf(sending.flow)} can't send to ${nameOf(receiver.flow)}: ${sent.reason}`);
-  }
-  if (answersRequest(sending.graph, sent.graph, sending.end)) {
-    return refused(
-      `${nameOf(sending.flow)} answers a request at this end, so it can't hand the message over there. Call ${nameOf(receiver.flow)} from a Step before the Response, in the Flow editor.`,
-    );
+  const sent = callsBeforeResponse(sending.graph, sending.end) ? waitingCallBefore(sending, receiver) : handedOver(sending, receiver);
+  if (typeof sent === 'string') {
+    return refused(sent);
   }
   const nextId = temporaryIds(flows);
-  const changed = new Map([[sending.flow, flowOf(sending.flow, sent.graph, nextId)]]);
+  const changed = new Map([[sending.flow, flowOf(sending.flow, sent, nextId)]]);
   if (change) {
     const received = changeSource(receiver.graph, source.id!, change);
     if (received.outcome === 'rejected') {
@@ -471,6 +467,52 @@ function drawn(flows: IFlow[], sending: SendingFlow, receiver: ReceivingFlow): C
   return done(flows, changed);
 }
 
+/** The sender with a hand-over Sink at its way out; a string says why not. */
+function handedOver({ flow, graph, end }: SendingFlow, receiver: ReceivingFlow): FlowGraph | string {
+  const sent = addHandOver(graph, end, handOverSink(receiver.receiving, receiver.flow.id!));
+  if (sent.outcome === 'rejected') {
+    return `${nameOf(flow)} can't send to ${nameOf(receiver.flow)}: ${sent.reason}`;
+  }
+  if (answersRequest(graph, sent.graph, end)) {
+    return `${nameOf(flow)} answers a request at this end, so it can't hand the message over there. Call ${nameOf(receiver.flow)} from a Step before the Response, in the Flow editor.`;
+  }
+  return sent.graph;
+}
+
+/**
+ * Whether a Channel from this end calls the receiver before it: at a Response of a Handler Flow, which a hand-over
+ * Sink there would leave without an answer.
+ */
+function callsBeforeResponse(graph: FlowGraph, end: DesignStep): boolean {
+  return isResponse(graph, end) && graph.links.some(link => link.to === end.key);
+}
+
+/**
+ * The sender with a Call Flow Action right before its Response that waits for the receiver's answer, so the Handler Flow
+ * answers the request with it, as the Call Flow panel of the Flow editor writes one. On the canvas only Sync and Async
+ * give an answer; a string says why not.
+ */
+function waitingCallBefore({ flow, graph, end }: SendingFlow, receiver: ReceivingFlow): FlowGraph | string {
+  const { kind } = receiver.receiving;
+  const [from, to] = [nameOf(flow), nameOf(receiver.flow)];
+  if (kind !== 'Sync' && kind !== 'Async') {
+    return `${from} answers a request at this end, so it waits for the answer of ${to} before its Response: on the canvas a Flow waits for an answer over Sync or Async only, and ${to} receives ${kind} messages.`;
+  }
+  const before = graph.steps.find(step => step.key === graph.links.find(link => link.to === end.key)!.from)!;
+  if (isWaitingCall(before) && optionOf(before.options, 'targetFlowId') === String(receiver.flow.id)) {
+    return `${from} already calls ${to} before this Response.`;
+  }
+  const { componentType, ...settings } = waitingCall(kind, receiver.flow.id!);
+  const inserted = insertStep(graph, end.key, 'ACTION', componentType);
+  const call = inserted.outcome === 'accepted' ? updateStep(inserted.graph, newSteps(graph, inserted.graph)[0].key, settings) : inserted;
+  return call.outcome === 'accepted' ? call.graph : `${from} can't call ${to}: ${call.reason}`;
+}
+
+/** A Call Flow Action, which waits for the answer of the Flow it calls. */
+function isWaitingCall(step: DesignStep): boolean {
+  return step.kind === 'ACTION' && CALL_FLOW_COMPONENTS.includes(endpointOf(step).component);
+}
+
 /**
  * Whether the hand-over Sink the draw added or filled in ends a request of a Handler Flow, which only a Response may:
  * the Flow would become a Draft and stop starting, while drawing must never take away what a Flow does.
@@ -478,6 +520,33 @@ function drawn(flows: IFlow[], sending: SendingFlow, receiver: ReceivingFlow): C
 function answersRequest(before: FlowGraph, after: FlowGraph, end: DesignStep): boolean {
   const handOver = newSteps(before, after).find(step => step.kind === 'SINK') ?? end;
   return problems(after).some(problem => problem.stepKey === handOver.key);
+}
+
+/**
+ * How a Channel leaves a way out where a Handler Flow answers the request: `waits` at a Response, before which it calls
+ * the receiver and waits for the answer, over Sync or Async only; `refused` elsewhere, as the hand-over would end the
+ * request without an answer.
+ */
+export type RequestEnd = 'waits' | 'refused';
+
+/**
+ * Where this way out of a Handler Flow answers the request, how a Channel leaves it; undefined where it hands over as any
+ * way out does. Tried with a Sync hand-over, the kind a Flow added after it receives; every kind ends a request alike.
+ */
+export function answersRequestAt(flow: IFlow, handler: IApiHandler | undefined, wayOutId: number): RequestEnd | undefined {
+  if (!handler) {
+    return undefined;
+  }
+  const graph = loadFlowGraph(flow, handler);
+  const end = graph.steps.find(step => step.id === wayOutId);
+  if (!end) {
+    return undefined;
+  }
+  if (callsBeforeResponse(graph, end)) {
+    return 'waits';
+  }
+  const sent = addHandOver(graph, end, { componentType: callFlowComponent('Sync') });
+  return sent.outcome === 'accepted' && answersRequest(graph, sent.graph, end) ? 'refused' : undefined;
 }
 
 /**
@@ -507,7 +576,20 @@ function handOverSink({ kind, source }: Receiving, to: number): HandOverSink {
   if (kind === 'Topic') {
     return { componentType: 'activemq', uri: endpointOf(source).path, options: 'exchangePattern=InOnly', connectionId };
   }
-  return { componentType: callFlowComponent(kind), options: `transport=${kind.toLowerCase()}&targetFlowId=${to}&exchangePattern=InOnly` };
+  return callFlowTo(kind, to, 'InOnly');
+}
+
+/** The Call Flow Action that waits for the receiver's answer. */
+function waitingCall(kind: CallFlowKind, to: number): HandOverSink {
+  return callFlowTo(kind, to, 'InOut');
+}
+
+/** A Call Flow Step as the Call Flow panel writes it: an Action waits for the answer (InOut), a Sink hands over (InOnly). */
+function callFlowTo(kind: CallFlowKind, to: number, pattern: 'InOnly' | 'InOut'): HandOverSink {
+  return {
+    componentType: callFlowComponent(kind),
+    options: `transport=${kind.toLowerCase()}&targetFlowId=${to}&exchangePattern=${pattern}`,
+  };
 }
 
 function addSink(graph: FlowGraph, end: DesignStep, componentType: string): EditResult {
@@ -564,19 +646,22 @@ export function deleteChannel(
   if (!step || !read) {
     return refused(`That Step of ${from} does not hand over to ${to}.`);
   }
-  if (read.reply) {
+  const graph = loadFlowGraph(sender, handlers[channel.from]);
+  const held = graph.steps.find(s => s.id === step.id);
+  const call = read.reply && !!held && removableCall(graph, held);
+  if (read.reply && !call) {
     return refused(`${from} waits for the answer of ${to} and goes on with it, so that Step is deleted in the Flow editor.`);
   }
-  if (step.stepType !== StepType.SINK) {
+  if (!read.reply && step.stepType !== StepType.SINK) {
     return refused(`${from} hands over to ${to} from a Step in the middle of the Flow, so that Step is deleted in the Flow editor.`);
   }
-  const graph = loadFlowGraph(sender, handlers[channel.from]);
   const what = `The Channel from ${from} to ${to} can't be deleted`;
   const refusal = notEditable(sender, graph, what);
   if (refusal) {
     return refused(refusal);
   }
-  const removed = removeHandOver(graph, graph.steps.find(s => s.id === step.id)!.key);
+  const key = held!.key;
+  const removed = call ? deleteStep(graph, key) : removeHandOver(graph, key);
   if (removed.outcome === 'rejected') {
     return refused(`${what}: ${removed.reason}`);
   }
@@ -586,6 +671,15 @@ export function deleteChannel(
     return topicDeleteQuestion(sender, read, listeners);
   }
   return done(flows, new Map([[sender, flowOf(sender, removed.graph, temporaryIds(flows))]]));
+}
+
+/**
+ * A Call Flow Action between two Steps, such as the one drawing puts before a Response: deleting its Channel takes it
+ * away, and the Step before it leads straight to the one after it again.
+ */
+function removableCall(graph: FlowGraph, step: DesignStep): boolean {
+  const outbound = graph.links.filter(link => link.from === step.key);
+  return isWaitingCall(step) && graph.links.some(link => link.to === step.key) && outbound.length === 1;
 }
 
 /** The Endpoint by which a Route Step of a Camel route Flow sends to the receiver, as the route has it. */
@@ -1132,11 +1226,11 @@ export function deleteSystemLine(placements: ISystemPlacement[], line: SystemLin
  * without a place, until the layout gives it one.
  */
 export function systemToPlace(system: ISystem, saved: ISystemPlacement | undefined, drawnFlowIds: Set<number>): ISystemPlacement {
-  const { name, description } = system;
+  const { name, description, url } = system;
   if (!saved) {
-    return { systemId: system.id!, name, description, lines: [] };
+    return { systemId: system.id!, name, description, url, lines: [] };
   }
-  return { ...saved, name, description, lines: saved.lines.filter(line => drawnFlowIds.has(line.flowId)) };
+  return { ...saved, name, description, url, lines: saved.lines.filter(line => drawnFlowIds.has(line.flowId)) };
 }
 
 function alreadyLined(placements: ISystemPlacement[], line: SystemLine, flowName: string): string | undefined {

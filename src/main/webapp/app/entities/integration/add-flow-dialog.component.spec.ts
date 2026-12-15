@@ -73,7 +73,7 @@ describe('Add a Flow dialog', () => {
       'Sink: Receives from another Flow and delivers the message to its final destination.',
     ]);
     expect(el<HTMLInputElement>(fixture, 'add-flow-role-source').checked).toBe(true);
-    expect(name(fixture)).toBe('New Source Flow');
+    expect(name(fixture)).toBe('Source 1');
     expect(el(fixture, 'add-flow-name').hasAttribute('ngbAutofocus')).toBe(true);
     expect(fixture.nativeElement.querySelector('label[for="add-flow-name"]').textContent.trim()).toBe('Name');
     expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
@@ -108,34 +108,45 @@ describe('Add a Flow dialog', () => {
     expect(el<HTMLInputElement>(fixture, 'add-flow-type-visual').checked).toBe(true);
     submit(fixture).click();
 
-    expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'New Source Flow', editorType: 'visual' });
+    expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'Source 1', editorType: 'visual' });
   });
 
   describe('an API', () => {
-    it('opens the API designer with the name, without a Channel kind and not tied to the Integration', () => {
-      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-      const fixture = open({ askKind: true, integrationId: 3 });
-      expect(submit(fixture).textContent!.trim()).toBe('Add');
+    const note = (fixture: ComponentFixture<AddFlowDialogComponent>): string =>
+      el(fixture, 'add-flow-api-note').textContent!.replace(/\s+/g, ' ').trim();
+
+    it('closes with the choice like a Visual Flow, without a Channel kind and without leaving the canvas', () => {
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate');
+      const fixture = open({ integrationId: 3 });
       expect(el(fixture, 'add-flow-api-note')).toBeNull();
 
       type(fixture, 'add-flow-name', ' Order API ');
       pick(fixture, 'add-flow-type-api');
 
-      expect(submit(fixture).textContent!.trim()).toBe('Open API designer');
-      expect(submit(fixture).querySelector('svg')!.getAttribute('data-icon')).toBe('plug');
-      expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
-      expect(el(fixture, 'add-flow-api-note').textContent!.trim()).toBe(
-        'The API is designed in its own designer; its Flows are not added to this Integration.',
+      expect(submit(fixture).textContent!.trim()).toBe('Add');
+      expect(submit(fixture).querySelector('svg')!.getAttribute('data-icon')).toBe('plus');
+      expect(note(fixture)).toBe(
+        'Creates an API with a POST / Operation in this Integration; its Handler Flow is the node. Open the API Designer from it.',
       );
 
       submit(fixture).click();
-      expect(activeModal.dismiss).toHaveBeenCalled();
-      expect(activeModal.close).not.toHaveBeenCalled();
-      expect(navigate).toHaveBeenCalledWith(['/rest-apis/new'], { queryParams: { name: 'Order API' } });
+      expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'Order API', editorType: 'api' });
+      expect(activeModal.dismiss).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('is not joined from a +, so it asks no Channel kind and says so', () => {
+      const fixture = open({ roles: ['source', 'action'], askKind: true });
+      pick(fixture, 'add-flow-type-api');
+
+      expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
+      expect(note(fixture)).toContain('It is not joined to the Flow: a Handler Flow answers each request with its Response.');
+
+      submit(fixture).click();
+      expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'Source 1', editorType: 'api' });
     });
 
     it('hides a fixed Channel kind too, and keeps the name rules', () => {
-      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const fixture = open({ askKind: true, takenNames: ['Order API'], fixedKind: { kind: 'Queue', reason: 'Fixed.' } });
       pick(fixture, 'add-flow-type-api');
 
@@ -144,8 +155,7 @@ describe('Add a Flow dialog', () => {
       expect(submit(fixture).disabled).toBe(true);
       fixture.nativeElement.querySelector('form').dispatchEvent(new Event('submit'));
 
-      expect(activeModal.dismiss).not.toHaveBeenCalled();
-      expect(navigate).not.toHaveBeenCalled();
+      expect(activeModal.close).not.toHaveBeenCalled();
     });
   });
 
@@ -154,18 +164,71 @@ describe('Add a Flow dialog', () => {
 
     expect(roleCards(fixture).map(card => card.split(':')[0])).toEqual(['Action', 'Sink']);
     expect(el<HTMLInputElement>(fixture, 'add-flow-role-action').checked).toBe(true);
-    expect(name(fixture)).toBe('New Action Flow');
+    expect(name(fixture)).toBe('Action 1');
   });
 
-  it('proposes a free name for the role chosen until the user types one', () => {
-    const fixture = open({ takenNames: ['new sink flow', 'Order intake'] });
+  it('proposes a free name after the Integration and the role chosen until the user types one', () => {
+    const fixture = open({ integrationName: 'Order', takenNames: ['order source 1', 'ORDER SINK 1', 'Order Sink 2 ', 'Order intake'] });
+    expect(name(fixture)).toBe('Order Source 2');
 
     pick(fixture, 'add-flow-role-sink');
-    expect(name(fixture)).toBe('New Sink Flow 2');
+    expect(name(fixture)).toBe('Order Sink 3');
 
     type(fixture, 'add-flow-name', 'Order store');
     pick(fixture, 'add-flow-role-action');
     expect(name(fixture)).toBe('Order store');
+  });
+
+  describe('the suggested name', () => {
+    const selection = (field: HTMLInputElement): [number | null, number | null] => [field.selectionStart, field.selectionEnd];
+
+    it('is selected once ngbAutofocus focuses the field as the modal opens, so typing replaces it', async () => {
+      const chosen = addAFlow(TestBed.inject(NgbModal), {
+        roles: ['source'],
+        takenNames: [],
+        brokers: [],
+        topics: [],
+        integrationName: 'Order',
+      });
+      TestBed.tick();
+      await new Promise(resolve => setTimeout(resolve));
+      const field = document.querySelector<HTMLInputElement>('[data-cy="add-flow-name"]')!;
+
+      expect([document.activeElement === field, field.value, ...selection(field)]).toEqual([true, 'Order Source 1', 0, 14]);
+
+      // What a keystroke does to a selection.
+      field.setRangeText('W', field.selectionStart!, field.selectionEnd!, 'end');
+      field.dispatchEvent(new Event('input'));
+      document.querySelector<HTMLButtonElement>('[data-cy="add-flow-submit"]')!.click();
+      expect(await chosen).toEqual({ role: 'source', name: 'W', editorType: 'visual' });
+    });
+
+    it('is selected whole when the field gets focus, until the user types', () => {
+      const fixture = open({ integrationName: 'Order' });
+      const field = el<HTMLInputElement>(fixture, 'add-flow-name');
+
+      field.focus();
+      expect(selection(field)).toEqual([0, 'Order Source 1'.length]);
+
+      type(fixture, 'add-flow-name', 'Order intake');
+      field.blur();
+      field.setSelectionRange(5, 5);
+      field.focus();
+      expect(selection(field)).toEqual([5, 5]);
+    });
+
+    it('is selected again after a role change only while the field has focus', () => {
+      const fixture = open({ integrationName: 'Order' });
+      const field = el<HTMLInputElement>(fixture, 'add-flow-name');
+      field.focus();
+
+      pick(fixture, 'add-flow-role-action');
+      expect([field.value, ...selection(field)]).toEqual(['Order Action 1', 0, 'Order Action 1'.length]);
+
+      el<HTMLInputElement>(fixture, 'add-flow-role-sink').focus();
+      pick(fixture, 'add-flow-role-sink');
+      expect([field.value, ...selection(field)]).toEqual(['Order Sink 1', 'Order Sink 1'.length, 'Order Sink 1'.length]);
+    });
   });
 
   it('refuses a name that is empty or taken, in any case', () => {
@@ -216,7 +279,7 @@ describe('Add a Flow dialog', () => {
       '/flow/editor',
       ['mode', 'edit'],
       ['editor', 'script'],
-      ['name', 'New Sink Flow'],
+      ['name', 'Sink 1'],
       ['integration', '3'],
       ['role', 'sink'],
       ['returnTo', '/integrations/3'],
@@ -239,6 +302,26 @@ describe('Add a Flow dialog', () => {
       submit(fixture).click();
 
       expect(activeModal.close.mock.calls.map(([choice]) => choice.channel)).toEqual([{ kind: 'Sync' }, { kind: 'Async' }]);
+    });
+
+    it('offers only the kinds given, with why, starting on the first when the kind given is not one of them', () => {
+      const fixture = open({
+        askKind: true,
+        kind: 'Queue',
+        kinds: ['Sync', 'Async'],
+        kindsReason: 'Order API waits for the answer.',
+        brokers: [{ id: 1, name: 'Gateway broker', type: 'activemq' }],
+      });
+      const offered = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('input[name="kind"]'));
+
+      expect(offered.map(radio => [radio.value, radio.checked])).toEqual([
+        ['Sync', true],
+        ['Async', false],
+      ]);
+      expect(el(fixture, 'add-flow-kinds-reason').textContent!.trim()).toBe('Order API waits for the answer.');
+
+      const withoutBroker = open({ askKind: true, kinds: ['Sync', 'Async'] });
+      expect(el(withoutBroker, 'add-flow-broker-reason')).toBeNull();
     });
 
     it('offers Queue and Topic disabled with the reason while there is no Connection to a Broker', () => {
@@ -319,15 +402,15 @@ describe('Add a Flow dialog', () => {
         el(fixture, 'add-flow-kind-fixed-reason').textContent!.trim(),
       ]).toEqual(['Queue', reason]);
       submit(fixture).click();
-      expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'New Source Flow', editorType: 'visual' });
+      expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'Source 1', editorType: 'visual' });
     });
   });
 
   it('opens with the setup given and resolves with the choice, or undefined when closed without one', async () => {
     const modal = TestBed.inject(NgbModal);
     const instance = {};
-    const setup: AddFlowSetup = { roles: ['sink'], takenNames: [], brokers: [], topics: [] };
-    const choice = { role: 'sink', name: 'New Sink Flow', editorType: 'visual' };
+    const setup: AddFlowSetup = { roles: ['sink'], takenNames: [], brokers: [], topics: [], integrationName: 'Order' };
+    const choice = { role: 'sink', name: 'Order Sink 1', editorType: 'visual' };
     const open = jest
       .spyOn(modal, 'open')
       .mockReturnValueOnce({ componentInstance: instance, result: Promise.resolve(choice) } as NgbModalRef)

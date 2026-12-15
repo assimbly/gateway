@@ -12,18 +12,28 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.assimbly.gateway.domain.DataMapping;
+import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
+import org.assimbly.gateway.repository.ApiRepository;
+import org.assimbly.gateway.repository.DataMappingRepository;
+import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.ExternalSystemService;
+import org.assimbly.gateway.service.FlowService;
 import org.assimbly.gateway.service.IntegrationService;
 import org.assimbly.gateway.service.api.ApiRuleException;
+import org.assimbly.gateway.service.api.ApiService;
+import org.assimbly.gateway.service.api.HandlerFlows;
+import org.assimbly.gateway.service.dto.ApiDTO;
+import org.assimbly.gateway.service.dto.ApiOperationDTO;
 import org.assimbly.gateway.service.dto.ChangedFlowDTO;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.FlowPositionDTO;
@@ -33,10 +43,12 @@ import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
 import org.assimbly.gateway.service.dto.KeyedLinkDTO;
 import org.assimbly.gateway.service.dto.KeyedStepDTO;
+import org.assimbly.gateway.service.dto.NewApiDTO;
 import org.assimbly.gateway.service.dto.NewFlowDTO;
 import org.assimbly.gateway.service.mapper.FlowMapper;
 import org.assimbly.gateway.service.mapper.IntegrationMapper;
 import org.assimbly.gateway.service.mapper.StepMapper;
+import org.assimbly.integrationrest.IntegrationRuntime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -69,6 +81,25 @@ public class IntegrationServiceImpl implements IntegrationService {
 
     private final EntityManager entityManager;
 
+    private final ApiService apiService;
+
+    private final HandlerFlows handlerFlows;
+
+    private final ApiRepository apiRepository;
+
+    private final FlowService flowService;
+
+    private final IntegrationRuntime integrationRuntime;
+
+    private final DataMappingRepository dataMappingRepository;
+
+    private final EnvironmentVariablesRepository environmentVariablesRepository;
+
+    /** The status words of the runtime for a Flow that runs or is paused, as the Flows list reads them (flow-status.ts). */
+    private static final Set<String> RUNNING = Set.of("started", "starting", "resumed", "restarted", "restarting");
+
+    private static final Set<String> PAUSED = Set.of("suspended", "suspending", "paused");
+
     /** The editor types a Flow added on the canvas can have: those built on the canvas from the Steps it starts with. */
     private static final Set<String> CANVAS_EDITOR_TYPES = Set.of("visual", "mapper");
 
@@ -83,7 +114,14 @@ public class IntegrationServiceImpl implements IntegrationService {
         LinkRepository linkRepository,
         ExternalSystemService externalSystemService,
         FlowMapper flowMapper,
-        EntityManager entityManager
+        EntityManager entityManager,
+        ApiService apiService,
+        HandlerFlows handlerFlows,
+        ApiRepository apiRepository,
+        FlowService flowService,
+        IntegrationRuntime integrationRuntime,
+        DataMappingRepository dataMappingRepository,
+        EnvironmentVariablesRepository environmentVariablesRepository
     ) {
         this.integrationRepository = integrationRepository;
         this.integrationMapper = integrationMapper;
@@ -94,6 +132,13 @@ public class IntegrationServiceImpl implements IntegrationService {
         this.externalSystemService = externalSystemService;
         this.flowMapper = flowMapper;
         this.entityManager = entityManager;
+        this.apiService = apiService;
+        this.handlerFlows = handlerFlows;
+        this.apiRepository = apiRepository;
+        this.flowService = flowService;
+        this.integrationRuntime = integrationRuntime;
+        this.dataMappingRepository = dataMappingRepository;
+        this.environmentVariablesRepository = environmentVariablesRepository;
     }
 
     /**
@@ -186,13 +231,7 @@ public class IntegrationServiceImpl implements IntegrationService {
     @Override
     public void delete(Long id) {
         log.debug("Request to delete Integration : {}", id);
-        // The Gateway settings live on the Integrations, so without one they would be lost.
-        // Checked first: when the Flows are gone, this is the reason that still holds.
-        if (integrationRepository.count() == 1 && integrationRepository.existsById(id)) {
-            throw new ApiRuleException(
-                "This is the Gateway's only Integration. A Gateway keeps at least one, because it holds the Gateway settings."
-            );
-        }
+        checkNotTheOnlyOne(id);
         // Deleting an Integration must never take a process's Flows with it by accident
         long flows = flowRepository.countByIntegrationId(id);
         if (flows > 0) {
@@ -204,7 +243,77 @@ public class IntegrationServiceImpl implements IntegrationService {
             );
         }
         externalSystemService.deletePlacements(id);
+        moveGatewayWideParts(id);
         integrationRepository.deleteById(id);
+    }
+
+    @Override
+    public void deleteWithFlows(Long id) {
+        log.debug("Request to delete Integration {} with its Flows", id);
+        checkNotTheOnlyOne(id);
+        checkNoFlowRuns(flowRepository.findAllByIntegrationId(id));
+        // An API goes first: its Handler Flows are deleted with its Operations, never on their own
+        apiRepository.findAllByIntegrationId(id).forEach(api -> apiService.deleteApi(api.getId()));
+        flowRepository.findAllByIntegrationId(id).forEach(flow -> flowService.delete(flow.getId()));
+        externalSystemService.deletePlacements(id);
+        moveGatewayWideParts(id);
+        integrationRepository.deleteById(id);
+    }
+
+    // The Gateway settings live on the Integrations, so without one they would be lost.
+    // Checked first: when the Flows are gone, this is the reason that still holds.
+    private void checkNotTheOnlyOne(Long id) {
+        if (integrationRepository.count() == 1 && integrationRepository.existsById(id)) {
+            throw new ApiRuleException(
+                "This is the Gateway's only Integration. A Gateway keeps at least one, because it holds the Gateway settings."
+            );
+        }
+    }
+
+    // Mappers and environment variables are used Gateway-wide: a Mapper Step in any Integration names its Mapper, and
+    // every Flow is exported with all the variables. So they stay, with the oldest Integration that remains.
+    private void moveGatewayWideParts(Long id) {
+        List<DataMapping> mappers = dataMappingRepository.findAllByIntegrationId(id);
+        List<EnvironmentVariables> variables = environmentVariablesRepository.findAllByIntegrationId(id);
+        if (mappers.isEmpty() && variables.isEmpty()) {
+            return;
+        }
+        Integration remaining = integrationRepository.findFirstByIdNotOrderByIdAsc(id).orElseThrow();
+        mappers.forEach(mapper -> mapper.setIntegration(remaining));
+        variables.forEach(variable -> variable.setIntegration(remaining));
+        dataMappingRepository.saveAll(mappers);
+        environmentVariablesRepository.saveAll(variables);
+    }
+
+    // A Flow that runs or is paused lives on in the runtime, so deleting it would leave it running without its design
+    private void checkNoFlowRuns(List<Flow> flows) {
+        List<String> busy = new LinkedList<>();
+        for (Flow flow : flows) {
+            String status = flowStatus(flow);
+            if (RUNNING.contains(status)) {
+                busy.add("\"" + flow.getName() + "\" (running)");
+            } else if (PAUSED.contains(status)) {
+                busy.add("\"" + flow.getName() + "\" (paused)");
+            }
+        }
+        if (!busy.isEmpty()) {
+            throw new ApiRuleException(
+                "Stop these Flows first, then delete the Integration with its Flows: " + String.join(", ", busy) + "."
+            );
+        }
+    }
+
+    private String flowStatus(Flow flow) {
+        try {
+            return integrationRuntime.getIntegration().getFlowStatus(flow.getId().toString());
+        } catch (Exception e) {
+            log.error("Could not read the status of Flow {} from the runtime", flow.getId(), e);
+            throw new ApiRuleException(
+                "The runtime could not say whether Flow \"" +
+                    flow.getName() +
+                    "\" is running, so nothing was deleted. Try again once the runtime has started."
+            );
+        }
     }
 
     @Override
@@ -301,6 +410,38 @@ public class IntegrationServiceImpl implements IntegrationService {
         entityManager.flush();
         entityManager.clear();
         return flowRepository.findById(flow.getId()).map(flowMapper::toDto);
+    }
+
+    @Override
+    public Optional<FlowDTO> createApi(Long integrationId, NewApiDTO newApi) {
+        log.debug("Request to create an API in Integration {} : {}", integrationId, newApi);
+        if (!integrationRepository.existsById(integrationId)) {
+            return Optional.empty();
+        }
+        if ((newApi.x() == null) != (newApi.y() == null)) {
+            throw new ApiRuleException("The new API needs both an x and a y, or neither.");
+        }
+        // Its Handler Flow takes the API's name, which a DIL import finds the Flow by
+        if (newApi.name() != null && flowRepository.findFirstByNameOrderByIdAsc(newApi.name().strip()).isPresent()) {
+            throw new ApiRuleException("There already is a Flow named \"" + newApi.name().strip() + "\". Choose another name.");
+        }
+        // As the API designer creates an API and adds its first Operation; a rule either breaks rolls back both
+        ApiDTO api = apiService.createApi(new ApiDTO(null, newApi.name(), newApi.basePath(), "1.0", null, integrationId, 0, null));
+        ApiOperationDTO operation = apiService.createOperation(
+            api.id(),
+            new ApiOperationDTO(null, null, "POST", "/", null, null, null, null, null, null, null, List.of(), List.of(), null, null, null)
+        );
+
+        Flow handlerFlow = flowRepository.findById(operation.handlerFlowId()).orElseThrow();
+        handlerFlows.rename(handlerFlow, api.name());
+        handlerFlow.setType("source");
+        handlerFlow.setCoordinateX(newApi.x());
+        handlerFlow.setCoordinateY(newApi.y());
+        flowRepository.save(handlerFlow);
+        // Its Steps and Links were saved on their own: read it back whole, as createFlow does
+        entityManager.flush();
+        entityManager.clear();
+        return flowRepository.findById(handlerFlow.getId()).map(flowMapper::toDto);
     }
 
     private void checkNewFlow(NewFlowDTO newFlow) {

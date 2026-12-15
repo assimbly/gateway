@@ -2,15 +2,21 @@ package org.assimbly.gateway.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
 import org.assimbly.gateway.GatewayApp;
+import org.assimbly.gateway.domain.DataMapping;
+import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
@@ -18,14 +24,24 @@ import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.ConnectorType;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
 import org.assimbly.gateway.domain.enumeration.GatewayType;
+import org.assimbly.gateway.domain.enumeration.LineDirection;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.domain.enumeration.StepType;
+import org.assimbly.gateway.repository.ApiRepository;
+import org.assimbly.gateway.repository.DataMappingRepository;
+import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.api.ApiRuleException;
+import org.assimbly.gateway.service.api.ApiService;
+import org.assimbly.gateway.service.api.HandlerFlows;
+import org.assimbly.gateway.service.dto.ApiDTO;
 import org.assimbly.gateway.service.dto.ChangedFlowDTO;
+import org.assimbly.gateway.service.dto.ExternalSystemDTO;
+import org.assimbly.gateway.service.dto.ExternalSystemLineDTO;
+import org.assimbly.gateway.service.dto.ExternalSystemPlacementDTO;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.FlowPositionDTO;
 import org.assimbly.gateway.service.dto.FlowRoleDTO;
@@ -34,15 +50,21 @@ import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
 import org.assimbly.gateway.service.dto.KeyedLinkDTO;
 import org.assimbly.gateway.service.dto.KeyedStepDTO;
+import org.assimbly.gateway.service.dto.NewApiDTO;
 import org.assimbly.gateway.service.dto.NewFlowDTO;
 import org.assimbly.gateway.service.dto.StepDTO;
+import org.assimbly.gateway.service.impl.IntegrationServiceImpl;
+import org.assimbly.gateway.service.mapper.FlowMapper;
+import org.assimbly.gateway.service.mapper.IntegrationMapper;
+import org.assimbly.gateway.service.mapper.StepMapper;
+import org.assimbly.integrationrest.IntegrationRuntime;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * The rules of an Integration: its delete guard and the Gateway settings (docs/specs/integrations.md, seam C), and
+ * The rules of an Integration: its delete guard, deleting it with its Flows, and the Gateway settings (docs/specs/integrations.md, seam C), and
  * saving its canvas all or nothing (seam B).
  */
 @SpringBootTest(classes = GatewayApp.class)
@@ -83,6 +105,33 @@ class IntegrationServiceIntTest {
     @Autowired
     private EntityManager entityManager;
 
+    @Autowired
+    private ApiService apiService;
+
+    @Autowired
+    private ApiRepository apiRepository;
+
+    @Autowired
+    private ExternalSystemService externalSystemService;
+
+    @Autowired
+    private IntegrationMapper integrationMapper;
+
+    @Autowired
+    private StepMapper stepMapper;
+
+    @Autowired
+    private FlowMapper flowMapper;
+
+    @Autowired
+    private HandlerFlows handlerFlows;
+
+    @Autowired
+    private DataMappingRepository dataMappingRepository;
+
+    @Autowired
+    private EnvironmentVariablesRepository environmentVariablesRepository;
+
     @Test
     void anIntegrationWithFlowsIsNotDeleted() {
         integration("Invoices");
@@ -106,6 +155,41 @@ class IntegrationServiceIntTest {
     }
 
     @Test
+    void anIntegrationLeavesItsMappersAndVariablesToTheOldestIntegrationThatRemains() {
+        noIntegrations();
+        Integration invoices = integration("Invoices");
+        Integration orders = integration("Orders");
+        DataMapping mapper = mapper(orders);
+        EnvironmentVariables variable = variable(orders);
+
+        integrationService.delete(orders.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
+        assertThat(dataMappingRepository.findById(mapper.getId()).orElseThrow().getIntegration().getId()).isEqualTo(invoices.getId());
+        assertThat(environmentVariablesRepository.findById(variable.getId()).orElseThrow().getIntegration().getId()).isEqualTo(
+            invoices.getId()
+        );
+    }
+
+    @Test
+    void anIntegrationDeletedWithItsFlowsLeavesItsMappersToTheOldestIntegrationThatRemains() {
+        noIntegrations();
+        Integration invoices = integration("Invoices");
+        Integration orders = integration("Orders");
+        flow(orders);
+        DataMapping mapper = mapper(orders);
+
+        integrationService.deleteWithFlows(orders.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
+        assertThat(dataMappingRepository.findById(mapper.getId()).orElseThrow().getIntegration().getId()).isEqualTo(invoices.getId());
+    }
+
+    @Test
     void theOnlyIntegrationIsNotDeleted() {
         noIntegrations();
         Integration integration = integration("Orders");
@@ -125,6 +209,101 @@ class IntegrationServiceIntTest {
         assertThatThrownBy(() -> integrationService.delete(integration.getId()))
             .isInstanceOf(ApiRuleException.class)
             .hasMessage(ONLY_INTEGRATION);
+    }
+
+    @Test
+    void anIntegrationIsDeletedWithItsFlowsItsApisAndTheSystemsOnItsCanvas() {
+        integration("Invoices");
+        Integration orders = integration("Orders");
+        SimpleFlow receive = simpleFlow(orders);
+        // With one Operation and its Handler Flow
+        Long handlerFlowId = integrationService
+            .createApi(orders.getId(), new NewApiDTO("Order intake", "/order-intake", null, null))
+            .orElseThrow()
+            .getId();
+        Long intakeId = apiRepository.findByName("Order intake").orElseThrow().getId();
+        // Made in the API designer, so without Operations and their Handler Flows
+        ApiDTO returns = apiService.createApi(new ApiDTO(null, "Order returns", "/order-returns", "1.0", null, orders.getId(), 0, null));
+        ExternalSystemDTO sap = externalSystemService.create(new ExternalSystemDTO(null, "SAP", null, null));
+        save(
+            orders,
+            new IntegrationCanvasDTO(
+                List.of(),
+                null,
+                List.of(
+                    new ExternalSystemPlacementDTO(
+                        null,
+                        sap.id(),
+                        null,
+                        null,
+                        null,
+                        10.0,
+                        20.0,
+                        List.of(new ExternalSystemLineDTO(null, receive.flow().getId(), LineDirection.TO_FLOW))
+                    )
+                )
+            )
+        );
+
+        integrationService.deleteWithFlows(orders.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
+        assertThat(flowRepository.findAllById(List.of(receive.flow().getId(), handlerFlowId))).isEmpty();
+        assertThat(stepRepository.findByFlowId(receive.flow().getId())).isEmpty();
+        assertThat(apiRepository.findAllById(List.of(intakeId, returns.id()))).isEmpty();
+        assertThat(externalSystemService.countPlacements(orders.getId())).isZero();
+        assertThat(externalSystemService.findOne(sap.id())).as("the System itself stays").isPresent();
+    }
+
+    @Test
+    void anIntegrationWithARunningOrPausedFlowIsNotDeletedWithItsFlows() throws Exception {
+        integration("Invoices");
+        Integration orders = integration("Orders");
+        Flow receive = named(flow(orders), "Receive orders");
+        Flow send = named(flow(orders), "Send orders");
+        named(flow(orders), "Archive orders");
+        IntegrationService service = withRuntime(runtime(Map.of(receive.getId(), "started", send.getId(), "suspended")));
+
+        assertThatThrownBy(() -> service.deleteWithFlows(orders.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessageStartingWith("Stop these Flows first, then delete the Integration with its Flows: ")
+            .hasMessageContaining("\"Receive orders\" (running)")
+            .hasMessageContaining("\"Send orders\" (paused)")
+            .hasMessageNotContaining("Archive orders");
+        assertThat(integrationRepository.findById(orders.getId())).isPresent();
+        assertThat(flowRepository.findAllByIntegrationId(orders.getId())).hasSize(3);
+    }
+
+    @Test
+    void anIntegrationIsNotDeletedWithItsFlowsWhenTheRuntimeCannotSayWhetherTheyRun() throws Exception {
+        integration("Invoices");
+        Integration orders = integration("Orders");
+        flow(orders);
+        org.assimbly.integration.Integration broken = mock(org.assimbly.integration.Integration.class);
+        when(broken.getFlowStatus(anyString())).thenThrow(new IllegalStateException("The runtime is not started"));
+        IntegrationRuntime runtime = mock(IntegrationRuntime.class);
+        when(runtime.getIntegration()).thenReturn(broken);
+
+        assertThatThrownBy(() -> withRuntime(runtime).deleteWithFlows(orders.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(
+                "The runtime could not say whether Flow \"Receive orders\" is running, so nothing was deleted. Try again once the runtime has started."
+            );
+        assertThat(flowRepository.findAllByIntegrationId(orders.getId())).hasSize(1);
+    }
+
+    @Test
+    void theOnlyIntegrationIsNotDeletedWithItsFlows() {
+        noIntegrations();
+        Integration integration = integration("Orders");
+        flow(integration);
+
+        assertThatThrownBy(() -> integrationService.deleteWithFlows(integration.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(ONLY_INTEGRATION);
+        assertThat(flowRepository.findAllByIntegrationId(integration.getId())).hasSize(1);
     }
 
     @Test
@@ -1085,12 +1264,69 @@ class IntegrationServiceIntTest {
         return integrationRepository.save(integration);
     }
 
+    private DataMapping mapper(Integration integration) {
+        DataMapping mapper = new DataMapping();
+        mapper.setName("Order to invoice");
+        mapper.setSourceMimeType("application/json");
+        mapper.setTargetMimeType("application/json");
+        mapper.setMode("visual");
+        mapper.setMappingIr("{}");
+        mapper.setIntegration(integration);
+        return dataMappingRepository.save(mapper);
+    }
+
+    private EnvironmentVariables variable(Integration integration) {
+        EnvironmentVariables variable = new EnvironmentVariables();
+        variable.setKey("orders.dir");
+        variable.setValue("/orders");
+        variable.setIntegration(integration);
+        return environmentVariablesRepository.save(variable);
+    }
+
     private Flow flow(Integration integration) {
         Flow flow = new Flow();
         flow.setName("Receive orders");
         flow.setEditorType("visual");
         flow.setIntegration(integration);
         return flowRepository.save(flow);
+    }
+
+    private Flow named(Flow flow, String name) {
+        flow.setName(name);
+        return flowRepository.saveAndFlush(flow);
+    }
+
+    // The service as the context builds it, but asking this runtime whether its Flows run
+    private IntegrationService withRuntime(IntegrationRuntime runtime) {
+        return new IntegrationServiceImpl(
+            integrationRepository,
+            integrationMapper,
+            flowRepository,
+            stepRepository,
+            stepMapper,
+            linkRepository,
+            externalSystemService,
+            flowMapper,
+            entityManager,
+            apiService,
+            handlerFlows,
+            apiRepository,
+            flowService,
+            runtime,
+            dataMappingRepository,
+            environmentVariablesRepository
+        );
+    }
+
+    // A runtime that reports the status given for a Flow, and any other Flow as stopped
+    private static IntegrationRuntime runtime(Map<Long, String> statuses) throws Exception {
+        org.assimbly.integration.Integration integration = mock(org.assimbly.integration.Integration.class);
+        when(integration.getFlowStatus(anyString())).thenAnswer(call ->
+            statuses.getOrDefault(Long.valueOf(call.<String>getArgument(0)), "stopped")
+        );
+        IntegrationRuntime runtime = mock(IntegrationRuntime.class);
+        when(runtime.getIntegration()).thenReturn(integration);
+        return runtime;
     }
 
     private Flow flowWithRole(Integration integration, String role) {

@@ -1,5 +1,16 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
-import { Params, Router, RouterLink } from '@angular/router';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -12,9 +23,11 @@ import { NO_BROKER, SwitchableKind, TOPIC_NAME_RULE, validTopicName } from './in
 /** What the user chose in the Add a Flow dialog, for a Flow made on the canvas. */
 export interface AddFlowChoice {
   role: FlowRole;
+  /** The Flow's name; for an API, the API's name. */
   name: string;
-  editorType: CanvasEditorType;
-  /** The Channel kind chosen; unset when none was asked or the kind was fixed. */
+  /** `api` adds an API with one Operation, whose Handler Flow stands for it on the canvas. */
+  editorType: FlowTypeOption;
+  /** The Channel kind chosen; unset when none was asked, the kind was fixed or for an API. */
   channel?: ReceivingChannel;
 }
 
@@ -30,6 +43,9 @@ export interface AddFlowSetup {
   topics: string[];
   /** Whether to ask for the Channel kind of the Channel the new Flow is joined by. */
   askKind?: boolean;
+  /** The kinds to offer when asked, with why not every kind; all four by default. */
+  kinds?: SwitchableKind[];
+  kindsReason?: string;
   /** The kind to preselect, with the Broker and Topic of a Queue or Topic. */
   kind?: SwitchableKind;
   connectionId?: number;
@@ -37,6 +53,8 @@ export interface AddFlowSetup {
   /** The kind the Channel has to have, shown read-only with why; the kind is not asked then. */
   fixedKind?: { kind: SwitchableKind; reason: string };
   integrationId?: number;
+  /** The Integration's name, which a suggested Flow name starts with; unset for the default Integration. */
+  integrationName?: string;
   /** Where the editor of a Script or Camel route Flow leads back to. */
   returnTo?: string;
 }
@@ -62,8 +80,8 @@ const ROLE_CHOICES: Record<FlowRole, RoleChoice> = {
   sink: { role: 'sink', title: 'Sink', description: 'Receives from another Flow and delivers the message to its final destination.' },
 };
 
-/** A Flow type the dialog offers: one made on the canvas, or an API, which is designed in its own designer. */
-type FlowTypeOption = CanvasEditorType | 'api';
+/** A Flow type the dialog offers: one made on the canvas, or an API, made on the canvas as its Operation's Handler Flow. */
+export type FlowTypeOption = CanvasEditorType | 'api';
 
 interface TypeChoice {
   type: FlowTypeOption;
@@ -82,7 +100,7 @@ const MAPPER: TypeChoice = {
 const API: TypeChoice = {
   type: 'api',
   title: 'API',
-  description: 'Design an OpenAPI REST API in its own designer; it takes messages in.',
+  description: 'An OpenAPI REST API; it takes messages in through its Operations.',
   icon: 'plug',
 };
 
@@ -93,9 +111,9 @@ const KINDS: SwitchableKind[] = ['Sync', 'Async', 'Queue', 'Topic'];
 
 /**
  * Adds a Flow on an Integration's canvas: its name, role and editor type, and, when it is joined to another Flow, the
- * Channel kind. Visual and Mapper Flows are made on the canvas, so this only closes with the choice; Script and Camel
- * route Flows are built in their own editor, which the links below the types open. An API, offered for a Source, opens
- * the API designer instead, not tied to this Integration.
+ * Channel kind. Visual and Mapper Flows and APIs are made on the canvas, so this only closes with the choice; Script and
+ * Camel route Flows are built in their own editor, which the links below the types open. An API, offered for a Source,
+ * is never joined: its Handler Flow answers each request with its Response, so no Channel kind is asked for it.
  */
 @Component({
   selector: 'jhi-add-flow-dialog',
@@ -110,16 +128,18 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   brokers: IConnection[] = [];
   topics: string[] = [];
   askKind = false;
+  kinds: SwitchableKind[] = KINDS;
+  kindsReason?: string;
   kind?: SwitchableKind;
   connectionId?: number;
   topic?: string;
   fixedKind?: { kind: SwitchableKind; reason: string };
   integrationId?: number;
+  integrationName?: string;
   returnTo?: string;
 
   readonly activeModal = inject(NgbActiveModal);
-  private readonly router = inject(Router);
-  readonly kinds = KINDS;
+  private readonly injector = inject(Injector);
   readonly noBrokerReason = NO_BROKER;
 
   protected roleChoices: RoleChoice[] = [];
@@ -127,9 +147,10 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   protected readonly name = signal('');
   /** The user typed a name, so a change of role no longer proposes one. */
   private typed = false;
+  private readonly nameField = viewChild.required<ElementRef<HTMLInputElement>>('nameField');
   protected readonly flowType = signal<FlowTypeOption>('visual');
   protected readonly typeChoices = computed(() => TYPE_CHOICES[this.role()]);
-  /** An API is designed in its own designer, so the dialog sets up no Channel for it. */
+  /** An API is not joined to another Flow, so the dialog sets up no Channel for it. */
   protected readonly api = computed(() => this.flowType() === 'api');
   protected readonly chosenKind = signal<SwitchableKind>('Sync');
   protected readonly chosenConnection = signal<number | undefined>(undefined);
@@ -160,12 +181,18 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   ngOnInit(): void {
     this.roleChoices = this.roles.map(role => ROLE_CHOICES[role]);
     this.role.set(this.roles[0]);
-    this.name.set(newFlowName(this.roles[0], this.takenNames));
+    this.name.set(newFlowName(this.roles[0], this.takenNames, this.integrationName));
     const onBroker = this.kind === 'Queue' || this.kind === 'Topic';
-    this.chosenKind.set(this.kind && (!onBroker || this.brokers.length) ? this.kind : 'Sync');
+    const preselected = this.kind && (!onBroker || this.brokers.length) ? this.kind : 'Sync';
+    this.chosenKind.set(this.kinds.includes(preselected) ? preselected : this.kinds[0]);
     const known = this.brokers.find(broker => broker.id === this.connectionId);
     this.chosenConnection.set(known?.id ?? (this.brokers.length === 1 ? this.brokers[0].id : undefined));
     this.topicName.set(this.topic ?? '');
+  }
+
+  /** Whether a Queue or Topic is offered, which needs a Connection to a Broker. */
+  protected offersBroker(): boolean {
+    return this.kinds.some(kind => kind === 'Queue' || kind === 'Topic');
   }
 
   /** The kind is chosen here; with a fixed kind it is only shown. */
@@ -179,7 +206,24 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
       this.flowType.set('visual');
     }
     if (!this.typed) {
-      this.name.set(newFlowName(role, this.takenNames));
+      this.name.set(newFlowName(role, this.takenNames, this.integrationName));
+      // Only once the new suggestion is in the field, and not when the user has moved on to another field.
+      afterNextRender(
+        () => {
+          const field = this.nameField().nativeElement;
+          if (field === document.activeElement) {
+            field.select();
+          }
+        },
+        { injector: this.injector },
+      );
+    }
+  }
+
+  /** A suggested name is selected when the field gets focus, also from ngbAutofocus, so typing replaces it. */
+  protected onNameFocus(): void {
+    if (!this.typed) {
+      this.nameField().nativeElement.select();
     }
   }
 
@@ -213,14 +257,8 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
     if (!this.ready()) {
       return;
     }
-    const flowType = this.flowType();
-    if (flowType === 'api') {
-      this.activeModal.dismiss();
-      void this.router.navigate(['/rest-apis/new'], { queryParams: { name: this.name().trim() } });
-      return;
-    }
-    const choice: AddFlowChoice = { role: this.role(), name: this.name().trim(), editorType: flowType };
-    this.activeModal.close(this.kindAsked() ? { ...choice, channel: this.channel() } : choice);
+    const choice: AddFlowChoice = { role: this.role(), name: this.name().trim(), editorType: this.flowType() };
+    this.activeModal.close(this.kindAsked() && !this.api() ? { ...choice, channel: this.channel() } : choice);
   }
 
   private channel(): ReceivingChannel {
@@ -233,10 +271,7 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   }
 }
 
-/**
- * Opens the dialog and resolves with what the user chose, or undefined when it is closed, an editor link was followed or
- * the API designer was opened.
- */
+/** Opens the dialog and resolves with what the user chose, or undefined when it is closed or an editor link was followed. */
 export function addAFlow(modal: NgbModal, setup: AddFlowSetup): Promise<AddFlowChoice | undefined> {
   const ref = modal.open(AddFlowDialogComponent, { size: 'lg', backdrop: 'static', ariaLabelledBy: 'add-flow-title' });
   Object.assign(ref.componentInstance as AddFlowDialogComponent, setup);

@@ -13,4 +13,7 @@ import org.springframework.stereotype.Repository;
 public interface IntegrationRepository extends JpaRepository<Integration, Long> {
     /** The oldest Integration, whose Gateway settings hold for all of them. */
     Optional<Integration> findFirstByOrderByIdAsc();
+
+    /** The oldest Integration other than this one. */
+    Optional<Integration> findFirstByIdNotOrderByIdAsc(Long id);
 }

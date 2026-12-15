@@ -17,6 +17,7 @@ import org.assimbly.gateway.domain.enumeration.LineDirection;
 import org.assimbly.gateway.repository.ExternalSystemRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.service.ExternalSystemService;
+import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.ExternalSystemDTO;
 import org.assimbly.gateway.service.dto.ExternalSystemLineDTO;
 import org.assimbly.gateway.service.dto.ExternalSystemPlacementDTO;
@@ -50,7 +51,7 @@ public class ImportXMLSystems {
 
     /**
      * Makes the Systems on the canvas match the file. A System is global, so one with the same name in any case is
-     * placed and keeps its description; any other is created. What the file gets wrong is skipped with a warning.
+     * placed and keeps its description and url; any other is created. What the file gets wrong is skipped with a warning.
      *
      * @param flows the Flows imported from this file by their id in the file, which is what a line names
      */
@@ -90,10 +91,11 @@ public class ImportXMLSystems {
         Map<String, Flow> flows
     ) throws XPathExpressionException {
         String description = xPath.evaluate("description", system);
+        String url = xPath.evaluate("url", system);
         Long systemId = externalSystemRepository
             .findFirstByNameIgnoreCase(name)
             .map(ExternalSystem::getId)
-            .orElseGet(() -> externalSystemService.create(new ExternalSystemDTO(null, name, description)).id());
+            .orElseGet(() -> externalSystemService.create(new ExternalSystemDTO(null, name, description, checkedUrl(url, name))).id());
         Double x = parseCoordinate(xPath.evaluate("coordinates/x", system));
         Double y = parseCoordinate(xPath.evaluate("coordinates/y", system));
         // The export writes both coordinates or neither
@@ -101,7 +103,17 @@ public class ImportXMLSystems {
             x = null;
             y = null;
         }
-        return new ExternalSystemPlacementDTO(null, systemId, name, null, x, y, lines(xPath, system, name, flows));
+        return new ExternalSystemPlacementDTO(null, systemId, name, null, null, x, y, lines(xPath, system, name, flows));
+    }
+
+    // The url itself is not logged: it may hold a user name and password
+    private String checkedUrl(String url, String name) {
+        try {
+            return ExternalSystemService.checkUrl(url);
+        } catch (ApiRuleException e) {
+            log.warn("Skipped the url of System {}: {}", name, e.getMessage());
+            return null;
+        }
     }
 
     private List<ExternalSystemLineDTO> lines(

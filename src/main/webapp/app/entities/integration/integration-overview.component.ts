@@ -139,7 +139,7 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   delete(integration: IIntegration): void {
     const dialog = this.modalService.open(IntegrationDeleteDialogComponent, { size: 'lg', backdrop: 'static' });
     dialog.componentInstance.integration = integration;
-    dialog.componentInstance.flowCount = this.flows().get(integration.id!)?.length;
+    dialog.componentInstance.flows = this.flows().get(integration.id!);
     dialog.componentInstance.only = this.integrations().length === 1;
   }
 

@@ -77,6 +77,14 @@ export class IntegrationService {
     return this.http.post<IFlow>(`${this.resourceUrl}/${integrationId}/flows`, newFlow, { context: OWN_ERRORS });
   }
 
+  /**
+   * Creates an API in an Integration with one Operation, POST /, and returns that Operation's Handler Flow, which stands
+   * for the API on the canvas. Refused, creating nothing, when the name or base path is taken or breaks a rule.
+   */
+  createApi(integrationId: number, newApi: { name: string; basePath: string; x?: number; y?: number }): Observable<IFlow> {
+    return this.http.post<IFlow>(`${this.resourceUrl}/${integrationId}/apis`, newApi, { context: OWN_ERRORS });
+  }
+
   /** The Systems on an Integration's canvas, each with where it stands and its lines to Flows. */
   findSystems(id: number): Observable<ISystemPlacement[]> {
     return this.http.get<ISystemPlacement[]>(`${this.resourceUrl}/${id}/systems`);
@@ -100,8 +108,10 @@ export class IntegrationService {
     return this.http.delete<void>(`${this.systemsUrl}/${id}`, { context: OWN_ERRORS });
   }
 
-  delete(id: number): Observable<HttpResponse<any>> {
-    return this.http.delete<any>(`${this.resourceUrl}/${id}`, { observe: 'response' });
+  /** With withFlows, its Flows and APIs go with it; refused while one of them is running or paused. */
+  delete(id: number, withFlows = false): Observable<HttpResponse<any>> {
+    const params: Record<string, boolean> = withFlows ? { withFlows } : {};
+    return this.http.delete<any>(`${this.resourceUrl}/${id}`, { params, observe: 'response' });
   }
 
   start(id: number): Observable<HttpResponse<string>> {

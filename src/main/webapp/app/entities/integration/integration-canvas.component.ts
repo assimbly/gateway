@@ -47,11 +47,15 @@ import {
   tap,
 } from 'rxjs';
 
+import { createEmptyMapping, generateDataSonnet } from '@assimbly/mapper-core';
+
 import { ApiService } from 'app/entities/api/api.service';
-import { IApiHandler } from 'app/entities/api/api.model';
+import { IApiHandler, basePathOf } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { FlowService } from 'app/entities/flow/flow.service';
+import { IDataMapping } from 'app/entities/mapper/mapper.model';
+import { MapperService } from 'app/entities/mapper/mapper.service';
 import {
   FlowFailure,
   FlowStatusView,
@@ -67,6 +71,7 @@ import {
 import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
 import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
+import { StepService } from 'app/entities/step/step.service';
 import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
@@ -78,7 +83,7 @@ import { AddFlowChoice, AddFlowSetup, addAFlow } from './add-flow-dialog.compone
 import { IntegrationFlowsService } from './integration-flows.service';
 import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
 import { placeASystem } from './place-system-dialog.component';
-import { openSystemDialog } from './system-dialog.component';
+import { isWebsite, openSystemDialog } from './system-dialog.component';
 import {
   FLOW_CARD_SIZE,
   NodePosition,
@@ -126,6 +131,7 @@ import {
   channelView,
   droppedSystemLine,
   flowLinesConnectorId,
+  mapperStepWithoutMapper,
   nodeViews,
   systemLineViews,
   systemViews,
@@ -147,6 +153,9 @@ const CLICK_SLACK = 4;
 
 /** How long in milliseconds a Copy button says Copied. */
 const COPIED_FOR = 2000;
+
+/** The Integration a new Gateway starts with, named after the Gateway (`application.gateway.name`, `default` by default). */
+const DEFAULT_INTEGRATION = 'default';
 
 type PanelAction = 'start' | 'resume' | 'stop';
 
@@ -186,6 +195,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly apiService = inject(ApiService);
   private readonly connectionService = inject(ConnectionService);
   private readonly routeService = inject(RouteService);
+  private readonly mapperService = inject(MapperService);
+  private readonly stepService = inject(StepService);
   private readonly router = inject(Router);
   private readonly modalService = inject(NgbModal);
   private readonly zone = inject(NgZone);
@@ -259,6 +270,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly renaming = signal<{ id: number; name: string } | undefined>(undefined);
   /** While a Flow's new name is being stored. */
   readonly storingName = signal(false);
+  /** While a new Mapper is being created and attached to a Mapper Flow's Mapper Step. */
+  readonly storingMapper = signal(false);
   /** Why the typed name can't be the Flow's, as the Add a Flow dialog says it: no Flow of the Gateway has it in any case. */
   readonly renameProblem = computed(() => {
     const renaming = this.renaming();
@@ -385,6 +398,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * pointer, so the second click may land on the panel or the background, which then gets the double click.
    */
   private firstClicked?: number;
+  /** The same for a System, whose double click opens its website. */
+  private firstClickedSystem?: number;
   private loads?: Subscription;
   private statusReads?: Subscription;
   private polls?: Subscription;
@@ -599,8 +614,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** As on a Flow, a pan that started and ended on a System selects nothing. */
   onSystemClick(event: MouseEvent, id: number, card: HTMLElement): void {
-    if (this.isClick(event)) {
+    const clicked = this.isClick(event);
+    if (clicked) {
       this.selectSystem(id, card);
+    }
+    if (event.detail <= 1) {
+      this.firstClickedSystem = clicked ? id : undefined;
     }
   }
 
@@ -610,18 +629,39 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     return !pressed || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_SLACK;
   }
 
-  /** Runs after a Flow's own click: a first click beside every Flow forgets the Flow, so a double click there opens nothing. */
+  /**
+   * Runs after a Flow's or System's own click: a first click beside every Flow forgets the Flow, and beside every System
+   * the System, so a double click there opens nothing.
+   */
   onBodyClick(event: MouseEvent): void {
-    if (event.detail <= 1 && !(event.target as Element).closest('.integration-node')) {
+    if (event.detail > 1) {
+      return;
+    }
+    const target = event.target as Element;
+    if (!target.closest('.integration-node')) {
       this.firstClicked = undefined;
+    }
+    if (!target.closest('.integration-system')) {
+      this.firstClickedSystem = undefined;
     }
   }
 
-  /** Not while saving: opening the editor saves first, as the panel's Open editor does, which is disabled meanwhile. */
+  /**
+   * A Flow opens in its editor, but not while saving: opening the editor saves first, as the panel's Open editor does,
+   * which is disabled meanwhile. A System opens its website in a new tab, when it has one.
+   */
   onDoubleClick(): void {
     const node = this.nodes().find(shown => shown.id === this.firstClicked);
-    if (node && !this.saving()) {
-      this.openEditor(node);
+    if (node) {
+      if (!this.saving()) {
+        this.openEditor(node);
+      }
+      return;
+    }
+    const url = this.systems().find(shown => shown.id === this.firstClickedSystem)?.url;
+    // SystemView only carries an http or https url; checked again here, as this opens a new tab
+    if (url && isWebsite(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer');
     }
   }
 
@@ -878,7 +918,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    */
   renameFlow(): void {
     const renaming = this.renaming();
-    if (!renaming || this.renameProblem() || this.saving() || this.storingName()) {
+    if (!renaming || this.renameProblem() || this.saving() || this.storingName() || this.storingMapper()) {
       return;
     }
     const { id } = renaming;
@@ -922,6 +962,101 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
+  /**
+   * Creates a Mapper for a Mapper Flow whose Mapper Step has none, attaches it as the Step's editor does and opens it.
+   * The Step is read fresh and stored at once, as a rename is. The canvas is saved first, as before opening any
+   * editor, and not after: its Save sends its own copy of a changed Flow's Steps, which lacks the Mapper.
+   */
+  async createMapper(node: NodeView): Promise<void> {
+    if (node.foreign || this.saving() || this.storingName() || this.storingMapper()) {
+      return;
+    }
+    // A failed save says why itself, as the Save button's does.
+    if (this.unsaved() && !(await this.saveToLeave())) {
+      return;
+    }
+    this.storingMapper.set(true);
+    this.refusal.set(undefined);
+    try {
+      const created = await this.newMapper(`${node.name} Mapper`);
+      if (created && (await this.attachMapper(node, created))) {
+        void this.router.navigate(['/mappers', created.id]);
+      }
+    } finally {
+      this.storingMapper.set(false);
+    }
+  }
+
+  /**
+   * Starts empty, without the Mapper editor's example, under the first name no Mapper has yet in any case, as the server
+   * requires. Its script is compiled as the editor's save compiles it: a Flow's export takes the Mapper's script.
+   */
+  private async newMapper(base: string): Promise<IDataMapping | undefined> {
+    const mappers = await firstValueFrom(this.mapperService.query().pipe(catchError(() => of<IDataMapping[]>([]))));
+    const taken = new Set(mappers.map(mapper => mapper.name.trim().toLowerCase()));
+    let name = base;
+    for (let n = 2; taken.has(name.toLowerCase()); n++) {
+      name = `${base} ${n}`;
+    }
+    const mapping = createEmptyMapping();
+    try {
+      return await firstValueFrom(
+        this.mapperService.create({
+          name,
+          description: null,
+          sourceMimeType: mapping.source.mimeType,
+          targetMimeType: mapping.target.mimeType,
+          mode: mapping.mode,
+          mappingIr: JSON.stringify(mapping),
+          compiledScript: generateDataSonnet(mapping),
+          integrationId: this.shownId() ?? null,
+        }),
+      );
+    } catch (error) {
+      this.refusal.set({ reason: reasonOf(error, `The Mapper ${name} could not be created.`) });
+      return undefined;
+    }
+  }
+
+  /** Attaches the Mapper to the Flow's first Mapper Step without one; when that fails, the new Mapper is deleted again. */
+  private async attachMapper(node: NodeView, mapper: IDataMapping): Promise<boolean> {
+    const uri = mapper.name;
+    const options = `mapperId=${mapper.id}`;
+    try {
+      const fresh = (await firstValueFrom(this.flowService.find(node.id))).body ?? {};
+      const target = mapperStepWithoutMapper(fresh.steps);
+      if (!target) {
+        throw new Error(`${node.name} has no Mapper Step without a Mapper.`);
+      }
+      // Through the Steps, not the Flow: a saved Flow keeps its stored Steps and ignores the ones it is sent
+      await firstValueFrom(this.stepService.updateMultiple([{ ...target, uri, options }]));
+      this.mapperAttached(node.id, target.id, uri, options);
+      return true;
+    } catch (error) {
+      const reason = reasonOf(error, `The Mapper ${mapper.name} could not be attached to ${node.name}.`);
+      const deleted = await firstValueFrom(this.mapperService.delete(mapper.id!)).then(
+        () => true,
+        () => false,
+      );
+      this.refusal.set({ reason: deleted ? reason : `The Mapper ${mapper.name} was created but not attached to ${node.name}. ${reason}` });
+      return false;
+    }
+  }
+
+  /** As a rename: the attached Mapper goes into the saved Flows as well as the shown ones, so nothing looks unsaved. */
+  private mapperAttached(id: number, stepId: number | undefined, uri: string, options: string): void {
+    const unchanged = this.flows() === this.savedFlows();
+    const before = this.savedFlows().find(flow => flow.id === id);
+    const attach = (flow: IFlow): IFlow => ({
+      ...flow,
+      steps: flow.steps?.map(step => (step.id === stepId ? { ...step, uri, options } : step)),
+    });
+    const after = before && attach(before);
+    const withMapper = (flow: IFlow): IFlow => (flow === before ? after! : flow.id === id ? attach(flow) : flow);
+    this.savedFlows.update(all => all.map(withMapper));
+    this.flows.set(unchanged ? this.savedFlows() : this.flows().map(withMapper));
+  }
+
   openEditor(node: NodeView): void {
     this.router.navigate(['/flow/editor', node.id], { queryParams: node.editorQuery });
   }
@@ -939,9 +1074,14 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     void this.addFlow({ side: 'before', node });
   }
 
-  /** A Source or Action Flow sends on, so it gets a + after each way out; a Camel route sends where its route says. */
-  addsAfter(node: NodeView): boolean {
-    return !node.foreign && !node.route && node.role !== 'sink';
+  /**
+   * A Source or Action Flow sends on, so it gets a + after each way out; a Camel route sends where its route says. A
+   * Handler Flow gets one at its Response, before which it calls the new Flow, but none elsewhere where it answers the
+   * request: drawing from there is refused, so the new Flow would stay unjoined. That way out still takes a dragged
+   * Channel, which explains the refusal.
+   */
+  addsAfter(node: NodeView, connector: ConnectorView): boolean {
+    return !node.foreign && !node.route && node.role !== 'sink' && connector.answersRequest !== 'refused';
   }
 
   /** An Action or Sink Flow receives, so it gets a + before it; a Handler Flow receives from its Operation instead. */
@@ -950,9 +1090,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   /**
-   * Asks for a new Flow and creates it at once: Visual and Mapper Flows are made here, the other editor types open their
-   * editor from the dialog. A Flow added from a + is joined to that Flow by a Channel drawn as a dragged one is, until
-   * Save; its card is selected.
+   * Asks for a new Flow and creates it at once: Visual and Mapper Flows and APIs are made here, the other editor types
+   * open their editor from the dialog. A Flow added from a + is joined to that Flow by a Channel drawn as a dragged one
+   * is, until Save; an API is not, as its Handler Flow answers each request with its Response. Its card is selected.
    */
   private async addFlow(from?: AddedFrom): Promise<void> {
     const id = this.shownId();
@@ -975,25 +1115,31 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     this.addCreated(created);
-    if (from) {
+    if (from && choice.editorType !== 'api') {
       await this.joinAdded(created, from, change);
     }
     this.select(created.id!);
   }
 
   private addFlowSetup(id: number, from?: AddedFrom): AddFlowSetup {
+    // A new Flow's name starts with the Integration's, except in the default Integration.
+    const integrationName = this.integration()?.name?.trim();
     const base = {
       takenNames: this.flows().map(flow => flow.name ?? ''),
       brokers: this.brokers(),
       topics: topicsInUse(this.flows()),
       integrationId: id,
+      integrationName: integrationName && integrationName.toLowerCase() !== DEFAULT_INTEGRATION ? integrationName : undefined,
       returnTo: `/integrations/${id}`,
     };
     if (!from) {
       return { ...base, roles: [...FLOW_ROLES] };
     }
     if (from.side === 'after') {
-      return { ...base, roles: ['action', 'sink'], askKind: true };
+      const after: AddFlowSetup = { ...base, roles: ['action', 'sink'], askKind: true };
+      const waits = from.node.connectors.some(connector => connector.wayOutId === from.wayOutId && connector.answersRequest === 'waits');
+      const reason = `${from.node.name} waits for the answer of the new Flow before its Response, which a Channel gives over Sync or Async only.`;
+      return waits ? { ...after, kinds: ['Sync', 'Async'], kindsReason: reason } : after;
     }
     const { node } = from;
     const receives = node.receives;
@@ -1027,7 +1173,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     return { change: { flow: node.id, kind: channel.kind, ...broker, ...topic }, first: !!current };
   }
 
-  /** Creates the Flow with the Steps of its role where it goes; a refusal is shown as a Channel's is. */
+  /**
+   * Creates the Flow with the Steps of its role where it goes, or an API as the Handler Flow of its POST / Operation; a
+   * refusal is shown as a Channel's is.
+   */
   private async createFlow(id: number, { name, role, editorType, channel }: AddFlowChoice, from?: AddedFrom): Promise<IFlow | undefined> {
     const shown = this.positions();
     const beside = from && { of: shown.get(from.node.id)!, side: from.side };
@@ -1036,12 +1185,23 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const receiving = from?.side === 'after' ? channel : undefined;
     this.refusal.set(undefined);
     try {
+      if (editorType === 'api') {
+        return await this.createApi(id, name, position);
+      }
       return await firstValueFrom(this.integrationService.createFlow(id, roleFlow({ name, role, editorType, receiving, position })));
     } catch (error) {
       const detail: unknown = error instanceof HttpErrorResponse ? error.error?.detail : undefined;
-      this.refusal.set({ reason: typeof detail === 'string' && detail ? detail : `The Flow ${name} could not be created.` });
+      const fallback = `The ${editorType === 'api' ? 'API' : 'Flow'} ${name} could not be created.`;
+      this.refusal.set({ reason: typeof detail === 'string' && detail ? detail : fallback });
       return undefined;
     }
+  }
+
+  /** The Handlers are read again, so the new card shows its Operation and opens the API Designer, as after a load. */
+  private async createApi(id: number, name: string, position: NodePosition): Promise<IFlow> {
+    const created = await firstValueFrom(this.integrationService.createApi(id, { name, basePath: basePathOf(name), ...position }));
+    this.handlers.set(await firstValueFrom(this.apiService.handlers().pipe(catchError(() => of(this.handlers())))));
+    return created;
   }
 
   /**
@@ -1171,15 +1331,18 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.refusal.set(undefined);
   }
 
-  /** A System's name and description are the same on every canvas, so Edit stores them at once, not with Save. */
+  /** A System's name, description and website are the same on every canvas, so Edit stores them at once, not with Save. */
   async editSystem(shown: SystemView): Promise<void> {
-    const system = await openSystemDialog(this.modalService, { id: shown.id, name: shown.name, description: shown.description });
+    const { id, name, description, url } = shown;
+    const system = await openSystemDialog(this.modalService, { id, name, description, url });
     if (!system) {
       return;
     }
     const renamed = (all: ISystemPlacement[]): ISystemPlacement[] =>
       all.map(placement =>
-        placement.systemId === system.id ? { ...placement, name: system.name, description: system.description } : placement,
+        placement.systemId === system.id
+          ? { ...placement, name: system.name, description: system.description, url: system.url }
+          : placement,
       );
     this.savedPlacements.update(renamed);
     this.placements.update(renamed);
@@ -1327,8 +1490,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * Steps and placements get their real ids before the next edit.
    */
   private saveRequest(): Observable<void> {
-    // A rename stores the whole Flow as it read it, Steps included, so a save meanwhile could lose its Step changes.
-    if (this.saving() || this.storingName()) {
+    // A rename or an attached Mapper stores the whole Flow as it read it, Steps included, so a save meanwhile could lose its Step changes.
+    if (this.saving() || this.storingName() || this.storingMapper()) {
       return EMPTY;
     }
     const graph = this.graph()!;
@@ -1408,7 +1571,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Leaves only once everything is saved; a failed save keeps the user here, with the reason on the canvas. */
   private saveToLeave(): Promise<boolean> {
-    if (this.saving() || this.storingName()) {
+    if (this.saving() || this.storingName() || this.storingMapper()) {
       this.refusal.set({ reason: 'The changes are still being saved. Try again once they are.' });
       return Promise.resolve(false);
     }
@@ -1438,6 +1601,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   zoomOut(): void {
     this.zoom?.zoomOut();
   }
+}
+
+/** The server's reason for a refusal, or the reason a step before the request gave, else the fallback. */
+function reasonOf(error: unknown, fallback: string): string {
+  const detail: unknown = error instanceof HttpErrorResponse ? error.error?.detail : error instanceof Error ? error.message : undefined;
+  return typeof detail === 'string' && detail ? detail : fallback;
 }
 
 function without<T>(all: Map<number, T>, id: number): Map<number, T> {

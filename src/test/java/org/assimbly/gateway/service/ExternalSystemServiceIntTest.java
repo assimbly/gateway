@@ -66,14 +66,16 @@ class ExternalSystemServiceIntTest {
 
     @Test
     void aSystemIsCreatedAndRenamedWithATrimmedName() {
-        ExternalSystemDTO created = externalSystemService.create(new ExternalSystemDTO(null, "  SAP ", "Orders and invoices"));
+        ExternalSystemDTO created = externalSystemService.create(new ExternalSystemDTO(null, "  SAP ", "Orders and invoices", null));
 
         assertThat(created.name()).isEqualTo("SAP");
         assertThat(created.description()).isEqualTo("Orders and invoices");
 
-        ExternalSystemDTO renamed = externalSystemService.update(created.id(), new ExternalSystemDTO(null, "SAP S/4", null)).orElseThrow();
+        ExternalSystemDTO renamed = externalSystemService
+            .update(created.id(), new ExternalSystemDTO(null, "SAP S/4", null, null))
+            .orElseThrow();
 
-        assertThat(renamed).isEqualTo(new ExternalSystemDTO(created.id(), "SAP S/4", null));
+        assertThat(renamed).isEqualTo(new ExternalSystemDTO(created.id(), "SAP S/4", null, null));
         assertThat(externalSystemService.findOne(created.id())).contains(renamed);
         assertThat(externalSystemService.update(-1L, renamed)).as("an unknown System").isEmpty();
     }
@@ -83,23 +85,84 @@ class ExternalSystemServiceIntTest {
         ExternalSystemDTO sap = system("SAP");
         ExternalSystemDTO shop = system("Shop");
 
-        assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, " ", null)))
+        assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, " ", null, null)))
             .isInstanceOf(ApiRuleException.class)
             .hasMessage("A System needs a name.");
-        assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, "sap ", null)))
+        assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, "sap ", null, null)))
             .isInstanceOf(ApiRuleException.class)
             .hasMessage("There is already a System named \"SAP\".");
-        assertThatThrownBy(() -> externalSystemService.update(shop.id(), new ExternalSystemDTO(null, "Sap", null)))
+        assertThatThrownBy(() -> externalSystemService.update(shop.id(), new ExternalSystemDTO(null, "Sap", null, null)))
             .isInstanceOf(ApiRuleException.class)
             .hasMessage("There is already a System named \"SAP\".");
-        assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, "Exact", "x".repeat(2001))))
+        assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, "Exact", "x".repeat(2001), null)))
             .isInstanceOf(ApiRuleException.class)
             .hasMessage("A System's description has at most 2000 characters.");
 
-        assertThat(externalSystemService.update(sap.id(), new ExternalSystemDTO(null, "sap", null)))
+        assertThat(externalSystemService.update(sap.id(), new ExternalSystemDTO(null, "sap", null, null)))
             .as("a System may change the case of its own name")
             .map(ExternalSystemDTO::name)
             .contains("sap");
+    }
+
+    @Test
+    void aSystemKeepsItsWebsiteTrimmedAndOnItsPlacements() {
+        ExternalSystemDTO created = externalSystemService.create(
+            new ExternalSystemDTO(null, "SAP", null, "  https://sap.example.com/orders?view=all ")
+        );
+
+        assertThat(created.url()).isEqualTo("https://sap.example.com/orders?view=all");
+        assertThat(externalSystemService.findOne(created.id()).orElseThrow().url()).isEqualTo("https://sap.example.com/orders?view=all");
+
+        Integration orders = integration("Order");
+        save(orders, placements(placement(null, created, 10.0, 20.0)));
+        assertThat(placementsOf(orders))
+            .extracting(ExternalSystemPlacementDTO::url)
+            .containsExactly("https://sap.example.com/orders?view=all");
+
+        ExternalSystemDTO updated = externalSystemService
+            .update(created.id(), new ExternalSystemDTO(null, "SAP", null, "HTTP://sap.example.com:8080"))
+            .orElseThrow();
+        assertThat(updated.url()).isEqualTo("HTTP://sap.example.com:8080");
+
+        assertThat(externalSystemService.update(created.id(), new ExternalSystemDTO(null, "SAP", null, "  ")))
+            .as("a blank url is none")
+            .map(ExternalSystemDTO::url)
+            .isEmpty();
+        assertThat(externalSystemService.findOne(created.id()).orElseThrow().url()).isNull();
+    }
+
+    @Test
+    void aWebsiteIsAnAbsoluteHttpOrHttpsUrlOfAtMost2048Characters() {
+        String notAWebsite = "A System's website is an http or https url, such as https://www.example.com.";
+        for (String url : List.of(
+            "ftp://files.example.com",
+            "javascript:alert(1)",
+            "/orders",
+            "www.example.com",
+            "https://",
+            "https:///orders",
+            "mailto:sales@example.com",
+            "https://exa mple.com"
+        )) {
+            assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, "Shop", null, url)))
+                .as(url)
+                .isInstanceOf(ApiRuleException.class)
+                .hasMessage(notAWebsite);
+        }
+        String tooLong = "https://example.com/" + "x".repeat(2049 - "https://example.com/".length());
+        assertThatThrownBy(() -> externalSystemService.create(new ExternalSystemDTO(null, "Shop", null, tooLong)))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage("A System's website has at most 2048 characters.");
+
+        ExternalSystemDTO shop = system("Shop");
+        assertThatThrownBy(() -> externalSystemService.update(shop.id(), new ExternalSystemDTO(null, "Shop", null, "javascript:alert(1)")))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(notAWebsite);
+        assertThat(externalSystemService.create(new ExternalSystemDTO(null, "Exact", null, tooLong.substring(0, 2048))))
+            .as("2048 characters")
+            .extracting(ExternalSystemDTO::url)
+            .asString()
+            .hasSize(2048);
     }
 
     @Test
@@ -133,7 +196,9 @@ class ExternalSystemServiceIntTest {
             .extracting(ExternalSystemDTO::integrations)
             .isEqualTo(placedOn);
         assertThat(externalSystemService.findOne(shop.id()).orElseThrow().integrations()).isEmpty();
-        assertThat(externalSystemService.update(sap.id(), new ExternalSystemDTO(null, "SAP", null, List.of(new PlacedOn(-1L, "Other")))))
+        assertThat(
+            externalSystemService.update(sap.id(), new ExternalSystemDTO(null, "SAP", null, null, List.of(new PlacedOn(-1L, "Other"))))
+        )
             .as("ignored on update")
             .map(ExternalSystemDTO::integrations)
             .contains(placedOn);
@@ -297,8 +362,8 @@ class ExternalSystemServiceIntTest {
         save(invoices, placements(placement(null, sap, 10.0, 20.0)));
         Long invoicesPlacement = placementsOf(invoices).get(0).id();
 
-        assertRefused(orders, "System -1 does not exist.", new ExternalSystemPlacementDTO(null, -1L, null, null, 1.0, 1.0, null));
-        assertRefused(orders, "System null does not exist.", new ExternalSystemPlacementDTO(null, null, null, null, 1.0, 1.0, null));
+        assertRefused(orders, "System -1 does not exist.", new ExternalSystemPlacementDTO(null, -1L, null, null, null, 1.0, 1.0, null));
+        assertRefused(orders, "System null does not exist.", new ExternalSystemPlacementDTO(null, null, null, null, null, 1.0, 1.0, null));
         assertRefused(orders, "SAP is on this canvas twice.", placement(null, sap, 1.0, 1.0), placement(null, sap, 2.0, 2.0));
         assertRefused(
             orders,
@@ -452,7 +517,7 @@ class ExternalSystemServiceIntTest {
         Double y,
         ExternalSystemLineDTO... lines
     ) {
-        return new ExternalSystemPlacementDTO(id, system.id(), null, null, x, y, List.of(lines));
+        return new ExternalSystemPlacementDTO(id, system.id(), null, null, null, x, y, List.of(lines));
     }
 
     private static ExternalSystemLineDTO line(Flow flow, LineDirection direction) {
@@ -460,7 +525,7 @@ class ExternalSystemServiceIntTest {
     }
 
     private ExternalSystemDTO system(String name) {
-        return externalSystemService.create(new ExternalSystemDTO(null, name, null));
+        return externalSystemService.create(new ExternalSystemDTO(null, name, null, null));
     }
 
     private Integration integration(String name) {

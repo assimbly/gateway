@@ -63,6 +63,15 @@ export interface IApi {
   operations?: IApiOperation[];
 }
 
+/** The base path a new API starts with, from its name: `/customer-orders` for "Customer orders". */
+export function basePathOf(name: string): string {
+  const words = name
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(word => word);
+  return '/' + words.join('-');
+}
+
 /** What a Handler Flow knows of its API and Operation. */
 export interface IApiHandler {
   apiId: number;

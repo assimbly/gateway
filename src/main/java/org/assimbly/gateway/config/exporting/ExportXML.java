@@ -350,6 +350,7 @@ public class ExportXML {
         Element system = setElement("system", null, systems);
         setElement("name", placement.getSystem().getName(), system);
         setOptionalElement("description", placement.getSystem().getDescription(), system);
+        setOptionalElement("url", placement.getSystem().getUrl(), system);
         setCoordinates(placement.getCoordinateX(), placement.getCoordinateY(), system);
 
         List<ExternalSystemLine> linesDB = new ArrayList<>(

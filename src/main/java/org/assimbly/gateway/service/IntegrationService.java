@@ -6,6 +6,7 @@ import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
+import org.assimbly.gateway.service.dto.NewApiDTO;
 import org.assimbly.gateway.service.dto.NewFlowDTO;
 
 /**
@@ -44,6 +45,16 @@ public interface IntegrationService {
      */
     void delete(Long id);
 
+    /**
+     * Delete the "id" integration with all its Flows, all or nothing: its APIs with the Handler Flows of their
+     * Operations, its other Flows as a Flow is deleted on its own, and the Systems placed on its canvas. Refused,
+     * deleting nothing, when it is the only one, when one of its Flows is running or paused in the runtime, or when the
+     * runtime can't say.
+     *
+     * @param id the id of the entity
+     */
+    void deleteWithFlows(Long id);
+
     /** The Gateway settings, as the oldest Integration holds them; empty while there is no Integration. */
     Optional<GatewaySettingsDTO> findGatewaySettings();
 
@@ -79,4 +90,16 @@ public interface IntegrationService {
      * @return the new Flow with its Steps, or empty when there is no such integration
      */
     Optional<FlowDTO> createFlow(Long integrationId, NewFlowDTO newFlow);
+
+    /**
+     * Creates an API in the "id" integration with one Operation, POST /, as the API designer creates them, all or
+     * nothing. Its Handler Flow is the API on the canvas: it gets the API's name, the role source and the position given.
+     * Refused, creating nothing, when the API or the Operation breaks a rule of the API designer, such as a name or base
+     * path another API has, when another Flow has the name, or with only one of x and y.
+     *
+     * @param integrationId the id of the integration
+     * @param newApi the API's name, base path and position
+     * @return the Operation's Handler Flow with its Steps, or empty when there is no such integration
+     */
+    Optional<FlowDTO> createApi(Long integrationId, NewApiDTO newApi);
 }

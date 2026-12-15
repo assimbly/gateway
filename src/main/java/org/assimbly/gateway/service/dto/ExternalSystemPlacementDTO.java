@@ -9,6 +9,7 @@ import java.util.List;
  * @param systemId    the System placed
  * @param name        the System's name; read-only
  * @param description the System's description; read-only
+ * @param url         the System's website; read-only
  * @param x           the horizontal position
  * @param y           the vertical position
  * @param lines       its lines to Flows
@@ -18,6 +19,7 @@ public record ExternalSystemPlacementDTO(
     Long systemId,
     String name,
     String description,
+    String url,
     Double x,
     Double y,
     List<ExternalSystemLineDTO> lines

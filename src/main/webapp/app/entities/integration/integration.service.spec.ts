@@ -72,6 +72,31 @@ describe('Integration service', () => {
     expect(created).toEqual({ id: 21, name: 'Deliver orders', type: 'sink' });
   });
 
+  it('creates an API on a canvas, returns its Handler Flow and says itself why that failed', () => {
+    const newApi = { name: 'Order intake', basePath: '/order-intake', x: 400, y: 160 };
+    let created: unknown;
+    service.createApi(3, newApi).subscribe(flow => (created = flow));
+
+    const request = http.expectOne('api/integrations/3/apis');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toBe(newApi);
+    expect(request.request.context.get(HANDLES_OWN_ERRORS)).toBe(true);
+    request.flush({ id: 22, name: 'post-order-intake', type: 'source' }, { status: 201, statusText: 'Created' });
+    expect(created).toEqual({ id: 22, name: 'post-order-intake', type: 'source' });
+  });
+
+  it('deletes an Integration, with its Flows only when asked', () => {
+    service.delete(3).subscribe();
+    service.delete(4, true).subscribe();
+
+    const requests = http.match(() => true);
+    expect(requests.map(({ request }) => [request.method, request.urlWithParams])).toEqual([
+      ['DELETE', 'api/integrations/3'],
+      ['DELETE', 'api/integrations/4?withFlows=true'],
+    ]);
+    requests.forEach(request => request.flush(null));
+  });
+
   it('lists, creates, updates and deletes Systems, and says itself why that failed', () => {
     service.querySystems().subscribe();
     service.createSystem({ name: 'SAP' }).subscribe();

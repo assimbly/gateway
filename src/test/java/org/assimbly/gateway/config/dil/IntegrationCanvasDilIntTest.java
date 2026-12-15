@@ -94,8 +94,8 @@ class IntegrationCanvasDilIntTest {
         unpositioned = flow("deliver", null, null);
 
         // Saved in reverse name order, so the export has to sort them.
-        place(system("Warehouse", null), null, null);
-        ExternalSystemPlacement shop = place(system("Shop", "The web shop"), 155.0, 198.25);
+        place(system("Warehouse", null, null), null, null);
+        ExternalSystemPlacement shop = place(system("Shop", "The web shop", "https://shop.example.com"), 155.0, 198.25);
         line(shop, unpositioned, LineDirection.FROM_FLOW);
         line(shop, positioned, LineDirection.TO_FLOW);
     }
@@ -131,6 +131,10 @@ class IntegrationCanvasDilIntTest {
         Element shop = (Element) systems.item(0);
         assertThat(xPath.evaluate("name", shop)).isEqualTo("Shop");
         assertThat(xPath.evaluate("description", shop)).isEqualTo("The web shop");
+        assertThat(xPath.evaluate("url", shop)).isEqualTo("https://shop.example.com");
+        assertThat(xPath.evaluate("name(description/following-sibling::*[1])", shop))
+            .as("the url follows the description")
+            .isEqualTo("url");
         assertThat(xPath.evaluate("coordinates/x", shop)).isEqualTo("155");
         assertThat(xPath.evaluate("coordinates/y", shop)).isEqualTo("198.25");
         NodeList lines = (NodeList) xPath.evaluate("lines/line", shop, XPathConstants.NODESET);
@@ -142,6 +146,7 @@ class IntegrationCanvasDilIntTest {
         Element warehouse = (Element) systems.item(1);
         assertThat(xPath.evaluate("name", warehouse)).isEqualTo("Warehouse");
         assertThat(xPath.evaluate("description", warehouse, XPathConstants.NODE)).isNull();
+        assertThat(xPath.evaluate("url", warehouse, XPathConstants.NODE)).isNull();
         assertThat(xPath.evaluate("coordinates", warehouse, XPathConstants.NODE)).isNull();
         assertThat(xPath.evaluate("lines", warehouse, XPathConstants.NODE)).isNull();
     }
@@ -183,11 +188,13 @@ class IntegrationCanvasDilIntTest {
         assertThat(placements).extracting(ExternalSystemPlacementDTO::name).containsExactly("Shop", "Warehouse");
         ExternalSystemPlacementDTO shop = placements.getFirst();
         assertThat(shop.description()).isEqualTo("The web shop");
+        assertThat(shop.url()).isEqualTo("https://shop.example.com");
         assertThat(shop.x()).isEqualTo(155.0);
         assertThat(shop.y()).isEqualTo(198.25);
         assertThat(linesByFlowName(shop)).containsExactlyInAnyOrder("receive TO_FLOW", "deliver FROM_FLOW");
         ExternalSystemPlacementDTO warehouse = placements.get(1);
         assertThat(warehouse.description()).isNull();
+        assertThat(warehouse.url()).as("its System has no url in the file").isNull();
         assertThat(warehouse.x()).isNull();
         assertThat(warehouse.y()).isNull();
         assertThat(warehouse.lines()).isEmpty();
@@ -245,12 +252,13 @@ class IntegrationCanvasDilIntTest {
     }
 
     @Test
-    void anExistingSystemIsPlacedWithItsOwnDescriptionAndAMissingOneIsCreated() throws Exception {
+    void anExistingSystemIsPlacedWithItsOwnDescriptionAndUrlAndAMissingOneIsCreated() throws Exception {
         String backup = exportIntegrationAsXml();
         externalSystemService.deletePlacements(integration.getId());
         ExternalSystem shop = externalSystemRepository.findFirstByNameIgnoreCase("Shop").orElseThrow();
         shop.setName("SHOP");
         shop.setDescription("Our own shop");
+        shop.setUrl(null);
         externalSystemRepository.delete(externalSystemRepository.findFirstByNameIgnoreCase("Warehouse").orElseThrow());
 
         dilImport.convertConfigurationToDB(integration.getId(), "application/xml", backup);
@@ -259,6 +267,7 @@ class IntegrationCanvasDilIntTest {
         assertThat(placements).extracting(ExternalSystemPlacementDTO::name).containsExactly("SHOP", "Warehouse");
         assertThat(placements.getFirst().systemId()).isEqualTo(shop.getId());
         assertThat(placements.getFirst().description()).isEqualTo("Our own shop");
+        assertThat(placements.getFirst().url()).as("the file's url is not taken over").isNull();
         assertThat(linesByFlowName(placements.getFirst())).containsExactlyInAnyOrder("receive TO_FLOW", "deliver FROM_FLOW");
         assertThat(externalSystemRepository.findAll()).extracting(ExternalSystem::getName).containsExactlyInAnyOrder("SHOP", "Warehouse");
     }
@@ -283,6 +292,25 @@ class IntegrationCanvasDilIntTest {
         assertThat(placements).extracting(ExternalSystemPlacementDTO::name).containsExactly("Shop", "Warehouse");
         assertThat(linesByFlowName(placements.getFirst())).containsExactlyInAnyOrder("receive TO_FLOW", "deliver FROM_FLOW");
         assertThat(externalSystemRepository.findAll()).extracting(ExternalSystem::getName).containsExactlyInAnyOrder("Shop", "Warehouse");
+    }
+
+    @Test
+    void aUrlThatIsNotAWebsiteIsSkippedAndItsSystemImported() throws Exception {
+        Document dil = exportIntegration();
+        Element warehouse = (Element) xPath.evaluate(
+            "/dil/integrations/integration/properties/systems/system[name='Warehouse']",
+            dil,
+            XPathConstants.NODE
+        );
+        addElement(warehouse, "url", "javascript:alert(1)");
+        externalSystemService.deletePlacements(integration.getId());
+        externalSystemRepository.deleteAll(externalSystemRepository.findAll());
+
+        dilImport.convertConfigurationToDB(integration.getId(), "application/xml", toXml(dil));
+
+        List<ExternalSystemPlacementDTO> placements = placements();
+        assertThat(placements).extracting(ExternalSystemPlacementDTO::name).containsExactly("Shop", "Warehouse");
+        assertThat(placements).extracting(ExternalSystemPlacementDTO::url).containsExactly("https://shop.example.com", null);
     }
 
     @Test
@@ -369,10 +397,11 @@ class IntegrationCanvasDilIntTest {
         return flowRepository.save(flow);
     }
 
-    private ExternalSystem system(String name, String description) {
+    private ExternalSystem system(String name, String description, String url) {
         ExternalSystem system = new ExternalSystem();
         system.setName(name);
         system.setDescription(description);
+        system.setUrl(url);
         return externalSystemRepository.save(system);
     }
 

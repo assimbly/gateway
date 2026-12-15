@@ -81,7 +81,7 @@
       [class.btn-fx-primary]="unsaved()"
       [class.btn-fx-secondary]="!unsaved()"
       type="button"
-      [disabled]="!unsaved() || saving() || storingName()"
+      [disabled]="!unsaved() || saving() || storingName() || storingMapper()"
       (click)="save()"
       aria-label="Save"
       data-cy="canvas-save"
@@ -144,7 +144,7 @@
       </ul>
     </div>
   }
-  <!-- The second click of a double click on a Flow can land on the panel its first click opened, or on the background. -->
+  <!-- The second click of a double click on a Flow or System can land on the panel its first click opened, or on the background. -->
   <div class="integration-canvas-body" (click)="onBodyClick($event)" (dblclick)="onDoubleClick()">
     <div #area class="integration-canvas-area">
       @if (refusal(); as shownRefusal) {
@@ -414,7 +414,7 @@
                       <span class="integration-way-out" [title]="'Way out: ' + connector.name" data-cy="way-out">{{ connector.name }}</span>
                     }
                   </div>
-                  @if (wayOut && addsAfter(node) && !saving()) {
+                  @if (wayOut && addsAfter(node, connector) && !saving()) {
                     @let addLabel = 'Add a Flow that receives from ' + node.name + (connector.name ? ', way out ' + connector.name : '');
                     <button
                       type="button"
@@ -486,7 +486,13 @@
                   data-cy="system-connector"
                 ></div>
                 <span class="integration-system-kind"><fa-icon icon="desktop"></fa-icon> System</span>
-                <span class="integration-system-name" [title]="system.name" data-cy="system-name">{{ system.name }}</span>
+                <span
+                  class="integration-system-name"
+                  [title]="system.url ? system.name + ' · Double-click to open its website' : system.name"
+                  data-cy="system-name"
+                  >{{ system.name }}</span
+                >
+                <span class="integration-system-illustrative" data-cy="system-illustrative">Illustration only</span>
               </div>
             }
           </ng-container>
@@ -755,7 +761,7 @@
             [attr.aria-disabled]="saving() || null"
             data-cy="panel-open-editor"
           >
-            <fa-icon icon="pencil-alt"></fa-icon> Open editor
+            <fa-icon icon="pencil-alt"></fa-icon> Edit flow
           </a>
           @if (flow.handler; as handler) {
             <a
@@ -766,7 +772,7 @@
               [attr.aria-disabled]="saving() || null"
               data-cy="panel-open-api"
             >
-              <fa-icon icon="plug"></fa-icon> Open API
+              <fa-icon icon="plug"></fa-icon> Open API Designer
             </a>
           }
           @for (mapperId of flow.mapperIds; track mapperId) {
@@ -778,8 +784,19 @@
               data-cy="panel-open-mapper"
             >
               <fa-icon icon="arrow-up-right-from-square"></fa-icon>
-              {{ flow.mapperIds.length > 1 ? 'Open Mapper ' + ($index + 1) : 'Open Mapper' }}
+              {{ $index > 0 ? 'Open mapper ' + ($index + 1) : 'Open mapper' }}
             </a>
+          }
+          @if (flow.needsMapper && !flow.foreign) {
+            <button
+              type="button"
+              class="btn btn-fx btn-fx-secondary"
+              [disabled]="saving() || storingName() || storingMapper()"
+              data-cy="panel-create-mapper"
+              (click)="createMapper(flow)"
+            >
+              <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open mapper
+            </button>
           }
           @if (!flow.foreign) {
             <button
@@ -810,11 +827,19 @@
             <fa-icon icon="times"></fa-icon>
           </button>
         </div>
-        @if (system.description || alsoOn().length) {
+        @if (system.description || system.url || alsoOn().length) {
           <dl class="integration-flow-panel-facts">
             @if (system.description; as description) {
               <dt>Description</dt>
               <dd data-cy="system-panel-description">{{ description }}</dd>
+            }
+            @if (system.url; as url) {
+              <dt>Website</dt>
+              <dd>
+                <a [href]="url" target="_blank" rel="noopener noreferrer" data-cy="system-panel-url">
+                  <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open website
+                </a>
+              </dd>
             }
             @if (alsoOn().length) {
               <dt>Also on</dt>
@@ -831,8 +856,8 @@
           </dl>
         }
         <p class="integration-channel-panel-hint" data-cy="system-panel-hint">
-          An application outside Assimbly. Its lines show who sends to whom; they do nothing at runtime. Drag from its dot to a Flow, or
-          from a Flow's way out to it, to draw one.
+          An application outside Assimbly, for illustration only: it and its lines, which show who sends to whom, do nothing at runtime.
+          Drag from its dot to a Flow, or from a Flow's way out to it, to draw a line.
         </p>
         <div class="integration-flow-panel-actions">
           <button

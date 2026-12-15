@@ -31,7 +31,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 4. As an operator, I want Start to skip Drafts and name them, so that I know what didn't start.
 5. As an operator, I want a tile to show "5 Flows · 2 Systems" and an Alert badge when any of its Flows has Alerts, so that I see where to look.
 6. As a user, I want to create an Integration with a name and a description, edit both, and export it, so that a process is something I can manage.
-7. As a user, I want deleting an Integration to be refused while it still has Flows, with a message to move or delete them first, so that I can't remove a process's Flows by accident.
+7. As a user, I want deleting an Integration that still has Flows to list those Flows and to say they must be moved or deleted first, and to offer deleting it with all its Flows (its APIs and their Handler Flows included) only once none of them is running or paused, so that I can't remove a process's Flows by accident, nor leave Flows running without their design.
 8. As an administrator, I want **Gateways** under Administration to become **Gateway settings**: one form for stage, type, environment name and default components that holds for every Integration.
 9. As a first-time user, I want an empty overview to show a **New Integration** card.
 
@@ -114,9 +114,14 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 ### Slice 15: Canvas review
 
-48. As a user, I want the Add a Flow dialog to ask the name first and offer the Flow types that fit the role, Visual Flow or API for a Source and Visual Flow or Mapper for an Action or Sink, with API opening the API designer, so that I only see choices that make sense.
+48. As a user, I want the Add a Flow dialog to ask the name first and offer the Flow types that fit the role, Visual Flow or API for a Source and Visual Flow or Mapper for an Action or Sink, with an API added on the canvas as the Handler Flow of its `POST /` Operation, so that I only see choices that make sense.
 49. As a user, I want to rename a Flow from the canvas side panel, stored at once and checked like a new Flow's name, and see each Flow's editor type as an icon on its card and in the panel, so that I can fix a name where I see it and tell the Flow types apart at a glance.
 50. As a user, I want opening a Flow's, API's or Mapper's editor from the canvas to save the canvas first instead of asking, staying on the canvas with the reason when that save fails, while leaving the canvas any other way still asks, so that I can edit a Flow without a question about the canvas.
+51. As a user, I want Systems marked on the canvas and in their dialogs as illustration only, and a System's website url stored with it, carried in its export and opened in a new tab by a double click on its card, so that I know a System does nothing at runtime and can reach the application it stands for.
+52. As a user, I want the Add a Flow dialog to suggest `<Integration> <Role> <n>` as the name, such as `Order Source 1` (`Source 1` in the default Integration), with the whole suggestion selected, so that a new Flow gets a clear free name and my first keystroke replaces it.
+53. As a user, I want a Flow's side panel to say Edit flow, a Mapper Flow's to have Open mapper, which opens its Mapper or, when its Mapper Step has none, saves the canvas, creates a Mapper named `<Flow> Mapper`, attaches it and opens it, and an API Flow's to have Open API Designer, so that each button says where it takes me and a new Mapper Flow gets its Mapper in one click.
+54. As a user, I want adding an API on the canvas to create it in the Integration with a `POST /` Operation and show that Operation's Handler Flow, named as the API, as a Source card, placed as a new Visual Flow is but not joined to another Flow, from which Edit flow opens the Handler Flow and Open API Designer opens the API, so that I see my API on the canvas first and design it from there.
+55. As a user, I want a Channel drawn from an API's Response on the canvas, by dragging or by its + after, to call the next Flow over Sync or Async: the canvas puts a Call Flow that waits for the answer right before the Response, so the API answers with that Flow's result, and deleting that Channel takes the Call Flow out again, so that an API can hand its request to another Flow without the Flow editor.
 
 ## Implementation Decisions
 
@@ -150,12 +155,13 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 ### Backend
 
-- **Integration:** a description; a delete guard that refuses while it has Flows; create copies the Gateway settings of the existing Integrations.
+- **Integration:** a description; a delete guard that refuses while it has Flows, unless asked to delete them with it while none runs or is paused; its Mappers and environment variables, used Gateway-wide, move to the oldest Integration that remains; create copies the Gateway settings of the existing Integrations.
 - **Gateway settings:** one update that writes to every Integration. Administrators only.
 - **Flow:** its position on the Integration canvas. Moving a Flow is an update of its Integration.
 - **A new save endpoint** stores an Integration, its Flows' positions and the changed Steps and Links of several Flows in one transaction. The Flow designer saves through the existing Step and Link resources; that can't be all or nothing across Flows.
 - **Systems:** CRUD, placement on an Integration's canvas, and lines to Flows.
 - **A Flow added on the canvas** is created by its own endpoint (`POST /api/integrations/{id}/flows`) with its role, editor type (Visual or Mapper), position and first Steps, in one transaction. Its Channel is saved with the canvas Save, which also stores picked roles.
+- **An API added on the canvas** is created by its own endpoint (`POST /api/integrations/{id}/apis`) with its name, base path and position, in one transaction: the API, one `POST /` Operation and its Handler Flow, through the API designer's rules. The Handler Flow gets the API's name, which no other Flow may have, the role Source and the position, and is returned.
 - **Roles:** any signed-in user may create and edit Integrations and Systems, as with Flows.
 
 ### Runtime mapping (no runtime change)
@@ -181,12 +187,14 @@ Each changeset is shown for approval before it goes in, with its slice.
 - **Slice 4:** `flow` gets two nullable columns for its position on the Integration canvas.
 - **Slice 7:** three tables: the System, its placement on an Integration's canvas, and its lines to Flows.
 - **Slice 10:** `flow.type` is renamed to `editor_type` (values mapped to `visual`, `mapper`, `route`, `script`, `api`), and a new nullable `flow.type` holds the role.
+- **Slice 15:** `external_system` gets a nullable `url` column, up to 2048 characters, for the System's website.
 
 ### DIL export and import
 
 - **Description** is written as the integration's `notes`, **a Flow's position** as `coordinates` on the flow, and **Systems** in the integration's `properties`. The runtime's `dil.xsd` already allows all three at those levels.
 - **Channels are not exported as such.** They are the Flows' Steps, which are exported as today.
 - **A Flow's role** is written as the flow's `type`, its **editor type** under the flow's `options`. An old export, whose `type` is the editor type, still imports.
+- **A System's website** is written as an optional `url` after its `description`. Import treats it as the description: a System that already exists keeps its own, and a url that is not an http or https one is skipped with a warning while the System is still imported.
 
 ## Testing Decisions
 

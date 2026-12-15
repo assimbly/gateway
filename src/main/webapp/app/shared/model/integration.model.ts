@@ -42,6 +42,8 @@ export interface ISystem {
   id?: number;
   name: string;
   description?: string | null;
+  /** Its website: an http or https url, opened from its card on the canvas. */
+  url?: string | null;
   /** The Integrations whose canvas it is placed on, by name; read-only. */
   integrations?: { id: number; name: string }[];
 }
@@ -69,6 +71,7 @@ export interface ISystemPlacement {
   systemId: number;
   name: string;
   description?: string | null;
+  url?: string | null;
   /** Unset until the user places it; the canvas then puts it beside the Flows. */
   x?: number | null;
   y?: number | null;

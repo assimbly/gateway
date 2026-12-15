@@ -51,7 +51,8 @@ public class ExternalSystemResource {
 
     @Operation(
         summary = "Create a System",
-        description = "Refused (400) without a name, with a name another System has in any case, or with a description over 2000 characters."
+        description = "Refused (400) without a name, with a name another System has in any case, with a description over 2000 characters, " +
+            "or with a url that is not an absolute http or https url of at most 2048 characters."
     )
     @PostMapping("/systems")
     public ResponseEntity<ExternalSystemDTO> createSystem(@RequestBody ExternalSystemDTO system) throws URISyntaxException {

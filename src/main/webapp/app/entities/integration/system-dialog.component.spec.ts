@@ -28,16 +28,22 @@ describe('New and Edit System dialog', () => {
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const fixture = TestBed.createComponent(SystemDialogComponent);
-    Object.assign(fixture.componentInstance, { system, name: system?.name ?? '', description: system?.description ?? '' });
+    Object.assign(fixture.componentInstance, {
+      system,
+      name: system?.name ?? '',
+      description: system?.description ?? '',
+      url: system?.url ?? '',
+    });
     fixture.detectChanges();
     await fixture.whenStable();
     return fixture;
   }
 
-  async function fill(fixture: ComponentFixture<SystemDialogComponent>, name: string, description: string): Promise<void> {
+  async function fill(fixture: ComponentFixture<SystemDialogComponent>, name: string, description: string, url = ''): Promise<void> {
     for (const [cy, value] of [
       ['system-name-field', name],
       ['system-description-field', description],
+      ['system-url-field', url],
     ]) {
       const field = fixture.nativeElement.querySelector(`[data-cy="${cy}"]`) as HTMLInputElement;
       field.value = value;
@@ -57,20 +63,64 @@ describe('New and Edit System dialog', () => {
 
     saveButton(fixture).click();
 
-    expect(integrationService.createSystem).toHaveBeenCalledWith({ name: 'SAP', description: null });
-    expect(activeModal.close).toHaveBeenCalledWith({ id: 4, name: 'SAP', description: null, integrations: [] });
+    expect(integrationService.createSystem).toHaveBeenCalledWith({ name: 'SAP', description: null, url: null });
+    expect(activeModal.close).toHaveBeenCalledWith({ id: 4, name: 'SAP', description: null, url: null, integrations: [] });
   });
 
-  it('edits a System with its name and description', async () => {
-    const fixture = await open({ id: 2, name: 'SAP', description: 'Old' });
+  it('edits a System with its name, description and website', async () => {
+    const fixture = await open({ id: 2, name: 'SAP', description: 'Old', url: 'https://old.example.com' });
     expect(fixture.nativeElement.querySelector('.modal-title').textContent.trim()).toBe('Edit System');
     expect(fixture.nativeElement.querySelector('[data-cy="system-name-field"]').value).toBe('SAP');
-    await fill(fixture, 'SAP S/4', 'The ERP');
+    expect(fixture.nativeElement.querySelector('[data-cy="system-url-field"]').value).toBe('https://old.example.com');
+    await fill(fixture, 'SAP S/4', 'The ERP', ' https://sap.example.com/erp ');
 
     saveButton(fixture).click();
 
-    expect(integrationService.updateSystem).toHaveBeenCalledWith({ id: 2, name: 'SAP S/4', description: 'The ERP' });
+    expect(integrationService.updateSystem).toHaveBeenCalledWith({
+      id: 2,
+      name: 'SAP S/4',
+      description: 'The ERP',
+      url: 'https://sap.example.com/erp',
+    });
     expect(integrationService.createSystem).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a new System', undefined],
+    ['an edited System', { id: 2, name: 'SAP' }],
+  ])('says %s is for illustration only', async (_, system) => {
+    const fixture = await open(system);
+
+    expect(fixture.nativeElement.querySelector('.modal-body p').textContent.replace(/\s+/g, ' ')).toContain(
+      'illustration only: it does nothing at runtime.',
+    );
+  });
+
+  it('offers a website field of at most 2048 characters', async () => {
+    const field: HTMLInputElement = (await open()).nativeElement.querySelector('[data-cy="system-url-field"]');
+
+    expect([field.type, field.maxLength, field.placeholder]).toEqual(['url', 2048, 'https://…']);
+  });
+
+  it('cannot save a website that is not an http or https url, and says so', async () => {
+    const fixture = await open();
+    const problem = (): string | undefined => fixture.nativeElement.querySelector('[data-cy="system-url-problem"]')?.textContent.trim();
+
+    for (const url of ['ftp://files.example.com', 'javascript:alert(1)', '/orders', 'www.example.com']) {
+      await fill(fixture, 'Shop', '', url);
+
+      expect([url, problem(), saveButton(fixture).disabled]).toEqual([
+        url,
+        'Enter an http or https url, such as https://www.example.com.',
+        true,
+      ]);
+      expect(fixture.nativeElement.querySelector('[data-cy="system-url-field"]').classList).toContain('is-invalid');
+    }
+    fixture.componentInstance.save();
+    expect(integrationService.createSystem).not.toHaveBeenCalled();
+
+    await fill(fixture, 'Shop', '', 'http://shop.example.com');
+    expect([problem(), saveButton(fixture).disabled]).toEqual([undefined, false]);
   });
 
   it('cannot save without a name', async () => {
@@ -110,6 +160,7 @@ describe('New and Edit System dialog', () => {
       system: { id: 4, name: 'SAP' },
       name: 'SAP',
       description: '',
+      url: '',
     });
   });
 });

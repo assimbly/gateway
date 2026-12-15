@@ -1,6 +1,7 @@
 package org.assimbly.gateway.web.rest.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,13 +10,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.assimbly.gateway.GatewayApp;
+import org.assimbly.gateway.domain.Api;
+import org.assimbly.gateway.domain.ApiOperation;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.StepType;
+import org.assimbly.gateway.repository.ApiRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.StepRepository;
+import org.assimbly.gateway.service.api.ApiService;
+import org.assimbly.gateway.service.dto.ApiDTO;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,7 +34,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
-/** The canvas endpoint over HTTP: the body it binds, how it answers and refuses, and the position a Flow returns. */
+/** The canvas and delete endpoints over HTTP: the body they bind, how they answer and refuse, and the position a Flow returns. */
 @SpringBootTest(classes = GatewayApp.class)
 @Transactional
 class IntegrationResourceIntTest {
@@ -44,6 +50,12 @@ class IntegrationResourceIntTest {
 
     @Autowired
     private StepRepository stepRepository;
+
+    @Autowired
+    private ApiRepository apiRepository;
+
+    @Autowired
+    private ApiService apiService;
 
     private MockMvc mockMvc;
 
@@ -206,6 +218,102 @@ class IntegrationResourceIntTest {
     @Test
     void aNewFlowInAnUnknownIntegrationIsNotFound() throws Exception {
         mockMvc.perform(postFlow(-1L, "Take orders", "source")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aNewApiIsCreatedWithAPostOperationWhoseHandlerFlowIsReturned() throws Exception {
+        mockMvc
+            .perform(postApi(orders.getId(), "Order intake", "/order-intake", "\"x\":400,\"y\":160.5"))
+            .andExpect(status().isCreated())
+            .andExpect(header().string("Location", Matchers.startsWith("/api/flows/")))
+            .andExpect(jsonPath("$.id").isNumber())
+            .andExpect(jsonPath("$.name").value("Order intake"))
+            .andExpect(jsonPath("$.editorType").value("api"))
+            .andExpect(jsonPath("$.type").value("source"))
+            .andExpect(jsonPath("$.integrationId").value(orders.getId()))
+            .andExpect(jsonPath("$.coordinateX").value(400.0))
+            .andExpect(jsonPath("$.coordinateY").value(160.5))
+            .andExpect(jsonPath("$.steps[*].componentType", Matchers.containsInAnyOrder("rest", "log", "setmessage")));
+
+        Api api = apiRepository.findByName("Order intake").orElseThrow();
+        assertThat(api.getIntegration().getId()).isEqualTo(orders.getId());
+        assertThat(api.getBasePath()).isEqualTo("/order-intake");
+        assertThat(api.getOperations()).hasSize(1);
+        ApiOperation operation = api.getOperations().getFirst();
+        assertThat(operation.getMethod()).isEqualTo("POST");
+        assertThat(operation.getPath()).isEqualTo("/");
+        Flow handlerFlow = operation.getHandlerFlow();
+        assertThat(handlerFlow.getName()).isEqualTo("Order intake");
+        assertThat(handlerFlow.getIntegration().getId()).isEqualTo(orders.getId());
+        // Its error handler logs under the Flow's name, as a Handler Flow made in the API designer does
+        assertThat(stepRepository.findByFlowId(handlerFlow.getId()))
+            .filteredOn(step -> step.getStepType() == StepType.ERROR)
+            .singleElement()
+            .satisfies(step -> assertThat(step.getUri()).isEqualTo("Order intake/" + handlerFlow.getId()));
+    }
+
+    @Test
+    void aNewApiThatBreaksARuleIsRefusedWithTheReasonAndCreatesNothing() throws Exception {
+        mockMvc.perform(postApi(orders.getId(), "Order intake", "/order-intake", "\"x\":0,\"y\":0")).andExpect(status().isCreated());
+        // Made in the API designer, so without Operations and their Handler Flows
+        apiService.createApi(new ApiDTO(null, "Order returns", "/order-returns", null, null, orders.getId(), 0, null));
+        flow(orders);
+        int flows = flowRepository.findAllByIntegrationId(orders.getId()).size();
+
+        mockMvc
+            .perform(postApi(orders.getId(), "Order intake", "/order-intake-2", "\"x\":0,\"y\":0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("There already is a Flow named \"Order intake\". Choose another name."));
+        mockMvc
+            .perform(postApi(orders.getId(), "Receive orders", "/receive-orders", "\"x\":0,\"y\":0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("There already is a Flow named \"Receive orders\". Choose another name."));
+        mockMvc
+            .perform(postApi(orders.getId(), "Order returns", "/order-returns-2", "\"x\":0,\"y\":0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("There is already an API named Order returns."));
+        mockMvc
+            .perform(postApi(orders.getId(), "Order refunds", "order-refunds", "\"x\":0,\"y\":0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("The base path must start with /."));
+        mockMvc
+            .perform(postApi(orders.getId(), "Order refunds", "/order-refunds", "\"x\":0"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.detail").value("The new API needs both an x and a y, or neither."));
+
+        assertThat(apiRepository.findByName("Order refunds")).isEmpty();
+        assertThat(apiRepository.findByName("Receive orders")).isEmpty();
+        assertThat(apiRepository.findAllByIntegrationId(orders.getId())).hasSize(2);
+        assertThat(flowRepository.findAllByIntegrationId(orders.getId())).hasSize(flows);
+    }
+
+    @Test
+    void aNewApiInAnUnknownIntegrationIsNotFound() throws Exception {
+        mockMvc.perform(postApi(-1L, "Order intake", "/order-intake", "\"x\":0,\"y\":0")).andExpect(status().isNotFound());
+        assertThat(apiRepository.findByName("Order intake")).isEmpty();
+    }
+
+    @Test
+    void anIntegrationWithFlowsIsDeletedWithThemOnlyWhenAsked() throws Exception {
+        integration("Invoices");
+        Flow receive = flow(orders);
+
+        mockMvc
+            .perform(delete("/api/integrations/{id}", orders.getId()))
+            .andExpect(status().isBadRequest())
+            .andExpect(
+                jsonPath("$.detail").value("This Integration still has 1 Flow. Move them to another Integration or delete them first.")
+            );
+        mockMvc.perform(delete("/api/integrations/{id}", orders.getId()).param("withFlows", "true")).andExpect(status().isOk());
+
+        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
+        assertThat(flowRepository.findById(receive.getId())).isEmpty();
+    }
+
+    private static RequestBuilder postApi(Long integrationId, String name, String basePath, String position) {
+        return post("/api/integrations/{id}/apis", integrationId)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"name\":\"" + name + "\",\"basePath\":\"" + basePath + "\"," + position + "}");
     }
 
     private static RequestBuilder postFlow(Long integrationId, String name, String role) {
