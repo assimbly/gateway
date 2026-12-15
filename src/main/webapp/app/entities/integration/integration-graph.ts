@@ -43,6 +43,11 @@ export interface Channel {
   /** The id of the receiving Flow. */
   to: number;
   kind: ChannelKind;
+  /**
+   * The kind a Camel route sends in, when its receiver doesn't take that in: one Route Step can send to the same Flow
+   * in several kinds, which this tells apart.
+   */
+  sends?: ChannelKind;
   /** The sender waits for the answer and carries on with it: a Call Flow or queue Action. */
   reply: boolean;
   /** The Step that hands the message over; every Channel from one Step leaves by the same way out. */
@@ -208,6 +213,10 @@ interface Sending {
 /** What each Camel route Flow receives and sends, read from its Routes, by Flow id; Visual Flows are not in it. */
 type RouteReads = Map<number, RouteRead>;
 
+export function readRoutes(flows: IFlow[], routes: Map<number, string>): RouteReads {
+  return new Map(flows.filter(isRouteFlow).map(flow => [flow.id!, readRouteFlow(flow, routes)]));
+}
+
 export const TOPIC_PREFIX = 'topic:';
 
 /**
@@ -223,7 +232,7 @@ export function loadIntegrationGraph(
   placements: ISystemPlacement[] = [],
   routes = new Map<number, string>(),
 ): IntegrationGraph {
-  const reads: RouteReads = new Map(flows.filter(isRouteFlow).map(flow => [flow.id!, readRouteFlow(flow, routes)]));
+  const reads = readRoutes(flows, routes);
   const own = flows.filter(flow => flow.integrationId === integrationId);
   const isOwn = (id: number): boolean => own.some(flow => flow.id === id);
   // A Channel between two Flows of other Integrations is not part of this picture.
@@ -789,11 +798,19 @@ function channelsFrom(sender: IFlow, flows: IFlow[], reads: RouteReads): Channel
   });
 }
 
-/** A Visual Call Flow or queue Action waits for the answer; a route only with `exchangePattern=InOut`. */
+/**
+ * A Visual Call Flow or queue Action waits for the answer; a route only with `exchangePattern=InOut`, and never for that
+ * of a Topic. Branches of a route that send the same way to the same Flow are one sending, so one Channel.
+ */
 function sendingsOf(sender: IFlow, reads: RouteReads): Sending[] {
   const read = reads.get(sender.id!);
   if (read) {
-    return read.sends.map(({ stepId, kind, target, reply }) => ({ stepId, handOver: { kind, target }, reply }));
+    const sendings = read.sends.map(({ stepId, kind, target, reply }) => ({
+      stepId,
+      handOver: { kind, target },
+      reply: reply && kind !== 'Topic',
+    }));
+    return [...new Map(sendings.map(s => [`${s.stepId} ${s.handOver.kind} ${s.handOver.target} ${s.reply}`, s])).values()];
   }
   return (sender.steps ?? []).flatMap(step => {
     const handOver = handOverOf(step);
@@ -802,7 +819,7 @@ function sendingsOf(sender: IFlow, reads: RouteReads): Sending[] {
 }
 
 /** Whether a Flow listens on the Topic: by its Source, or by a `<from>` of its Routes. */
-function listens(flow: IFlow, topicPath: string, reads: RouteReads): boolean {
+export function listens(flow: IFlow, topicPath: string, reads: RouteReads): boolean {
   const read = reads.get(flow.id!);
   return read ? read.receives?.kind === 'Topic' && read.receives.target === topicPath : listensOn(flow, topicPath);
 }
@@ -844,8 +861,16 @@ function channel(sender: IFlow, { stepId, handOver, reply }: Sending, receiver: 
     return { ...base, reply, kind: receives };
   }
   const problem = mismatch(sender, handOver.kind, receiver, receives, source);
-  const endpoint = routeEndpoint(reads.has(sender.id!), handOver.kind, receiver, receives, read, source);
-  return { ...base, reply, kind: receives ?? handOver.kind, problem, ...(endpoint ? { endpoint } : {}) };
+  const fromRoute = reads.has(sender.id!);
+  const endpoint = routeEndpoint(fromRoute, handOver.kind, receiver, receives, read, source);
+  return {
+    ...base,
+    reply,
+    kind: receives ?? handOver.kind,
+    ...(fromRoute ? { sends: handOver.kind } : {}),
+    problem,
+    ...(endpoint ? { endpoint } : {}),
+  };
 }
 
 /**

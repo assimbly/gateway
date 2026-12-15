@@ -36,10 +36,12 @@ import {
   TOPIC_PREFIX,
   endpointOf,
   isRouteFlow,
+  listens,
   listensOn,
   loadIntegrationGraph,
   nameOf,
   optionOf,
+  readRoutes,
   receivingKind,
   topicName,
   waysOutOf,
@@ -79,10 +81,12 @@ export interface ChannelDraw {
 }
 
 /** The Channel to delete, as the Integration graph reads it. */
-export type ChannelDelete = Pick<Channel, 'from' | 'fromStepId' | 'to'> & {
-  /** The user agreed that the other Flows listening to the same Topic stop receiving from this sender too. */
-  confirmed?: boolean;
-};
+export type ChannelDelete = Pick<Channel, 'from' | 'fromStepId' | 'to'> &
+  // Which of the sends of a Route Step to the same Flow it is; left out, the first.
+  Partial<Pick<Channel, 'kind' | 'sends' | 'reply'>> & {
+    /** The user agreed that the other Flows listening to the same Topic stop receiving from this sender too. */
+    confirmed?: boolean;
+  };
 
 /** The Channel kind a receiving Flow is to take in. */
 export interface KindChange {
@@ -119,9 +123,14 @@ export function validTopicName(name: string): boolean {
   return /^[A-Za-z0-9._-]+$/.test(name);
 }
 
-/** The names of the Topics any Flow listens or sends to, to suggest one of. */
-export function topicsInUse(flows: IFlow[]): string[] {
+/** The names of the Topics any Flow listens or sends to, to suggest one of; a Camel route's are read from `routes`. */
+export function topicsInUse(flows: IFlow[], routes = new Map<number, string>()): string[] {
+  const reads = readRoutes(flows, routes);
   const names = flows.flatMap(flow => {
+    const read = reads.get(flow.id!);
+    if (read) {
+      return [...(read.receives ? [read.receives] : []), ...read.sends].map(handOver => topicOf(handOver) ?? '');
+    }
     const source = sourceStepOf(flow.steps);
     const listened = source && receivingKind(source) === 'Topic' ? [topicName(source)] : [];
     return [...listened, ...(flow.steps ?? []).filter(isTopicSend).map(topicName)];
@@ -225,12 +234,15 @@ export function drawChannel(
     return result;
   }
   if (receiving.choice) {
-    return routeBrokerQuestion(flows, sender, receiver, receiving);
+    return routeBrokerQuestion(flows, sender, receiver, receiving, routes);
   }
   if (draw.confirmed) {
     return result;
   }
-  return (receiving.asks ? replaceQuestion(receiver, receiving.source) : sharedTopicQuestion(flows, sender, receiver, receiving)) ?? result;
+  return (
+    (receiving.asks ? replaceQuestion(receiver, receiving.source) : sharedTopicQuestion(flows, sender, receiver, receiving, routes)) ??
+    result
+  );
 }
 
 /** Where a Camel route sends to is changed in its editor, so drawing from one gives the `<to>` to add for the receiver. */
@@ -317,8 +329,14 @@ function routeReceiving(
 }
 
 /** Asks which Broker a route's queue or Topic is on, after what sending to a shared Topic brings. */
-function routeBrokerQuestion(flows: IFlow[], sender: IFlow, receiver: IFlow, receiving: Receiving): ChannelEditResult {
-  const shared = sharedTopicQuestion(flows, sender, receiver, receiving);
+function routeBrokerQuestion(
+  flows: IFlow[],
+  sender: IFlow,
+  receiver: IFlow,
+  receiving: Receiving,
+  routes: Map<number, string>,
+): ChannelEditResult {
+  const shared = sharedTopicQuestion(flows, sender, receiver, receiving, routes);
   const on = receiving.kind === 'Topic' ? `Topic ${topicName(receiving.source)} is` : 'its queue is';
   const question = `${nameOf(receiver)} is a Camel route Flow that receives ${receiving.kind} messages, and its Route Step names no Connection to a Broker. Choose the Connection to the Broker ${on} on.`;
   return {
@@ -336,9 +354,14 @@ function replaceQuestion(receiver: IFlow, source: IStep): ChannelEditResult {
 }
 
 /** A Topic is shared: every other Flow that listens to it gets what the sender sends there too. */
-function sharedTopicQuestion(flows: IFlow[], sender: IFlow, receiver: IFlow, { kind, source }: Receiving): ChannelEditResult | undefined {
-  const others =
-    kind === 'Topic' ? flows.filter(flow => flow !== sender && flow !== receiver && listensOn(flow, endpointOf(source).path)) : [];
+function sharedTopicQuestion(
+  flows: IFlow[],
+  sender: IFlow,
+  receiver: IFlow,
+  { kind, source }: Receiving,
+  routes: Map<number, string>,
+): ChannelEditResult | undefined {
+  const others = kind === 'Topic' ? listenersOf(flows, receiver, endpointOf(source).path, routes).filter(flow => flow !== sender) : [];
   if (!others.length) {
     return undefined;
   }
@@ -632,7 +655,7 @@ export function deleteChannel(
   const [from, to] = [nameOf(sender), nameOf(receiver)];
   const notVisual = `The Channel from ${from} to ${to} can't be deleted: ${from} is not a Visual Flow, so it is changed in its own editor.`;
   if (isRouteFlow(sender)) {
-    const send = routeSendTo(sender, receiver, channel.fromStepId, routes);
+    const send = routeSendTo(sender, receiver, channel, routes);
     return refused(send ? `Remove ${endpointElement(send.element, send.uri)} from ${from} in its editor.` : notVisual);
   }
   if (!opensOnCanvas(sender.editorType)) {
@@ -682,12 +705,19 @@ function removableCall(graph: FlowGraph, step: DesignStep): boolean {
   return isWaitingCall(step) && graph.links.some(link => link.to === step.key) && outbound.length === 1;
 }
 
-/** The Endpoint by which a Route Step of a Camel route Flow sends to the receiver, as the route has it. */
-function routeSendTo(sender: IFlow, receiver: IFlow, stepId: number, routes: Map<number, string>): RouteHandOver | undefined {
-  const listens = (path: string): boolean =>
-    isRouteFlow(receiver) ? readRouteFlow(receiver, routes).receives?.target === path : listensOn(receiver, path);
+/** The Endpoint by which a Route Step of a Camel route Flow sends the Channel to the receiver, as the route has it. */
+function routeSendTo(
+  sender: IFlow,
+  receiver: IFlow,
+  { fromStepId, kind, sends = kind, reply }: ChannelDelete,
+  routes: Map<number, string>,
+): RouteHandOver | undefined {
+  const reads = readRoutes([receiver], routes);
   return readRouteFlow(sender, routes).sends.find(
-    send => send.stepId === stepId && (send.kind === 'Topic' ? listens(send.target) : send.target === String(receiver.id)),
+    send =>
+      send.stepId === fromStepId &&
+      (send.kind === 'Topic' ? listens(receiver, send.target, reads) : send.target === String(receiver.id)) &&
+      (!sends || (send.kind === sends && (send.kind === 'Topic' || send.reply === reply))),
   );
 }
 
@@ -808,14 +838,22 @@ export function changeKind(
   }
   const routeSenders = routesSendingTo(flows, handlers, receiver, routes, change);
   if (change.kind === 'Queue' || change.kind === 'Topic' || receiving.kind === 'Queue' || receiving.kind === 'Topic') {
-    return switchBroker(flows, handlers, { receiver, source: receiving.source, kind: receiving.kind }, change, brokers, routeSenders);
+    return switchBroker(
+      flows,
+      handlers,
+      { receiver, source: receiving.source, kind: receiving.kind },
+      change,
+      brokers,
+      routes,
+      routeSenders,
+    );
   }
   const kind = change.kind;
   const { source } = receiving;
   const senders = flows.filter(flow => flow !== receiver && callsTo(flow, receiver.id!).length);
-  const rewritten = rewriteFlows(flows, handlers, receiver, senders, (flow, graph) => [
-    ...(flow === receiver ? endEdits(graph, source, kind, 'concurrentConsumers') : []),
-    ...callsTo(flow, receiver.id!).flatMap(step => endEdits(graph, step, kind, 'requestTimeout')),
+  const rewritten = rewriteFlows(flows, handlers, receiver, senders, flow => [
+    ...(flow === receiver ? endEdits(source, kind, 'concurrentConsumers') : []),
+    ...callsTo(flow, receiver.id!).flatMap(step => endEdits(step, kind, 'requestTimeout')),
   ]);
   if (typeof rewritten === 'string') {
     return refused(rewritten);
@@ -897,11 +935,14 @@ function switchBroker(
   end: ReceiverEnd,
   change: KindChange,
   brokers: IConnection[],
+  routes: Map<number, string>,
   routeSenders: IFlow[],
 ): ChannelEditResult {
   const { receiver, source } = end;
   const senders = flows.filter(flow => flow !== receiver && handOversInto(flow, end).length);
-  const staying = end.kind === 'Topic' && listenersOf(flows, receiver, endpointOf(source).path).length > 0;
+  // The other Flows that listen to the Topic it leaves; the senders stay there for them.
+  const listeners = end.kind === 'Topic' ? listenersOf(flows, receiver, endpointOf(source).path, routes) : [];
+  const staying = listeners.length > 0;
   const handOvers = (flow: IFlow): IStep[] => (staying ? [] : handOversInto(flow, end));
   // The receiver may also send to itself.
   const moving = [receiver, ...senders].filter(flow => handOvers(flow).length);
@@ -922,17 +963,17 @@ function switchBroker(
   // A new name changes nothing else about how the Source listens to its Topic.
   const sourceEnd = rename ? { ...newSource, options: source.options } : newSource;
   const sink = handOverSink({ kind: change.kind, source: newSource, asks: false }, receiver.id!);
-  const rewritten = rewriteFlows(flows, handlers, receiver, senders, (flow, graph) => [
-    ...(flow === receiver ? becomes(graph, source, sourceEnd) : []),
-    ...handOvers(flow).flatMap(step => becomes(graph, step, sink)),
+  const rewritten = rewriteFlows(flows, handlers, receiver, senders, flow => [
+    ...(flow === receiver ? becomes(source, sourceEnd) : []),
+    ...handOvers(flow).flatMap(step => becomes(step, sink)),
   ]);
   if (typeof rewritten === 'string') {
     return refused(rewritten);
   }
   const choice = onBroker && broker === undefined ? { connections: brokers, preselected } : undefined;
   const sentences = [
-    ...leaveSentences(flows, end, change, senders, staying),
-    ...(change.kind === 'Topic' ? joinSentences(flows, receiver, staying ? [] : senders, change.topic!) : []),
+    ...leaveSentences(end, change, senders, listeners),
+    ...(change.kind === 'Topic' ? joinSentences(flows, receiver, staying ? [] : senders, change.topic!, routes) : []),
     // While other Flows listen to the Topic, the routes keep sending there for them.
     ...(staying ? [] : routeSendersSentences(routeSenders)),
   ];
@@ -949,9 +990,10 @@ function handOversInto(flow: IFlow, { receiver, source, kind }: ReceiverEnd): IS
   return kind === 'Queue' ? queuesTo(flow, receiver.id!) : callsTo(flow, receiver.id!);
 }
 
-/** The Flows other than the receiver that listen to the Topic on this path. */
-function listenersOf(flows: IFlow[], receiver: IFlow, path: string): IFlow[] {
-  return flows.filter(flow => flow !== receiver && listensOn(flow, path));
+/** The Flows other than the receiver that listen to the Topic on this path, Camel route Flows too. */
+function listenersOf(flows: IFlow[], receiver: IFlow, path: string, routes: Map<number, string>): IFlow[] {
+  const reads = readRoutes(flows, routes);
+  return flows.filter(flow => flow !== receiver && listens(flow, path, reads));
 }
 
 /** Why the receiver can't take the kind in: the Topic's name can't be used, or it takes that in already. */
@@ -1024,19 +1066,12 @@ function echoRefusal(receiver: IFlow, moving: IFlow[], topic: string): string | 
 }
 
 /** What the switch does to the senders: they move along to the new kind, or keep sending to a Topic others listen to. */
-function leaveSentences(
-  flows: IFlow[],
-  { receiver, source, kind }: ReceiverEnd,
-  change: KindChange,
-  senders: IFlow[],
-  staying: boolean,
-): string[] {
+function leaveSentences({ receiver, source, kind }: ReceiverEnd, change: KindChange, senders: IFlow[], listeners: IFlow[]): string[] {
   const many = senders.length > 1;
   if (!senders.length) {
     return [];
   }
-  if (staying) {
-    const listeners = listenersOf(flows, receiver, endpointOf(source).path);
+  if (listeners.length) {
     return [
       `${listed(senders)} ${many ? 'keep' : 'keeps'} sending to Topic ${topicName(source)} for ${listed(listeners)}, so ${nameOf(receiver)} no longer receives from ${many ? 'them' : 'it'}.`,
     ];
@@ -1050,10 +1085,13 @@ function leaveSentences(
 }
 
 /** What joining a Topic brings: its listeners get what the senders moving along send, and the receiver what others send there. */
-function joinSentences(flows: IFlow[], receiver: IFlow, moving: IFlow[], topic: string): string[] {
+function joinSentences(flows: IFlow[], receiver: IFlow, moving: IFlow[], topic: string, routes: Map<number, string>): string[] {
   const path = `${TOPIC_PREFIX}${topic}`;
-  const listeners = listenersOf(flows, receiver, path);
-  const sending = flows.filter(flow => flow !== receiver && topicSends(flow, path).length);
+  const listeners = listenersOf(flows, receiver, path, routes);
+  const reads = readRoutes(flows, routes);
+  const sending = flows.filter(
+    flow => flow !== receiver && (topicSends(flow, path).length || reads.get(flow.id!)?.sends.some(send => send.target === path)),
+  );
   const [manyListen, manyMove, manySend] = [listeners.length > 1, moving.length > 1, sending.length > 1];
   const shared =
     listeners.length && moving.length
@@ -1088,12 +1126,19 @@ export function receiverSource(kind: SwitchableKind, connectionId: number | unde
 }
 
 /** Makes a Step the end given, in place; what the old end was set to means nothing to the new Component. */
-function becomes(graph: FlowGraph, step: IStep, { componentType, ...settings }: HandOverSink): Edit[] {
-  const key = graph.steps.find(held => held.id === step.id)!.key;
+function becomes(step: IStep, { componentType, ...settings }: HandOverSink): Edit[] {
   return [
-    (g: FlowGraph) => changeComponent(g, key, componentType),
-    (g: FlowGraph) => updateStep(g, key, { uri: undefined, connectionId: undefined, ...settings }),
+    (g: FlowGraph) => changeComponent(g, keyOf(g, step), componentType),
+    (g: FlowGraph) => updateStep(g, keyOf(g, step), { uri: undefined, connectionId: undefined, ...settings }),
   ];
+}
+
+/**
+ * Only for use inside an `Edit`, which is made after `notEditable`: the graph leaves out a Step the Flow designer can't
+ * edit, such as an old FROM Source.
+ */
+function keyOf(graph: FlowGraph, step: IStep): string {
+  return graph.steps.find(held => held.id === step.id)!.key;
 }
 
 /** Applies the edits each Flow needs, the receiver's first, and returns the Flows that changed; a string says why not. */
@@ -1102,18 +1147,18 @@ function rewriteFlows(
   handlers: Record<number, IApiHandler>,
   receiver: IFlow,
   senders: IFlow[],
-  editsOf: (flow: IFlow, graph: FlowGraph) => Edit[],
+  editsOf: (flow: IFlow) => Edit[],
 ): Map<IFlow, IFlow> | string {
   const what = `The Channel kind of ${nameOf(receiver)} can't be changed`;
   const nextId = temporaryIds(flows);
   const changed = new Map<IFlow, IFlow>();
   // The receiver may also send to itself.
   for (const flow of [receiver, ...senders]) {
-    const graph = loadFlowGraph(flow, handlers[flow.id!]);
-    const edits = editsOf(flow, graph);
+    const edits = editsOf(flow);
     if (!edits.length) {
       continue;
     }
+    const graph = loadFlowGraph(flow, handlers[flow.id!]);
     const refusal = notEditable(flow, graph, what);
     if (refusal) {
       return refusal;
@@ -1131,13 +1176,12 @@ function rewriteFlows(
  * Makes a Step a Call Flow end of the kind: its Component and transport; every other option stays, except
  * `asyncOnly`, which only the Async Component knows. No edit when the Step already is such an end.
  */
-function endEdits(graph: FlowGraph, step: IStep, kind: CallFlowKind, asyncOnly: string): Edit[] {
-  const key = graph.steps.find(held => held.id === step.id)!.key;
+function endEdits(step: IStep, kind: CallFlowKind, asyncOnly: string): Edit[] {
   const componentType = callFlowComponent(kind);
   const options = withTransport(step.options, kind, kind === 'Sync' ? [asyncOnly] : []);
   return [
-    ...(step.componentType === componentType ? [] : [(g: FlowGraph) => changeComponent(g, key, componentType)]),
-    ...(step.options === options ? [] : [(g: FlowGraph) => updateStep(g, key, { options })]),
+    ...(step.componentType === componentType ? [] : [(g: FlowGraph) => changeComponent(g, keyOf(g, step), componentType)]),
+    ...(step.options === options ? [] : [(g: FlowGraph) => updateStep(g, keyOf(g, step), { options })]),
   ];
 }
 

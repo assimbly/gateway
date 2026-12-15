@@ -1361,6 +1361,21 @@ describe('Changing the Channel kind', () => {
       );
     });
 
+    it('a receiver with an old FROM Source, unless only its senders have to change', () => {
+      const oldStore = flow(2, 'Old store', chain(2, [step(20, 'FROM', 'flowlink', { options: 'transport=sync' }), fileSink(21)]));
+      const broker: IConnection = { id: 9, name: 'Broker', type: 'ActiveMQ' };
+      const reason =
+        "The Channel kind of Old store can't be changed: the Flow designer can't edit Old store. This Flow uses Step types the designer can't edit: FROM.";
+
+      expect(refusal([oldStore], { flow: 2, kind: 'Async' })).toBe(reason);
+      expect(reasonOf(changeKind([oldStore], {}, { flow: 2, kind: 'Queue' }, [broker]))).toBe(reason);
+
+      const asyncSender = flow(5, 'Order forward', chain(5, [timer(50), asyncSink(51, 2)]));
+      const result = doneFlows(kindOn([oldStore, asyncSender], { flow: 2, kind: 'Sync', confirmed: true }));
+      expect(flowIn(result, 2)).toBe(oldStore);
+      expect(stepIn(flowIn(result, 5), 51)).toEqual(expect.objectContaining(SYNC_SINK(2)));
+    });
+
     it('nothing to change', () => {
       expect(refusal(all, { flow: 2, kind: 'Sync' })).toBe('Order store already receives Sync messages.');
       expect(refusal(all, { flow: 2, kind: 'Sync', confirmed: true })).toBe('Order store already receives Sync messages.');
@@ -2216,6 +2231,13 @@ describe('Camel route Flows', () => {
       ]);
     });
 
+    it('names a route that listens to the Topic of a Visual receiver too', () => {
+      expect(drawOnRoutes({ from: 3, wayOutId: 30, to: 8 })).toEqual({
+        outcome: 'question',
+        question: 'Topic route listens to Topic orders too, so it also receives every message Order check sends there.',
+      });
+    });
+
     it('goes over the only Connection to a Broker when the Route Step names none, and is refused without one', () => {
       const draw: ChannelDraw = { from: 3, wayOutId: 30, to: 13 };
 
@@ -2320,6 +2342,7 @@ describe('Camel route Flows', () => {
           from: 12,
           to: 2,
           kind: 'Async',
+          sends: 'Sync',
           reply: false,
           fromStepId: 120,
           wayOutId: 120,
@@ -2359,6 +2382,56 @@ describe('Camel route Flows', () => {
           "Every Channel into Order store has the same kind. Making it Async also changes how Order check sends to it. Order route and Invoice route are Camel route Flows, which the canvas doesn't change: change their <to> in their editor afterwards. Until then their Channels are flagged with the Endpoint to use.",
       });
     });
+  });
+});
+
+describe('Topics a Camel route listens or sends to', () => {
+  const route = (id: number, name: string, routeId: number): IFlow =>
+    flow(id, name, [step(id * 10, 'ROUTE', '', { routeId })], { editorType: 'route' });
+  const listening = route(12, 'Audit route', 100);
+  const sending = route(13, 'Publish route', 101);
+  const routes = new Map([
+    [100, '<route><from uri="activemq:topic:orders"/></route>'],
+    [101, '<route><from uri="timer:tick"/><to uri="activemq:topic:billing"/></route>'],
+  ]);
+  const broker: IConnection = { id: 9, name: 'Broker', type: 'ActiveMQ' };
+  const teller = flow(18, 'Order teller', chain(18, [timer(180), topicSink(181)]));
+  const caller = flow(19, 'Order caller', chain(19, [timer(190), callFlowSink(191, 2)]));
+  const changeOn = (flows: IFlow[], change: KindChange): ChannelEditResult =>
+    editOn(flows, given => changeKind(given, {}, change, [broker], routes));
+
+  it.each<KindChange>([
+    { flow: 8, kind: 'Topic', topic: 'invoices' },
+    { flow: 8, kind: 'Sync' },
+  ])('keep their senders for the route when a Visual listener leaves: %o', change => {
+    const given = [topicAudit, teller, listening];
+
+    expect(changeOn(given, change)).toEqual({
+      outcome: 'question',
+      question: 'Order teller keeps sending to Topic orders for Audit route, so Topic audit no longer receives from it.',
+    });
+
+    const result = doneFlows(changeOn(given, { ...change, confirmed: true }));
+    expect(result.map((f, i) => f !== given[i])).toEqual([true, false, false]);
+    expect(loadIntegrationGraph(1, result, {}, [], routes).channels.map(c => [c.from, c.to])).toEqual([[18, 12]]);
+  });
+
+  it('name the route when a receiver joins them', () => {
+    const given = [store, caller, listening, sending];
+    const joins = 'Every Channel into Order store has the same kind. Making it Topic also changes how Order caller sends to it.';
+
+    expect(changeOn(given, { flow: 2, kind: 'Topic', topic: 'orders' })).toEqual({
+      outcome: 'question',
+      question: `${joins} Audit route listens to Topic orders too, so it also receives every message Order caller sends there.`,
+    });
+    expect(changeOn(given, { flow: 2, kind: 'Topic', topic: 'billing' })).toEqual({
+      outcome: 'question',
+      question: `${joins} Publish route already sends to Topic billing, so Order store receives its messages too.`,
+    });
+  });
+
+  it('are suggested too', () => {
+    expect(topicsInUse([listening, sending, store], routes)).toEqual(['billing', 'orders']);
   });
 });
 

@@ -352,8 +352,9 @@ const callConnectorId = (stepId: number): string => `call-${stepId}`;
 export function channelView(channel: Channel, graph: IntegrationGraph, route: ChannelRoute): ChannelView {
   const flowOf = (id: number): IFlow => graph.nodes.find(node => node.flow.id === id)!.flow;
   const flowNamed = (id: number): string => nameOf(flowOf(id));
+  const fromRoute = isRouteFlow(flowOf(channel.from));
   return {
-    key: `${channel.fromStepId}-${channel.to}`,
+    key: channelKey(channel, fromRoute),
     from: channel.wayOutId === undefined ? callConnectorId(channel.fromStepId) : wayOutConnectorId(channel.wayOutId),
     to: `in-${channel.to}`,
     label: channel.kind === 'Topic' ? `Topic: ${channel.topic}` : channel.kind,
@@ -365,9 +366,18 @@ export function channelView(channel: Channel, graph: IntegrationGraph, route: Ch
     channel,
     fromName: flowNamed(channel.from),
     toName: flowNamed(channel.to),
-    fromRoute: isRouteFlow(flowOf(channel.from)),
+    fromRoute,
     toRoute: isRouteFlow(flowOf(channel.to)),
   };
+}
+
+/**
+ * Names a Channel on the canvas, where Foblex takes no name twice. A Visual Step sends to a Flow once, so its key stays
+ * the same when the kind changes; a Route Step can send to one Flow in several ways, so there the way is part of it.
+ */
+function channelKey({ fromStepId, to, kind, sends, reply }: Channel, fromRoute: boolean): string {
+  const key = `${fromStepId}-${to}`;
+  return fromRoute ? `${key}-${sends ?? kind}${reply ? '-reply' : ''}` : key;
 }
 
 // A Flow's lines to Systems end on a connector of their own, never a way out: nothing about them is in the Flow's Steps.

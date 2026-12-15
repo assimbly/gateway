@@ -1069,7 +1069,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       await this.changeKindTo({ flow: node.id, kind });
       return;
     }
-    const topic = await askTopicName(this.modalService, 'Listen to a Topic', '', topicsInUse(this.flows()));
+    const topic = await askTopicName(this.modalService, 'Listen to a Topic', '', topicsInUse(this.flows(), this.routes()));
     if (topic !== undefined) {
       await this.changeKindTo({ flow: node.id, kind, topic });
     }
@@ -1080,7 +1080,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (this.saving()) {
       return;
     }
-    const topic = await askTopicName(this.modalService, 'Rename the Topic', node.receives?.topic ?? '', topicsInUse(this.flows()));
+    const topic = await askTopicName(
+      this.modalService,
+      'Rename the Topic',
+      node.receives?.topic ?? '',
+      topicsInUse(this.flows(), this.routes()),
+    );
     if (topic !== undefined) {
       await this.changeKindTo({ flow: node.id, kind: 'Topic', topic }, true);
     }
@@ -1480,7 +1485,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const base = {
       takenNames: this.flows().map(flow => flow.name ?? ''),
       brokers: this.brokers(),
-      topics: topicsInUse(this.flows()),
+      topics: topicsInUse(this.flows(), this.routes()),
       integrationId: id,
       integrationName: integrationName && integrationName.toLowerCase() !== DEFAULT_INTEGRATION ? integrationName : undefined,
       returnTo: `/integrations/${id}`,

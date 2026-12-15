@@ -495,6 +495,25 @@ describe('Integration graph', () => {
       ]);
     });
 
+    it('reads the same send twice in one Route as one Channel, and a send of another kind or that waits for the answer as its own', () => {
+      const flows = [
+        flow(1, 'Order store', [callFlowSource(10)]),
+        flow(2, 'Order audit', [topic(20, 'SOURCE', 'orders')]),
+        routeFlow(3, 'Order route', [100]),
+      ];
+      const sends = ['sync:1', 'sync://1', 'async:1', 'sync:1?exchangePattern=InOut'];
+      const topicSends = ['activemq:topic:orders', 'activemq:topic:orders?exchangePattern=InOut'];
+
+      const { channels } = withRoutes(flows, { 100: camelRoute('timer:tick', ...sends, ...topicSends) });
+
+      expect(channels.map(c => [c.to, c.kind, c.sends, c.reply])).toEqual([
+        [1, 'Sync', undefined, false],
+        [1, 'Sync', 'Async', false],
+        [1, 'Sync', undefined, true],
+        [2, 'Topic', undefined, false],
+      ]);
+    });
+
     it('draws a route of another Integration that exchanges messages with this one as a foreign node', () => {
       const flows = [
         flow(1, 'Order store', [callFlowSource(10)]),

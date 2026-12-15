@@ -3474,6 +3474,27 @@ describe('Integrations → canvas', () => {
         );
       });
 
+      it('opens with a route that sends to one Flow from several branches, each kind a Channel of its own to select and remove', () => {
+        const content =
+          '<route><from uri="sync:8"/><choice><when><to uri="sync:2"/></when><when><to uri="sync:2"/></when><otherwise><to uri="async:2"/></otherwise></choice></route>';
+        const fixture = openRoutes({ routes: of([{ ...routes[0], content }, ...routes.slice(1)]) });
+        const sent = all(fixture.nativeElement, 'f-connection')
+          .map(connection => connection.getAttribute('id')!)
+          .filter(id => id.startsWith('channel-80-'));
+        const removes = (id: string): string | null => {
+          fixture.componentInstance.selectChannel(id.slice('channel-'.length));
+          fixture.detectChanges();
+          expect(selectedChannels(fixture)).toEqual([id]);
+          return channelPanel(fixture)!.querySelector('[data-cy="channel-delete"]')!.getAttribute('title');
+        };
+
+        expect(sent.length).toBe(2);
+        expect(sent.map(removes)).toEqual([
+          'Remove <to uri="sync:2"/> from Order route in its editor.',
+          'Remove <to uri="async:2"/> from Order route in its editor.',
+        ]);
+      });
+
       it('refuses a Channel drawn from a route with the <to> to add, which can be copied', async () => {
         const fixture = openRoutes();
 
