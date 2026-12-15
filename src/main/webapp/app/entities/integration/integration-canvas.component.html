@@ -59,7 +59,14 @@
         <span class="d-none d-md-inline"> Add</span>
       </button>
       <div ngbDropdownMenu aria-labelledby="canvas-add">
-        <button type="button" ngbDropdownItem class="btn-fx-dropdown-item" data-cy="canvas-new-flow" (click)="openNewFlow()">
+        <button
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [disabled]="saving() || adding()"
+          data-cy="canvas-new-flow"
+          (click)="openNewFlow()"
+        >
           <fa-icon icon="plus"></fa-icon>
           <span>New Flow</span>
         </button>
@@ -142,7 +149,7 @@
     <button
       class="btn btn-fx btn-fx-secondary"
       type="button"
-      [disabled]="saving() || storingName() || storingNotes()"
+      [disabled]="storing()"
       (click)="refresh()"
       aria-label="Refresh"
       data-cy="refresh"
@@ -575,7 +582,7 @@
             class="integration-canvas-add-first-button"
             aria-label="Add a Flow"
             aria-describedby="canvas-add-first-caption"
-            [disabled]="saving()"
+            [disabled]="saving() || adding()"
             data-cy="canvas-add-first"
             (click)="openNewFlow()"
           >
@@ -789,7 +796,7 @@
                 <button
                   type="button"
                   class="btn btn-fx btn-fx-primary btn-fx-sm"
-                  [disabled]="!!problem || saving() || storingName()"
+                  [disabled]="!!problem || storing()"
                   data-cy="panel-rename-save"
                   (click)="renameFlow()"
                 >

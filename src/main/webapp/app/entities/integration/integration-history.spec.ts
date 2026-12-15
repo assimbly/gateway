@@ -67,6 +67,20 @@ describe('Integrations → canvas history', () => {
     expect(history.canUndo).toBe(false);
   });
 
+  it('records no step for an action it was cleared during, and the next action as usual', () => {
+    const history = new IntegrationHistory();
+    history.begin(a);
+    history.clear();
+    history.end(b);
+    expect(history.canUndo).toBe(false);
+
+    history.begin(b);
+    history.end(c);
+
+    expect(history.undo(c)).toBe(b);
+    expect(history.canUndo).toBe(false);
+  });
+
   it('rewrites every kept state, that of a running action too', () => {
     const history = new IntegrationHistory();
     const rename = (kept: CanvasState): CanvasState => ({ ...kept, flows: kept.flows.map(flow => ({ ...flow, name: `${flow.name}!` })) });

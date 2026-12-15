@@ -849,6 +849,78 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
+    it('lets Save, Undo, Refresh and another add wait while the Flow is created, so its Channel is not lost as saved', async () => {
+      const fixture = openToAdd();
+      const component = fixture.componentInstance;
+      const answer = new Subject<IFlow>();
+      createFlow.mockReturnValueOnce(answer);
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-1', position: { x: 40, y: 300 } }]));
+      answers = [{ role: 'sink', name: 'Order mail', editorType: 'visual', channel: { kind: 'Async' } }];
+      const disabled = (): boolean[] =>
+        ['canvas-save', 'canvas-undo', 'refresh', 'canvas-new-flow'].map(
+          cy => fixture.nativeElement.querySelector(`[data-cy="${cy}"]`).disabled,
+        );
+
+      await click(fixture, plus(fixture, 'Order intake', 'after')[0]);
+      expect(disabled()).toEqual([true, true, true, true]);
+      component.save();
+      void component.refresh();
+      component.openNewFlow();
+      expect([saveCanvas.mock.calls.length, flowQuery.mock.calls.length, asked.length]).toEqual([0, 1, 1]);
+
+      answer.next(createdFlow(99, created()));
+      answer.complete();
+      await settle(fixture);
+      expect(channelsShown(fixture)).toContain('Order intake → Order mail: Async');
+      expect(disabled()).toEqual([false, false, false, false]);
+      component.save();
+      expect(saveCanvas.mock.calls[0][2].map(({ id }: ChangedFlow) => id)).toEqual([1]);
+    });
+
+    it('lets Save go on when the Flow could not be created', async () => {
+      const fixture = openToAdd();
+      const answer = new Subject<IFlow>();
+      createFlow.mockReturnValueOnce(answer);
+      answers = [{ role: 'source', name: 'Order webshop', editorType: 'visual' }];
+      fixture.componentInstance.openNewFlow();
+      await settle(fixture);
+      expect(fixture.componentInstance.storing()).toBe(true);
+
+      answer.error(new HttpErrorResponse({ status: 500 }));
+      await settle(fixture);
+
+      expect(fixture.componentInstance.storing()).toBe(false);
+    });
+
+    it('puts the kind of the receiver back when the Channel of a Flow added before it is cancelled, and keeps the Flow', async () => {
+      const listener = flow(
+        5,
+        'Order audit',
+        chain(5, [step(50, 'SOURCE', 'activemq', { uri: 'topic:orders', connectionId: 1 }), fileSink(51)]),
+      );
+      const fixture = openToAdd([...addFlows, listener], { connections: [broker] });
+      const storeReceives = (): string | undefined =>
+        fixture.componentInstance.nodes().find(node => node.name === 'Order store')!.receives?.kind;
+      const channel = { kind: 'Topic', topic: 'orders', connectionId: 1 };
+      answers = [{ role: 'source', name: 'Order webshop', editorType: 'visual', channel }];
+
+      await click(fixture, plus(fixture, 'Order store', 'before')[0]);
+
+      expect(asked[1].instance['title']).toBe('Draw this Channel?');
+      expect([storeReceives(), channelsShown(fixture), panelName(fixture), saveState(fixture)]).toEqual([
+        'Sync',
+        ['Order check → Order archive: Queue'],
+        'Order webshop',
+        '',
+      ]);
+
+      fixture.componentInstance.undo();
+      fixture.detectChanges();
+      expect(nodeNamed(fixture, 'Order webshop')).toBeUndefined();
+      expect([storeReceives(), fixture.componentInstance.canUndo(), saveState(fixture)]).toEqual(['Sync', false, 'Unsaved changes']);
+    });
+
     describe('undoing the add', () => {
       const pressCtrl = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string): void => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
@@ -1256,6 +1328,35 @@ describe('Integrations → canvas', () => {
         await settle(fixture);
         expect(navigate).toHaveBeenCalledWith(['/mappers', 56]);
         expect(createButton(panel(fixture)!)).toBeNull();
+      });
+
+      it('does not refresh while the Mapper is being stored, which would read the Flow without it', async () => {
+        const fixture = openMappers();
+        mapperCreate.mockReturnValueOnce(NEVER);
+
+        await create(fixture);
+        void fixture.componentInstance.refresh();
+
+        expect([fixture.nativeElement.querySelector('[data-cy="refresh"]').disabled, flowQuery.mock.calls.length]).toEqual([true, 1]);
+      });
+
+      it.each(['made', 'refused'])('neither opens a Mapper %s once another Integration was opened, nor says why', async outcome => {
+        const fixture = openMappers();
+        const answer = new Subject<IDataMapping>();
+        mapperCreate.mockReturnValueOnce(answer);
+
+        await create(fixture);
+        fixture.componentRef.setInput('id', '2');
+        fixture.detectChanges();
+        if (outcome === 'made') {
+          answer.next({ ...mapperCreate.mock.calls[0][0], id: 56 });
+        } else {
+          answer.error(new HttpErrorResponse({ status: 500 }));
+        }
+        await settle(fixture);
+
+        expect([stepsUpdate.mock.calls.length, navigate.mock.calls.length]).toEqual([outcome === 'made' ? 1 : 0, 0]);
+        expect(fixture.componentInstance.refusal()).toBeUndefined();
       });
 
       it('saves the canvas first when it has unsaved changes, and creates nothing when that save fails', async () => {
@@ -2186,6 +2287,20 @@ describe('Integrations → canvas', () => {
       answer.complete();
       fixture.detectChanges();
       expect([saveState(fixture), fNode(fixture, 1).fDraggingDisabled()]).toEqual(['', false]);
+    });
+
+    it('ignores a drop while saving, which would be lost once the save is done', () => {
+      const fixture = open(orderFlows);
+      saveCanvas.mockReturnValue(new Subject<void>());
+      drop(fixture, 1, 40, 300);
+      save(fixture);
+
+      drop(fixture, 2, 480, 40);
+
+      expect([fNode(fixture, 1), fNode(fixture, 2)].map(node => node.position())).toEqual([
+        { x: 40, y: 300 },
+        { x: 400, y: 0 },
+      ]);
     });
 
     it('keeps the changes when saving fails, says why, and drops the message once a save succeeds', () => {
@@ -4026,6 +4141,18 @@ describe('Integrations → canvas', () => {
         expect(saveCanvas.mock.calls[0][3]).toEqual([{ ...webshopSaved, ...fNode(fixture, 'system-1').position() }]);
       });
 
+      it('takes no System off the canvas while saving', () => {
+        const fixture = openToEdit();
+        saveCanvas.mockReturnValue(new Subject<void>());
+        dropSystem(fixture, 2, 900, 400);
+        save(fixture);
+
+        fixture.componentInstance.removeSystem(2);
+        fixture.detectChanges();
+
+        expect(names(fixture)).toEqual(['Webshop', 'SAP']);
+      });
+
       it('asks before a Refresh drops System changes, and before leaving with them', async () => {
         const fixture = openToEdit();
         dropSystem(fixture, 2, 900, 400);
@@ -4723,6 +4850,144 @@ describe('Integrations → canvas', () => {
       await fixture.componentInstance.refresh();
       fixture.detectChanges();
       expect([buttonsEnabled(fixture), at(fixture, 'Order check')]).toEqual([[false, false], { x: 40, y: 300 }]);
+    });
+  });
+
+  describe('opening another Integration', () => {
+    const flows: IFlow[] = [
+      flow(1, 'Order intake', chain(1, [timer(10)]), { type: 'source' }),
+      flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)]), { type: 'sink' }),
+      flow(9, 'Invoice intake', [timer(90)], { integrationId: 2 }),
+    ];
+    const webshop: ISystemPlacement = { id: 10, systemId: 1, name: 'Webshop', x: 1200, y: 0, lines: [] };
+    type Canvas = ComponentFixture<IntegrationCanvasComponent>;
+    const failure = new HttpErrorResponse({ status: 500 });
+    const emit = (fixture: Canvas): FDraggableDirective =>
+      fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+    const drawIntakeToStore = (fixture: Canvas): void => {
+      emit(fixture).fCreateConnection.emit(new FCreateConnectionEvent('way-10', 'in-2', { x: 0, y: 0 }));
+      fixture.detectChanges();
+    };
+    const openOther = (fixture: Canvas, id = '2'): void => {
+      fixture.componentRef.setInput('id', id);
+      fixture.detectChanges();
+    };
+    const names = (fixture: Canvas): string[] => fixture.componentInstance.nodes().map(node => node.name);
+    /** What the header and the banners say, and whether Save can be clicked. */
+    const said = (fixture: Canvas): unknown[] => [
+      shown(fixture.nativeElement, 'canvas-save-state'),
+      shown(fixture.nativeElement, 'canvas-save-error'),
+      fixture.componentInstance.refusal()?.reason,
+      !fixture.nativeElement.querySelector('[data-cy="canvas-save"]').disabled,
+    ];
+    const clean = ['', undefined, undefined, false];
+    const settle = async (fixture: Canvas): Promise<void> => {
+      for (let i = 0; i < 10; i++) {
+        await Promise.resolve();
+      }
+      fixture.detectChanges();
+    };
+
+    it('has nothing to save while the first one loads or when that fails', () => {
+      const answer = new Subject<IIntegration>();
+      const fixture = open(flows, { integration: answer });
+      expect(said(fixture)).toEqual(clean);
+
+      answer.error(failure);
+      fixture.detectChanges();
+
+      expect(said(fixture)).toEqual(clean);
+    });
+
+    it('starts clean after leaving without saving, also when it can not be loaded', () => {
+      const fixture = open(flows, { systems: of([webshop]) });
+      const answer = new Subject<HttpResponse<IIntegration>>();
+      drawIntakeToStore(fixture);
+      emit(fixture).fMoveNodes.emit(new FMoveNodesEvent([{ id: 'system-1', position: { x: 900, y: 400 } }]));
+      saveCanvas.mockReturnValueOnce(throwError(() => failure));
+      fixture.componentInstance.save();
+      fixture.componentInstance.refusal.set({ reason: 'Not possible.' });
+      fixture.detectChanges();
+      expect(said(fixture)).toEqual(['Unsaved changes', 'The changes could not be saved.', 'Not possible.', true]);
+      find.mockReturnValueOnce(answer);
+
+      openOther(fixture);
+      expect(said(fixture)).toEqual(clean);
+
+      answer.error(failure);
+      fixture.detectChanges();
+      expect(said(fixture)).toEqual(clean);
+    });
+
+    it('says nothing of a save of the one left that fails afterwards', () => {
+      const fixture = open(flows);
+      const answer = new Subject<void>();
+      saveCanvas.mockReturnValueOnce(answer);
+      drawIntakeToStore(fixture);
+      fixture.componentInstance.save();
+
+      openOther(fixture);
+      answer.error(failure);
+      fixture.detectChanges();
+
+      expect([names(fixture), ...said(fixture)]).toEqual([['Invoice intake'], ...clean]);
+    });
+
+    it('is not replaced by the one left when that is read again after its save', () => {
+      const fixture = open(flows);
+      const answer = new Subject<HttpResponse<IIntegration>>();
+      drawIntakeToStore(fixture);
+      find.mockReturnValueOnce(answer);
+      fixture.componentInstance.save();
+
+      openOther(fixture);
+      answer.next(new HttpResponse({ body: integrations[0] }));
+      answer.complete();
+      fixture.detectChanges();
+
+      expect(names(fixture)).toEqual(['Invoice intake']);
+    });
+
+    it.each(['created', 'refused'])('draws and says nothing for a Flow of the one left that is %s afterwards', async outcome => {
+      const fixture = open(flows);
+      const answer = new Subject<IFlow>();
+      createFlow.mockReturnValueOnce(answer);
+      const choice = { role: 'sink', name: 'Order mail', editorType: 'visual', channel: { kind: 'Async' } };
+      const dialog = { componentInstance: {}, result: Promise.resolve(choice) } as NgbModalRef;
+      jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockReturnValue(dialog);
+      nodeNamed(fixture, 'Order intake').querySelector<HTMLElement>('[data-cy="node-add-after"]')!.click();
+      await settle(fixture);
+
+      openOther(fixture);
+      if (outcome === 'created') {
+        answer.next(createdFlow(99, createFlow.mock.calls[0][1]));
+        answer.complete();
+      } else {
+        answer.error(failure);
+      }
+      await settle(fixture);
+
+      expect([names(fixture), ...said(fixture)]).toEqual([['Invoice intake'], ...clean]);
+    });
+
+    it('says nothing of a new name or notes of the one left that can not be stored afterwards', () => {
+      const fixture = open(flows);
+      const component = fixture.componentInstance;
+      const answer = new Subject<HttpResponse<IFlow>>();
+      flowUpdate.mockReturnValueOnce(answer);
+      component.renaming.set({ id: 1, name: 'Order entry' });
+      component.renameFlow();
+      openOther(fixture);
+      answer.error(failure);
+      expect(component.refusal()).toBeUndefined();
+
+      const stored = new Subject<HttpResponse<IFlow>>();
+      flowUpdate.mockReturnValueOnce(stored);
+      component.editingNotes.set({ id: 9, notes: 'Reads invoices' });
+      component.storeNotes();
+      openOther(fixture, '1');
+      stored.error(failure);
+      expect(component.refusal()).toBeUndefined();
     });
   });
 

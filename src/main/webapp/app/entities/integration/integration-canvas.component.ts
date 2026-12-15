@@ -33,6 +33,7 @@ import { NgbDropdownModule, NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootst
 import {
   EMPTY,
   Observable,
+  Subject,
   Subscription,
   catchError,
   filter,
@@ -44,6 +45,7 @@ import {
   merge,
   of,
   switchMap,
+  takeUntil,
   tap,
   throwError,
 } from 'rxjs';
@@ -273,7 +275,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** Every Flow of the Gateway as it was read or saved last. */
   private readonly savedFlows = signal<IFlow[]>([]);
   /** The same Flows with the Channel changes since: each Flow a change touched is a new object. */
-  private readonly flows = signal<IFlow[]>([]);
+  private readonly flows = signal<IFlow[]>(this.savedFlows());
   readonly flowsChanged = computed(() => this.flows() !== this.savedFlows());
   /** The Systems on this Integration's canvas as they were read or saved last. */
   private readonly savedPlacements = signal<ISystemPlacement[]>([]);
@@ -313,8 +315,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly editingNotes = signal<{ id: number; notes: string } | undefined>(undefined);
   /** While a Flow's notes are being stored. */
   readonly storingNotes = signal(false);
-  /** A save, a rename, new notes or an attached Mapper store Flows as they are, so undo, redo and the others wait for them. */
-  readonly storing = computed(() => this.saving() || this.storingName() || this.storingNotes() || this.storingMapper());
+  /** While a new Flow is being created; a save meanwhile would mark the Channel drawn to it afterwards as saved without sending it. */
+  readonly adding = signal(false);
+  /** A save, a rename, new notes, an attached Mapper or a new Flow store Flows as they are, so undo, redo and the others wait for them. */
+  readonly storing = computed(() => this.saving() || this.storingName() || this.storingNotes() || this.storingMapper() || this.adding());
   readonly canUndo = computed(() => {
     this.historyVersion();
     return this.history.canUndo && !this.storing();
@@ -488,6 +492,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private statusReads?: Subscription;
   private statsReads?: Subscription;
   private polls?: Subscription;
+  /** Fires when another Integration is opened on this page: what a save of the one left still answers must not land on it. */
+  private readonly left = new Subject<void>();
   private fitted = false;
 
   ngOnInit(): void {
@@ -506,7 +512,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** The router keeps this page when an "Also on" link opens another Integration's canvas, so that one is read anew. */
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['id'] && !changes['id'].firstChange) {
+      this.left.next();
       this.closePanel();
+      // Dropped now and not once it has loaded: when that fails, nothing may be left to save or to ask about.
+      this.flows.set(this.savedFlows());
+      this.placements.set(this.savedPlacements());
+      this.saveError.set(undefined);
+      this.refusal.set(undefined);
       this.moves.set(new Map());
       this.chosenRoles.set(new Map());
       // Shows "Loading" meanwhile, so the new picture is drawn, and fitted into view, from scratch.
@@ -548,8 +560,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * are and chosen roles stay too.
    */
   async refresh(): Promise<void> {
-    // A Refresh would read the Flow whose new name or notes are still being stored with the old ones.
-    if (this.storingName() || this.storingNotes()) {
+    // A Refresh would read a Flow that is still being stored as it was before, or miss one being created.
+    if (this.storing()) {
       return;
     }
     if (this.lostOnReload()) {
@@ -725,6 +737,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         }
         this.setStatus(id, failure ? 'inactiveError' : runtimeStatusOf(event));
       });
+  }
+
+  /** Says why a request failed, unless another Integration was opened since: it is about the one left. */
+  private requestFailed(integrationId: number | undefined, reason: string): void {
+    if (this.shownId() === integrationId) {
+      this.refusal.set({ reason });
+    }
   }
 
   statusView(status: RuntimeStatus): FlowStatusView {
@@ -1177,6 +1196,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       this.renaming.set(undefined);
       return;
     }
+    const integrationId = this.shownId();
     this.storingName.set(true);
     this.refusal.set(undefined);
     this.flowService
@@ -1189,7 +1209,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         next: response => this.renamed(id, response.body?.name ?? name),
         error: (error: HttpErrorResponse) => {
           const detail: unknown = error.error?.detail;
-          this.refusal.set({ reason: typeof detail === 'string' && detail ? detail : `The Flow could not be renamed to ${name}.` });
+          this.requestFailed(integrationId, typeof detail === 'string' && detail ? detail : `The Flow could not be renamed to ${name}.`);
         },
       });
   }
@@ -1257,6 +1277,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     const name = this.nodes().find(node => node.id === id)?.name ?? `Flow ${id}`;
+    const integrationId = this.shownId();
     this.storingNotes.set(true);
     this.refusal.set(undefined);
     this.flowService
@@ -1267,7 +1288,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       )
       .subscribe({
         next: response => this.notesStored(id, response.body?.notes ?? notes),
-        error: (error: HttpErrorResponse) => this.refusal.set({ reason: reasonOf(error, `The notes of ${name} could not be saved.`) }),
+        error: (error: HttpErrorResponse) => this.requestFailed(integrationId, reasonOf(error, `The notes of ${name} could not be saved.`)),
       });
   }
 
@@ -1301,11 +1322,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (this.unsaved() && !(await this.saveToLeave())) {
       return;
     }
+    const integrationId = this.shownId();
     this.storingMapper.set(true);
     this.refusal.set(undefined);
     try {
-      const created = await this.newMapper(`${node.name} Mapper`);
-      if (created && (await this.attachMapper(node, created))) {
+      const created = await this.newMapper(`${node.name} Mapper`, integrationId);
+      if (created && (await this.attachMapper(node, created, integrationId)) && this.shownId() === integrationId) {
         void this.router.navigate(['/mappers', created.id]);
       }
     } finally {
@@ -1317,7 +1339,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * Starts empty, without the Mapper editor's example, under the first name no Mapper has yet in any case, as the server
    * requires. Its script is compiled as the editor's save compiles it: a Flow's export takes the Mapper's script.
    */
-  private async newMapper(base: string): Promise<IDataMapping | undefined> {
+  private async newMapper(base: string, integrationId: number | undefined): Promise<IDataMapping | undefined> {
     const mappers = await firstValueFrom(this.mapperService.query().pipe(catchError(() => of<IDataMapping[]>([]))));
     const taken = new Set(mappers.map(mapper => mapper.name.trim().toLowerCase()));
     let name = base;
@@ -1335,17 +1357,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
           mode: mapping.mode,
           mappingIr: JSON.stringify(mapping),
           compiledScript: generateDataSonnet(mapping),
-          integrationId: this.shownId() ?? null,
+          integrationId: integrationId ?? null,
         }),
       );
     } catch (error) {
-      this.refusal.set({ reason: reasonOf(error, `The Mapper ${name} could not be created.`) });
+      this.requestFailed(integrationId, reasonOf(error, `The Mapper ${name} could not be created.`));
       return undefined;
     }
   }
 
   /** Attaches the Mapper to the Flow's first Mapper Step without one; when that fails, the new Mapper is deleted again. */
-  private async attachMapper(node: NodeView, mapper: IDataMapping): Promise<boolean> {
+  private async attachMapper(node: NodeView, mapper: IDataMapping, integrationId: number | undefined): Promise<boolean> {
     const uri = mapper.name;
     const options = `mapperId=${mapper.id}`;
     try {
@@ -1364,7 +1386,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         () => true,
         () => false,
       );
-      this.refusal.set({ reason: deleted ? reason : `The Mapper ${mapper.name} was created but not attached to ${node.name}. ${reason}` });
+      this.requestFailed(
+        integrationId,
+        deleted ? reason : `The Mapper ${mapper.name} was created but not attached to ${node.name}. ${reason}`,
+      );
       return false;
     }
   }
@@ -1443,7 +1468,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    */
   private async addFlow(from?: AddedFrom): Promise<void> {
     const id = this.shownId();
-    if (id === undefined || this.saving()) {
+    if (id === undefined || this.saving() || this.adding()) {
       return;
     }
     const choice = await addAFlow(this.modalService, this.addFlowSetup(id, from));
@@ -1458,7 +1483,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       return;
     }
     const created = await this.createFlow(id, choice, from);
-    if (!created) {
+    // Once another Integration was opened, no Channel may be drawn on its canvas; the Flow is created all the same.
+    if (!created || this.shownId() !== id) {
       return;
     }
     if (choice.editorType === 'api') {
@@ -1542,6 +1568,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     // Only a Flow added after another receives from it; one added before has no sender yet, so it receives Sync.
     const receiving = from?.side === 'after' ? channel : undefined;
     this.refusal.set(undefined);
+    this.adding.set(true);
     try {
       if (editorType === 'api') {
         return await this.createApi(id, name, position);
@@ -1550,8 +1577,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     } catch (error) {
       const detail: unknown = error instanceof HttpErrorResponse ? error.error?.detail : undefined;
       const fallback = `The ${editorType === 'api' ? 'API' : 'Flow'} ${name} could not be created.`;
-      this.refusal.set({ reason: typeof detail === 'string' && detail ? detail : fallback });
+      this.requestFailed(id, typeof detail === 'string' && detail ? detail : fallback);
       return undefined;
+    } finally {
+      // Not kept while a question about its Channel is open: nothing is being stored then, and its dialog keeps Save out of reach.
+      this.adding.set(false);
     }
   }
 
@@ -1586,6 +1616,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /**
    * Joins a Flow added from a + by the Channel a drag would draw: after, from the way out to the new Flow; before, from
    * the new Flow to the receiver, whose kind is switched to the one chosen with the Broker and Topic given in the dialog.
+   * A receiver switched for a Channel that is not drawn after all gets its own kind back.
    */
   private async joinAdded(created: IFlow, from: AddedFrom, change: AddedKindChange | undefined): Promise<void> {
     if (from.side === 'after') {
@@ -1598,12 +1629,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
     const switchKind = (): void =>
       this.edited(changeKind(this.flows(), this.handlers(), { ...change!.change, confirmed: true }, this.brokers(), this.routes()));
+    const before = this.flows();
     if (change?.first) {
       switchKind();
     }
+    const switched = this.flows();
     const drawn = await this.drawChannelOf({ from: created.id!, wayOutId: wayOut.id, to: from.node.id });
     if (drawn && change && !change.first) {
       switchKind();
+    } else if (!drawn && this.flows() === switched) {
+      this.flows.set(before);
     }
   }
 
@@ -1721,6 +1756,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Takes a System off this canvas, with its lines, until Save; the System itself stays in the Gateway. */
   removeSystem(id: number): void {
+    if (this.saving()) {
+      return;
+    }
     this.recorded(() => this.placements.update(all => all.filter(placement => placement.systemId !== id)));
     this.selectedSystemId.set(undefined);
     this.refusal.set(undefined);
@@ -1728,6 +1766,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Keeps where the user dropped Flows and Systems, in whole pixels; a drop where one already stands changes nothing. */
   onMoveNodes(event: FMoveNodesEvent): void {
+    // A drag can still end after a save began, which then drops every move as saved.
+    if (this.saving()) {
+      return;
+    }
     const dropped = (shown: Map<number, NodePosition>, prefix: string): (readonly [number, NodePosition])[] =>
       event.nodes.flatMap(({ id, position }) => {
         if (!id.startsWith(prefix)) {
@@ -1959,6 +2001,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         ),
       ),
       switchMap(() => (changedFlows.length || systems || deletedFlows.length ? this.read() : of(undefined))),
+      takeUntil(this.left),
       finalize(() => this.saving.set(false)),
     );
   }
