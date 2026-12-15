@@ -773,6 +773,28 @@ function forwardChannels(ids: number[], channels: Channel[]): Channel[] {
   return channels.filter(channel => !closing.has(channel));
 }
 
+/**
+ * The ids of these Flows in the order to start them: every receiver before its senders, and otherwise as they are given.
+ * Stop goes the other way. A Channel from or to any other Flow doesn't count. `routes` is as for `loadIntegrationGraph`.
+ */
+export function startOrder(flows: IFlow[], routes = new Map<number, string>()): number[] {
+  const ids = flows.map(flow => flow.id!);
+  const reads = readRoutes(flows, routes);
+  const forward = forwardChannels(
+    ids,
+    flows.flatMap(sender => channelsFrom(sender, flows, reads)),
+  );
+  const ordered = new Set<number>();
+  const add = (id: number): void => {
+    if (!ordered.has(id)) {
+      ids.filter(to => forward.some(channel => channel.from === id && channel.to === to)).forEach(add);
+      ordered.add(id);
+    }
+  };
+  ids.forEach(add);
+  return [...ordered];
+}
+
 export function isRouteFlow(flow: IFlow): boolean {
   return flow.editorType === 'route';
 }

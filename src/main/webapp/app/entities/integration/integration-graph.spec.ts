@@ -21,6 +21,7 @@ import {
   roleOf,
   routeChannels,
   routeSystemLines,
+  startOrder,
   systemLineHalf,
   systemSpotBeside,
 } from './integration-graph';
@@ -456,6 +457,13 @@ describe('Integration graph', () => {
       ]);
     });
 
+    it('starts the receivers of a route first, and leaves the order alone while its Route is not read', () => {
+      const flows = [routeFlow(3, 'Order route', [100]), flow(2, 'Other', [timer(20)]), flow(1, 'Order store', [callFlowSource(10)])];
+
+      expect(startOrder(flows, new Map([[100, camelRoute('timer:tick', 'sync:1')]]))).toEqual([1, 3, 2]);
+      expect(startOrder(flows)).toEqual([3, 2, 1]);
+    });
+
     it('takes a Channel into a route in the kind it receives, and flags one sent another way', () => {
       const flows = [
         flow(1, 'Order intake', [timer(10), queue(11, 'SINK', 3), queue(12, 'SINK', 4)]),
@@ -600,6 +608,31 @@ describe('Integration graph', () => {
       const flows = [flow(1, 'Order check', [callFlowSource(10), callFlow(11, 'SINK', 3)]), routeFlow(3, 'Order route', [100])];
 
       expect(withRoutes(flows, { 100: camelRoute('sync:3', 'sync:1') }).loops.map(loop => loop.flowIds)).toEqual([[1, 3]]);
+    });
+  });
+
+  describe('Start order', () => {
+    it('puts every receiver before its senders over every kind of Channel, and leaves the other Flows in their order', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'ACTION', 4), queue(12, 'SINK', 3)]),
+        flow(2, 'Unconnected', [timer(20)]),
+        flow(3, 'Order queue', [queueSource(30), topic(31, 'SINK', 'orders')]),
+        flow(4, 'Order lookup', [callFlowSource(40), callFlow(41, 'SINK', 5, 'async')]),
+        flow(5, 'Order log', [callFlowSource(50, 'async')]),
+        flow(6, 'Order audit', [topic(60, 'SOURCE', 'orders')]),
+      ];
+
+      expect(startOrder(flows)).toEqual([6, 3, 5, 4, 1, 2]);
+    });
+
+    it('names every Flow of a loop once, after the receivers outside it, and ignores a Channel to a Flow that is not given', () => {
+      const flows = [
+        flow(1, 'A', [callFlowSource(10), callFlow(11, 'ACTION', 2), callFlow(12, 'SINK', 99)]),
+        flow(2, 'B', [callFlowSource(20), callFlow(21, 'ACTION', 1), callFlow(22, 'SINK', 3)]),
+        flow(3, 'C', [callFlowSource(30), callFlow(31, 'SINK', 3)]),
+      ];
+
+      expect(startOrder(flows)).toEqual([3, 2, 1]);
     });
   });
 

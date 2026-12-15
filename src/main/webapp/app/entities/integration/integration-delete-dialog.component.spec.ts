@@ -22,6 +22,7 @@ describe('Delete Integration dialog', () => {
     status,
     draft: false,
     alerts: 0,
+    design: { id },
   });
 
   function open(flows?: IntegrationFlowState[], only?: boolean): ComponentFixture<IntegrationDeleteDialogComponent> {

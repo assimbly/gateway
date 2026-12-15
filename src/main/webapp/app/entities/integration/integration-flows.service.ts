@@ -6,9 +6,13 @@ import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { RuntimeStatus, flowFailureOf, runtimeStatusOf } from 'app/entities/flow/flow-status';
+import { ComponentSchemas } from 'app/entities/flow/component-schemas.service';
 import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
+import { RouteService } from 'app/entities/route/route.service';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IntegrationAction, actionPlan } from './integration-actions';
+import { isRouteFlow, startOrder } from './integration-graph';
+import { xmlByRoute } from './integration-route';
 import { IntegrationService } from './integration.service';
 
 /** Every Flow of an Integration at once, as the Flows list reads them. */
@@ -21,6 +25,9 @@ export interface IntegrationFlowState {
   status: RuntimeStatus;
   draft: boolean;
   alerts: number;
+  /** The Flow as it was read, and its Operation when it is a Handler Flow: an action reads the order and the Drafts from them. */
+  design: IFlow;
+  handler?: IApiHandler;
 }
 
 /** How far an action on an Integration got; the last report also says what it did. */
@@ -40,25 +47,52 @@ export class IntegrationFlowsService {
   private readonly flowService = inject(FlowService);
   private readonly apiService = inject(ApiService);
   private readonly integrationService = inject(IntegrationService);
+  private readonly routeService = inject(RouteService);
+  private readonly schemas = inject(ComponentSchemas);
 
-  /** The state of each Flow, by Integration id. */
-  states(integrationIds: number[]): Observable<Map<number, IntegrationFlowState[]>> {
+  /**
+   * The state of each Flow, by Integration id; null for an Integration whose Flows could not be read. Emits again once
+   * the path rules of the Flows' Components are read, as a Flows row then also knows a Step with an empty path.
+   */
+  states(integrationIds: number[]): Observable<Map<number, IntegrationFlowState[] | null>> {
+    if (!integrationIds.length) {
+      return of(new Map());
+    }
     return this.apiService.handlers().pipe(
       catchError(() => of<Record<number, IApiHandler>>({})),
-      switchMap(handlers => forkJoin(integrationIds.map(id => this.statesOf(id, handlers)))),
-      map(states => new Map(integrationIds.map((id, i) => [id, states[i]]))),
+      switchMap(handlers => forkJoin(integrationIds.map(id => this.statesOf(id, handlers).pipe(catchError(() => of(null)))))),
+      switchMap(states => {
+        const byId = (): Map<number, IntegrationFlowState[] | null> =>
+          new Map(integrationIds.map((id, i) => [id, states[i]?.map(flow => this.withDraft(flow)) ?? null]));
+        const designs = states.flatMap(flows => flows ?? []).map(flow => flow.design);
+        return concat(of(byId()), this.schemas.loadFor(designs).pipe(map(byId)));
+      }),
     );
   }
 
-  /** Runs the action on the Flows one after another. A Flow that fails doesn't stop the others. */
+  /**
+   * Runs the action on the Flows one after another, receivers before senders, or the other way for Stop and Pause. A
+   * Flow that fails doesn't stop the others.
+   */
   run(action: IntegrationAction, flows: IntegrationFlowState[]): Observable<IntegrationRun> {
+    const designs = flows.map(flow => flow.design);
+    return concat(
+      // Reported before anything is read, so a second click finds the action running.
+      of({ done: 0, total: actionPlan(action, flows).steps.length }),
+      forkJoin([this.routesOf(designs), this.schemas.loadFor(designs)]).pipe(
+        map(([routes]) => startOrder(designs, routes).map(id => this.withDraft(flows.find(flow => flow.id === id)!))),
+        switchMap(ordered => this.runInOrder(action, ordered)),
+      ),
+    );
+  }
+
+  private runInOrder(action: IntegrationAction, flows: IntegrationFlowState[]): Observable<IntegrationRun> {
     return defer(() => {
       const { steps, skipped } = actionPlan(action, flows);
       const done: IntegrationFlowState[] = [];
       const failed: IntegrationFlowState[] = [];
       const total = steps.length;
       return concat(
-        of({ done: 0, total }),
         from(steps).pipe(
           concatMap(({ flow, call }) =>
             this.actOnFlow(call, flow.id).pipe(
@@ -101,6 +135,22 @@ export class IntegrationFlowsService {
     }
   }
 
+  /** The XML of the Routes, which says where a Camel route Flow sends to; read only when there is one. */
+  private routesOf(flows: IFlow[]): Observable<Map<number, string>> {
+    return flows.some(isRouteFlow)
+      ? this.routeService.query().pipe(
+          map(response => xmlByRoute(response.body ?? [])),
+          // Without it the action still runs, only without the Channels of those Flows.
+          catchError(() => of(new Map<number, string>())),
+        )
+      : of(new Map());
+  }
+
+  private withDraft(flow: IntegrationFlowState): IntegrationFlowState {
+    const { design, handler } = flow;
+    return { ...flow, draft: opensOnCanvas(design.editorType) && isDraft(loadFlowGraph(design, handler), this.schemas.pathRule) };
+  }
+
   private statesOf(integrationId: number, handlers: Record<number, IApiHandler>): Observable<IntegrationFlowState[]> {
     return this.flowService.getFlowByIntegrationId(integrationId, { size: ALL_FLOWS }).pipe(
       switchMap(response => {
@@ -111,7 +161,6 @@ export class IntegrationFlowsService {
   }
 
   private state(flow: IFlow, handler: IApiHandler | undefined): Observable<IntegrationFlowState> {
-    const draft = opensOnCanvas(flow.editorType) && isDraft(loadFlowGraph(flow, handler));
     const status$ = this.flowService.getFlowStatus(flow.id!).pipe(
       map(response => runtimeStatusOf(response.body)),
       catchError(() => of<RuntimeStatus>('inactive')),
@@ -120,6 +169,8 @@ export class IntegrationFlowsService {
       map(response => response.body?.total ?? 0),
       catchError(() => of(0)),
     );
-    return forkJoin([status$, alerts$]).pipe(map(([status, alerts]) => ({ id: flow.id!, name: flow.name, status, draft, alerts })));
+    return forkJoin([status$, alerts$]).pipe(
+      map(([status, alerts]) => this.withDraft({ id: flow.id!, name: flow.name, status, draft: false, alerts, design: flow, handler })),
+    );
   }
 }

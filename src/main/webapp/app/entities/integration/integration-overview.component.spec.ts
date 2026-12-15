@@ -34,11 +34,12 @@ describe('Integrations → overview', () => {
     status,
     draft,
     alerts,
+    design: { id },
   });
 
   function open(
     integrations: Observable<IIntegration[]>,
-    states = new Map<number, IntegrationFlowState[]>(),
+    states = new Map<number, IntegrationFlowState[] | null>(),
   ): ComponentFixture<IntegrationOverviewComponent> {
     localStorage.clear();
     account.set({ authorities: ['ROLE_USER'] });
@@ -282,6 +283,38 @@ describe('Integrations → overview', () => {
     expect(message.classList).toContain('alert-danger');
     expect(states$).toHaveBeenLastCalledWith([1]);
     expect(tile(fixture, 0).querySelector('[data-cy="integration-state"]')!.textContent!.trim()).toBe('1 of 3 running, 1 Error, 1 Draft');
+  });
+
+  it('says on the tile that its Flows could not be read, without Start or Stop, and shows the other tiles as usual', () => {
+    const fixture = open(
+      of([orders, invoices]),
+      new Map([
+        [1, null],
+        [2, [flow(3, 'active')]],
+      ]),
+    );
+    const dialogs = openedDialogs(fixture);
+
+    expect(tile(fixture, 0).querySelector('[data-cy="integration-unread"]')!.textContent).toBe(
+      'Its Flows could not be read. Click Refresh to try again.',
+    );
+    expect(mainButton(fixture, 0)).toBeNull();
+    expect(menu(fixture, 0)).toEqual(['Edit', 'Export', 'Delete']);
+    expect(mainButton(fixture, 1).getAttribute('aria-label')).toBe('Stop');
+
+    fixture.componentInstance.delete(orders);
+    expect(dialogs.mock.results[0].value.componentInstance.flows).toBeUndefined();
+  });
+
+  it('says so too when the Flows can not be read again after an action', () => {
+    const fixture = open(of([orders]), new Map([[1, [flow(1, 'inactive')]]]));
+    run.mockReturnValue(of({ done: 1, total: 1, outcome: { done: [flow(1, 'inactive')], failed: [], skipped: [] } }));
+    states$.mockReturnValue(of(new Map([[1, null]])));
+
+    mainButton(fixture, 0).click();
+    fixture.detectChanges();
+
+    expect(tile(fixture, 0).querySelector('[data-cy="integration-unread"]')).not.toBeNull();
   });
 
   it('shows the Alerts of the Flows with their total, and no badge without Alerts', () => {

@@ -32,9 +32,9 @@ export function menuActions(flows: FlowLike[]): ('stop' | 'pause' | 'restart')[]
 }
 
 /**
- * The calls an action makes, Flow by Flow, and the Drafts it leaves out. Start also resumes the paused Flows, so the
- * Integration ends up running. Stop and Pause go through the Flows from the last; a running Draft can still be stopped
- * or paused, but it is never started, resumed or restarted.
+ * The calls an action makes, Flow by Flow, and the Drafts it leaves out; `flows` are in the order to start them. Start
+ * also resumes the paused Flows, so the Integration ends up running. Stop and Pause go through the Flows from the last;
+ * a running Draft can still be stopped or paused, but it is never started, resumed or restarted.
  */
 export function actionPlan<F extends FlowLike>(
   action: IntegrationAction,

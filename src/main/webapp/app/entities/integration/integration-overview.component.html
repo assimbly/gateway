@@ -153,6 +153,8 @@
                   <fa-icon icon="exclamation-triangle"></fa-icon> Alerts · {{ tile.alerts }}
                 </span>
               }
+            } @else if (tile === null) {
+              <span class="text-danger" data-cy="integration-unread">Its Flows could not be read. Click Refresh to try again.</span>
             } @else {
               <span class="text-muted">…</span>
             }

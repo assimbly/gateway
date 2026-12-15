@@ -66,9 +66,9 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   private changes?: Subscription;
 
   readonly integrations = signal<IIntegration[]>([]);
-  /** The Flows of each Integration, by Integration id. */
-  readonly flows = signal<Map<number, IntegrationFlowState[]>>(new Map());
-  readonly tiles = computed(() => new Map([...this.flows()].map(([id, flows]) => [id, tileOf(flows)])));
+  /** The Flows of each Integration, by Integration id; null when they could not be read. */
+  readonly flows = signal<Map<number, IntegrationFlowState[] | null>>(new Map());
+  readonly tiles = computed(() => new Map([...this.flows()].map(([id, flows]) => [id, flows && tileOf(flows)])));
   /** The progress of the action that runs on an Integration, by Integration id. */
   readonly running = signal<Map<number, string>>(new Map());
   /** What the last action did; it stays until it is closed. */
@@ -139,7 +139,7 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   delete(integration: IIntegration): void {
     const dialog = this.modalService.open(IntegrationDeleteDialogComponent, { size: 'lg', backdrop: 'static' });
     dialog.componentInstance.integration = integration;
-    dialog.componentInstance.flows = this.flows().get(integration.id!);
+    dialog.componentInstance.flows = this.flows().get(integration.id!) ?? undefined;
     dialog.componentInstance.only = this.integrations().length === 1;
   }
 
@@ -162,7 +162,7 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
       this.integrationFlows
         .states([id])
         .pipe(finalize(() => this.setRunning(id, undefined)))
-        .subscribe(states => this.flows.update(all => new Map(all).set(id, states.get(id) ?? [])));
+        .subscribe(states => this.flows.update(all => new Map(all).set(id, states.get(id) ?? null)));
     });
   }
 
