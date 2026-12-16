@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Params, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -28,6 +28,8 @@ interface Category {
   label: string;
   icon: IconProp;
   route: string;
+  /** Narrows the page to part of what it lists, such as only the Script Flows. */
+  queryParams?: Params;
   /** Broker, shown on a broker Gateway; the others are shown on an integration Gateway. A full Gateway shows all. */
   broker: boolean;
   /** Also on the category's other pages, such as Send, which its page opens. */
@@ -101,9 +103,27 @@ export default class Navbar implements OnInit {
         active: () => this.isIntegrationsActive(),
         divided: true,
       },
-      { id: 'flows-menu', label: 'Flows', icon: 'exchange-alt', route: '/', broker: false, active: () => this.isFlowsActive() },
+      {
+        id: 'flows-menu',
+        label: 'Flows',
+        icon: 'exchange-alt',
+        route: '/',
+        broker: false,
+        active: () => this.isFlowsActive(),
+        divided: true,
+      },
       { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', broker: false, active: () => this.isApisActive() },
-      { id: 'mapper-menu', label: 'Mapper', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
+      { id: 'mapper-menu', label: 'Mappers', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
+      {
+        id: 'scripts-menu',
+        label: 'Scripts',
+        icon: 'file-alt',
+        route: '/flow',
+        queryParams: { editor: 'script' },
+        broker: false,
+        active: () => this.isScriptsActive(),
+        divided: true,
+      },
       { id: 'broker-menu', label: 'Broker', icon: 'envelope', route: '/broker', broker: true, active: () => this.isBrokerActive() },
     ] satisfies Category[]
   ).filter(category => this.type === 'FULL' || this.type === (category.broker ? 'BROKER' : 'INTEGRATION'));
@@ -142,7 +162,11 @@ export default class Navbar implements OnInit {
   }
 
   isFlowsActive(): boolean {
-    return this.isFlowsPath(this.currentUrl());
+    return this.isFlowsPath(this.currentUrl()) && !this.isScriptsActive();
+  }
+
+  isScriptsActive(): boolean {
+    return this.isScriptsPath(this.currentUrl());
   }
 
   isApisActive(): boolean {
@@ -223,6 +247,11 @@ export default class Navbar implements OnInit {
   private isFlowsPath(url: string): boolean {
     const path = url.split('?')[0];
     return path === '/' || path.startsWith('/flow') || path.startsWith('/environment-variables');
+  }
+
+  /** The Flows list narrowed to Script Flows, and the editor of a Script Flow: every link to it names the Script editor. */
+  private isScriptsPath(url: string): boolean {
+    return this.isFlowsPath(url) && this.router.parseUrl(url).queryParamMap.get('editor') === 'script';
   }
 
   private isApisPath(url: string): boolean {

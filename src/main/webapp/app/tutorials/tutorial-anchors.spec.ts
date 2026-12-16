@@ -66,7 +66,7 @@ describe('tutorial anchors', () => {
   });
 
   it.each(pages.filter(page => page.startsWith('/')))('a link goes to the page %s', page => {
-    // the menu's links are listed in navbar.ts, such as { label: 'Mapper', route: '/mappers' }
+    // the menu's links are listed in navbar.ts, such as { label: 'Mappers', route: '/mappers' }
     const menu = readFileSync(join(webapp, 'app', 'layouts', 'navbar', 'navbar.ts'), 'utf8');
     expect(`${templates}\n${menu}`).toMatch(new RegExp(`(routerLink|href)="${page}"|route: '${page}'`));
   });

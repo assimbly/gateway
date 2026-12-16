@@ -151,7 +151,8 @@ describe('Navbar Component', () => {
       ['Integrations', '/integrations'],
       ['Flows', '/'],
       ['APIs', '/rest-apis'],
-      ['Mapper', '/mappers'],
+      ['Mappers', '/mappers'],
+      ['Scripts', '/flow?editor=script'],
       ['Broker', '/broker'],
     ]);
     const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
@@ -176,11 +177,26 @@ describe('Navbar Component', () => {
     for (const url of ['/rest-apis', '/rest-apis/send']) {
       expect(highlighted(url)).toEqual(['APIs']);
     }
-    expect(highlighted('/mappers/3/edit')).toEqual(['Mapper']);
+    expect(highlighted('/mappers/3/edit')).toEqual(['Mappers']);
     for (const url of ['/broker', '/broker/sender/message-sender', '/queue', '/topic/new', '/broker/browser/message-browser']) {
       expect(highlighted(url)).toEqual(['Broker']);
     }
     expect(highlighted('/admin/metrics')).toEqual([]);
+  });
+
+  it('should highlight Scripts instead of Flows on the Script Flows and in the editor of a Script Flow', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+    const highlighted = (url: string): string[] => {
+      currentUrl.mockReturnValue(url);
+      return comp.categories.filter(category => category.active()).map(category => category.label);
+    };
+
+    for (const url of ['/flow?editor=script', '/flow/editor/5?mode=edit&editor=script']) {
+      expect(highlighted(url)).toEqual(['Scripts']);
+    }
+    for (const url of ['/flow', '/flow/editor/5?mode=edit&editor=flow', '/']) {
+      expect(highlighted(url)).toEqual(['Flows']);
+    }
   });
 
   it('should name a category in a tooltip instead of a label when the sidebar shows icons only', () => {
@@ -191,6 +207,9 @@ describe('Navbar Component', () => {
     const flows: HTMLAnchorElement = fixture.nativeElement.querySelector('#flows-menu');
     expect(flows.getAttribute('aria-label')).toBe('Flows');
     expect(flows.querySelector('.app-sidebar__label')).toBeNull();
+    const scripts: HTMLAnchorElement = fixture.nativeElement.querySelector('#scripts-menu');
+    expect(scripts.getAttribute('aria-label')).toBe('Scripts');
+    expect(scripts.getAttribute('href')).toBe('/flow?editor=script');
   });
 
   it('should keep the manually opened menu open when the navbar is recreated', () => {
@@ -264,8 +283,11 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(nav.children as HTMLCollectionOf<HTMLElement>).map(
       item => item.dataset['cy'] ?? item.textContent?.trim(),
     );
-    expect(items).toEqual(['Integrations', '', 'Flows', 'APIs', 'Mapper', 'Broker', 'adminMenu', 'apiMenu']);
-    expect(nav.children[1].classList.contains('app-sidebar__divider')).toBe(true);
+    expect(items).toEqual(['Integrations', '', 'Flows', '', 'APIs', 'Mappers', 'Scripts', '', 'Broker', 'adminMenu', 'apiMenu']);
+    const dividers = Array.from(nav.children)
+      .map((item, index) => (item.classList.contains('app-sidebar__divider') ? index : -1))
+      .filter(index => index !== -1);
+    expect(dividers).toEqual([1, 3, 7]);
     expect(nav.querySelector('[data-cy="adminMenu"]')!.classList.contains('app-sidebar__group--divided')).toBe(true);
   });
 
