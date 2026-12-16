@@ -146,6 +146,7 @@ import {
   flowStatsPanel,
   mapperStepWithoutMapper,
   nodeViews,
+  saveRefusal,
   statsRows,
   systemLineViews,
   systemViews,
@@ -1992,6 +1993,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       return EMPTY;
     }
     const graph = this.graph()!;
+    // Flows deleted on the canvas are already gone from the graph, so they don't refuse the save that deletes them.
+    const refusal = saveRefusal(graph, !!this.integration()?.standalone);
+    if (refusal) {
+      this.saveError.set(refusal);
+      return throwError(() => new Error(refusal));
+    }
     const shown = this.positions();
     const flows = graph.nodes.filter(node => !node.foreign).map(({ flow }) => ({ id: flow.id!, ...shown.get(flow.id!)! }));
     const changedFlows = changedFlowsToSave(this.savedFlows(), this.flows(), this.handlers(), this.schemas.pathRule);

@@ -134,6 +134,11 @@ const integrations: IIntegration[] = [
   { id: 1, name: 'Order process', description: 'Takes orders from the webshop to the ERP.' },
   { id: 2, name: 'Lookup process' },
 ];
+/**
+ * Integration 1 as the Default Integration, which saves Flows not joined to the others and Camel route Flows: for
+ * pictures that are not one whole, such as one being drawn.
+ */
+const inDefault = { integration: of({ ...integrations[0], standalone: true }) };
 
 describe('Integrations → canvas', () => {
   let find: jest.Mock;
@@ -758,7 +763,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('keeps the unsaved changes elsewhere when a Flow is added, and puts it right of the right-most card', async () => {
-      const fixture = openToAdd();
+      const fixture = openToAdd(addFlows, inDefault);
       const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
       draggable.fCreateConnection.emit(new FCreateConnectionEvent('way-10', 'in-2', { x: 0, y: 0 }));
       fixture.detectChanges();
@@ -811,7 +816,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('adds a receiver after a Source from its +, joined by the Channel kind chosen, until Save', async () => {
-      const fixture = openToAdd(addFlows, { connections: [broker] });
+      const fixture = openToAdd(addFlows, { connections: [broker], ...inDefault });
       const intake = fixture.componentInstance.nodes().find(node => node.name === 'Order intake')!.position;
       answers = [{ role: 'sink', name: 'Order mail', editorType: 'visual', channel: { kind: 'Async' } }];
 
@@ -912,7 +917,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('lets Save, Undo, Refresh and another add wait while the Flow is created, so its Channel is not lost as saved', async () => {
-      const fixture = openToAdd();
+      const fixture = openToAdd(addFlows, inDefault);
       const component = fixture.componentInstance;
       const answer = new Subject<IFlow>();
       createFlow.mockReturnValueOnce(answer);
@@ -993,7 +998,7 @@ describe('Integrations → canvas', () => {
 
       it('takes a Flow added from the Add menu away again, and Save deletes it after reading its status, which a new Flow has not', async () => {
         // The runtime answers unconfigured for a Flow that was never started.
-        const fixture = openToAdd(addFlows, { status: id => of(id === 99 ? 'unconfigured' : 'stopped') });
+        const fixture = openToAdd(addFlows, { status: id => of(id === 99 ? 'unconfigured' : 'stopped'), ...inDefault });
         answers = [{ role: 'source', name: 'Order webshop', editorType: 'visual' }];
         fixture.componentInstance.openNewFlow();
         await settle(fixture);
@@ -1019,7 +1024,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('takes a Flow added from a + away with its Channel and the kind it switched, and brings all back before Save', async () => {
-        const fixture = openToAdd();
+        const fixture = openToAdd(addFlows, inDefault);
         answers = [{ role: 'action', name: 'Order enrich', editorType: 'visual', channel: { kind: 'Async' } }];
         await click(fixture, plus(fixture, 'Order store', 'before')[0]);
         expect(channelsShown(fixture)).toEqual(['Order check → Order archive: Queue', 'Order enrich → Order store: Async']);
@@ -1167,7 +1172,7 @@ describe('Integrations → canvas', () => {
             editorType: 'api',
           },
         );
-        const fixture = openToAdd([...addFlows, api], { connections: [broker], handlers: { 96: orderApi } });
+        const fixture = openToAdd([...addFlows, api], { connections: [broker], handlers: { 96: orderApi }, ...inDefault });
         answers = [{ role: 'action', name: 'Order enrich', editorType: 'visual', channel: { kind: 'Async' } }];
 
         await click(fixture, plus(fixture, 'Order API', 'after')[0]);
@@ -1331,8 +1336,8 @@ describe('Integrations → canvas', () => {
       const attachedSteps = (call = 0): IStep[] => stepsUpdate.mock.calls[call][0];
       let navigate: jest.SpyInstance;
 
-      function openMappers(): ComponentFixture<IntegrationCanvasComponent> {
-        const fixture = open(mapperFlows);
+      function openMappers(options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> {
+        const fixture = open(mapperFlows, options);
         navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
         return fixture;
       }
@@ -1422,7 +1427,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('saves the canvas first when it has unsaved changes, and creates nothing when that save fails', async () => {
-        const fixture = openMappers();
+        const fixture = openMappers(inDefault);
         moveAFlow(fixture);
         saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Not now.' } })));
 
@@ -2185,7 +2190,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('marks a chosen role unsaved without moving a card, keeps it over a Refresh, and Save sends it as a role only', () => {
-      const fixture = open(orderFlows);
+      const fixture = open(orderFlows, inDefault);
       const before = fixture.componentInstance.nodes().map(node => node.position);
 
       (openPanel(fixture, 'Order store').querySelector('[data-cy="panel-role-action"]') as HTMLButtonElement).click();
@@ -2322,7 +2327,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('saves where every Flow of this Integration is shown, none of another Integration, and keeps the picture', () => {
-      const fixture = open(orderFlows);
+      const fixture = open(orderFlows, inDefault);
       drop(fixture, 1, 40.4, 300.6);
 
       save(fixture);
@@ -2337,7 +2342,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('says so while saving, and no Flow can be dragged meanwhile', () => {
-      const fixture = open(orderFlows);
+      const fixture = open(orderFlows, inDefault);
       const answer = new Subject<void>();
       saveCanvas.mockReturnValue(answer);
       drop(fixture, 1, 40, 300);
@@ -2352,7 +2357,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('ignores a drop while saving, which would be lost once the save is done', () => {
-      const fixture = open(orderFlows);
+      const fixture = open(orderFlows, inDefault);
       saveCanvas.mockReturnValue(new Subject<void>());
       drop(fixture, 1, 40, 300);
       save(fixture);
@@ -2366,7 +2371,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('keeps the changes when saving fails, says why, and drops the message once a save succeeds', () => {
-      const fixture = open(orderFlows);
+      const fixture = open(orderFlows, inDefault);
       drop(fixture, 1, 40, 300);
       saveCanvas.mockReturnValueOnce(
         throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Flow 12 is not in this Integration.' } })),
@@ -2385,6 +2390,22 @@ describe('Integrations → canvas', () => {
 
       save(fixture);
       expect(saveError(fixture)).toBeNull();
+    });
+
+    it('refuses the Save of an Integration that is not one whole, sending nothing and naming its Flows not joined', async () => {
+      const fixture = open(orderFlows);
+      drop(fixture, 1, 40, 300);
+
+      save(fixture);
+
+      const reason =
+        'Not saved: Create order and Order queue are not connected to the other Flows of this Integration. Draw a Channel to them, or move them to the Default Integration.';
+      expect(saveCanvas).not.toHaveBeenCalled();
+      expect(saveError(fixture)!.textContent!.trim()).toBe(reason);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['Unsaved changes', false]);
+      // Saving before opening an editor is refused alike, so the canvas stays with its changes.
+      expect(await fixture.componentInstance.canDeactivate('/flow/editor/3?mode=edit')).toBe(false);
+      expect(saveCanvas).not.toHaveBeenCalled();
     });
 
     it('keeps the moves on Refresh, except of a Flow that is no longer a Flow of this Integration', () => {
@@ -2406,8 +2427,8 @@ describe('Integrations → canvas', () => {
       let answer: string | undefined;
       let ask: jest.SpyInstance;
 
-      function openToLeave(): ComponentFixture<IntegrationCanvasComponent> {
-        const fixture = open(orderFlows);
+      function openToLeave(options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> {
+        const fixture = open(orderFlows, options);
         answer = undefined;
         ask = jest
           .spyOn(fixture.debugElement.injector.get(NgbModal), 'open')
@@ -2447,7 +2468,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('saves and leaves, and stays when the save fails', async () => {
-        const fixture = openToLeave();
+        const fixture = openToLeave(inDefault);
         drop(fixture, 1, 40, 300);
         answer = 'save';
 
@@ -2469,7 +2490,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('saves without asking before opening an editor, and stays with the reason when that save fails', async () => {
-        const fixture = openToLeave();
+        const fixture = openToLeave(inDefault);
         drop(fixture, 1, 40, 300);
 
         saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Not now.' } })));
@@ -2500,7 +2521,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('disables opening an editor while saving, and says to wait when one is opened meanwhile', async () => {
-        const fixture = openToLeave();
+        const fixture = openToLeave(inDefault);
         saveCanvas.mockReturnValue(new Subject<void>());
         drop(fixture, 1, 40, 300);
         nodeNamed(fixture, 'Order intake').click();
@@ -2702,7 +2723,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('saves where the Flows stand and the changed Flows in one request, then reads everything again with nothing left unsaved', () => {
-      const fixture = openToDraw();
+      const fixture = openToDraw(drawFlows, inDefault);
       drawCheckToStore(fixture);
       const reread = new Subject<HttpResponse<IFlow[]>>();
       flowQuery.mockReturnValue(reread);
@@ -2731,7 +2752,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('keeps a drawn Channel unsaved when a Flow is renamed, and saves it with the next Save', () => {
-      const fixture = openToDraw();
+      const fixture = openToDraw(drawFlows, inDefault);
       drawCheckToStore(fixture);
       const input = renameField(fixture, 'Order check');
 
@@ -2746,7 +2767,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('neither saves nor refreshes while a new name is being stored, as that stores the whole Flow', () => {
-      const fixture = openToDraw();
+      const fixture = openToDraw(drawFlows, inDefault);
       drawCheckToStore(fixture);
       const stored = new Subject<HttpResponse<IFlow>>();
       flowUpdate.mockReturnValueOnce(stored);
@@ -2769,7 +2790,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('keeps the drawn Channel when saving fails, and says why', () => {
-      const fixture = openToDraw();
+      const fixture = openToDraw(drawFlows, inDefault);
       drawCheckToStore(fixture);
       saveCanvas.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Step 31 is gone.' } })));
 
@@ -2787,7 +2808,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('draws nothing while a save runs', () => {
-      const fixture = openToDraw();
+      const fixture = openToDraw(drawFlows, inDefault);
       fixture.debugElement
         .query(By.directive(FDraggableDirective))
         .injector.get(FDraggableDirective)
@@ -2824,7 +2845,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('asks before leaving with a drawn Channel, and saves it when asked to', async () => {
-      const fixture = openToDraw();
+      const fixture = openToDraw(drawFlows, inDefault);
       drawCheckToStore(fixture);
       const unload = new Event('beforeunload', { cancelable: true });
       window.dispatchEvent(unload);
@@ -2964,7 +2985,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('deletes the Channel, marks the change, makes the sender a Draft, and Save sends it without the hand-over', () => {
-        const fixture = openToDraw(editFlows);
+        const fixture = openToDraw(editFlows, inDefault);
         const positions = fNodePositions(fixture);
         selectChannel(fixture, 'Order check', 'Order store');
 
@@ -2981,7 +3002,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('deletes a Channel from a Call Flow Step that waits for the answer by taking that Step out', () => {
-        const fixture = openToDraw(editFlows);
+        const fixture = openToDraw(editFlows, inDefault);
         selectChannel(fixture, 'Order intake', 'Order store');
 
         click(fixture, 'channel-delete');
@@ -3060,7 +3081,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('can not delete while a save runs', () => {
-        const fixture = openToDraw(editFlows);
+        const fixture = openToDraw(editFlows, inDefault);
         fixture.componentInstance.onMoveNodes(new FMoveNodesEvent([{ id: 'flow-2', position: { x: 40, y: 300 } }]));
         fixture.detectChanges();
         saveCanvas.mockReturnValue(new Subject<void>());
@@ -3384,7 +3405,7 @@ describe('Integrations → canvas', () => {
         });
 
         it('asks for the Topic name, then before changing how every sender sends, and saves the Flows on that Topic', async () => {
-          const fixture = openToDraw(topicFlows, { connections: [broker] });
+          const fixture = openToDraw(topicFlows, { connections: [broker], ...inDefault });
 
           answers = ['invoices', 'change'];
           choose(fixture, 'Order store', 'topic');
@@ -3429,7 +3450,7 @@ describe('Integrations → canvas', () => {
         });
 
         it('asks which Connection to a Broker the Topic is on when there are several', async () => {
-          const fixture = openToDraw(topicFlows, { connections: [broker, second] });
+          const fixture = openToDraw(topicFlows, { connections: [broker, second], ...inDefault });
 
           answers = ['invoices', 12];
           choose(fixture, 'Order store', 'topic');
@@ -3538,7 +3559,7 @@ describe('Integrations → canvas', () => {
       };
 
       it('marks a running Flow the save changed, on its card and in its side panel, and not a running Flow that only moved', () => {
-        const fixture = openToDraw(editFlows, { status: running });
+        const fixture = openToDraw(editFlows, { status: running, ...inDefault });
 
         deleteMoveAndSave(fixture);
 
@@ -3553,7 +3574,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('marks no changed Flow that is stopped', () => {
-        const fixture = openToDraw(editFlows);
+        const fixture = openToDraw(editFlows, inDefault);
 
         deleteMoveAndSave(fixture);
 
@@ -3562,7 +3583,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('stays on Refresh, and goes once the Flow is stopped from its side panel', () => {
-        const fixture = openToDraw(editFlows, { status: running });
+        const fixture = openToDraw(editFlows, { status: running, ...inDefault });
         deleteMoveAndSave(fixture);
 
         click(fixture, 'refresh');
@@ -3614,8 +3635,6 @@ describe('Integrations → canvas', () => {
       ];
       const openRoutes = (options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> =>
         openToDraw(routeFlows, { routes: of(routes), ...options });
-      /** Camel route Flows are Standalone Flows: in the Default Integration only their Channels are warned about. */
-      const inDefault = { integration: of({ ...integrations[0], standalone: true }) };
       let writeText: jest.Mock;
 
       beforeEach(() => {
@@ -3706,6 +3725,7 @@ describe('Integrations → canvas', () => {
             { id: 9, name: 'Broker', type: 'ActiveMQ' },
             { id: 12, name: 'Second broker', type: 'activemq' },
           ],
+          ...inDefault,
         });
 
         answers = [12];
@@ -4043,8 +4063,12 @@ describe('Integrations → canvas', () => {
       };
       const crm: ISystem = { id: 3, name: 'CRM', description: 'Customers', integrations: [] };
 
-      function openToEdit(flows = orderFlows, systems = placements): ComponentFixture<IntegrationCanvasComponent> {
-        const fixture = open(flows, { systems: of(systems), allSystems: [sap, crm] });
+      function openToEdit(
+        flows = orderFlows,
+        systems = placements,
+        options: Parameters<typeof open>[1] = {},
+      ): ComponentFixture<IntegrationCanvasComponent> {
+        const fixture = open(flows, { systems: of(systems), allSystems: [sap, crm], ...options });
         answers = [];
         opened = [];
         jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(component => {
@@ -4102,7 +4126,7 @@ describe('Integrations → canvas', () => {
       };
 
       it('creates a New System at once and places it as an unsaved change, in a free spot right of the Flows', async () => {
-        const fixture = openToEdit();
+        const fixture = openToEdit(orderFlows, placements, inDefault);
         answers = [{ id: 4, name: 'Billing', integrations: [] }];
 
         menu(fixture, 'canvas-new-system');
@@ -4163,7 +4187,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('lets the user drag a System, marks the change and saves where it was dropped', () => {
-        const fixture = openToEdit();
+        const fixture = openToEdit(orderFlows, placements, inDefault);
         expect(fNode(fixture, 'system-2').fDraggingDisabled()).toBe(false);
         expect(systemNamed(fixture, 'SAP').classList).toContain('f-drag-handle');
 
@@ -4177,7 +4201,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('ignores a System dropped where it stands, and sends no Systems when only Flows moved', () => {
-        const fixture = openToEdit();
+        const fixture = openToEdit(orderFlows, placements, inDefault);
 
         dropSystem(fixture, 2, 1200, 0);
         expect(saveState(fixture)).toBe('');
@@ -4190,7 +4214,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('takes a System off the canvas with its lines, as an unsaved change, and saves the canvas without it', () => {
-        const fixture = openToEdit();
+        const fixture = openToEdit(orderFlows, placements, inDefault);
         clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-remove"]')!.click();
         fixture.detectChanges();
 
@@ -4206,7 +4230,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('takes no System off the canvas while saving', () => {
-        const fixture = openToEdit();
+        const fixture = openToEdit(orderFlows, placements, inDefault);
         saveCanvas.mockReturnValue(new Subject<void>());
         dropSystem(fixture, 2, 900, 400);
         save(fixture);
@@ -4338,7 +4362,7 @@ describe('Integrations → canvas', () => {
         });
 
         it('draws a line from a System dropped on a Flow as an unsaved change, and Save sends it', () => {
-          const fixture = openToEdit();
+          const fixture = openToEdit(orderFlows, placements, inDefault);
           const positions = [fNode(fixture, 'system-1').position(), fNode(fixture, 'system-2').position()];
 
           drop(fixture, 'system-out-2', 'in-5');
@@ -4406,7 +4430,7 @@ describe('Integrations → canvas', () => {
         });
 
         it('reverses the selected line as an unsaved change, and keeps its panel open on it', () => {
-          const fixture = openToEdit();
+          const fixture = openToEdit(orderFlows, placements, inDefault);
           selectLine(fixture, '2-3-FROM_FLOW');
 
           click(fixture, 'system-line-reverse');
@@ -4457,7 +4481,7 @@ describe('Integrations → canvas', () => {
         });
 
         it('places a System taken off before Save again as it was saved, with its id and its lines to the Flows still drawn', async () => {
-          const fixture = openToEdit();
+          const fixture = openToEdit(orderFlows, placements, inDefault);
           clickSystem(fixture, 'SAP')!.querySelector<HTMLButtonElement>('[data-cy="system-remove"]')!.click();
           fixture.detectChanges();
           answers = [sap];
@@ -4513,7 +4537,7 @@ describe('Integrations → canvas', () => {
         });
 
         it('places a System picked for an Action Flow below it, draws a line that enriches it, and Save sends both', async () => {
-          const fixture = openToEdit();
+          const fixture = openToEdit(orderFlows, placements, inDefault);
           answers = [crm];
 
           cardButton(fixture, 'Order check')!.click();
@@ -4589,7 +4613,7 @@ describe('Integrations → canvas', () => {
         });
 
         it('only draws the line to a System that is on the canvas already, from the System for a Source Flow', async () => {
-          const fixture = openToEdit();
+          const fixture = openToEdit(orderFlows, placements, inDefault);
           answers = [sap];
 
           flowPanel(fixture, 'Create order').querySelector<HTMLButtonElement>('[data-cy="panel-add-system"]')!.click();
@@ -4671,8 +4695,8 @@ describe('Integrations → canvas', () => {
     /** What each dialog closes with, in turn; none closes it without one. */
     let answers: unknown[];
 
-    function openToUndo(): ComponentFixture<IntegrationCanvasComponent> {
-      const fixture = open(undoFlows, { systems: of([webshopPlaced]), allSystems: [webshop, crm] });
+    function openToUndo(options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> {
+      const fixture = open(undoFlows, { systems: of([webshopPlaced]), allSystems: [webshop, crm], ...options });
       answers = [];
       jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(() => {
         const answer = answers.shift();
@@ -4902,7 +4926,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('forgets every step on Save and on Refresh', async () => {
-      const fixture = openToUndo();
+      const fixture = openToUndo(inDefault);
       drawIntakeToStore(fixture);
 
       button(fixture, 'canvas-save').click();
@@ -5197,7 +5221,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('saves the deleted Flow with the sender that lost its hand-over and the System without the line, after reading its status again', () => {
-      const fixture = openToDelete();
+      const fixture = openToDelete(inDefault);
       select(fixture, 'Order store');
       pressKey(fixture, 'Delete');
       getFlowStatus.mockClear();
@@ -5219,7 +5243,7 @@ describe('Integrations → canvas', () => {
 
     it('refuses the Save, sending nothing, when the deleted Flow was started since', () => {
       let storeStatus = 'stopped';
-      const fixture = openToDelete({ status: id => of(id === 2 ? storeStatus : 'stopped') });
+      const fixture = openToDelete({ status: id => of(id === 2 ? storeStatus : 'stopped'), ...inDefault });
       select(fixture, 'Order store');
       pressKey(fixture, 'Delete');
       storeStatus = 'started';

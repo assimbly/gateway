@@ -8,6 +8,7 @@ import {
   channelView,
   flowStatsPanel,
   nodeViews,
+  saveRefusal,
   statsRows,
   systemLineViews,
   testModeQuery,
@@ -129,6 +130,41 @@ describe('Integration canvas view', () => {
         undefined,
         undefined,
       ]);
+    });
+
+    describe('refusing the Save', () => {
+      const joined = [
+        flow(1, 'Order intake', [step(10, 'SOURCE', 'timer'), step(11, 'SINK', 'flowlink', { options: 'targetFlowId=2' })]),
+        flow(2, 'Order store', [step(20, 'SOURCE', 'flowlink')]),
+      ];
+      const timerFlow = (id: number, name: string): IFlow => flow(id, name, [step(id * 10, 'SOURCE', 'timer')]);
+      const refusalOf = (flows: IFlow[]): string | undefined => saveRefusal(loadIntegrationGraph(1, flows, {}));
+
+      it('names the Flows not joined and the Camel route Flow, saying "Not saved" once', () => {
+        expect(saveRefusal(notWhole)).toBe(
+          'Not saved: Order report and Order audit are not connected to the other Flows of this Integration. Draw a Channel to them, or move them to the Default Integration. Order route is a Camel route Flow, which is a Standalone Flow. Move it to the Default Integration.',
+        );
+      });
+
+      it('names one or three Flows not joined, in the singular or plural', () => {
+        expect(refusalOf([...joined, timerFlow(3, 'Order report')])).toBe(
+          'Not saved: Order report is not connected to the other Flows of this Integration. Draw a Channel to it, or move it to the Default Integration.',
+        );
+        expect(refusalOf([...joined, timerFlow(3, 'Order report'), timerFlow(4, 'Order audit'), timerFlow(5, 'Order mail')])).toBe(
+          'Not saved: Order report, Order audit and Order mail are not connected to the other Flows of this Integration. Draw a Channel to them, or move them to the Default Integration.',
+        );
+      });
+
+      it('names Camel route Flows in the plural', () => {
+        expect(refusalOf([...joined, routeFlow(5, 'Order route', 100), routeFlow(6, 'Topic route', 101)])).toBe(
+          'Not saved: Order route and Topic route are Camel route Flows, which are Standalone Flows. Move them to the Default Integration.',
+        );
+      });
+
+      it('refuses nothing once the Integration is one whole, nor in the Default Integration', () => {
+        expect(refusalOf(joined)).toBeUndefined();
+        expect(saveRefusal(notWhole, true)).toBeUndefined();
+      });
     });
   });
 

@@ -509,6 +509,37 @@ export function warningsOf(graph: IntegrationGraph, standalone = false): Warning
   return warnings;
 }
 
+/**
+ * Why the canvas won't save: an Integration is one whole, so Flows not joined to the others and Camel route Flows, which
+ * are Standalone Flows, refuse the save (ADR 0007). Unset in the Default Integration and once the picture is whole.
+ */
+export function saveRefusal(graph: IntegrationGraph, standalone = false): string | undefined {
+  if (standalone) {
+    return undefined;
+  }
+  const listOf = (nodes: FlowNode[]): string => {
+    const names = nodes.map(node => nameOf(node.flow));
+    return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  };
+  const sentences: string[] = [];
+  const loose = looseFlows(graph);
+  if (loose.length) {
+    const [is, it] = loose.length === 1 ? ['is', 'it'] : ['are', 'them'];
+    sentences.push(
+      `${listOf(loose)} ${is} not connected to the other Flows of this Integration. Draw a Channel to ${it}, or move ${it} to the Default Integration.`,
+    );
+  }
+  const misplaced = misplacedRouteFlows(graph);
+  if (misplaced.length) {
+    const [what, it] =
+      misplaced.length === 1
+        ? ['is a Camel route Flow, which is a Standalone Flow', 'it']
+        : ['are Camel route Flows, which are Standalone Flows', 'them'];
+    sentences.push(`${listOf(misplaced)} ${what}. Move ${it} to the Default Integration.`);
+  }
+  return sentences.length ? `Not saved: ${sentences.join(' ')}` : undefined;
+}
+
 export function withPlace(flow: IFlow, place: NodePosition | undefined): IFlow {
   return place ? { ...flow, coordinateX: place.x, coordinateY: place.y } : flow;
 }
