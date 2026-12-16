@@ -1,13 +1,69 @@
 <header class="integration-canvas-header">
   <div class="integration-canvas-header__title">
-    <nav aria-label="Breadcrumb">
-      <ol class="breadcrumb mb-0">
-        <li class="breadcrumb-item"><a routerLink="/integrations">Integrations</a></li>
-        @if (integration(); as shown) {
-          <li class="breadcrumb-item active" aria-current="page" data-cy="integration-name">{{ shown.name }}</li>
+    <div class="integration-canvas-header__name">
+      <nav aria-label="Breadcrumb">
+        <ol class="breadcrumb mb-0">
+          <li class="breadcrumb-item"><a routerLink="/integrations">Integrations</a></li>
+          @if (integration(); as shown) {
+            <li class="breadcrumb-item active" aria-current="page" data-cy="integration-name">{{ shown.name }}</li>
+          }
+        </ol>
+      </nav>
+      <!-- Beside the name, as they act on the whole Integration, apart from the buttons that edit the canvas. -->
+      @if (integrationSummary(); as summary) {
+        @if (runProgress(); as progress) {
+          <span class="text-muted" role="status" data-cy="integration-progress">{{ progress }}</span>
+        } @else {
+          <span class="table-fx-state" data-cy="integration-state">
+            <span class="table-fx-state__dot" [attr.data-tone]="summary.status.tone" aria-hidden="true"></span>{{ summary.status.label }}
+          </span>
         }
-      </ol>
-    </nav>
+        @if (summary.status.total) {
+          @let reason = runBlocked() ?? summary.main.blocked ?? '';
+          <!-- Disabled buttons get no pointer events or focus, so the reason sits on a wrapper that takes the focus instead. -->
+          <span
+            class="d-inline-block"
+            [attr.tabindex]="reason ? 0 : null"
+            [ngbTooltip]="reason"
+            [disableTooltip]="!reason"
+            data-cy="integration-actions"
+          >
+            <jhi-row-actions>
+              <span jhiPrimaryAction>
+                <jhi-status-controls
+                  [busy]="runBusy() || !!runBlocked()"
+                  [tone]="summary.status.tone"
+                  [showStart]="summary.main.action === 'start'"
+                  [startDisabled]="!!summary.main.blocked"
+                  [showResume]="summary.main.action === 'resume'"
+                  [showStop]="summary.main.action === 'stop'"
+                  (start)="runIntegration('start')"
+                  (resume)="runIntegration('resume')"
+                  (stop)="runIntegration('stop')"
+                />
+              </span>
+              <ng-container ngProjectAs="[jhiOverflowAction]">
+                @for (action of summary.menu; track action) {
+                  <button
+                    jhiOverflowAction
+                    type="button"
+                    ngbDropdownItem
+                    class="btn-fx-dropdown-item"
+                    [disabled]="runBusy() || !!runBlocked()"
+                    [title]="runBlocked() ?? ''"
+                    [attr.data-cy]="'integration-' + action"
+                    (click)="runIntegration(action)"
+                  >
+                    <fa-icon [icon]="menuItems[action].icon"></fa-icon>
+                    <span>{{ menuItems[action].label }}</span>
+                  </button>
+                }
+              </ng-container>
+            </jhi-row-actions>
+          </span>
+        }
+      }
+    </div>
     @if (integration()?.description; as description) {
       <p class="integration-canvas-header__description">{{ description }}</p>
     }
@@ -178,6 +234,18 @@
 
 @if (saveError(); as error) {
   <p class="alert alert-danger py-2" role="alert" data-cy="canvas-save-error">{{ error }}</p>
+}
+@if (runMessage(); as note) {
+  <div
+    class="alert alert-dismissible py-2"
+    [class.alert-success]="!note.failed"
+    [class.alert-danger]="note.failed"
+    [attr.role]="note.failed ? 'alert' : 'status'"
+    data-cy="integration-message"
+  >
+    <span>{{ note.text }}</span>
+    <button type="button" class="btn-close py-2" aria-label="Close" (click)="runMessage.set(undefined)"></button>
+  </div>
 }
 
 @if (notFound()) {
@@ -738,7 +806,7 @@
               <!-- Disabled buttons get no pointer events, so the reason a Draft can't start sits on a wrapper, as on a tile. -->
               <span class="d-inline-block" [ngbTooltip]="blocked" [disableTooltip]="!blocked" data-cy="panel-controls">
                 <jhi-status-controls
-                  [busy]="!!action"
+                  [busy]="!!action || !!runProgress()"
                   [tone]="statusView(status).tone"
                   [showStart]="stopped"
                   [startDisabled]="flow.draft"

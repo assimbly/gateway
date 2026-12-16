@@ -1,3 +1,5 @@
+import { IconProp } from '@fortawesome/fontawesome-svg-core';
+
 import { RuntimeStatus } from 'app/entities/flow/flow-status';
 
 /** What can be done to an Integration: the same to each of its Flows, one Flow at a time. */
@@ -22,6 +24,13 @@ export function mainAction(flows: FlowLike[]): { action: 'start' | 'stop' | 'res
   }
   return { action: 'start' };
 }
+
+/** How the menu of a tile, or of the canvas header, shows each of its actions. */
+export const MENU_ITEMS: Record<'stop' | 'pause' | 'restart', { icon: IconProp; label: string }> = {
+  stop: { icon: 'stop', label: 'Stop' },
+  pause: { icon: 'pause', label: 'Pause' },
+  restart: { icon: 'sync', label: 'Restart' },
+};
 
 /** The actions of the tile's menu, when they apply and aren't the main action already. */
 export function menuActions(flows: FlowLike[]): ('stop' | 'pause' | 'restart')[] {

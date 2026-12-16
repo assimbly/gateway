@@ -88,7 +88,9 @@ import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusCont
 import { IntegrationService } from './integration.service';
 import { opensAnEditor } from './integration.route';
 import { AddFlowChoice, AddFlowSetup, addAFlow } from './add-flow-dialog.component';
-import { IntegrationFlowsService } from './integration-flows.service';
+import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
+import { IntegrationAction, MENU_ITEMS, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
+import { integrationStatus } from './integration-status';
 import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
 import { placeASystem } from './place-system-dialog.component';
 import { isWebsite, openSystemDialog } from './system-dialog.component';
@@ -366,6 +368,40 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         .map(node => node.flow.id!),
     );
   });
+  /**
+   * The Flows of this Integration as read or saved last, never the faded Flows of others: the runtime runs what was
+   * saved, so the Integration status and its actions go by them. Unset until every Flow status has arrived. The canvas
+   * doesn't read Alerts, and neither the status nor an action needs them.
+   */
+  private readonly ownFlows = computed((): IntegrationFlowState[] | undefined => {
+    this.pathRulesRead();
+    const id = this.shownId();
+    const statuses = this.statuses();
+    const handlers = this.handlers();
+    const own = this.savedFlows().filter(flow => flow.integrationId === id);
+    if (id === undefined || own.some(flow => !statuses.has(flow.id!))) {
+      return undefined;
+    }
+    return own.map(design => {
+      const handler = handlers[design.id!];
+      const draft = opensOnCanvas(design.editorType) && isDraft(loadFlowGraph(design, handler), this.schemas.pathRule);
+      return { id: design.id!, name: design.name, status: statuses.get(design.id!)!, draft, alerts: 0, design, handler };
+    });
+  });
+  /** The Integration status and its actions, as its tile shows them. */
+  readonly integrationSummary = computed(() => {
+    const flows = this.ownFlows();
+    return flows && { status: integrationStatus(flows), main: mainAction(flows), menu: menuActions(flows) };
+  });
+  /** The progress of the action that runs on the whole Integration, such as `Starting… 1 of 3`. */
+  readonly runProgress = signal<string | undefined>(undefined);
+  /** What the last action on the whole Integration did; it stays until it is closed. */
+  readonly runMessage = signal<{ text: string; failed: boolean } | undefined>(undefined);
+  /** The runtime runs the Flows as saved, so an action waits until the canvas shows what it would run. */
+  readonly runBlocked = computed(() => (this.unsaved() || this.storing() ? 'Save first' : undefined));
+  /** An action on the whole Integration and one on a single Flow from its panel don't run at the same time. */
+  readonly runBusy = computed(() => !!this.runProgress() || this.acting().size > 0);
+  readonly menuItems = MENU_ITEMS;
   private readonly layout = computed(() => {
     const graph = this.graph();
     return graph ? layoutIntegrationGraph(graph) : new Map<number, NodePosition>();
@@ -532,6 +568,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       this.placements.set(this.savedPlacements());
       this.saveError.set(undefined);
       this.refusal.set(undefined);
+      this.runMessage.set(undefined);
       this.moves.set(new Map());
       this.chosenRoles.set(new Map());
       // Shows "Loading" meanwhile, so the new picture is drawn, and fitted into view, from scratch.
@@ -732,6 +769,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Starts, resumes or stops one Flow with the calls a Flows row makes; its answer sets the Flow status at once. */
   act(id: number, action: PanelAction): void {
+    if (this.runProgress()) {
+      return;
+    }
     this.acting.update(all => new Map(all).set(id, action));
     this.failures.update(all => without(all, id));
     // Not cancelled when the page is left: the Flow should still start or stop.
@@ -747,6 +787,31 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
           this.failures.update(all => new Map(all).set(id, failure));
         }
         this.setStatus(id, failure ? 'inactiveError' : runtimeStatusOf(event));
+      });
+  }
+
+  /** Runs the action on this Integration's Flows as its tile does, says what was done and reads the Flow statuses at once. */
+  runIntegration(action: IntegrationAction): void {
+    const flows = this.ownFlows();
+    const integration = this.integration();
+    if (!flows || !integration || this.runBlocked() || this.runBusy()) {
+      return;
+    }
+    // Not cancelled when the page is left: the Flows should still start or stop.
+    this.flowsService
+      .run(action, flows)
+      .pipe(finalize(() => this.runProgress.set(undefined)))
+      .subscribe(progress => {
+        if (!progress.outcome) {
+          this.runProgress.set(progressLabel(action, progress.done, progress.total));
+          return;
+        }
+        // Another Integration opened meanwhile isn't what this says.
+        if (this.shownId() === integration.id) {
+          const failed = !!progress.outcome.failed.length;
+          this.runMessage.set({ text: outcomeMessage(integration.name ?? '', action, progress.outcome), failed });
+          this.readStatuses();
+        }
       });
   }
 

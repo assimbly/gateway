@@ -1,7 +1,6 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { NgbDropdownModule, NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { Subscription, finalize, of, switchMap } from 'rxjs';
 
@@ -15,7 +14,7 @@ import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusCont
 import { IntegrationService } from './integration.service';
 import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
 import { integrationStatus, notConnectedTitle } from './integration-status';
-import { IntegrationAction, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
+import { IntegrationAction, MENU_ITEMS, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
 import { IntegrationDialogComponent } from './integration-dialog.component';
 import { IntegrationDeleteDialogComponent } from './integration-delete-dialog.component';
 import { IntegrationImportDialogComponent } from './integration-import-dialog.component';
@@ -35,12 +34,6 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
     notConnected: notConnectedTitle(integration, flows),
   };
 }
-
-const MENU_ITEMS: Record<'stop' | 'pause' | 'restart', { icon: IconProp; label: string }> = {
-  stop: { icon: 'stop', label: 'Stop' },
-  pause: { icon: 'pause', label: 'Pause' },
-  restart: { icon: 'sync', label: 'Restart' },
-};
 
 /** Integrations → every Integration as a tile, with its Integration status summarised from its Flows. */
 @Component({

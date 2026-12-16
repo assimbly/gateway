@@ -12,7 +12,7 @@ import {
   FSelectionChangeEvent,
 } from '@foblex/flow';
 import { NgbModal, NgbModalRef, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
-import { NEVER, Observable, Subject, defer, map, of, throwError } from 'rxjs';
+import { NEVER, Observable, Subject, defer, map, of, startWith, throwError } from 'rxjs';
 
 import { createEmptyMapping, generateDataSonnet } from '@assimbly/mapper-core';
 
@@ -36,6 +36,7 @@ import { IStep } from 'app/shared/model/step.model';
 import { AddFlowDialogComponent } from './add-flow-dialog.component';
 import { IntegrationCanvasComponent } from './integration-canvas.component';
 import { IntegrationService } from './integration.service';
+import { IntegrationFlowState, IntegrationFlowsService, IntegrationRun } from './integration-flows.service';
 import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
 import { PlaceSystemDialogComponent } from './place-system-dialog.component';
 import { SystemDialogComponent } from './system-dialog.component';
@@ -615,7 +616,7 @@ describe('Integrations → canvas', () => {
     const menuItems = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement[] => {
       fixture.nativeElement.querySelector('[data-cy="canvas-add"]').click();
       fixture.detectChanges();
-      return all(fixture.nativeElement, '[ngbDropdownItem]') as HTMLButtonElement[];
+      return all(fixture.nativeElement, '[aria-labelledby="canvas-add"] [ngbDropdownItem]') as HTMLButtonElement[];
     };
 
     it('offers New Flow, Move a Flow here, New System and Place a System from an Add menu left of Save', () => {
@@ -2141,6 +2142,178 @@ describe('Integrations → canvas', () => {
         expect(calls).toEqual(['configure 4', 'applyTrace 4', 'start 4']);
         expect(panelStatus(fixture)).toBe('Running');
       });
+    });
+  });
+
+  describe('the Integration status and its actions in the header', () => {
+    /** Order intake sends to Order store, which sends to Order lookup of another Integration. */
+    const runFlows: IFlow[] = [
+      flow(1, 'Order intake', chain(1, [timer(10), callFlow(11, 'SINK', 2)])),
+      flow(2, 'Order store', chain(2, [callFlowSource(20), callFlow(21, 'SINK', 3)])),
+      flow(3, 'Order lookup', chain(3, [callFlowSource(30), fileSink(31)]), { integrationId: 2 }),
+    ];
+    const header = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement =>
+      fixture.nativeElement.querySelector('.integration-canvas-header');
+    /** The header's Integration status, or its progress while an action runs. */
+    const state = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
+      shown(header(fixture), 'integration-state') ?? shown(header(fixture), 'integration-progress');
+    const buttons = (fixture: ComponentFixture<IntegrationCanvasComponent>): [string, boolean][] =>
+      all(header(fixture), '[data-cy="integration-actions"] button[aria-label]:not([aria-label="More actions"])').map(button => [
+        button.getAttribute('aria-label')!,
+        (button as HTMLButtonElement).disabled,
+      ]);
+    const menu = (fixture: ComponentFixture<IntegrationCanvasComponent>): [string, boolean, string][] =>
+      all(header(fixture), '[data-cy="integration-actions"] [ngbDropdownItem]').map(item => [
+        item.textContent!.trim(),
+        (item as HTMLButtonElement).disabled,
+        item.title,
+      ]);
+    const press = (fixture: ComponentFixture<IntegrationCanvasComponent>, label: string): void => {
+      all(header(fixture), '[data-cy="integration-actions"] button, [data-cy="integration-actions"] [ngbDropdownItem]')
+        .find(button => button.getAttribute('aria-label') === label || button.textContent!.trim() === label)!
+        .click();
+      fixture.detectChanges();
+    };
+    const tooltip = (fixture: ComponentFixture<IntegrationCanvasComponent>): NgbTooltip =>
+      fixture.debugElement.query(By.css('[data-cy="integration-actions"]')).injector.get(NgbTooltip);
+    const spyOnRun = (): jest.SpyInstance => jest.spyOn(TestBed.inject(IntegrationFlowsService), 'run');
+
+    it('sums up the Flow statuses of its own Flows only, and offers the actions of its tile', () => {
+      const fixture = open(runFlows);
+      expect([state(fixture), buttons(fixture), menu(fixture)]).toEqual([
+        '1 of 2 running',
+        [['Start', false]],
+        [
+          ['Stop', false, ''],
+          ['Pause', false, ''],
+          ['Restart', false, ''],
+        ],
+      ]);
+      expect(header(fixture).querySelector('[data-cy="integration-state"] .table-fx-state__dot')!.getAttribute('data-tone')).toBe(
+        'default',
+      );
+    });
+
+    it('says Stopped and offers only Start while its own Flows are stopped, whatever a Flow of another Integration does', () => {
+      const fixture = open(runFlows, { status: id => of(id === 3 ? 'started' : 'stopped') });
+
+      expect([state(fixture), buttons(fixture), menu(fixture)]).toEqual(['Stopped', [['Start', false]], []]);
+      expect(header(fixture).querySelector('.table-fx-overflow')!.classList).toContain('d-none');
+    });
+
+    it('offers Stop beside it, and Pause and Restart in its menu, for a running Integration, also in the Stats view', () => {
+      const fixture = open(runFlows, { status: () => of('started'), view: 'stats' });
+
+      expect([state(fixture), buttons(fixture), menu(fixture)]).toEqual([
+        'Running',
+        [['Stop', false]],
+        [
+          ['Pause', false, ''],
+          ['Restart', false, ''],
+        ],
+      ]);
+      expect(header(fixture).querySelector('.table-fx-overflow')!.classList).not.toContain('d-none');
+    });
+
+    it('runs the action on its own Flows as saved, shows its progress, then says what it did and reads the Flow statuses again', () => {
+      const fixture = open(runFlows);
+      const progress = new Subject<IntegrationRun>();
+      const run = spyOnRun().mockReturnValue(progress);
+
+      press(fixture, 'Start');
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(run.mock.calls[0][0]).toBe('start');
+      expect(run.mock.calls[0][1].map((own: IntegrationFlowState) => [own.design, own.status, own.draft])).toEqual([
+        [runFlows[0], 'active', false],
+        [runFlows[1], 'inactive', false],
+      ]);
+
+      progress.next({ done: 0, total: 1 });
+      fixture.detectChanges();
+      expect([state(fixture), buttons(fixture)]).toEqual(['Starting… 0 of 1', [['Start', true]]]);
+
+      getFlowStatus.mockClear();
+      getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'started' })));
+      const store = run.mock.calls[0][1][1];
+      progress.next({ done: 1, total: 1, outcome: { done: [store], failed: [], skipped: [] } });
+      progress.complete();
+      fixture.detectChanges();
+      const message = fixture.nativeElement.querySelector('[data-cy="integration-message"]');
+      expect([message.textContent.trim(), message.classList.contains('alert-success'), message.getAttribute('role')]).toEqual([
+        'Order process: started 1 Flow.',
+        true,
+        'status',
+      ]);
+      expect(getFlowStatus).toHaveBeenCalledTimes(runFlows.length);
+      expect([state(fixture), buttons(fixture)]).toEqual(['Running', [['Stop', false]]]);
+    });
+
+    it('shows a failed outcome as failed', () => {
+      const fixture = open(runFlows);
+      const run = spyOnRun();
+      run.mockImplementation((_action, flows: IntegrationFlowState[]) =>
+        of({ done: 1, total: 1, outcome: { done: [], failed: [flows[1]], skipped: [] } }),
+      );
+
+      press(fixture, 'Start');
+
+      const message = fixture.nativeElement.querySelector('[data-cy="integration-message"]');
+      expect([message.textContent.trim(), message.classList.contains('alert-danger'), message.getAttribute('role')]).toEqual([
+        'Order process: started 0 Flows. 1 did not start: Order store.',
+        true,
+        'alert',
+      ]);
+    });
+
+    it('blocks a second action, and the Start and Stop of a Flow in its panel, while one runs', () => {
+      const fixture = open(runFlows, { status: () => of('started') });
+      const run = spyOnRun().mockReturnValue(new Subject<IntegrationRun>().pipe(startWith({ done: 0, total: 2 })));
+
+      press(fixture, 'Pause');
+      expect([state(fixture), buttons(fixture), menu(fixture)]).toEqual([
+        'Pausing… 0 of 2',
+        [['Stop', true]],
+        [
+          ['Pause', true, ''],
+          ['Restart', true, ''],
+        ],
+      ]);
+      fixture.componentInstance.runIntegration('restart');
+      nodeNamed(fixture, 'Order intake').click();
+      fixture.detectChanges();
+      expect(all(fixture.nativeElement, '[data-cy="panel-controls"] button').map(button => (button as HTMLButtonElement).disabled)).toEqual(
+        [true],
+      );
+      fixture.componentInstance.act(1, 'stop');
+
+      expect(run).toHaveBeenCalledTimes(1);
+      expect(calls).toEqual([]);
+    });
+
+    it('is disabled with "Save first" while the canvas has unsaved changes, and runs nothing', () => {
+      const fixture = open(runFlows, { status: () => of('started') });
+      const run = spyOnRun();
+      (fixture.componentInstance as any).moves.set(new Map([[1, { x: 0, y: 0 }]]));
+      fixture.detectChanges();
+
+      expect([buttons(fixture), menu(fixture)]).toEqual([
+        [['Stop', true]],
+        [
+          ['Pause', true, 'Save first'],
+          ['Restart', true, 'Save first'],
+        ],
+      ]);
+      expect([tooltip(fixture).ngbTooltip, tooltip(fixture).disableTooltip]).toEqual(['Save first', false]);
+      expect(header(fixture).querySelector('[data-cy="integration-actions"]')!.getAttribute('tabindex')).toBe('0');
+      fixture.componentInstance.runIntegration('stop');
+      expect(run).not.toHaveBeenCalled();
+    });
+
+    it('says an Integration without Flows has none yet, and offers no actions', () => {
+      const fixture = open([]);
+
+      expect(state(fixture)).toBe('No Flows yet');
+      expect(header(fixture).querySelector('[data-cy="integration-actions"]')).toBeNull();
     });
   });
 

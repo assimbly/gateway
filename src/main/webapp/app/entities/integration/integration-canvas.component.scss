@@ -10,6 +10,14 @@
   min-width: 0;
 }
 
+// The Integration status and its actions sit beside the name, as a Flow's status does in the Flow editor's header.
+.integration-canvas-header__name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 .integration-canvas-header__actions {
   display: flex;
   flex: none;
