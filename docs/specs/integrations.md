@@ -1,7 +1,7 @@
 # Spec: Integrations
 
-> Status: ready for implementation, in nine slices.
-> Vocabulary follows the root `CONTEXT.md`. Architectural constraints: ADR 0001, "A Flow is a tree"; ADR 0003, "An Operation is the Source of its Handler Flow"; ADR 0006, "A Channel is held by its Flows".
+> Status: slices 1 to 16 are built; slices 17 to 23 follow a review of them and are ready for implementation.
+> Vocabulary follows the root `CONTEXT.md`. Architectural constraints: ADR 0001, "A Flow is a tree"; ADR 0003, "An Operation is the Source of its Handler Flow"; ADR 0006, "A Channel is held by its Flows"; ADR 0007, "An Integration is one whole".
 
 ## Problem Statement
 
@@ -38,7 +38,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 ### Slice 2: The Flows list
 
 10. As a user, I want the Flows list to show all Flows of the Gateway with an **Integration** column and a filter, so that I can work across processes.
-11. As a user, I want New Flow to ask for the Integration, preselected from the filter, so that every Flow lands in a process.
+11. As a user, I want New Flow to make a Standalone Flow, without asking for an Integration, so that a Flow of its own is quick to make (changed by slice 20; it used to ask for the Integration).
 12. As a user, I want **Move to Integration** on a row, so that I can split today's single Integration into processes.
 
 ### Slice 3: The read-only canvas
@@ -56,7 +56,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 ### Slice 4: Editing the canvas
 
 22. As a user, I want to drag Flows on the canvas and have their positions saved, so that my layout stays.
-23. As a user, I want to add a new Flow (Visual by default, Script, Camel route or Mapper) or move an existing one in, so that I build a process on the canvas.
+23. As a user, I want to add a new Flow (Visual by default, Script or Mapper; Camel route only in the Default Integration, since slice 19) or move an existing one in, so that I build a process on the canvas.
 24. As an operator, I want Start and Stop for one Flow in the side panel, so that I don't have to leave the picture.
 25. As a user, I want one Save and a warning before I leave with unsaved changes.
 
@@ -130,6 +130,42 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 58. As a user, I want to delete a Flow of this Integration from the canvas with the Delete key or its panel's Delete button, when it is stopped, is not an API's Handler Flow and no Camel route sends to it, taking its Channels (the senders' hand-over Steps; a Topic sender keeps its Step while other listeners remain) and its System lines with it, waiting for Save and undoable until then, with Save refusing while it runs, so that I can clean up a process where I see it.
 59. As an operator, I want a Design | Stats switch (`?view=stats`) whose read-only Stats view lists every Flow of the Integration in its sidebar with its status, completed, failed and pending messages and its last completed and failed time, where a click on a card or row selects the Flow and shows all its stats as the Flows list's stats popover does, with Open in Test mode and a way back to the list, and a double click on a card opens the Flow in the Flow editor's Test mode, saving unsaved canvas changes first, so that I can see how a process runs and test the Flow that needs it.
 
+### Slice 17: The Default Integration
+
+60. As a user, I want the Gateway's first Integration shown as the first tile with a **Standalone Flows** badge and a line that says what it is for, so that I know where Flows live that are not part of a process.
+61. As a user, I want the Default Integration's Delete disabled with the reason, so that the Standalone Flows always have a place.
+
+### Slice 18: One whole
+
+62. As an architect, I want an Integration whose Flows are not all joined to show **Not connected** on its tile and canvas, with the loose Flows named and marked, so that I see what doesn't belong or isn't finished.
+63. As a user, I want Save on the canvas refused while a Flow is loose, naming those Flows and saying to draw a Channel or move them to the Default Integration, so that an Integration I save is one process.
+64. As a user, I want an API with several Operations to count as one whole, so that an API fits in an Integration.
+65. As a user, I want the Default Integration's canvas to save as before, so that Standalone Flows need no Channels.
+
+### Slice 19: Camel route Flows are standalone
+
+66. As a Camel engineer, I want Camel route offered only for a Standalone Flow, and a Camel route Flow refused in any other Integration with the reason, because the canvas can't keep a hand-written route joined.
+67. As a user, I want a Camel route Flow that already sits in another Integration flagged on its canvas, with Save refused until it is moved to the Default Integration, so that I know what to fix.
+
+### Slice 20: New Flow is a Standalone Flow
+
+68. As a user, I want New Flow on the Flows list to offer one generic Flow (Visual) and the specialized ones (API, Mapper, Script, Camel route) apart, so that I see which is the normal way.
+69. As a user, I want the Flows list to take `?editor=script` and show only Script Flows, so that scripts can be listed.
+
+### Slice 21: The sidebar in three layers
+
+70. As a user, I want the sidebar grouped by layer, with a divider between the groups: **Integrations**; **Flows**; **APIs**, **Mappers** and **Scripts**; then **Broker**, so that the menu reads as the three levels of DIL.
+71. As a user, I want **Scripts** to open the Flows list showing only Script Flows, and only that entry highlighted there and in a Script Flow's editor.
+
+### Slice 22: The path in every editor
+
+72. As a user, I want the API designer and the Mapper editor to show the path `Integrations / <Integration> / <Flow> /` before their name when I opened them from a Flow or from the canvas, each part a link, so that I can always zoom out a level.
+73. As a user, I want the API designer opened from the APIs list to show `Integrations / <Integration> /`, and the Mapper editor opened from the Mapper list to show `Mappers /`, because a Mapper is Gateway-wide and belongs to no single Flow.
+
+### Slice 23: Start and stop on the canvas
+
+74. As an operator, I want the Integration status and its actions (Start, Stop, Pause, Resume, Restart) in the canvas header, as on the tile, disabled with "Save first" while the canvas has unsaved changes, so that I can run a process from its own page.
+
 ## Implementation Decisions
 
 ### Domain rules
@@ -152,6 +188,8 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **A Call Flow Action** (request and reply) is drawn as a Channel with a reply mark. It is made in the Flow editor, not drawn here.
 - **Roles are stored, as the Flow's `type`** (changed after slice 9; see the addendum to ADR 0006). A Flow is a Source, Action or Sink Flow, as DIL's step `type` names a Step's part in a Flow. The Flow's old type (Visual, Script, Camel route) is now its **editor type**: `visual`, `mapper`, `route`, `script` or `api`, written in DIL under the flow's `options`. A Flow without a stored role is shown with a suggested one, read from the picture: no inbound Channel (or a Handler Flow, whose Source is its Operation) is a Source, no outbound Channel a Sink, anything else an Action.
 - **An Integration is a graph.** Several Flows may send to one, and loops are allowed. A loop made only of Sync Channels gets a warning.
+- **An Integration is one whole** (ADR 0007, slice 18): each of its Flows is joined to the others by Channels, in either direction. The Handler Flows of one API count as joined. A Channel to a Flow of another Integration and a line to a System join nothing. An Integration with no Flow or one Flow is one whole. A Flow that is not joined is a **loose Flow**.
+- **The Default Integration** (slice 17) is the Gateway's oldest Integration. It holds the **Standalone Flows**, is not held to the rule above and can't be deleted. Every Camel route Flow is a Standalone Flow (slice 19).
 - **Deleting a Channel** removes the sender's hand-over. If that leaves an open end, the Flow is a Draft. The receiver keeps its Source.
 - **A Camel route Flow is read, never rewritten.**
 - **Integration status is computed, never stored:** a summary of its Flows' Flow statuses, with Drafts counted separately.
@@ -171,6 +209,9 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **An API added on the canvas** is created by its own endpoint (`POST /api/integrations/{id}/apis`) with its name, base path and position, in one transaction: the API, one `POST /` Operation and its Handler Flow, through the API designer's rules. The Handler Flow gets the API's name, which no other Flow may have, the role Source and the position, and is returned.
 - **Roles:** any signed-in user may create and edit Integrations and Systems, as with Flows.
 - **Deleting Flows on the canvas** (slice 16): the canvas save DTO gets an additive `deletedFlows` list of Flow ids. Save deletes them in the same transaction as the rest and refuses while one of them runs.
+- **The Default Integration** (slice 17): an Integration is returned with an additive, read-only `standalone`, true for the oldest one. Delete refuses it. Nothing is stored for it.
+- **One whole** (slice 18): the canvas save checks, before it writes anything, that the Integration will be one whole with the changed Steps in and the deleted Flows out, and that it holds no Camel route Flow. For this the server reads hand-overs from Steps: a `targetFlowId` or `targetQueueId` option, and an `activemq` Sink on a `topic:` path with a Source on the same path. It reads no Camel route. The Default Integration is not checked.
+- **Camel route Flows** (slice 19): creating one in another Integration than the Default, or moving one there, is refused; saving one that is already there is not. A Camel import puts its Flow in the Default Integration.
 
 ### Runtime mapping (no runtime change)
 
@@ -191,6 +232,9 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **An undone add** (slice 16) is a deleted Flow: the Flow is stored already, so until Save it is missing from the canvas, which shows unsaved changes, and Save deletes it as a Flow deleted on the canvas, after reading its status (a Flow never started is `unconfigured`, which counts as stopped). Redo before Save brings it back as stored. An added API is not undone, as its Handler Flow can't be deleted on the canvas.
 - **The Stats view** (slice 16) is the same canvas, read-only, chosen by `?view=stats` so a link or a reload keeps it. A click selects a Flow, whose stats come from the same poll as the list's; Escape, the back button or a click on the empty canvas goes back to the list. Opening a Flow from it saves the canvas first, as opening an editor does.
 - **Side panels** (slice 16): status on top, then name, notes and facts; one primary action and a More actions menu, as in the lists.
+- **Loose Flows** (slice 18) are found by the Integration graph model, which the tile, the canvas warnings and Save all ask. The server check is the second line, for a client that skips the first.
+- **The path** (slice 22) is one shared component, used by the Flow editor, the API designer and the Mapper editor. The Flow an editor was opened from is passed as a `flow` query parameter by every link that zooms in; an editor opened without it shows the path as far as it knows it.
+- **Scripts in the sidebar** (slice 21) is the Flows list with `?editor=script`, not a page of its own.
 
 ### Schema changes (Liquibase)
 
@@ -222,6 +266,7 @@ Each changeset is shown for approval before it goes in, with its slice.
   - loops and their warning, start order, and the status summary with Drafts
 - **Seam B: the save endpoint (backend, JUnit).** Several Flows change together; a failure in one leaves all of them as they were.
 - **Seam C: Integration rules (backend, JUnit, service level).** The delete guard, Gateway settings written to every Integration, a new Integration taking them over.
+- **One whole, at seams A and B** (slice 18): one group, two groups, an API with three Operations, two Flows joined only through a Flow of another Integration, no Flow, one Flow. Both seams get the same cases, so the two readers of Channels can't drift apart unnoticed.
 - **Seam D: DIL round trip (backend, JUnit).** Export an Integration with a description, positioned Flows and Systems; import it again; all three are back.
 - **Prior art:** `flow-graph.spec.ts` and the DIL round-trip tests. The old JHipster tests are not revived.
 
@@ -229,6 +274,10 @@ Each changeset is shown for approval before it goes in, with its slice.
 
 - Storing Channels on the Integration (ADR 0006).
 - A Flow in several Integrations, or in none.
+- Refusing a Flow editor save, a Flow move or an import that leaves an Integration with a loose Flow; that is shown, not refused (ADR 0007).
+- Moving loose Flows to the Default Integration automatically, or a wizard that splits it into Integrations.
+- Dropping `mapper`, `api` or `script` as editor types: the three layers are a matter of how the Gateway shows them.
+- A Routes entry in the sidebar, or a Scripts page of its own.
 - An API as one node. (Mapper is an editor type of its own, but it is built and edited as a Visual Flow.)
 - A dedicated `topic` Kamelet, or any other runtime or schema change.
 - Rewriting a Camel route's XML.
