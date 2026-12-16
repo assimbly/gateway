@@ -22,6 +22,18 @@
             }
           </select>
         }
+        @if (editorFilter) {
+          <a
+            class="btn btn-fx btn-fx-secondary"
+            routerLink="."
+            [queryParams]="{ editor: null }"
+            queryParamsHandling="merge"
+            title="Show every Flow"
+            data-cy="flow-editor-filter"
+          >
+            {{ editorFilters[editorFilter] }} <fa-icon icon="times" /><span class="visually-hidden">: show every Flow</span>
+          </a>
+        }
       </ng-container>
       <ng-container actions>
         <a *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-secondary" routerLink="/flow/message-sender" aria-label="Send">
@@ -62,7 +74,7 @@
       description="A Flow receives messages from a Source, processes them in Steps and delivers them to a Sink. How do you want to build it?"
       [docs]="true"
     >
-      <jhi-flow-type-choices [integrations]="integrations" [integrationId]="newFlowIntegrationId" />
+      <jhi-flow-type-choices />
       <span secondary>
         Or <button type="button" class="btn btn-link empty-state__link" (click)="openImport()">import</button> a Flow, Camel XML, a script
         or an OpenAPI document. New here?

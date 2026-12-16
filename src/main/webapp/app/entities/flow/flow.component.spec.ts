@@ -261,19 +261,16 @@ describe('Flows → Manage', () => {
       expect(names(fixture)).toEqual(['Receive order']);
     });
 
-    it('adds a Flow to the Integration the list is filtered on, or lets the dialog choose', () => {
+    it('adds a Standalone Flow, so it gives New Flow no Integration, not even the one the list is filtered on', () => {
       localStorage.setItem('flowIntegrationFilter', '2');
       const fixture = open(mixed, mixed.length, [orders, invoices]);
       const dialog = { componentInstance: {} as Record<string, unknown> };
       const modal = jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockReturnValue(dialog as never);
 
       fixture.componentInstance.openNewFlow();
-      expect(dialog.componentInstance).toEqual({ integrations: [orders, invoices], integrationId: 2 });
 
-      choose(fixture, '');
-      fixture.componentInstance.openNewFlow();
-      expect(modal).toHaveBeenCalledTimes(2);
-      expect(dialog.componentInstance).toEqual({ integrations: [orders, invoices], integrationId: undefined });
+      expect(modal).toHaveBeenCalledTimes(1);
+      expect(dialog.componentInstance).toEqual({});
     });
 
     it('reads the Integrations again when they change', () => {
@@ -320,14 +317,65 @@ describe('Flows → Manage', () => {
     expect(query).toHaveBeenLastCalledWith(expect.objectContaining({ sort: ['name,asc'] }));
   });
 
-  it('offers the Integrations in the empty state, preselecting the one the list is filtered on', () => {
+  it('asks for no Integration in the empty state, even with the list filtered on one', () => {
     localStorage.setItem('flowIntegrationFilter', '2');
     const fixture = open([], 0, [
       { id: 1, name: 'Order process' },
       { id: 2, name: 'Invoice process' },
     ]);
 
-    expect(fixture.nativeElement.querySelector('jhi-empty-state select').value).toBe('2');
+    expect(fixture.nativeElement.querySelector('jhi-empty-state jhi-flow-type-choices')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('jhi-empty-state select')).toBeNull();
+    expect(fixture.nativeElement.querySelector('jhi-empty-state a[href*="integration="]')).toBeNull();
+  });
+
+  describe('with an Editor type in the link', () => {
+    const typed: IFlow[] = [
+      { id: 1, name: 'Receive order', editorType: 'visual' },
+      { id: 2, name: 'Clean up', editorType: 'script' },
+      { id: 3, name: 'Order route', editorType: 'route' },
+      { id: 4, name: 'Archive', editorType: 'script' },
+    ];
+    const names = (fixture: ComponentFixture<FlowComponent>): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('tbody tr')).map(row => row.textContent!.trim());
+    const chip = (fixture: ComponentFixture<FlowComponent>): HTMLAnchorElement | null =>
+      fixture.nativeElement.querySelector('[data-cy="flow-editor-filter"]');
+
+    it('shows only the Script Flows, says so, and follows the link while the list stays open, without remembering it', async () => {
+      const fixture = await openAt('/?editor=script', typed, [{ id: 1, name: 'default' }]);
+      expect(names(fixture)).toEqual(['Archive', 'Clean up']);
+      expect(chip(fixture)!.textContent).toContain('Script Flows');
+
+      await TestBed.inject(Router).navigateByUrl('/');
+      fixture.detectChanges();
+      expect(names(fixture)).toEqual(['Archive', 'Clean up', 'Order route', 'Receive order']);
+      expect(chip(fixture)).toBeNull();
+
+      await TestBed.inject(Router).navigateByUrl('/?editor=script');
+      fixture.detectChanges();
+      expect(names(fixture)).toEqual(['Archive', 'Clean up']);
+      expect(Object.values({ ...localStorage })).not.toContain('script');
+    });
+
+    it('shows every Flow again from the filter in the toolbar', async () => {
+      const fixture = await openAt('/?editor=script', typed, [{ id: 1, name: 'default' }]);
+
+      const router = TestBed.inject(Router);
+      const navigate = jest.spyOn(router, 'navigateByUrl');
+      chip(fixture)!.click();
+      await navigate.mock.results[0].value;
+      fixture.detectChanges();
+
+      expect(router.url).toBe('/');
+      expect(names(fixture).length).toBe(4);
+    });
+
+    it('ignores an Editor type it does not filter on', async () => {
+      const fixture = await openAt('/?editor=route', typed, [{ id: 1, name: 'default' }]);
+
+      expect(names(fixture).length).toBe(4);
+      expect(chip(fixture)).toBeNull();
+    });
   });
 
   it('creates an Integration named after the Gateway only when there is none, and then lists the Flows', () => {

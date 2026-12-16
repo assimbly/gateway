@@ -1275,13 +1275,38 @@ describe('Flow editor Integration of a new Flow', () => {
   it.each([
     ['without an Integration in the link', {}],
     ['with a link to an Integration that no longer exists', { integration: '9' }],
-  ])('starts a new Flow in the first Integration %s', (_, link) => {
+  ])('starts a new Flow in the first Integration when none is marked the Default Integration, %s', (_, link) => {
     const { component, params } = editor();
 
     params.next({ mode: 'edit', editor: 'flow', ...link });
 
     expect(component.flow.integrationId).toBe(3);
     expect(component.flowIntegration?.name).toBe('Order process');
+  });
+
+  describe('beside the Default Integration', () => {
+    const standalone = { id: 5, name: 'Default', standalone: true };
+    beforeEach(() => (reference.integrations = [orders, invoices, standalone]));
+    afterEach(() => (reference.integrations = [orders, invoices]));
+
+    it('starts a new Flow without an Integration in the link in the Default Integration, as a Standalone Flow, and saves it there', () => {
+      const { component, params, create } = editor();
+
+      params.next({ mode: 'edit', editor: 'script' });
+      expect(component.flow.integrationId).toBe(5);
+
+      component.setDataFromForm();
+      component.createFlow();
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 5 }));
+    });
+
+    it('starts a new Flow in the Integration of the link, whose canvas it was added on', () => {
+      const { component, params } = editor();
+
+      params.next({ mode: 'edit', editor: 'flow', integration: '4' });
+
+      expect(component.flow.integrationId).toBe(4);
+    });
   });
 
   it('keeps the Integration of a new Flow when its Flow type changes', () => {

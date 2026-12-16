@@ -1,21 +1,19 @@
-.flow-name,
-.flow-integration {
+.flow-name {
   margin-bottom: 1rem;
 
   .form-control {
     max-width: 24rem;
   }
-
-  .form-select {
-    width: auto;
-    min-width: 16rem;
-    max-width: 100%;
-  }
 }
 
+.flow-type-group + .flow-type-group {
+  margin-top: 1.25rem;
+}
+
+// auto-fill, so the lone Visual card keeps the width of the others instead of stretching across
 .flow-type-choices {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
   gap: 0.75rem;
 }
 

@@ -12,7 +12,7 @@ import { EventManager } from 'app/core/util/event-manager.service';
 import { ParseLinks } from 'app/core/util/parse-links.service';
 import { AlertService } from 'app/core/util/alert.service';
 
-import { IFlow } from 'app/shared/model/flow.model';
+import { EditorType, IFlow } from 'app/shared/model/flow.model';
 import { AccountService } from 'app/core/auth/account.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 
@@ -37,6 +37,8 @@ import { IApiHandler } from 'app/entities/api/api.model';
 const ALL_FLOWS = 1000;
 const POLL_INTERVAL = 10000;
 const INTEGRATION_FILTER_KEY = 'flowIntegrationFilter';
+/** The Editor types the `editor` query parameter can narrow the list to, with what the list then says it shows. */
+const EDITOR_FILTERS: Partial<Record<EditorType, string>> = { script: 'Script Flows' };
 
 const COLUMNS: DataTableColumn[] = [
   { key: 'name', header: 'Name', sortable: true },
@@ -88,6 +90,9 @@ export class FlowComponent implements OnInit, OnDestroy {
   integrationNames: Record<number, string> = {};
   /** The Integration whose Flows the list shows; undefined shows the Flows of every Integration. */
   integrationFilter?: number;
+  /** The Editor type whose Flows the list shows, from the `editor` query parameter; undefined shows every Flow. */
+  editorFilter?: EditorType;
+  readonly editorFilters = EDITOR_FILTERS;
   flows: IFlow[] = [];
   flow!: IFlow;
   currentAccount: any;
@@ -154,6 +159,15 @@ export class FlowComponent implements OnInit, OnDestroy {
       localStorage.setItem(INTEGRATION_FILTER_KEY, linked);
     }
     this.integrationFilter = idOf(localStorage.getItem(INTEGRATION_FILTER_KEY));
+    // Unlike the Integration, the Editor type is not remembered: it holds while the link has it, and a link to the list
+    // without it, such as Flows beside Scripts in the sidebar, shows every Flow again in the same page.
+    this.eventSubscriptions.add(
+      this.route.queryParamMap.subscribe(params => {
+        const editor = params.get('editor') as EditorType | null;
+        this.editorFilter = editor && Object.hasOwn(EDITOR_FILTERS, editor) ? editor : undefined;
+        this.changeDetector.markForCheck();
+      }),
+    );
     this.getIntegrations();
     this.loadHandlers();
     this.accountService.identity().subscribe(account => {
@@ -279,7 +293,8 @@ export class FlowComponent implements OnInit, OnDestroy {
         this.runtimes,
         this.integrationNames,
       )
-      .filter(flow => integrationId === undefined || flow.integrationId === integrationId);
+      .filter(flow => integrationId === undefined || flow.integrationId === integrationId)
+      .filter(flow => this.editorFilter === undefined || flow.editorType === this.editorFilter);
   }
 
   /** A row reports its Flow's state when it changes, so the list can be sorted on it. */
@@ -287,15 +302,9 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.runtimes = { ...this.runtimes, [id]: runtime };
   }
 
-  /** The Integration a new Flow goes to first: the one the list is filtered on. */
-  get newFlowIntegrationId(): number | undefined {
-    return this.showIntegrations ? this.integrationFilter : undefined;
-  }
-
+  /** A Flow made here is a Standalone Flow, so New Flow takes no Integration, not even the one the list is filtered on. */
   openNewFlow(): void {
-    const dialog = this.modalService.open(NewFlowDialogComponent, { size: 'lg', ariaLabelledBy: 'new-flow-title' });
-    dialog.componentInstance.integrations = this.integrations;
-    dialog.componentInstance.integrationId = this.newFlowIntegrationId;
+    this.modalService.open(NewFlowDialogComponent, { size: 'lg', ariaLabelledBy: 'new-flow-title' });
   }
 
   /** N adds a Flow, unless the key is typed into a field or a dialog is open. */

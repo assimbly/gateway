@@ -31,7 +31,7 @@ import { Connections } from 'app/shared/camel/connections';
 import { notAnInteger, splitHttpUrl } from 'app/shared/camel/endpoint';
 import { Step, StepType, IStep } from 'app/shared/model/step.model';
 import { FLOW_ROLES, Flow, FlowRole, IFlow, LogLevelType } from 'app/shared/model/flow.model';
-import { Integration } from 'app/shared/model/integration.model';
+import { IIntegration, Integration } from 'app/shared/model/integration.model';
 import { IMessage } from 'app/shared/model/message.model';
 import { IRoute, Route } from 'app/shared/model/route.model';
 import { Connection } from 'app/shared/model/connection.model';
@@ -522,6 +522,11 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.focusFlowNameIfEmpty();
   }
 
+  /** The Integration of the Standalone Flows; the first, the oldest, from a backend that doesn't mark it. */
+  private get defaultIntegration(): Integration {
+    return this.integrations.find((integration: IIntegration) => integration.standalone) ?? this.integrations[0];
+  }
+
   private startNewFlow(): void {
     // create new flow object
     this.flow = new Flow();
@@ -537,8 +542,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.flow.maximumRedeliveries = 0;
     this.flow.redeliveryDelay = 3000;
     this.flow.logLevel = LogLevelType.OFF;
-    // The Integration the new Flow was started for, otherwise the first, where new Flows have always gone.
-    const integration = this.integrations.find(candidate => candidate.id === this.newFlowIntegrationId) ?? this.integrations[0];
+    // The Integration whose canvas the new Flow was added on, otherwise the Default Integration: it is a Standalone Flow.
+    const integration = this.integrations.find(candidate => candidate.id === this.newFlowIntegrationId) ?? this.defaultIntegration;
     this.indexIntegration = this.integrations.indexOf(integration);
     this.flow.integrationId = integration?.id;
 
@@ -1840,8 +1845,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   createFlow() {
-    // A new Flow and a clone come with their Integration; only a Flow without one goes to the first.
-    this.flow.integrationId ??= this.integrations[0]?.id;
+    // A new Flow and a clone come with their Integration; only a Flow without one goes to the Default Integration.
+    this.flow.integrationId ??= this.defaultIntegration?.id;
 
     this.flowService
       .create(this.flow)

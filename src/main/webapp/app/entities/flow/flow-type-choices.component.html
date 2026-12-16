@@ -13,35 +13,28 @@
   <div class="form-text" [id]="nameId + '-hint'">Optional: you can also name it in the editor.</div>
 </div>
 
-@if (showIntegrations()) {
-  <div class="flow-integration">
-    <label class="form-label fw-bold" [for]="selectId">Integration</label>
-    <select class="form-select" [id]="selectId" [attr.aria-describedby]="selectId + '-hint'" (change)="onIntegrationChange($event)">
-      @for (integration of integrationOptions(); track integration.id) {
-        <option [value]="integration.id" [selected]="integration.id === chosenIntegration()">{{ integration.name }}</option>
+@for (group of groups; track group.id) {
+  <section class="flow-type-group" [attr.aria-labelledby]="headingId + '-' + group.id">
+    <h2 class="flow-examples__heading" [id]="headingId + '-' + group.id">{{ group.heading }}</h2>
+    <div class="flow-type-choices">
+      @for (choice of group.choices; track choice.title) {
+        <a
+          class="flow-type-choice"
+          [routerLink]="choice.link"
+          [queryParams]="choice.editor ? editorQuery(choice.editor, choice.template) : nameQuery()"
+          (click)="chosen.emit()"
+        >
+          <fa-icon class="flow-type-choice__icon" [icon]="choice.icon" [fixedWidth]="true" />
+          <span class="flow-type-choice__text">
+            <span class="flow-type-choice__title">{{ choice.title }}</span>
+            <span class="flow-type-choice__level">{{ choice.level }}</span>
+            <span class="flow-type-choice__audience">{{ choice.audience }}</span>
+          </span>
+        </a>
       }
-    </select>
-    <div class="form-text" [id]="selectId + '-hint'">The business process the new Flow belongs to.</div>
-  </div>
+    </div>
+  </section>
 }
-
-<div class="flow-type-choices">
-  @for (choice of flowTypes; track choice.title) {
-    <a
-      class="flow-type-choice"
-      [routerLink]="choice.link"
-      [queryParams]="choice.editor ? editorQuery(choice.editor, choice.template) : nameQuery()"
-      (click)="chosen.emit()"
-    >
-      <fa-icon class="flow-type-choice__icon" [icon]="choice.icon" [fixedWidth]="true" />
-      <span class="flow-type-choice__text">
-        <span class="flow-type-choice__title">{{ choice.title }}</span>
-        <span class="flow-type-choice__level">{{ choice.level }}</span>
-        <span class="flow-type-choice__audience">{{ choice.audience }}</span>
-      </span>
-    </a>
-  }
-</div>
 
 <section class="flow-examples" aria-labelledby="flow-examples-heading">
   <h2 class="flow-examples__heading" id="flow-examples-heading">Or start from an example</h2>
