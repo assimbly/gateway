@@ -446,9 +446,34 @@ describe('Integrations → canvas', () => {
   });
 
   it('shows no warnings when there is nothing to warn about', () => {
-    const fixture = open(orderFlows);
+    const fixture = open(orderFlows.filter(flow => flow.name !== 'Create order' && flow.name !== 'Order queue'));
 
     expect(fixture.nativeElement.querySelector('[data-cy="integration-warnings"]')).toBeNull();
+  });
+
+  it('names the Flows not joined to the others and marks their cards', () => {
+    const fixture = open(orderFlows);
+    const looseShown = (name: string): string | undefined => shown(nodeNamed(fixture, name), 'node-loose');
+
+    expect(shown(fixture.nativeElement, 'warning-not-connected')).toBe(
+      'Not connected: Create order, Order queue. Draw a Channel to the other Flows, or move them to the Default Integration.',
+    );
+    expect(['Order intake', 'Create order', 'Order queue', 'Order lookup'].map(looseShown)).toEqual([
+      undefined,
+      'Not connected',
+      'Not connected',
+      undefined,
+    ]);
+    expect(nodeNamed(fixture, 'Create order').querySelector<HTMLElement>('[data-cy="node-loose"]')!.title).toBe(
+      'This Flow is not joined to the other Flows of this Integration.',
+    );
+  });
+
+  it('neither warns about nor marks Flows that are not joined in the Default Integration', () => {
+    const fixture = open(orderFlows, { integration: of({ ...integrations[0], standalone: true }) });
+
+    expect(fixture.nativeElement.querySelector('[data-cy="integration-warnings"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="node-loose"]')).toBeNull();
   });
 
   it('warns about a loop of Sync Channels and a Channel that will not deliver, and marks their Channels', () => {
@@ -3589,6 +3614,8 @@ describe('Integrations → canvas', () => {
       ];
       const openRoutes = (options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> =>
         openToDraw(routeFlows, { routes: of(routes), ...options });
+      /** Camel route Flows are Standalone Flows: in the Default Integration only their Channels are warned about. */
+      const inDefault = { integration: of({ ...integrations[0], standalone: true }) };
       let writeText: jest.Mock;
 
       beforeEach(() => {
@@ -3663,7 +3690,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('draws from a Visual Flow into a route in the kind the route receives', () => {
-        const fixture = openRoutes();
+        const fixture = openRoutes(inDefault);
 
         drop(fixture, 'way-30', 'in-8');
 
@@ -3764,7 +3791,7 @@ describe('Integrations → canvas', () => {
       });
 
       it('names the routes that send to a Flow whose kind changes, and flags their Channels with the new Endpoint afterwards', async () => {
-        const fixture = openRoutes();
+        const fixture = openRoutes(inDefault);
 
         answers = ['change'];
         selectFlow(fixture, 'Order store');

@@ -435,6 +435,9 @@
                       >Draft</span
                     >
                   }
+                  @if (node.notConnected; as notConnectedTitle) {
+                    <span class="badge text-bg-warning" [title]="notConnectedTitle" data-cy="node-loose">Not connected</span>
+                  }
                 </div>
                 @if (node.handler; as handler) {
                   <div

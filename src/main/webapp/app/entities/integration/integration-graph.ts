@@ -292,6 +292,38 @@ export function roleOf(node: FlowNode, graph: IntegrationGraph): { role: FlowRol
 }
 
 /**
+ * The Flows of this Integration outside the largest group of its Flows that are joined (ADR 0007): by a Channel in
+ * either direction, or as Handler Flows of one API, which nothing can send to. A Channel to a Flow of another
+ * Integration or through a Camel route Flow joins nothing, as a route belongs in no Integration but the Default one. On
+ * a tie the group with the Flow drawn first is the whole. In the order of the nodes.
+ */
+export function looseFlows(graph: IntegrationGraph): FlowNode[] {
+  const members = graph.nodes.filter(node => !node.foreign && !isRouteFlow(node.flow));
+  const joined = (a: FlowNode, b: FlowNode): boolean =>
+    (!!a.handler && a.handler.apiId === b.handler?.apiId) ||
+    graph.channels.some(({ from, to }) => (from === a.flow.id && to === b.flow.id) || (from === b.flow.id && to === a.flow.id));
+  const groups: FlowNode[][] = [];
+  for (const node of members) {
+    if (groups.some(group => group.includes(node))) {
+      continue;
+    }
+    const group = [node];
+    for (let i = 0; i < group.length; i++) {
+      group.push(...members.filter(other => !group.includes(other) && joined(group[i], other)));
+    }
+    groups.push(group);
+  }
+  // Each group starts at its earliest Flow and a later one wins only when larger, so a tie goes to the earliest Flow.
+  const whole = groups.reduce<FlowNode[]>((largest, group) => (group.length > largest.length ? group : largest), []);
+  return members.filter(node => !whole.includes(node));
+}
+
+/** The Flows of this Integration that are Camel route Flows, which are Standalone Flows (ADR 0007). */
+export function misplacedRouteFlows(graph: IntegrationGraph): FlowNode[] {
+  return graph.nodes.filter(node => !node.foreign && isRouteFlow(node.flow));
+}
+
+/**
  * Where each System stands, by System id. A System the user placed stands where it was placed. The others go a column
  * beside the Flows, from the top down: on the left a System that only sends to them, on the right one that receives
  * from them or has no line yet.

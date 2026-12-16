@@ -378,7 +378,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly positions = computed(() => new Map([...this.layout(), ...this.pinned(), ...this.moves()]));
   readonly nodes = computed(() => {
     const graph = this.graph();
-    return graph ? nodeViews(graph, this.positions(), this.drafts(), this.integrationNames()) : [];
+    return graph ? nodeViews(graph, this.positions(), this.drafts(), this.integrationNames(), !!this.integration()?.standalone) : [];
   });
   readonly channels = computed(() => {
     const graph = this.graph();
@@ -405,7 +405,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly lineHalves = ['', '-top', '-bottom'];
   readonly warnings = computed(() => {
     const graph = this.graph();
-    return graph ? warningsOf(graph) : [];
+    return graph ? warningsOf(graph, !!this.integration()?.standalone) : [];
   });
   /** The connectors a Channel leaves from or arrives at: a + there would lie on its line, so it shows only on the card in use. */
   readonly joinedConnectors = computed(() => new Set(this.channels().flatMap(channel => [channel.from, channel.to])));

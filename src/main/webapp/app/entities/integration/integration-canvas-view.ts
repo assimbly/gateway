@@ -22,6 +22,8 @@ import {
   SystemSide,
   TOPIC_PREFIX,
   isRouteFlow,
+  looseFlows,
+  misplacedRouteFlows,
   nameOf,
   systemLineHalf,
   receivingKind,
@@ -47,6 +49,8 @@ export interface NodeView {
   /** The notes as the card's tooltip shows them, cut so a long text never covers the canvas. */
   notesTooltip?: string;
   draft: boolean;
+  /** Set when the card is marked Not connected (ADR 0007): why, as its title. Never in the Default Integration. */
+  notConnected?: string;
   foreign: boolean;
   /** The name of the Integration a Flow of another Integration belongs to. */
   integrationName?: string;
@@ -154,7 +158,7 @@ export interface SystemLineView {
 }
 
 export interface Warning {
-  kind: 'loop' | 'problem';
+  kind: 'loop' | 'problem' | 'not-connected' | 'route-flow';
   text: string;
   /** The Endpoint a Camel route needs, on a problem that the route has to fix. */
   endpoint?: string;
@@ -165,7 +169,10 @@ export function nodeViews(
   positions: Map<number, NodePosition>,
   drafts: Set<number>,
   integrationNames: Map<number, string>,
+  standalone = false,
 ): NodeView[] {
+  const loose = standalone ? [] : looseFlows(graph);
+  const misplaced = standalone ? [] : misplacedRouteFlows(graph);
   return graph.nodes.map(node => {
     const { flow, foreign, handler } = node;
     const { role, suggested } = roleOf(node, graph);
@@ -180,6 +187,8 @@ export function nodeViews(
       notes,
       notesTooltip: notes && cutNotes(notes),
       draft: drafts.has(flow.id!),
+      ...(loose.includes(node) ? { notConnected: 'This Flow is not joined to the other Flows of this Integration.' } : {}),
+      ...(misplaced.includes(node) ? { notConnected: 'A Camel route Flow is a Standalone Flow. Move it to the Default Integration.' } : {}),
       foreign,
       integrationName: foreign ? integrationNames.get(flow.integrationId!) || 'another Integration' : undefined,
       handler,
@@ -461,8 +470,11 @@ function systemLineView(line: SystemLine, graph: IntegrationGraph, route: System
   };
 }
 
-/** A line per loop of Sync Channels, naming its Flows, and one per Channel that will not deliver. */
-export function warningsOf(graph: IntegrationGraph): Warning[] {
+/**
+ * A line per loop of Sync Channels, naming its Flows, and one per Channel that will not deliver. Outside the Default
+ * Integration also a line naming the Flows that are not joined to the others, and one naming the Camel route Flows.
+ */
+export function warningsOf(graph: IntegrationGraph, standalone = false): Warning[] {
   const nameOf = (id: number): string => {
     const flow = graph.nodes.find(node => node.flow.id === id)!.flow;
     return flow.name || `Flow ${id}`;
@@ -478,7 +490,23 @@ export function warningsOf(graph: IntegrationGraph): Warning[] {
   const problems = graph.channels.flatMap(({ problem, endpoint }) =>
     problem ? [{ kind: 'problem' as const, text: problem, ...(endpoint ? { endpoint } : {}) }] : [],
   );
-  return [...loops, ...problems];
+  const warnings: Warning[] = [...loops, ...problems];
+  if (standalone) {
+    return warnings;
+  }
+  const namesOf = (nodes: FlowNode[]): string => nodes.map(node => nameOf(node.flow.id!)).join(', ');
+  const itOrThem = (nodes: FlowNode[]): string => (nodes.length === 1 ? 'it' : 'them');
+  const loose = looseFlows(graph);
+  if (loose.length) {
+    const text = `Not connected: ${namesOf(loose)}. Draw a Channel to the other Flows, or move ${itOrThem(loose)} to the Default Integration.`;
+    warnings.push({ kind: 'not-connected', text });
+  }
+  const misplaced = misplacedRouteFlows(graph);
+  if (misplaced.length) {
+    const text = `Camel route Flows are standalone: ${namesOf(misplaced)}. Move ${itOrThem(misplaced)} to the Default Integration.`;
+    warnings.push({ kind: 'route-flow', text });
+  }
+  return warnings;
 }
 
 export function withPlace(flow: IFlow, place: NodePosition | undefined): IFlow {

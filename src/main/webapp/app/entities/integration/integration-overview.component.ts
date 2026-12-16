@@ -14,14 +14,17 @@ import { IIntegration } from 'app/shared/model/integration.model';
 import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
 import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
-import { integrationStatus } from './integration-status';
+import { integrationStatus, notConnectedTitle } from './integration-status';
 import { IntegrationAction, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
 import { IntegrationDialogComponent } from './integration-dialog.component';
 import { IntegrationDeleteDialogComponent } from './integration-delete-dialog.component';
 import { IntegrationImportDialogComponent } from './integration-import-dialog.component';
 
-/** What a tile shows of its Integration's Flows: the Integration status, its actions and its Alerts. */
-function tileOf(flows: IntegrationFlowState[]) {
+/**
+ * What a tile shows of its Integration's Flows: the Integration status, its actions, its Alerts, and why it is not one
+ * whole.
+ */
+function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
   const withAlerts = flows.filter(flow => flow.alerts > 0);
   return {
     status: integrationStatus(flows),
@@ -29,6 +32,7 @@ function tileOf(flows: IntegrationFlowState[]) {
     menu: menuActions(flows),
     alerts: withAlerts.reduce((total, flow) => total + flow.alerts, 0),
     alertsTitle: withAlerts.map(flow => `${flow.name} · ${flow.alerts}`).join(', '),
+    notConnected: notConnectedTitle(integration, flows),
   };
 }
 
@@ -68,7 +72,15 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   readonly integrations = signal<IIntegration[]>([]);
   /** The Flows of each Integration, by Integration id; null when they could not be read. */
   readonly flows = signal<Map<number, IntegrationFlowState[] | null>>(new Map());
-  readonly tiles = computed(() => new Map([...this.flows()].map(([id, flows]) => [id, flows && tileOf(flows)])));
+  readonly tiles = computed(() => {
+    const integrations = this.integrations();
+    return new Map(
+      [...this.flows()].map(([id, flows]) => [
+        id,
+        flows && tileOf(integrations.find(integration => integration.id === id) ?? { id }, flows),
+      ]),
+    );
+  });
   /** The progress of the action that runs on an Integration, by Integration id. */
   readonly running = signal<Map<number, string>>(new Map());
   /** What the last action did; it stays until it is closed. */

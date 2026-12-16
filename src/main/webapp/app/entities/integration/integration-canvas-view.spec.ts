@@ -74,7 +74,62 @@ describe('Integration canvas view', () => {
         endpoint: '<from uri="async:2?size=10000"/>',
       },
       { kind: 'problem', text: 'Order intake sends Sync messages, but Order mail receives Async messages.' },
+      {
+        kind: 'not-connected',
+        text: 'Not connected: Order store. Draw a Channel to the other Flows, or move it to the Default Integration.',
+      },
+      {
+        kind: 'route-flow',
+        text: 'Camel route Flows are standalone: Order route, Topic route, Timer route. Move them to the Default Integration.',
+      },
     ]);
+  });
+
+  describe('an Integration that is not one whole', () => {
+    const notWhole = loadIntegrationGraph(
+      1,
+      [
+        flow(1, 'Order intake', [step(10, 'SOURCE', 'timer'), step(11, 'SINK', 'flowlink', { options: 'targetFlowId=2' })]),
+        flow(2, 'Order store', [step(20, 'SOURCE', 'flowlink')]),
+        flow(3, 'Order report', [step(30, 'SOURCE', 'timer')]),
+        flow(4, 'Order audit', [step(40, 'SOURCE', 'timer')]),
+        routeFlow(5, 'Order route', 100),
+      ],
+      {},
+    );
+
+    it('names the Flows that are not joined and the Camel route Flow after the other warnings, in the plural or singular', () => {
+      expect(warningsOf(notWhole)).toEqual([
+        {
+          kind: 'not-connected',
+          text: 'Not connected: Order report, Order audit. Draw a Channel to the other Flows, or move them to the Default Integration.',
+        },
+        { kind: 'route-flow', text: 'Camel route Flows are standalone: Order route. Move it to the Default Integration.' },
+      ]);
+    });
+
+    it('marks those cards, saying why', () => {
+      const nodes = nodeViews(notWhole, layoutIntegrationGraph(notWhole), new Set(), new Map());
+
+      expect(nodes.map(node => [node.name, node.notConnected])).toEqual([
+        ['Order intake', undefined],
+        ['Order store', undefined],
+        ['Order report', 'This Flow is not joined to the other Flows of this Integration.'],
+        ['Order audit', 'This Flow is not joined to the other Flows of this Integration.'],
+        ['Order route', 'A Camel route Flow is a Standalone Flow. Move it to the Default Integration.'],
+      ]);
+    });
+
+    it('warns and marks nothing of it in the Default Integration', () => {
+      expect(warningsOf(notWhole, true)).toEqual([]);
+      expect(nodeViews(notWhole, layoutIntegrationGraph(notWhole), new Set(), new Map(), true).map(node => node.notConnected)).toEqual([
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+      ]);
+    });
   });
 
   it('tells a Channel from or to a Camel route Flow, with the Endpoint it needs', () => {

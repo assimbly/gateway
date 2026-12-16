@@ -160,6 +160,11 @@
                   <fa-icon icon="exclamation-triangle"></fa-icon> Alerts · {{ tile.alerts }}
                 </span>
               }
+              @if (tile.notConnected; as notConnected) {
+                <span class="badge bg-warning text-dark" tabindex="0" [ngbTooltip]="notConnected" data-cy="integration-not-connected"
+                  >Not connected</span
+                >
+              }
             } @else if (tile === null) {
               <span class="text-danger" data-cy="integration-unread">Its Flows could not be read. Click Refresh to try again.</span>
             } @else {

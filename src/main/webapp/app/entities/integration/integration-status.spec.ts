@@ -1,5 +1,7 @@
+import { IApiHandler } from 'app/entities/api/api.model';
 import { RuntimeStatus } from 'app/entities/flow/flow-status';
-import { integrationStatus } from './integration-status';
+import { IFlow } from 'app/shared/model/flow.model';
+import { integrationStatus, notConnectedTitle } from './integration-status';
 
 const flows = (...statuses: RuntimeStatus[]): { status: RuntimeStatus; draft: boolean }[] =>
   statuses.map(status => ({ status, draft: false }));
@@ -58,6 +60,37 @@ describe('Integration status', () => {
       drafts: 0,
       label: 'No Flows yet',
       tone: 'default',
+    });
+  });
+
+  describe('Not connected', () => {
+    const handler: IApiHandler = {
+      apiId: 7,
+      apiName: 'Orders',
+      operationId: 8,
+      method: 'POST',
+      fullPath: '/orders',
+      runtimePath: '/api/orders',
+      declaredStatuses: ['200'],
+    };
+    const design = (id: number, name: string, extra: Partial<IFlow> = {}): IFlow => ({ id, name, integrationId: 1, steps: [], ...extra });
+    const integrationFlows = [
+      { design: design(1, 'Create order'), handler },
+      { design: design(2, 'Read order'), handler: { ...handler, operationId: 9 } },
+      { design: design(3, 'Order report') },
+      { design: design(4, 'Order route', { editorType: 'route' }) },
+    ];
+
+    it('names the Flows not joined to the others, with the Handler Flows of one API joined, and the Camel route Flows', () => {
+      expect(notConnectedTitle({ id: 1 }, integrationFlows)).toBe(
+        'Not joined to the other Flows: Order report. Camel route Flows are standalone: Order route.',
+      );
+      expect(notConnectedTitle({ id: 1 }, integrationFlows.slice(0, 3))).toBe('Not joined to the other Flows: Order report.');
+      expect(notConnectedTitle({ id: 1 }, integrationFlows.slice(0, 2))).toBeUndefined();
+    });
+
+    it('never says it for the Default Integration', () => {
+      expect(notConnectedTitle({ id: 1, standalone: true }, integrationFlows)).toBeUndefined();
     });
   });
 });

@@ -377,5 +377,24 @@ describe('Integrations → overview', () => {
       deleteItem(fixture, 1).click();
       expect(dialogs).toHaveBeenLastCalledWith(IntegrationDeleteDialogComponent, expect.anything());
     });
+
+    it('needs no Channels between its Flows, while another Integration with two unjoined Flows says Not connected', () => {
+      const unjoined = (id: number, integrationId: number): IntegrationFlowState => ({
+        ...flow(id, 'inactive'),
+        design: { id, name: `Flow${id}`, integrationId },
+      });
+      const fixture = open(
+        of([standalone, orders]),
+        new Map([
+          [4, [unjoined(1, 4), unjoined(2, 4)]],
+          [1, [unjoined(3, 1), unjoined(4, 1)]],
+        ]),
+      );
+      const notConnected = (i: number): HTMLElement | null => tile(fixture, i).querySelector('[data-cy="integration-not-connected"]');
+
+      expect(notConnected(0)).toBeNull();
+      expect(notConnected(1)!.textContent!.trim()).toBe('Not connected');
+      expect(fixture.componentInstance.tiles().get(1)!.notConnected).toBe('Not joined to the other Flows: Flow4.');
+    });
   });
 });

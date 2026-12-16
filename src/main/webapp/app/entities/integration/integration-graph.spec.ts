@@ -17,6 +17,8 @@ import {
   layoutIntegrationGraph,
   layoutSystems,
   loadIntegrationGraph,
+  looseFlows,
+  misplacedRouteFlows,
   newFlowPosition,
   roleOf,
   routeChannels,
@@ -755,6 +757,75 @@ describe('Integration graph', () => {
         [2, 'source', false],
         [3, 'sink', false],
       ]);
+    });
+  });
+
+  describe('One whole', () => {
+    const looseIds = (graph: ReturnType<typeof loadIntegrationGraph>): number[] => looseFlows(graph).map(node => node.flow.id!);
+
+    it('finds no Flow loose when every Flow is joined, in either direction', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
+        flow(2, 'Order store', [callFlowSource(20)]),
+        flow(3, 'Order audit', [timer(30), queue(31, 'SINK', 2)]),
+      ];
+
+      expect(looseIds(graphOf(flows))).toEqual([]);
+    });
+
+    it('finds the Flows outside the largest group loose', () => {
+      const flows = [
+        flow(1, 'Order report', [timer(10), callFlow(11, 'SINK', 2)]),
+        flow(2, 'Report store', [callFlowSource(20)]),
+        flow(3, 'Order intake', [timer(30), callFlow(31, 'SINK', 4)]),
+        flow(4, 'Order check', [callFlowSource(40), callFlow(41, 'SINK', 5)]),
+        flow(5, 'Order store', [callFlowSource(50)]),
+      ];
+
+      expect(looseIds(graphOf(flows))).toEqual([1, 2]);
+    });
+
+    it('counts the Handler Flows of one API as joined, without Channels', () => {
+      const flows = [
+        flow(1, 'Create order', [step(10, 'SOURCE', 'rest')]),
+        flow(2, 'Read order', [step(20, 'SOURCE', 'rest')]),
+        flow(3, 'Delete order', [step(30, 'SOURCE', 'rest')]),
+        flow(4, 'Order report', [timer(40)]),
+      ];
+      const handlers = { 1: handler, 2: { ...handler, operationId: 9 }, 3: { ...handler, operationId: 10 } };
+
+      expect(looseIds(graphOf(flows, handlers))).toEqual([4]);
+    });
+
+    it('does not join two Flows through a Flow of another Integration, and takes the group with the earliest Flow on a tie', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 3)]),
+        flow(2, 'Order check', [timer(20), callFlow(21, 'SINK', 3)]),
+        flow(3, 'Webshop store', [callFlowSource(30)], { integrationId: 2 }),
+      ];
+
+      expect(looseIds(graphOf(flows))).toEqual([2]);
+    });
+
+    it('finds nothing loose without Flows or with one', () => {
+      expect(looseIds(graphOf([]))).toEqual([]);
+      expect(looseIds(graphOf([flow(1, 'Order report', [timer(10)])]))).toEqual([]);
+    });
+
+    it('leaves a Camel route Flow out of the groups, so a Channel through it joins nothing, and finds it misplaced', () => {
+      const flows = [
+        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
+        flow(2, 'Order route', [step(20, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' }),
+        flow(3, 'Order store', [callFlowSource(30)]),
+      ];
+      const graph = loadIntegrationGraph(1, flows, {}, [], new Map([[100, '<route><from uri="sync:2"/><to uri="sync:3"/></route>']]));
+
+      expect(graph.channels.map(c => [c.from, c.to])).toEqual([
+        [1, 2],
+        [2, 3],
+      ]);
+      expect(looseIds(graph)).toEqual([3]);
+      expect(misplacedRouteFlows(graph).map(node => node.flow.id)).toEqual([2]);
     });
   });
 
