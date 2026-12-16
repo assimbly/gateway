@@ -1,0 +1,18 @@
+# Dependencies, Gradle plugins, or gradle.properties keys ignored by automated Monday updates.
+#
+# Supported entry formats:
+#   - Property key in gradle.properties (e.g., liquibase_version, groovy.version, jib_plugin_version)
+#   - Exact Maven/Gradle coordinate (e.g., org.liquibase.ext:liquibase-hibernate6)
+#   - Group wildcard (e.g., org.mongodb:*)
+#   - Gradle plugin ID (e.g., org.sonarqube)
+#
+# Always ignored automatically:
+#   - org.assimbly:*
+#
+# Pre-release versions (alpha, beta, rc, cr, milestone, preview, snapshot, ea)
+# are automatically filtered by dependencyUpdates.rejectVersionIf in build.gradle.
+
+ignore:
+  # Example: pin a dependency or plugin temporarily
+  # - liquibase_version
+  # - org.sonarqube

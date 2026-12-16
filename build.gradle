@@ -539,7 +539,22 @@ publishing {
 
 dependencyUpdates {
     rejectVersionIf {
-        it.candidate.version.matches(/(?i).*[.-](alpha|beta|rc|cr|m)[.\d-]*/)
+        def candidateVersion = it.candidate.version
+        if (candidateVersion.matches(/(?i).*[._-](alpha|beta|rc|cr|milestone|preview|snapshot|ea|m\d+|b\d+)([._\d-].*)?/)) {
+            return true
+        }
+        if (project.findProperty("allowMajorUpdates")?.toString()?.equalsIgnoreCase("false")) {
+            if (!(it.currentVersion ==~ /^\d{8}$/ && candidateVersion ==~ /^\d{8}$/)) {
+                def curMatcher = (it.currentVersion =~ /^v?(\d+)/)
+                def candMatcher = (candidateVersion =~ /^v?(\d+)/)
+                if (curMatcher.find() && candMatcher.find()) {
+                    if (candMatcher.group(1).toInteger() > curMatcher.group(1).toInteger()) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
     }
 }
 

@@ -1,0 +1,293 @@
+name: Update Dependencies
+
+on:
+  schedule:
+    # Every Monday at 03:00 UTC (runs from default branch 'develop', targets 'next-app')
+    - cron: '0 3 * * 1'
+
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Target branch to update'
+        type: string
+        default: 'next-app'
+      dry_run:
+        description: 'Analyze updates only (do not push branches or open PRs)'
+        type: boolean
+        default: false
+      auto_merge:
+        description: 'Automatically merge patch/minor PR when build and tests pass'
+        type: boolean
+        default: true
+
+  workflow_call:
+    inputs:
+      branch:
+        description: 'Target branch to update'
+        type: string
+        default: 'next-app'
+      dry_run:
+        description: 'Analyze updates only (do not push branches or open PRs)'
+        type: boolean
+        default: false
+      auto_merge:
+        description: 'Automatically merge patch/minor PR when build and tests pass'
+        type: boolean
+        default: true
+
+concurrency:
+  group: update-dependencies-${{ inputs.branch || 'next-app' }}
+  cancel-in-progress: false
+
+jobs:
+  update-dependencies:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      packages: read
+
+    env:
+      TARGET_BRANCH: ${{ inputs.branch || 'next-app' }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      AUTO_MERGE: ${{ github.event_name == 'schedule' || inputs.auto_merge }}
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+      GITHUB_ACTOR: assimbly
+      GITHUB_TOKEN: ${{ secrets.MAVEN_TOKEN || github.token }}
+
+    steps:
+      - name: Checkout target branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TARGET_BRANCH }}
+          fetch-depth: 0
+          token: ${{ env.GH_TOKEN }}
+
+      - name: Set up JDK 25
+        uses: actions/setup-java@v6
+        with:
+          java-version: '25'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Discover available dependency updates
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          mkdir -p /tmp/dep-updates
+
+          echo "=== Pass 1: Patch & minor updates ==="
+          ./gradlew --no-daemon dependencyUpdates \
+            -PallowMajorUpdates=false \
+            -DoutputFormatter=json
+          cp build/dependencyUpdates/report.json /tmp/dep-updates/report-minor.json
+
+          echo "=== Pass 2: All updates (including major) ==="
+          ./gradlew --no-daemon dependencyUpdates \
+            -DoutputFormatter=json
+          cp build/dependencyUpdates/report.json /tmp/dep-updates/report-all.json
+
+      - name: Analyze dependency updates
+        id: analyze
+        run: |
+          set -euo pipefail
+          DRY_FLAG=""
+          if [ "$DRY_RUN" = "true" ]; then
+            DRY_FLAG="--dry-run"
+          fi
+
+          python3 .github/scripts/update_gradle_deps.py analyze \
+            --properties gradle.properties \
+            --build-gradle build.gradle \
+            --settings-gradle settings.gradle \
+            --minor-report /tmp/dep-updates/report-minor.json \
+            --all-report /tmp/dep-updates/report-all.json \
+            --ignore .github/dependency-updates-ignore.yml \
+            --target-branch "$TARGET_BRANCH" \
+            $DRY_FLAG \
+            --output /tmp/dep-updates/analysis.json
+
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+
+          data = json.loads(Path("/tmp/dep-updates/analysis.json").read_text(encoding="utf-8"))
+          summary = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary.open("a", encoding="utf-8") as fh:
+              fh.write(data["summary_markdown"] + "\n")
+
+          with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as out:
+              out.write(f"minor_count={len(data['minor_patch'])}\n")
+              out.write(f"major_count={len(data['major'])}\n")
+          PY
+
+      - name: Configure git identity and repository labels
+        if: env.DRY_RUN != 'true' && (steps.analyze.outputs.minor_count != '0' || steps.analyze.outputs.major_count != '0')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          gh label create "dependencies" --description "Automated dependency updates" --color "0366d6" --force || true
+          gh label create "major-update" --description "Major dependency version upgrade requiring manual review" --color "d93f0b" --force || true
+          gh label create "build-failed" --description "Automated build or test check failed" --color "b60205" --force || true
+
+      - name: Apply, verify, and merge patch & minor updates
+        id: minor_patch
+        if: env.DRY_RUN != 'true' && steps.analyze.outputs.minor_count != '0'
+        run: |
+          set -euo pipefail
+
+          PR_BRANCH=$(python3 -c 'import json; print(json.load(open("/tmp/dep-updates/analysis.json"))["minor_patch_pr_branch"])')
+          PR_TITLE=$(python3 -c 'import json; print(json.load(open("/tmp/dep-updates/analysis.json"))["minor_patch_pr_title"])')
+          python3 -c 'import json; open("/tmp/dep-updates/minor-body.md","w",encoding="utf-8").write(json.load(open("/tmp/dep-updates/analysis.json"))["minor_patch_pr_body"])'
+
+          git checkout -B "$PR_BRANCH" "origin/$TARGET_BRANCH"
+          python3 .github/scripts/update_gradle_deps.py apply \
+            --properties gradle.properties \
+            --from-json /tmp/dep-updates/analysis.json \
+            --section minor_patch
+
+          if git diff --quiet gradle.properties; then
+            echo "No changes to gradle.properties after apply; skipping."
+            exit 0
+          fi
+
+          git add gradle.properties
+          git commit -m "chore(deps): update patch and minor dependencies"
+          git push --force origin "$PR_BRANCH"
+
+          PR_NUM=$(gh pr list --head "$PR_BRANCH" --base "$TARGET_BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$PR_NUM" ]; then
+            PR_URL=$(gh pr create \
+              --base "$TARGET_BRANCH" \
+              --head "$PR_BRANCH" \
+              --title "$PR_TITLE" \
+              --body-file /tmp/dep-updates/minor-body.md \
+              --label "dependencies")
+            PR_NUM=$(gh pr view "$PR_URL" --json number --jq '.number')
+          else
+            gh pr edit "$PR_NUM" \
+              --title "$PR_TITLE" \
+              --body-file /tmp/dep-updates/minor-body.md \
+              --add-label "dependencies"
+          fi
+
+          RUN_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+
+          if ./gradlew --no-daemon check -x webapp; then
+            gh pr edit "$PR_NUM" --remove-label "build-failed" || true
+            gh pr comment "$PR_NUM" --body ":white_check_mark: Build and tests passed (\`./gradlew check -x webapp\`). [Workflow run](${RUN_URL})"
+            if [ "$AUTO_MERGE" = "true" ]; then
+              if ! gh pr merge "$PR_NUM" --squash --delete-branch; then
+                echo "Direct merge blocked (likely branch protection); enabling auto-merge."
+                gh pr merge "$PR_NUM" --auto --squash --delete-branch || true
+              fi
+            fi
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          else
+            gh pr edit "$PR_NUM" --add-label "build-failed" || true
+            gh pr comment "$PR_NUM" --body ":x: Build or tests failed (\`./gradlew check -x webapp\`). PR was **not** auto-merged. Please review the [workflow run](${RUN_URL})."
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create or update individual PRs for major releases
+        if: env.DRY_RUN != 'true' && steps.analyze.outputs.major_count != '0'
+        run: |
+          set -euo pipefail
+
+          git fetch origin "$TARGET_BRANCH"
+          git checkout -B "tmp-base-refresh" "origin/$TARGET_BRANCH"
+
+          # Re-analyze Pass 2 against refreshed target branch so current versions reflect any merged patch/minor updates
+          python3 .github/scripts/update_gradle_deps.py analyze \
+            --properties gradle.properties \
+            --build-gradle build.gradle \
+            --settings-gradle settings.gradle \
+            --all-report /tmp/dep-updates/report-all.json \
+            --ignore .github/dependency-updates-ignore.yml \
+            --target-branch "$TARGET_BRANCH" \
+            --output /tmp/dep-updates/analysis-major.json
+
+          python3 - <<'PY'
+          import json
+          import subprocess
+          import os
+          from pathlib import Path
+
+          data = json.loads(Path("/tmp/dep-updates/analysis-major.json").read_text(encoding="utf-8"))
+          target_branch = os.environ["TARGET_BRANCH"]
+
+          def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
+              print("+", " ".join(cmd), flush=True)
+              return subprocess.run(cmd, check=check, text=True, capture_output=True)
+
+          for item in data["major"]:
+              prop = item["property"]
+              current = item["current"]
+              target = item["target"]
+              pr_branch = item["pr_branch"]
+              pr_title = item["pr_title"]
+              pr_body = item["pr_body"]
+
+              existing = run(
+                  [
+                      "gh", "pr", "list",
+                      "--head", pr_branch,
+                      "--base", target_branch,
+                      "--state", "open",
+                      "--json", "number,title",
+                  ]
+              )
+              prs = json.loads(existing.stdout or "[]")
+              if prs and prs[0]["title"] == pr_title:
+                  print(f"Skipping {prop}: open PR #{prs[0]['number']} already targets {target}")
+                  continue
+
+              run(["git", "checkout", "-B", pr_branch, f"origin/{target_branch}"])
+              run([
+                  "python3", ".github/scripts/update_gradle_deps.py", "apply",
+                  "--properties", "gradle.properties",
+                  "--set", f"{prop}={target}",
+              ])
+
+              diff_check = run(["git", "diff", "--quiet", "gradle.properties"], check=False)
+              if diff_check.returncode == 0:
+                  print(f"No diff for {prop}; skipping.")
+                  continue
+
+              run(["git", "add", "gradle.properties"])
+              run(["git", "commit", "-m", f"chore(deps): major update {prop} from {current} to {target}"])
+              run(["git", "push", "--force", "origin", pr_branch])
+
+              body_file = Path("/tmp/dep-updates/major-body.md")
+              body_file.write_text(pr_body, encoding="utf-8")
+
+              if prs:
+                  pr_num = str(prs[0]["number"])
+                  run([
+                      "gh", "pr", "edit", pr_num,
+                      "--title", pr_title,
+                      "--body-file", str(body_file),
+                      "--add-label", "dependencies,major-update",
+                  ])
+                  print(f"Updated major PR #{pr_num} for {prop} -> {target}")
+              else:
+                  created = run([
+                      "gh", "pr", "create",
+                      "--base", target_branch,
+                      "--head", pr_branch,
+                      "--title", pr_title,
+                      "--body-file", str(body_file),
+                      "--label", "dependencies",
+                      "--label", "major-update",
+                  ])
+                  print(f"Created major PR for {prop} -> {target}: {created.stdout.strip()}")
+          PY
+
+      - name: Fail workflow if patch/minor verification failed
+        if: steps.minor_patch.outputs.verified == 'false'
+        run: |
+          echo "Patch & minor dependency verification failed. See the open PR for details."
+          exit 1

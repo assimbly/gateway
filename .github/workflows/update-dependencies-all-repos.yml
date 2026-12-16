@@ -1,0 +1,46 @@
+name: Update Dependencies for All Repositories
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Target branch to update across all repositories'
+        type: string
+        default: 'next-app'
+      dry_run:
+        description: 'Analyze updates only (do not push branches or open PRs)'
+        type: boolean
+        default: false
+      auto_merge:
+        description: 'Automatically merge patch/minor PRs when build and tests pass'
+        type: boolean
+        default: true
+
+jobs:
+  update-custom-components:
+    uses: assimbly/custom-components/.github/workflows/update-dependencies.yml@develop
+    secrets: inherit
+    with:
+      branch: ${{ inputs.branch }}
+      dry_run: ${{ inputs.dry_run }}
+      auto_merge: ${{ inputs.auto_merge }}
+
+  update-runtime:
+    needs: update-custom-components
+    if: ${{ !cancelled() }}
+    uses: assimbly/runtime/.github/workflows/update-dependencies.yml@develop
+    secrets: inherit
+    with:
+      branch: ${{ inputs.branch }}
+      dry_run: ${{ inputs.dry_run }}
+      auto_merge: ${{ inputs.auto_merge }}
+
+  update-gateway:
+    needs: update-runtime
+    if: ${{ !cancelled() }}
+    uses: ./.github/workflows/update-dependencies.yml
+    secrets: inherit
+    with:
+      branch: ${{ inputs.branch }}
+      dry_run: ${{ inputs.dry_run }}
+      auto_merge: ${{ inputs.auto_merge }}
