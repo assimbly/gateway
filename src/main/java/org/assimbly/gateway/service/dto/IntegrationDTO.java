@@ -34,6 +34,9 @@ public class IntegrationDTO implements Serializable {
     /** The number of Systems on its canvas; read-only, a save ignores it. */
     private long systemCount;
 
+    /** Whether it is the Default Integration, which holds the Standalone Flows; read-only, a save ignores it. */
+    private boolean standalone;
+
     public Long getId() {
         return id;
     }
@@ -120,6 +123,14 @@ public class IntegrationDTO implements Serializable {
 
     public void setSystemCount(long systemCount) {
         this.systemCount = systemCount;
+    }
+
+    public boolean isStandalone() {
+        return standalone;
+    }
+
+    public void setStandalone(boolean standalone) {
+        this.standalone = standalone;
     }
 
     @Override

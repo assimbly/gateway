@@ -74,6 +74,7 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   /** What the last action did; it stays until it is closed. */
   readonly message = signal<{ text: string; failed: boolean } | undefined>(undefined);
   readonly menuItems = MENU_ITEMS;
+  readonly defaultDeleteBlocked = "The Default Integration holds the Standalone Flows, so it can't be deleted.";
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   searchText = '';
@@ -85,9 +86,14 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
 
   get filteredIntegrations(): IIntegration[] {
     const text = this.searchText.trim().toLowerCase();
-    return this.integrations().filter(
-      integration =>
-        !text || (integration.name ?? '').toLowerCase().includes(text) || (integration.description ?? '').toLowerCase().includes(text),
+    return (
+      this.integrations()
+        .filter(
+          integration =>
+            !text || (integration.name ?? '').toLowerCase().includes(text) || (integration.description ?? '').toLowerCase().includes(text),
+        )
+        // The Default Integration comes first, so the Standalone Flows are always found in the same place
+        .sort((a, b) => Number(!!b.standalone) - Number(!!a.standalone))
     );
   }
 

@@ -35,6 +35,8 @@ export interface IIntegration {
   environmentVariables?: IEnvironmentVariables[];
   /** How many Systems are placed on its canvas; read-only. */
   systemCount?: number;
+  /** Whether it is the Default Integration, which holds the Standalone Flows; read-only. */
+  standalone?: boolean;
 }
 
 /** A System: an application outside Assimbly, such as SAP, defined once for the whole Gateway and placed on any canvas. */

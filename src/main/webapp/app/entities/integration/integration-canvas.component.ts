@@ -170,9 +170,6 @@ const CLICK_SLACK = 4;
 /** How long in milliseconds a Copy button says Copied. */
 const COPIED_FOR = 2000;
 
-/** The Integration a new Gateway starts with, named after the Gateway (`application.gateway.name`, `default` by default). */
-const DEFAULT_INTEGRATION = 'default';
-
 type PanelAction = 'start' | 'resume' | 'stop';
 
 /** Where a + on a Flow's card adds a Flow: after one of its ways out, to receive from it, or before it, to send to it. */
@@ -1519,14 +1516,15 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   private addFlowSetup(id: number, from?: AddedFrom): AddFlowSetup {
-    // A new Flow's name starts with the Integration's, except in the default Integration.
-    const integrationName = this.integration()?.name?.trim();
+    // A new Flow's name starts with the Integration's, except in the Default Integration, whose Flows are not part of a process.
+    const integration = this.integration();
+    const integrationName = integration?.standalone ? undefined : integration?.name?.trim();
     const base = {
       takenNames: this.flows().map(flow => flow.name ?? ''),
       brokers: this.brokers(),
       topics: topicsInUse(this.flows(), this.routes()),
       integrationId: id,
-      integrationName: integrationName && integrationName.toLowerCase() !== DEFAULT_INTEGRATION ? integrationName : undefined,
+      integrationName: integrationName || undefined,
       returnTo: `/integrations/${id}`,
     };
     if (!from) {

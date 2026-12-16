@@ -117,6 +117,8 @@
                 type="button"
                 ngbDropdownItem
                 class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                [disabled]="!!integration.standalone"
+                [title]="integration.standalone ? defaultDeleteBlocked : ''"
                 (click)="delete(integration)"
               >
                 <fa-icon icon="trash"></fa-icon>
@@ -124,8 +126,13 @@
               </button>
             </jhi-row-actions>
           </div>
+          @if (integration.standalone) {
+            <span class="badge text-bg-secondary integration-tile__standalone" data-cy="integration-standalone">Standalone Flows</span>
+          }
           @if (integration.description) {
             <p class="integration-tile__description">{{ integration.description }}</p>
+          } @else if (integration.standalone) {
+            <p class="integration-tile__description">Flows that are not part of a process.</p>
           }
           <div class="integration-tile__footer">
             @if (tile) {

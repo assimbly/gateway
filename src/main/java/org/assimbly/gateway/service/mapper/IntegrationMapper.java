@@ -11,6 +11,7 @@ import org.mapstruct.Mapping;
 @Mapper(componentModel = "spring", uses = {})
 public interface IntegrationMapper extends EntityMapper<IntegrationDTO, Integration> {
     @Mapping(target = "systemCount", ignore = true)
+    @Mapping(target = "standalone", ignore = true)
     IntegrationDTO toDto(Integration integration);
 
     @Mapping(target = "flows", ignore = true)

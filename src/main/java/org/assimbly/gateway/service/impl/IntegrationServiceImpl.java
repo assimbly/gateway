@@ -183,13 +183,19 @@ public class IntegrationServiceImpl implements IntegrationService {
     }
 
     private IntegrationDTO toDto(Integration integration) {
-        return toDto(integration, externalSystemService.countPlacements(integration.getId()));
+        return toDto(integration, externalSystemService.countPlacements(integration.getId()), defaultIntegrationId());
     }
 
-    private IntegrationDTO toDto(Integration integration, long systemCount) {
+    private IntegrationDTO toDto(Integration integration, long systemCount, Long defaultIntegrationId) {
         IntegrationDTO dto = integrationMapper.toDto(integration);
         dto.setSystemCount(systemCount);
+        dto.setStandalone(Objects.equals(integration.getId(), defaultIntegrationId));
         return dto;
+    }
+
+    // The Default Integration is the oldest one. It is not stored: it can't be deleted, so which one it is never changes.
+    private Long defaultIntegrationId() {
+        return integrationRepository.findFirstByOrderByIdAsc().map(Integration::getId).orElse(null);
     }
 
     // Every export and Flow start reads the type and stage, so the first Integration can't leave them empty
@@ -221,10 +227,12 @@ public class IntegrationServiceImpl implements IntegrationService {
     public List<IntegrationDTO> findAll() {
         log.debug("Request to get all Integrations");
         Map<Long, Long> systemCounts = externalSystemService.countPlacements();
-        return integrationRepository
-            .findAll()
+        List<Integration> integrations = integrationRepository.findAll();
+        // The oldest of the list, so listing them takes no query more
+        Long defaultIntegrationId = integrations.stream().map(Integration::getId).min(Long::compare).orElse(null);
+        return integrations
             .stream()
-            .map(integration -> toDto(integration, systemCounts.getOrDefault(integration.getId(), 0L)))
+            .map(integration -> toDto(integration, systemCounts.getOrDefault(integration.getId(), 0L), defaultIntegrationId))
             .collect(Collectors.toCollection(LinkedList::new));
     }
 
@@ -250,6 +258,7 @@ public class IntegrationServiceImpl implements IntegrationService {
     public void delete(Long id) {
         log.debug("Request to delete Integration : {}", id);
         checkNotTheOnlyOne(id);
+        checkNotTheDefault(id);
         // Deleting an Integration must never take a process's Flows with it by accident
         long flows = flowRepository.countByIntegrationId(id);
         if (flows > 0) {
@@ -276,6 +285,7 @@ public class IntegrationServiceImpl implements IntegrationService {
     public void deleteWithFlows(Long id) {
         log.debug("Request to delete Integration {} with its Flows", id);
         checkNotTheOnlyOne(id);
+        checkNotTheDefault(id);
         checkNoFlowRuns(flowRepository.findAllByIntegrationId(id), "Stop these Flows first, then delete the Integration with its Flows: ");
         // An API goes first: its Handler Flows are deleted with its Operations, never on their own
         apiRepository.findAllByIntegrationId(id).forEach(api -> apiService.deleteApi(api.getId()));
@@ -292,6 +302,13 @@ public class IntegrationServiceImpl implements IntegrationService {
             throw new ApiRuleException(
                 "This is the Gateway's only Integration. A Gateway keeps at least one, because it holds the Gateway settings."
             );
+        }
+    }
+
+    // The Standalone Flows always need a place
+    private void checkNotTheDefault(Long id) {
+        if (id.equals(defaultIntegrationId())) {
+            throw new ApiRuleException("This is the Default Integration, which holds the Standalone Flows. It can't be deleted.");
         }
     }
 

@@ -403,18 +403,19 @@ class IntegrationResourceIntTest {
 
     @Test
     void anIntegrationWithFlowsIsDeletedWithThemOnlyWhenAsked() throws Exception {
-        integration("Invoices");
-        Flow receive = flow(orders);
+        // Younger than Orders, so not the Default Integration, which can't be deleted
+        Integration invoices = integration("Invoices");
+        Flow receive = flow(invoices);
 
         mockMvc
-            .perform(delete("/api/integrations/{id}", orders.getId()))
+            .perform(delete("/api/integrations/{id}", invoices.getId()))
             .andExpect(status().isBadRequest())
             .andExpect(
                 jsonPath("$.detail").value("This Integration still has 1 Flow. Move them to another Integration or delete them first.")
             );
-        mockMvc.perform(delete("/api/integrations/{id}", orders.getId()).param("withFlows", "true")).andExpect(status().isOk());
+        mockMvc.perform(delete("/api/integrations/{id}", invoices.getId()).param("withFlows", "true")).andExpect(status().isOk());
 
-        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
+        assertThat(integrationRepository.findById(invoices.getId())).isEmpty();
         assertThat(flowRepository.findById(receive.getId())).isEmpty();
     }
 

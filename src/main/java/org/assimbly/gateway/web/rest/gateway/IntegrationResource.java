@@ -129,12 +129,12 @@ public class IntegrationResource {
      *
      * @param id the id of the integrationDTO to delete
      * @param withFlows whether its Flows and APIs are deleted with it
-     * @return the ResponseEntity with status 200 (OK), or with status 400 (Bad Request) when it is the only integration,
-     * while it still has Flows or APIs and withFlows is false, or when withFlows is true and one of its Flows is running or paused
+     * @return the ResponseEntity with status 200 (OK), or with status 400 (Bad Request) when it is the only integration or
+     * the Default Integration, while it still has Flows or APIs and withFlows is false, or when withFlows is true and one of its Flows is running or paused
      */
     @Operation(
         summary = "Delete an integration",
-        description = "Refused (400) when it is the only integration, which holds the Gateway settings, and while it still has Flows or APIs. With withFlows=true, its APIs with their Handler Flows and its other Flows are deleted with it, all or nothing; refused (400), deleting nothing, while one of its Flows is running or paused in the runtime, or when the runtime can't say."
+        description = "Refused (400) when it is the only integration, which holds the Gateway settings, when it is the Default Integration (the oldest), which holds the Standalone Flows, and while it still has Flows or APIs. With withFlows=true, its APIs with their Handler Flows and its other Flows are deleted with it, all or nothing; refused (400), deleting nothing, while one of its Flows is running or paused in the runtime, or when the runtime can't say."
     )
     @DeleteMapping("/integrations/{id}")
     public ResponseEntity<Void> deleteIntegration(

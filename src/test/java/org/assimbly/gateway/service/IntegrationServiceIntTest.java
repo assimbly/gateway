@@ -2,6 +2,7 @@ package org.assimbly.gateway.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -85,6 +86,9 @@ class IntegrationServiceIntTest {
 
     private static final String ONLY_INTEGRATION =
         "This is the Gateway's only Integration. A Gateway keeps at least one, because it holds the Gateway settings.";
+
+    private static final String DEFAULT_INTEGRATION =
+        "This is the Default Integration, which holds the Standalone Flows. It can't be deleted.";
 
     @Autowired
     private IntegrationService integrationService;
@@ -338,6 +342,50 @@ class IntegrationServiceIntTest {
             .isInstanceOf(ApiRuleException.class)
             .hasMessage(ONLY_INTEGRATION);
         assertThat(flowRepository.findAllByIntegrationId(integration.getId())).hasSize(1);
+    }
+
+    @Test
+    void theOldestIntegrationIsTheStandaloneOne() {
+        noIntegrations();
+        Integration invoices = integration("Invoices");
+        Integration orders = integration("Orders");
+
+        assertThat(integrationService.findOne(invoices.getId()).orElseThrow().isStandalone()).isTrue();
+        assertThat(integrationService.findOne(orders.getId()).orElseThrow().isStandalone()).isFalse();
+        assertThat(integrationService.findAll())
+            .extracting(IntegrationDTO::getName, IntegrationDTO::isStandalone)
+            .containsExactlyInAnyOrder(tuple("Invoices", true), tuple("Orders", false));
+    }
+
+    @Test
+    void aSaveAnswersWhetherItIsTheStandaloneOneWhateverItSends() {
+        noIntegrations();
+        Long first = integrationService.save(withoutSettings(null, "Invoices", null)).getId();
+        IntegrationDTO second = withoutSettings(null, "Orders", null);
+        second.setStandalone(true);
+
+        assertThat(integrationService.save(second).isStandalone()).isFalse();
+        assertThat(integrationService.save(withoutSettings(first, "Invoice processing", null)).isStandalone()).isTrue();
+    }
+
+    @Test
+    void theDefaultIntegrationIsNotDeleted() {
+        noIntegrations();
+        Integration invoices = integration("Invoices");
+        Integration orders = integration("Orders");
+        flow(invoices);
+
+        assertThatThrownBy(() -> integrationService.delete(invoices.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(DEFAULT_INTEGRATION);
+        assertThatThrownBy(() -> integrationService.deleteWithFlows(invoices.getId()))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessage(DEFAULT_INTEGRATION);
+        assertThat(integrationRepository.findById(invoices.getId())).isPresent();
+        assertThat(flowRepository.findAllByIntegrationId(invoices.getId())).hasSize(1);
+
+        integrationService.delete(orders.getId());
+        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
     }
 
     @Test

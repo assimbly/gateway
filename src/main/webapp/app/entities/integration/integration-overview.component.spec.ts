@@ -330,4 +330,52 @@ describe('Integrations → overview', () => {
     expect(fixture.componentInstance.tiles().get(1)!.alertsTitle).toBe('Flow1 · 2, Flow3 · 1');
     expect(tile(fixture, 1).querySelector('[data-cy="integration-alerts"]')).toBeNull();
   });
+
+  describe('the Default Integration', () => {
+    const standalone: IIntegration = { id: 4, name: 'Default', description: null, standalone: true };
+    const deleteItem = (fixture: ComponentFixture<IntegrationOverviewComponent>, i: number): HTMLButtonElement =>
+      Array.from<HTMLButtonElement>(tile(fixture, i).querySelectorAll('.btn-fx-dropdown-item')).find(
+        item => item.textContent!.trim() === 'Delete',
+      )!;
+
+    it('is the first tile whatever the order of the others, and is filtered like them', () => {
+      const fixture = open(of([orders, invoices, standalone]));
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchIntegrationsId');
+      expect(tileNames(fixture)).toEqual(['Default', 'Order process', 'Invoice process']);
+
+      input.value = 'process';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(tileNames(fixture)).toEqual(['Order process', 'Invoice process']);
+    });
+
+    it('has a Standalone Flows badge and says what it is for, unless it has a description of its own', () => {
+      const fixture = open(of([orders, standalone, invoices]));
+      const description = (i: number): string | undefined =>
+        tile(fixture, i).querySelector('.integration-tile__description')?.textContent?.trim();
+
+      expect(tile(fixture, 0).querySelector('[data-cy="integration-standalone"]')!.textContent!.trim()).toBe('Standalone Flows');
+      expect(description(0)).toBe('Flows that are not part of a process.');
+      expect([1, 2].map(i => tile(fixture, i).querySelector('[data-cy="integration-standalone"]'))).toEqual([null, null]);
+      expect([1, 2].map(description)).toEqual(['Takes orders from the webshop to the ERP.', undefined]);
+
+      fixture.componentInstance.integrations.set([{ ...standalone, description: 'Flows on their own.' }]);
+      fixture.detectChanges();
+      expect(description(0)).toBe('Flows on their own.');
+    });
+
+    it('can not be deleted, which its Delete says, while the other tiles keep their Delete', () => {
+      const fixture = open(of([standalone, orders]), new Map([[1, []]]));
+      const dialogs = openedDialogs(fixture);
+
+      expect(deleteItem(fixture, 0).disabled).toBe(true);
+      expect(deleteItem(fixture, 0).title).toBe("The Default Integration holds the Standalone Flows, so it can't be deleted.");
+      deleteItem(fixture, 0).click();
+      expect(dialogs).not.toHaveBeenCalled();
+
+      expect([deleteItem(fixture, 1).disabled, deleteItem(fixture, 1).title]).toEqual([false, '']);
+      deleteItem(fixture, 1).click();
+      expect(dialogs).toHaveBeenLastCalledWith(IntegrationDeleteDialogComponent, expect.anything());
+    });
+  });
 });

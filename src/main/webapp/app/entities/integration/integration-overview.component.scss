@@ -34,6 +34,11 @@
   overflow-wrap: anywhere;
 }
 
+// As wide as its text, not the tile.
+.integration-tile__standalone {
+  align-self: flex-start;
+}
+
 // A long description stays a few lines, so the tiles of one row stay about the same height.
 .integration-tile__description {
   display: -webkit-box;
