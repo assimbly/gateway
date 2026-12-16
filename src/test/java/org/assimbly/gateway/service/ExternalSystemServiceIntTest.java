@@ -242,7 +242,7 @@ class ExternalSystemServiceIntTest {
     void aCanvasSavePlacesSystemsWithTheirLines() {
         Integration orders = integration("Orders");
         Flow receive = flow(orders);
-        Flow send = flow(orders);
+        Flow send = calling(flow(orders), receive);
         ExternalSystemDTO sap = system("SAP");
         ExternalSystemDTO shop = system("Shop");
 
@@ -279,7 +279,7 @@ class ExternalSystemServiceIntTest {
     void aCanvasSaveMovesReplacesAndRemoves() {
         Integration orders = integration("Orders");
         Flow receive = flow(orders);
-        Flow send = flow(orders);
+        Flow send = calling(flow(orders), receive);
         ExternalSystemDTO sap = system("SAP");
         ExternalSystemDTO shop = system("Shop");
         save(
@@ -413,7 +413,7 @@ class ExternalSystemServiceIntTest {
     void deletingAFlowRemovesItsLines() {
         Integration orders = integration("Orders");
         Flow receive = flow(orders);
-        Flow send = flow(orders);
+        Flow send = calling(flow(orders), receive);
         save(orders, placements(placement(null, system("SAP"), 10.0, 20.0, line(receive, TO_FLOW), line(send, FROM_FLOW))));
 
         flowService.delete(receive.getId());
@@ -426,7 +426,7 @@ class ExternalSystemServiceIntTest {
         Integration orders = integration("Orders");
         Integration invoices = integration("Invoices");
         Flow receive = flow(orders);
-        Flow send = flow(orders);
+        Flow send = calling(flow(orders), receive);
         save(orders, placements(placement(null, system("SAP"), 10.0, 20.0, line(receive, TO_FLOW), line(send, FROM_FLOW))));
 
         FlowDTO moved = flowService.findOne(receive.getId()).orElseThrow();
@@ -482,9 +482,18 @@ class ExternalSystemServiceIntTest {
         Integration invoices = integration("Invoices");
         save(invoices, placements(placement(null, system("Bank"), 10.0, 20.0, line(flowWithLink(invoices), TO_FLOW))));
         Integration orders = integration("Orders");
+        // Each Flow with a line calls this one, so that the Integration is one whole
+        Flow called = flowWithLink(orders);
         ExternalSystemPlacementDTO[] wanted = Stream.of("CRM", "SAP", "Shop")
             .map(name ->
-                placement(null, system(name), 10.0, 20.0, line(flowWithLink(orders), TO_FLOW), line(flowWithLink(orders), FROM_FLOW))
+                placement(
+                    null,
+                    system(name),
+                    10.0,
+                    20.0,
+                    line(calling(flowWithLink(orders), called), TO_FLOW),
+                    line(calling(flowWithLink(orders), called), FROM_FLOW)
+                )
             )
             .toArray(ExternalSystemPlacementDTO[]::new);
         save(orders, placements(wanted));
@@ -617,6 +626,17 @@ class ExternalSystemServiceIntTest {
         Flow flow = flow(integration);
         linkRepository.save(new Link().name("orders").bound("out").transport("sync").step(step(flow)));
         return flow;
+    }
+
+    // The sender gets a Call Flow Sink to the receiver, so that the two are joined (ADR 0007)
+    private Flow calling(Flow sender, Flow receiver) {
+        Step sink = new Step();
+        sink.setStepType(StepType.SINK);
+        sink.setComponentType("flowlink");
+        sink.setOptions("targetFlowId=" + receiver.getId());
+        sender.addStep(sink);
+        stepRepository.save(sink);
+        return sender;
     }
 
     private Step step(Flow flow) {

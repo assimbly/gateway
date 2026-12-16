@@ -163,11 +163,12 @@ public class IntegrationResource {
      * @return the ResponseEntity with status 204 (No Content), with status 400 (Bad Request) when a position names a
      * Flow that is not in this integration or lacks x or y, a role names a Flow that is not in this integration or is
      * not source, action or sink, or a changed Flow does not exist, is named twice or names a
-     * Step, deleted Step or key it does not have or a Step without a key or Step type, or with status 404 (Not Found) when there is no such integration
+     * Step, deleted Step or key it does not have or a Step without a key or Step type, or the integration, unless it is the Default one, would hold a Flow that is
+     * not joined to its other Flows by Channels or a Camel route Flow, or with status 404 (Not Found) when there is no such integration
      */
     @Operation(
         summary = "Save an integration's canvas",
-        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type, or when a role names a Flow that is not in this integration or is not source, action or sink, or when a coordinate is not a finite number or a list has a null entry. With roles, those Flows get that role. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
+        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type, or when a role names a Flow that is not in this integration or is not source, action or sink, or when a coordinate is not a finite number or a list has a null entry, or when the integration, unless it is the Default one, would hold a Flow that is not joined to its other Flows by Channels (the Handler Flows of one API count as joined) or a Camel route Flow. With roles, those Flows get that role. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
     )
     @PutMapping("/integrations/{id}/canvas")
     public ResponseEntity<Void> saveCanvas(@PathVariable("id") Long id, @RequestBody IntegrationCanvasDTO canvas) {

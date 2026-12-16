@@ -12,6 +12,7 @@ import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.RouteRepository;
 import org.assimbly.gateway.repository.StepRepository;
+import org.assimbly.gateway.service.IntegrationChannels;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,7 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class ImportXMLChannels {
 
-    private static final List<String> TARGET_OPTIONS = List.of("targetFlowId=", "targetQueueId=");
+    private static final List<String> TARGET_OPTIONS = IntegrationChannels.TARGET_OPTIONS.stream()
+        .map(name -> name + "=")
+        .toList();
 
     /** The uri of an Endpoint that names a Flow, up to its id: sync:12, async:12?size=10, activemq:12, activemq:queue:12. */
     private static final Pattern ROUTE_TARGET = Pattern.compile(

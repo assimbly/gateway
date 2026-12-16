@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assimbly.gateway.domain.DataMapping;
 import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.domain.Flow;
@@ -32,6 +33,9 @@ import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.FlowService;
+import org.assimbly.gateway.service.IntegrationChannels;
+import org.assimbly.gateway.service.IntegrationChannels.ChannelFlow;
+import org.assimbly.gateway.service.IntegrationChannels.ChannelStep;
 import org.assimbly.gateway.service.IntegrationService;
 import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.api.ApiService;
@@ -398,6 +402,12 @@ public class IntegrationServiceImpl implements IntegrationService {
         // A line to a Flow that goes is refused like any line to a Flow outside this Integration
         Set<Long> kept = new HashSet<>(flows.keySet());
         kept.removeAll(deleted);
+        // The Default Integration holds the Standalone Flows, so it is the one Integration that needn't be one whole
+        if (!integrationId.equals(defaultIntegrationId())) {
+            List<ChannelFlow> afterSave = keptAfterSave(kept, flows, changes);
+            checkNoRouteFlows(afterSave);
+            checkOneWhole(afterSave);
+        }
         // Last, because it writes its part as soon as that is checked; the positions and changed Flows are checked by now
         if (canvas.systems() != null) {
             externalSystemService.saveCanvas(integrationId, canvas.systems(), kept);
@@ -549,6 +559,78 @@ public class IntegrationServiceImpl implements IntegrationService {
                 throw new ApiRuleException("Flow " + role.id() + " needs a role of source, action or sink.");
             }
         }
+    }
+
+    // The canvas reads a Camel route but never rewrites it, so it can't keep the route joined (ADR 0007)
+    private static void checkNoRouteFlows(List<ChannelFlow> flows) {
+        List<ChannelFlow> routes = flows.stream().filter(ChannelFlow::route).toList();
+        if (!routes.isEmpty()) {
+            String what =
+                routes.size() == 1
+                    ? " is a Camel route Flow, which is a Standalone Flow. Move it"
+                    : " are Camel route Flows, which are Standalone Flows. Move them";
+            throw new ApiRuleException(listOf(routes) + what + " to the Default Integration.");
+        }
+    }
+
+    private static void checkOneWhole(List<ChannelFlow> flows) {
+        List<ChannelFlow> loose = IntegrationChannels.looseFlows(flows);
+        if (!loose.isEmpty()) {
+            String what =
+                loose.size() == 1
+                    ? " is not connected to the other Flows of this Integration. Draw a Channel to it, or move it"
+                    : " are not connected to the other Flows of this Integration. Draw a Channel to them, or move them";
+            throw new ApiRuleException(listOf(loose) + what + " to the Default Integration.");
+        }
+    }
+
+    // As the canvas lists them: "A, B and C"
+    private static String listOf(List<ChannelFlow> flows) {
+        List<String> names = flows.stream().map(ChannelFlow::nameOrId).toList();
+        return names.size() == 1 ? names.getFirst() : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
+    }
+
+    // The kept Flows of this Integration with the Steps they will have once this save is written
+    private List<ChannelFlow> keptAfterSave(Set<Long> kept, Map<Long, Flow> flows, List<ChangedFlowDTO> changes) {
+        Map<Long, ChangedFlowDTO> changed = changes.stream().collect(Collectors.toMap(ChangedFlowDTO::id, Function.identity()));
+        Map<Long, Long> apiIds = apiIdsOfHandlerFlows(kept);
+        return kept
+            .stream()
+            .sorted()
+            .map(id -> ChannelFlow.of(flows.get(id), apiIds.get(id), stepsAfterSave(flows.get(id), changed.get(id))))
+            .toList();
+    }
+
+    // As saveChangedFlow writes them: the stored Steps the change names in neither list stay as they are
+    private static List<ChannelStep> stepsAfterSave(Flow flow, ChangedFlowDTO change) {
+        if (change == null) {
+            return flow.getSteps().stream().map(ChannelStep::of).toList();
+        }
+        Set<Long> named = new HashSet<>(orEmpty(change.deletedStepIds()));
+        orEmpty(change.steps()).forEach(keyed -> named.add(keyed.step().getId()));
+        return Stream.concat(
+            flow
+                .getSteps()
+                .stream()
+                .filter(step -> !named.contains(step.getId()))
+                .map(ChannelStep::of),
+            orEmpty(change.steps())
+                .stream()
+                .map(keyed -> ChannelStep.of(keyed.step()))
+        ).toList();
+    }
+
+    // The API of each Handler Flow among these Flows, in one query whatever their number
+    private Map<Long, Long> apiIdsOfHandlerFlows(Set<Long> flowIds) {
+        if (flowIds.isEmpty()) {
+            return Map.of();
+        }
+        return entityManager
+            .createQuery("select o.handlerFlow.id, o.api.id from ApiOperation o where o.handlerFlow.id in :flowIds", Object[].class)
+            .setParameter("flowIds", flowIds)
+            .getResultList()
+            .stream()
+            .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
     }
 
     // A Flow is deleted on its own Integration's canvas, and only while it is stopped: a running Flow would live on in

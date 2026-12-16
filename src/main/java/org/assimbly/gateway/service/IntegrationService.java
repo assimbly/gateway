@@ -80,6 +80,9 @@ public interface IntegrationService {
      * last-modified date; a Flow that only moved keeps both. Refused, changing nothing, when a
      * position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist,
      * is named twice, names a Step, a deleted Step or a key it does not have, or has a Step without a key or a Step type.
+     * Refused too when the integration, unless it is the Default one, would not be one whole: a Flow not joined to its
+     * other Flows by Channels, where the Handler Flows of one API count as joined, or a Camel route Flow
+     * (docs/adr/0007-an-integration-is-one-whole.md).
      * When the canvas holds Systems, the Systems on it are made to match them, refused as
      * {@link org.assimbly.gateway.service.ExternalSystemService#saveCanvas} says.
      *
