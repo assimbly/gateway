@@ -3,6 +3,7 @@ import { ILink } from 'app/shared/model/link.model';
 import { IStep } from 'app/shared/model/step.model';
 import { PathRule, missingPathParts } from 'app/shared/camel/endpoint';
 import { responseSettings } from './response';
+import { codeStepLanguage, scriptIdOption } from '../editor/code-step';
 
 export type StepKind = 'SOURCE' | 'ACTION' | 'ROUTER' | 'SINK';
 
@@ -868,7 +869,11 @@ export function needsConnection(componentType: string | undefined): boolean {
   return !!componentType && COMPONENTS_WITH_CONNECTION.includes(componentType.toLowerCase());
 }
 
-export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
+/**
+ * What keeps the Flow a Draft. With `scriptIds`, the ids of the Scripts there are, a code Step whose Script no longer
+ * exists is one of them too.
+ */
+export function problems(graph: FlowGraph, pathRules?: PathRules, scriptIds?: ReadonlySet<string>): Problem[] {
   if (graph.readOnlyReason) {
     return [];
   }
@@ -877,10 +882,10 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     .map(s => ({ stepKey: s.key, message: 'Choose a component for this Step.' }));
 
   // The Operation Source of a Handler Flow has its method and path as options, written from the Operation.
-  // A Mapper step picks a saved Data Mapping rather than typing a Camel endpoint path.
+  // A Mapper step picks a saved Data Mapping, and a code Step a Script, rather than typing a Camel endpoint path.
   const pathProblems: Problem[] = graph.steps.flatMap(s => {
     const rule =
-      s.componentType && s.componentType.toLowerCase() !== 'mapper' && !isLockedSource(graph, s.key)
+      s.componentType && s.componentType.toLowerCase() !== 'mapper' && !codeStepLanguage(s.kind, s) && !isLockedSource(graph, s.key)
         ? pathRules?.(s.componentType)
         : undefined;
     const missing = rule ? missingPathParts(rule, s.uri) : [];
@@ -911,6 +916,10 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     .filter(s => s.componentType?.toLowerCase() === 'mapper' && !s.uri?.trim() && !hasOption(s.options, 'mapperId'))
     .map(s => ({ stepKey: s.key, message: 'Choose a mapping for this Mapper step.' }));
 
+  const scriptProblems: Problem[] = graph.steps
+    .filter(s => codeStepLanguage(s.kind, s) && !usesKnownScript(s.options, scriptIds))
+    .map(s => ({ stepKey: s.key, message: 'Choose a Script for this Step.' }));
+
   return [
     ...stepProblems,
     ...pathProblems,
@@ -920,7 +929,13 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     ...responseProblems,
     ...statusProblems,
     ...mapperProblems,
+    ...scriptProblems,
   ];
+}
+
+function usesKnownScript(options: string | undefined, scriptIds: ReadonlySet<string> | undefined): boolean {
+  const id = scriptIdOption(options);
+  return !!id && (!scriptIds || scriptIds.has(id));
 }
 
 function hasOption(options: string | undefined, key: string): boolean {
@@ -979,8 +994,8 @@ export function problemPlace(graph: FlowGraph, problem: Problem): string {
 }
 
 /** A Flow is a Draft while anything in it is incomplete. A Draft can be saved but not started. */
-export function isDraft(graph: FlowGraph, pathRules?: PathRules): boolean {
-  return problems(graph, pathRules).length > 0;
+export function isDraft(graph: FlowGraph, pathRules?: PathRules, scriptIds?: ReadonlySet<string>): boolean {
+  return problems(graph, pathRules, scriptIds).length > 0;
 }
 
 /** The Steps to create or update, keyed so their new ids can be matched back for `linksToSave`. */

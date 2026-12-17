@@ -853,6 +853,42 @@ describe('Flow graph', () => {
       },
     );
 
+    describe('a code Step', () => {
+      const withAction = (extra: Partial<IStep>): FlowGraph =>
+        loadFlowGraph(
+          flow([
+            step(10, 'SOURCE', [outbound('1-11')]),
+            step(11, 'ACTION', [inbound('1-11'), outbound('1-12')], extra),
+            step(12, 'SINK', [inbound('1-12')]),
+          ]),
+        );
+      const noScript = [{ stepKey: 'step-11', message: 'Choose a Script for this Step.' }];
+
+      it('is a Draft while it has no Script', () => {
+        expect(problems(withAction({ componentType: 'python', uri: '' }))).toEqual(noScript);
+        expect(problems(withAction({ componentType: 'groovy', uri: undefined, options: 'scriptId=abc' }))).toEqual(noScript);
+        expect(isDraft(withAction({ componentType: 'python', uri: 'Shout', options: 'scriptId=3' }))).toBe(false);
+      });
+
+      it('is a Draft while the Script it uses no longer exists', () => {
+        const usesThree = withAction({ componentType: 'xslt', uri: 'Orders to XML', options: 'scriptId=3' });
+
+        expect(problems(usesThree, undefined, new Set(['4']))).toEqual(noScript);
+        expect(isDraft(usesThree, undefined, new Set(['4']))).toBe(true);
+        expect(isDraft(usesThree, undefined, new Set(['3', '4']))).toBe(false);
+      });
+
+      it('asks for no path, which is its Script’s name', () => {
+        const xsltPath = pathRule('xslt:resourceUri', [{ name: 'resourceUri', kind: 'path', displayName: 'Resource Uri', required: true }]);
+
+        expect(problems(withAction({ componentType: 'xslt', uri: '' }), () => xsltPath)).toEqual(noScript);
+      });
+
+      it('leaves a Groovy Step that holds its own code as it is', () => {
+        expect(problems(withAction({ componentType: 'groovy', uri: 'body' }))).toEqual([]);
+      });
+    });
+
     it('names where a problem is: the Step by its kind and Component, a Branch by its name', () => {
       const graph = edited(addBranch(contentRouterFlow(), 'step-11'));
       const newBranch = graph.links.find(l => l.rule === 'branch2')!;

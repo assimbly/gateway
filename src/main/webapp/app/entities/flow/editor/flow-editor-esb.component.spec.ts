@@ -2,6 +2,7 @@ import { FormArray, FormControl, FormGroup } from '@angular/forms';
 import { DefaultUrlSerializer, UrlTree } from '@angular/router';
 import { Subject, of } from 'rxjs';
 
+import { IScript } from 'app/entities/script/script.model';
 import { pathRule } from 'app/shared/camel/endpoint';
 import { Flow } from 'app/shared/model/flow.model';
 import { IStep, Step, StepType } from 'app/shared/model/step.model';
@@ -9,6 +10,7 @@ import { IStep, Step, StepType } from 'app/shared/model/step.model';
 import { EditResult, loadFlowGraph } from '../designer/flow-graph';
 import { FlowGraphHistory } from '../designer/flow-graph-history';
 import { StepRun } from '../test/flow-test-run';
+import { CODE_STEP_LANGUAGES } from './code-step';
 import { FlowEditorEsbComponent } from './flow-editor-esb.component';
 import { Option, optionForm, parseOptions } from './step-form';
 
@@ -173,6 +175,7 @@ describe('Flow editor modes', () => {
       tabLayout: 'panel',
       selection: { type: 'flow' },
       canvasProblems: [],
+      availableScripts: [],
       flow: { id: flowId },
       activeEditor: 'flow',
       editFlowForm: new FormGroup({}),
@@ -1032,6 +1035,38 @@ describe('Flow editor Call Flow', () => {
     expect(editor(StepType.SINK, 'file').panelFor(0)).toBe('step');
   });
 
+  it.each(CODE_STEP_LANGUAGES)('edits a %s Action that has no code of its own in the Script panel', language => {
+    const component = editor(StepType.ACTION, language);
+    expect(component.panelFor(0)).toBe('script');
+
+    Object.assign(component.steps[0], { uri: 'Orders', options: 'scriptId=3' });
+    expect(component.panelFor(0)).toBe('script');
+  });
+
+  it('keeps a Groovy Step that holds its code, and a Mapper Step, in their own panels', () => {
+    const groovy = editor(StepType.ACTION, 'groovy');
+    groovy.steps[0].uri = "'Hello ' + body";
+
+    expect(groovy.panelFor(0)).toBe('step');
+    expect(editor(StepType.ACTION, 'mapper').panelFor(0)).toBe('mapper');
+  });
+
+  it('writes the Script a code Step chose to the Step, and knows a Script made there', () => {
+    const component = editor(StepType.ACTION, 'python');
+    (component.stepFormAt(0) as FormGroup).addControl('uri', new FormControl(''));
+    const script: IScript = { id: 8, name: 'Orders Python', language: 'python', content: '' };
+    component.availableScripts = [];
+
+    component.onScriptCreated(script);
+    component.onScriptStepChange(0, { uri: 'Orders Python', options: 'scriptId=8' });
+    component.setOptions();
+
+    expect(component.availableScripts).toEqual([script]);
+    expect(component.steps[0].options).toBe('scriptId=8');
+    expect(component.stepFormAt(0).value.uri).toBe('Orders Python');
+    expect(component.panelFor(0)).toBe('script');
+  });
+
   it('stores the Component with the options the Call Flow panel gives, and saves them as given', () => {
     const component = editor(StepType.SINK, 'flowlink');
     const options = 'transport=async&targetFlowId=4&exchangePattern=InOnly';
@@ -1192,6 +1227,7 @@ describe('Flow editor Integration of a new Flow', () => {
     integrations: [orders, invoices],
     allsteps: [],
     integrationName: 'default',
+    scripts: [],
   };
 
   /** The editor as the router opens it, without rendering it; `params` are its query parameters. */

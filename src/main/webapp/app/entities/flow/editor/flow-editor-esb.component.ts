@@ -86,11 +86,14 @@ import { LinkEditorComponent } from '../designer/link-editor.component';
 import { ResponseEditorComponent } from './response-editor.component';
 import { CallFlowEditorComponent, CallFlowStep, callFlowKind, callableFlows, transportOption } from './call-flow-editor.component';
 import { MapperStepEditorComponent, MapperStepSelection } from './mapper-step-editor.component';
+import { ScriptStepEditorComponent, ScriptStepSelection } from './script-step-editor.component';
+import { codeStepLanguage } from './code-step';
 import { confirmChoice } from './confirm-dialog.component';
 import { ApiService } from 'app/entities/api/api.service';
 import { operationUrl } from 'app/entities/api/operation-url';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
+import { IScript } from 'app/entities/script/script.model';
 import { EditorReferenceData, FlowEditorDataService, OpenedFlow } from './flow-editor-data.service';
 import { FlowGraphHistory } from '../designer/flow-graph-history';
 import {
@@ -151,6 +154,7 @@ import {
     ResponseEditorComponent,
     CallFlowEditorComponent,
     MapperStepEditorComponent,
+    ScriptStepEditorComponent,
     FlowTestPanelComponent,
     FlowRunStatsComponent,
     FlowLogDrawerComponent,
@@ -242,6 +246,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   callableFlows: IFlow[] = [];
   /** Saved Visual Data Mapper definitions that a Mapper Step can choose from. */
   availableMappings: IDataMapping[] = [];
+  /** The Scripts a code Step can choose from. */
+  availableScripts: IScript[] = [];
+  /** False when the Scripts could not be read: a code Step's Script then can't be called gone. */
+  scriptsLoaded = true;
   routes!: Route[];
   messages!: IMessage[];
   connections!: Connection[];
@@ -479,6 +487,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
     this.allsteps = reference.allsteps;
     this.availableMappings = reference.mappers;
+    this.availableScripts = reference.scripts ?? [];
+    this.scriptsLoaded = reference.scripts !== undefined;
 
     this.indexIntegration = this.singleIntegration
       ? 0
@@ -2079,7 +2089,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   /** What the side panel edits the Step at this index with. */
-  panelFor(index: number): 'operation' | 'response' | 'callFlow' | 'mapper' | 'step' {
+  panelFor(index: number): 'operation' | 'response' | 'callFlow' | 'mapper' | 'script' | 'step' {
     const step = this.steps[index];
     if (this.handler && step?.stepType === StepType.SOURCE) {
       return 'operation';
@@ -2088,9 +2098,13 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (design && this.canvasGraph && isResponse(this.canvasGraph, design)) {
       return 'response';
     }
-    const componentType = (this.stepFormAt(index)?.value.componentType ?? step?.componentType ?? '').toLowerCase();
+    const form = this.stepFormAt(index)?.value;
+    const componentType = (form?.componentType ?? step?.componentType ?? '').toLowerCase();
     if (componentType === 'mapper') {
       return 'mapper';
+    }
+    if (codeStepLanguage(step?.stepType, { componentType, uri: form?.uri ?? step?.uri, options: step?.options })) {
+      return 'script';
     }
     return callFlowKind(componentType) && (step?.stepType === StepType.ACTION || step?.stepType === StepType.SINK) ? 'callFlow' : 'step';
   }
@@ -2134,6 +2148,24 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     uri.setValue(selection.uri);
     uri.markAsDirty();
     this.refreshCanvas();
+  }
+
+  onScriptStepChange(index: number, selection: ScriptStepSelection): void {
+    this.steps[index].options = selection.options;
+    const uri = this.stepFormAt(index).controls.uri;
+    uri.setValue(selection.uri);
+    uri.markAsDirty();
+    this.refreshCanvas();
+  }
+
+  /** A code Step made a new Script: it is one to choose from now, also for the other code Steps. */
+  onScriptCreated(script: IScript): void {
+    this.availableScripts = [...this.availableScripts, script];
+  }
+
+  /** The ids of the Scripts there are, so a code Step whose Script is gone keeps the Flow a Draft. */
+  private get scriptIds(): ReadonlySet<string> | undefined {
+    return this.scriptsLoaded ? new Set(this.availableScripts.map(script => String(script.id))) : undefined;
   }
 
   private designerBody?: HTMLElement;
@@ -2360,7 +2392,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   private checkCanvas(): void {
     if (this.canvasGraph) {
-      this.canvasProblems = problems(this.canvasGraph, this.schemas.pathRule);
+      this.canvasProblems = problems(this.canvasGraph, this.schemas.pathRule, this.scriptIds);
       this.canvasWarnings = [
         ...warnings(this.canvasGraph),
         ...variableWarnings(this.canvasGraph.steps, this.knownVariables && [...this.knownVariables, ...Object.keys(this.flowVariables)]),
@@ -3133,7 +3165,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     });
 
     // A Draft can't run, so it is never started automatically; the setting can be switched on again once it is complete.
-    if (isDraft(graph, this.schemas.pathRule)) {
+    if (isDraft(graph, this.schemas.pathRule, this.scriptIds)) {
       this.flow.autoStart = false;
     }
 

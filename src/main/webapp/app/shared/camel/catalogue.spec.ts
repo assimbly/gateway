@@ -9,6 +9,7 @@ import {
   searchCatalogue,
 } from './catalogue';
 import { Components } from './component-type';
+import { CODE_STEP_LANGUAGES } from 'app/entities/flow/editor/code-step';
 
 const file: CatalogueEntry = { name: 'file', title: 'File', description: 'Read and write files.', label: 'file,core' };
 const sftp: CatalogueEntry = { name: 'sftp', title: 'SFTP', description: 'Upload and download files to/from SFTP servers.', label: 'file' };
@@ -146,6 +147,9 @@ describe('Camel catalogue', () => {
       ['simplevalidator', MESSAGE_ACTION],
       ['jactl', MESSAGE_ACTION],
       ['groovy', MESSAGE_ACTION],
+      ['javascript', MESSAGE_ACTION],
+      ['python', MESSAGE_ACTION],
+      ['datasonnet', MESSAGE_ACTION],
       ['aggregate', MESSAGE_ACTION],
       ['repeater', SOURCE],
       ['counter', SOURCE],
@@ -188,5 +192,12 @@ describe('Camel catalogue', () => {
     // Those lists take only the components whose producerOnly or consumerOnly is false.
     expect([failedExchange?.producerOnly, failedExchange?.consumerOnly]).not.toContain(false);
     expect(isEssential(failedExchange!)).toBe(false);
+  });
+
+  it.each(CODE_STEP_LANGUAGES)('offers %s as an Action, as the language of a code Step', language => {
+    const entry: CatalogueEntry | undefined = new Components().types.find(type => type.name === language);
+
+    expect(entry?.consumerOnly).toBe(false);
+    expect(roleMismatch(entry!, 'producer')).toBeNull();
   });
 });

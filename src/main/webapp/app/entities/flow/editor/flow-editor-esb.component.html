@@ -466,6 +466,22 @@
                   (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
                 />
               }
+              @case ('script') {
+                <jhi-script-step-editor
+                  [language]="stepFormAt(selectedStepIndex).value.componentType"
+                  [uri]="stepFormAt(selectedStepIndex).value.uri"
+                  [options]="steps[selectedStepIndex].options"
+                  [scripts]="availableScripts"
+                  [scriptsLoaded]="scriptsLoaded"
+                  [flowName]="nameControl.value"
+                  [flowId]="flow?.id"
+                  [problem]="selectedProblem"
+                  [deletable]="selectedStepDeletable"
+                  (created)="onScriptCreated($event)"
+                  (selectionChange)="onScriptStepChange(selectedStepIndex, $event)"
+                  (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
+                />
+              }
               @default {
                 <ng-container *ngTemplateOutlet="stepEditor; context: { $implicit: selectedStepIndex }"></ng-container>
               }

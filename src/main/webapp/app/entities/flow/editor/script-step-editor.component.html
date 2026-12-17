@@ -1,0 +1,77 @@
+<div class="card bg-light text-start">
+  <div class="card-body">
+    <h5 class="border-bottom">{{ languageLabel().toUpperCase() }}</h5>
+
+    @if (problem(); as problem) {
+      <div class="alert alert-danger py-1 small">{{ problem }}</div>
+    }
+
+    @if (!scriptsLoaded()) {
+      <div class="alert alert-warning py-1 small" data-cy="scripts-not-loaded">
+        The Scripts could not be loaded. Reload the page to choose a Script.
+      </div>
+    } @else if (missingScript(); as missing) {
+      <div class="alert alert-warning py-1 small" data-cy="script-missing-warning">
+        The Script <strong>{{ missing }}</strong> no longer exists. Choose another below.
+      </div>
+    } @else if (!selectedScript()) {
+      <p class="small text-muted" data-cy="script-step-hint">
+        A code Step runs the Script chosen here. The Script itself is edited in the Script editor.
+      </p>
+    }
+
+    <label class="form-label" for="script-step-select">Script</label>
+    @if (languageScripts().length) {
+      <select
+        id="script-step-select"
+        class="form-select"
+        data-cy="script-step-select"
+        [class.is-invalid]="!selectedScript()"
+        (change)="choose($any($event.target).value)"
+      >
+        <option value="" [selected]="!selectedScript()">Choose a Script…</option>
+        @for (script of languageScripts(); track script.id) {
+          <option [value]="'' + script.id" [selected]="script === selectedScript()">{{ script.name }}</option>
+        }
+      </select>
+    } @else {
+      <p class="small mb-2">No {{ languageLabel() }} Scripts yet.</p>
+    }
+    <button
+      type="button"
+      class="btn btn-fx btn-fx-secondary btn-fx-sm"
+      [class.mt-2]="languageScripts().length > 0"
+      [disabled]="creating()"
+      (click)="newScript()"
+      data-cy="new-script"
+    >
+      <fa-icon icon="plus"></fa-icon> New script
+    </button>
+    @if (createError(); as error) {
+      <div class="alert alert-danger py-1 small mt-2" data-cy="new-script-error">{{ error }}</div>
+    }
+
+    @if (selectedScript(); as script) {
+      <!-- bg-body, not bg-white: it follows the theme, so the text stays readable in dark mode. -->
+      <div class="mt-3 p-2 rounded border bg-body">
+        @if (script.description) {
+          <p class="small text-muted mb-2">{{ script.description }}</p>
+        }
+        <a
+          class="btn btn-fx btn-fx-secondary btn-fx-sm"
+          [routerLink]="['/scripts', script.id]"
+          [queryParams]="{ flow: flowId() }"
+          data-cy="open-script-editor"
+        >
+          <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open Script editor
+        </a>
+      </div>
+    }
+
+    @if (deletable()) {
+      <button type="button" class="btn btn-fx btn-fx-ghost text-danger mt-3" (click)="remove.emit()">
+        <fa-icon icon="trash"></fa-icon> Delete Step
+      </button>
+    }
+  </div>
+</div>

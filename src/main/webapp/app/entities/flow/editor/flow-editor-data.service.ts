@@ -6,6 +6,8 @@ import { IApiHandler } from 'app/entities/api/api.model';
 import { ApiService } from 'app/entities/api/api.service';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { MapperService } from 'app/entities/mapper/mapper.service';
+import { IScript } from 'app/entities/script/script.model';
+import { ScriptService } from 'app/entities/script/script.service';
 import { IConnection } from 'app/shared/model/connection.model';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
@@ -31,6 +33,8 @@ export interface EditorReferenceData {
   allsteps: IStep[];
   integrationName: string;
   mappers: IDataMapping[];
+  /** Undefined when they could not be read, which is not the same as there being none. */
+  scripts?: IScript[];
 }
 
 /** A saved Flow as the editor opens it: with the API Operation it handles. */
@@ -58,6 +62,7 @@ export class FlowEditorDataService {
   private readonly integrationService = inject(IntegrationService);
   private readonly stepService = inject(StepService);
   private readonly mapperService = inject(MapperService);
+  private readonly scriptService = inject(ScriptService);
 
   /** The reference data, the Flow with this id when there is one, and every Flow. */
   load(id?: number): Observable<FlowEditorData> {
@@ -81,6 +86,7 @@ export class FlowEditorDataService {
       allsteps: this.stepService.query(),
       integrationName: this.flowService.getIntegrationName(),
       mappers: this.mapperService.query().pipe(catchError(() => of([] as IDataMapping[]))),
+      scripts: this.scriptService.query().pipe(catchError(() => of(undefined))),
     }).pipe(
       map(responses => ({
         wikiDocUrl: responses.wikiDocUrl.body!,
@@ -92,6 +98,7 @@ export class FlowEditorDataService {
         allsteps: responses.allsteps.body!,
         integrationName: responses.integrationName.body!,
         mappers: responses.mappers,
+        scripts: responses.scripts,
       })),
     );
   }
