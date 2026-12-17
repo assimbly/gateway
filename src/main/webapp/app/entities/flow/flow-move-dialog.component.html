@@ -9,7 +9,9 @@
       @if (loadFailed()) {
         <p>The Integrations could not be loaded.</p>
       } @else if (targets(); as targets) {
-        @if (targets.length) {
+        @if (unmovable()) {
+          <p>Flow '{{ flow.name }}' can't be moved. {{ noRouteReason }}</p>
+        } @else if (targets.length) {
           <p>Flow '{{ flow.name }}' is in Integration '{{ currentName() }}'. Move it to another Integration.</p>
           <div class="form-group">
             <label class="form-control-label fw-bold" for="field_integration">Integration</label>
@@ -22,9 +24,12 @@
               #integrationSelect
             >
               @for (integration of targets; track integration.id) {
-                <option [ngValue]="integration.id">{{ integration.name }}</option>
+                <option [ngValue]="integration.id" [disabled]="refuses(integration)">{{ integration.name }}</option>
               }
             </select>
+            @if (routeFlow) {
+              <div class="form-text" data-cy="flow-move-route-reason">{{ noRouteReason }}</div>
+            }
           </div>
         } @else {
           <p>There is no other Integration to move Flow '{{ flow.name }}' to. Add an Integration first.</p>
@@ -34,7 +39,7 @@
       }
     </div>
     <div class="modal-footer">
-      @if (loadFailed() || targets()?.length === 0) {
+      @if (loadFailed() || targets()?.length === 0 || unmovable()) {
         <button type="button" class="btn btn-fx btn-fx-secondary" (click)="clear()">
           <span>Close</span>
         </button>

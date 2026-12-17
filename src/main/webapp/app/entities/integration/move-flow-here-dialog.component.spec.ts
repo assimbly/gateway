@@ -32,6 +32,7 @@ describe('Move a Flow here dialog', () => {
   async function open(
     shown: IFlow[],
     query: () => Observable<HttpResponse<IFlow[]>> = () => of(new HttpResponse({ body: shown })),
+    integration = integrations[0],
   ): Promise<ComponentFixture<MoveFlowHereDialogComponent>> {
     activeModal = { close: jest.fn(), dismiss: jest.fn() };
     flowService = { query: jest.fn(query), moveToIntegration: jest.fn(() => of(new HttpResponse({}))) };
@@ -44,7 +45,7 @@ describe('Move a Flow here dialog', () => {
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const fixture = TestBed.createComponent(MoveFlowHereDialogComponent);
-    fixture.componentInstance.integration = integrations[0];
+    fixture.componentInstance.integration = integration;
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -80,6 +81,40 @@ describe('Move a Flow here dialog', () => {
     expect(text(fixture)).toContain("Move a Flow of another Integration into Integration 'Order process'.");
     expect(moveButton(fixture)!.disabled).toBe(true);
     expect(footer(fixture).map(button => button.textContent!.trim())).toEqual(['Cancel', 'Move']);
+    expect(fixture.nativeElement.querySelector('[data-cy="move-flow-here-route-reason"]')).toBeNull();
+  });
+
+  describe('a Camel route Flow', () => {
+    const route: IFlow = { id: 22, name: 'Invoice route', editorType: 'route', integrationId: 2 };
+    const reason = (fixture: ComponentFixture<MoveFlowHereDialogComponent>): string | undefined =>
+      fixture.nativeElement.querySelector('[data-cy="move-flow-here-route-reason"]')?.textContent.trim();
+
+    it('is shown but cannot be chosen outside the Default Integration, with why', async () => {
+      const fixture = await open([...flows, route]);
+
+      const options = Array.from(select(fixture).options);
+      expect(options.map(option => [option.textContent!.trim(), option.disabled])).toEqual([
+        ['Choose a Flow…', true],
+        ['Book invoice · in Invoice process', false],
+        ['Invoice archive · in Invoice process', false],
+        ['Invoice route · in Invoice process', true],
+        ['Ship order · in Shipping process', false],
+      ]);
+      expect(reason(fixture)).toBe('A Camel route Flow is a Standalone Flow: it can only be in the Default Integration.');
+    });
+
+    it('can be moved into the Default Integration', async () => {
+      const fixture = await open([...flows, route], undefined, { id: 1, name: 'Default', standalone: true });
+
+      expect(Array.from(select(fixture).options).some(option => option.disabled && option.textContent!.includes('Invoice route'))).toBe(
+        false,
+      );
+      expect(reason(fixture)).toBeUndefined();
+      choose(fixture, 3);
+      moveButton(fixture)!.click();
+
+      expect(flowService.moveToIntegration).toHaveBeenCalledWith(22, 1);
+    });
   });
 
   it('moves the focus to the Flow choice once the Flows are read', async () => {

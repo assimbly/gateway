@@ -88,10 +88,19 @@
           ><fa-icon icon="file-alt"></fa-icon> Script</a
         >
         ·
-        <a routerLink="/flow/editor" [queryParams]="editorQuery('route')" data-cy="add-flow-editor-route" (click)="activeModal.dismiss()"
-          ><fa-icon icon="code"></fa-icon> Camel route</a
-        >
+        @if (standalone) {
+          <a routerLink="/flow/editor" [queryParams]="editorQuery('route')" data-cy="add-flow-editor-route" (click)="activeModal.dismiss()"
+            ><fa-icon icon="code"></fa-icon> Camel route</a
+          >
+        } @else {
+          <span class="text-muted" aria-disabled="true" aria-describedby="add-flow-route-reason" data-cy="add-flow-editor-route-off"
+            ><fa-icon icon="code"></fa-icon> Camel route</span
+          >
+        }
       </p>
+      @if (!standalone) {
+        <div class="form-text" id="add-flow-route-reason" data-cy="add-flow-route-reason">{{ noRouteReason }}</div>
+      }
     </fieldset>
 
     <!-- An API gets no Channel: its Handler Flow answers each request with its Response, so it is not joined. -->

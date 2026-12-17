@@ -23,6 +23,7 @@ describe('Move to Integration dialog', () => {
   async function open(
     integrations: IIntegration[],
     query: () => Observable<HttpResponse<IIntegration[]>> = () => of(new HttpResponse({ body: integrations })),
+    flow = rowFlow,
   ): Promise<ComponentFixture<FlowMoveDialogComponent>> {
     activeModal = { close: jest.fn(), dismiss: jest.fn() };
     flowService = { moveToIntegration: jest.fn(() => of(new HttpResponse({}))) };
@@ -35,7 +36,7 @@ describe('Move to Integration dialog', () => {
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const fixture = TestBed.createComponent(FlowMoveDialogComponent);
-    fixture.componentInstance.flow = rowFlow;
+    fixture.componentInstance.flow = flow;
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -117,6 +118,40 @@ describe('Move to Integration dialog', () => {
 
     buttons[0].click();
     expect(activeModal.dismiss).toHaveBeenCalled();
+  });
+
+  describe('a Camel route Flow', () => {
+    const withDefault: IIntegration[] = [
+      { id: 1, name: 'Default', standalone: true },
+      { id: 3, name: 'Shipping' },
+      { id: 2, name: 'Billing' },
+    ];
+    const reason = 'A Camel route Flow is a Standalone Flow: it can only be in the Default Integration.';
+
+    it('can only be moved to the Default Integration, with why', async () => {
+      const fixture = await open(withDefault, undefined, { ...rowFlow, editorType: 'route', integrationId: 3 });
+
+      expect(Array.from(select(fixture).options).map(option => [option.textContent!.trim(), option.disabled])).toEqual([
+        ['Billing', true],
+        ['Default', false],
+      ]);
+      expect(fixture.componentInstance.integrationId).toBe(1);
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-move-route-reason"]').textContent.trim()).toBe(reason);
+
+      moveButton(fixture)!.click();
+      expect(flowService.moveToIntegration).toHaveBeenCalledWith(7, 1);
+    });
+
+    it("says it can't be moved and offers only Close when it is in the Default Integration", async () => {
+      const fixture = await open(withDefault, undefined, { ...rowFlow, editorType: 'route', integrationId: 1 });
+
+      expect(text(fixture)).toContain(`Flow 'Orders' can't be moved. ${reason}`);
+      expect(select(fixture)).toBeNull();
+      expect(moveButton(fixture)).toBeNull();
+      expect(
+        Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('.modal-footer button')).map(b => b.textContent!.trim()),
+      ).toEqual(['Close']);
+    });
   });
 
   it('says the Integrations could not be loaded and offers only Close when reading them fails', async () => {

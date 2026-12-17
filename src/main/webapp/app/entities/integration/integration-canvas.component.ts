@@ -1591,6 +1591,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       topics: topicsInUse(this.flows(), this.routes()),
       integrationId: id,
       integrationName: integrationName || undefined,
+      standalone: !!integration?.standalone,
       returnTo: `/integrations/${id}`,
     };
     if (!from) {

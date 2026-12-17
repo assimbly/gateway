@@ -55,6 +55,8 @@ export interface AddFlowSetup {
   integrationId?: number;
   /** The Integration's name, which a suggested Flow name starts with; unset for the default Integration. */
   integrationName?: string;
+  /** Whether the Flow is added in the Default Integration, the only one a Camel route Flow can be in (ADR 0007). */
+  standalone?: boolean;
   /** Where the editor of a Script or Camel route Flow leads back to. */
   returnTo?: string;
 }
@@ -136,11 +138,13 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   fixedKind?: { kind: SwitchableKind; reason: string };
   integrationId?: number;
   integrationName?: string;
+  standalone = false;
   returnTo?: string;
 
   readonly activeModal = inject(NgbActiveModal);
   private readonly injector = inject(Injector);
   readonly noBrokerReason = NO_BROKER;
+  readonly noRouteReason = 'A Camel route Flow is a Standalone Flow: add it in the Default Integration.';
 
   protected roleChoices: RoleChoice[] = [];
   protected readonly role = signal<FlowRole>('source');

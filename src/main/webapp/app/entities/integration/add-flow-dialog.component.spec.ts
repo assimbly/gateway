@@ -271,7 +271,7 @@ describe('Add a Flow dialog', () => {
   });
 
   it('links Script and Camel route to their editor with the name, role, Integration and way back, but not API', () => {
-    const fixture = open({ integrationId: 3, returnTo: '/integrations/3' });
+    const fixture = open({ integrationId: 3, standalone: true, returnTo: '/integrations/3' });
     pick(fixture, 'add-flow-role-sink');
 
     const script = href(fixture, 'add-flow-editor-script');
@@ -290,6 +290,23 @@ describe('Add a Flow dialog', () => {
 
     pick(fixture, 'add-flow-editor-route');
     expect(activeModal.dismiss).toHaveBeenCalled();
+    expect(el(fixture, 'add-flow-route-reason')).toBeNull();
+  });
+
+  it('shows Camel route without a link, with why, outside the Default Integration, but still links Script', () => {
+    const fixture = open({ integrationId: 3, returnTo: '/integrations/3' });
+
+    expect(el(fixture, 'add-flow-editor-route')).toBeNull();
+    const route = el(fixture, 'add-flow-editor-route-off');
+    expect(route.textContent!.trim()).toBe('Camel route');
+    expect(route.getAttribute('aria-disabled')).toBe('true');
+    expect(el(fixture, 'add-flow-route-reason').textContent!.trim()).toBe(
+      'A Camel route Flow is a Standalone Flow: add it in the Default Integration.',
+    );
+    expect(href(fixture, 'add-flow-editor-script').get('editor')).toBe('script');
+
+    route.click();
+    expect(activeModal.dismiss).not.toHaveBeenCalled();
   });
 
   describe('the Channel kind', () => {

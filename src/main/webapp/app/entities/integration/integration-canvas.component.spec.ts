@@ -649,6 +649,7 @@ describe('Integrations → canvas', () => {
             topics: ['orders'],
             integrationId: 1,
             integrationName: 'Order process',
+            standalone: false,
             returnTo: '/integrations/1',
           },
         },
@@ -747,6 +748,7 @@ describe('Integrations → canvas', () => {
             topics: [],
             integrationId: 1,
             integrationName: 'Order process',
+            standalone: false,
             returnTo: '/integrations/1',
           },
         ],
@@ -852,20 +854,20 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
-    it('leaves the name of the Default Integration out of the names it suggests', async () => {
+    it('leaves the name of the Default Integration out of the names it suggests, and offers a Camel route Flow there', async () => {
       const fixture = openToAdd(addFlows, { integration: of({ id: 1, name: 'Default', standalone: true }) });
 
       await click(fixture, plus(fixture, 'Order archive', 'before')[0]);
 
-      expect(asked[0].instance).toEqual(expect.objectContaining({ integrationId: 1, integrationName: undefined }));
+      expect(asked[0].instance).toEqual(expect.objectContaining({ integrationId: 1, integrationName: undefined, standalone: true }));
     });
 
-    it('keeps the name of another Integration named default in the names it suggests', async () => {
+    it('keeps the name of another Integration named default in the names it suggests, and offers no Camel route Flow', async () => {
       const fixture = openToAdd(addFlows, { integration: of({ id: 1, name: ' Default ', standalone: false }) });
 
       await click(fixture, plus(fixture, 'Order archive', 'before')[0]);
 
-      expect(asked[0].instance).toEqual(expect.objectContaining({ integrationId: 1, integrationName: 'Default' }));
+      expect(asked[0].instance).toEqual(expect.objectContaining({ integrationId: 1, integrationName: 'Default', standalone: false }));
     });
 
     it('adds a sender before a Sink that has one with the kind fixed to the one it receives', async () => {

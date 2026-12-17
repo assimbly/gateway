@@ -831,6 +831,9 @@ export function isRouteFlow(flow: IFlow): boolean {
   return flow.editorType === 'route';
 }
 
+/** Why a Camel route Flow can't be moved into an Integration other than the Default Integration (ADR 0007). */
+export const ROUTE_FLOW_STANDALONE = 'A Camel route Flow is a Standalone Flow: it can only be in the Default Integration.';
+
 /**
  * A Camel route Flow has one way out, its first Route Step, and every Channel it sends leaves by it: where its Routes
  * send to is changed in its own editor, never by drawing.

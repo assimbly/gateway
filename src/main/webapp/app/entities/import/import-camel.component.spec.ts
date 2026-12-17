@@ -51,6 +51,12 @@ describe('Import Camel XML', () => {
     expect(url.queryParams).toEqual({ mode: 'edit', editor: 'route', id: '9' });
   });
 
+  it('says the new Flow lands in the Default Integration, as a Camel route Flow is a Standalone Flow', () => {
+    expect(fixture.nativeElement.querySelector('[data-cy="import-camel-integration"]').textContent.trim()).toBe(
+      'A Camel route Flow is a Standalone Flow, so the new Flow lands in the Default Integration.',
+    );
+  });
+
   it('names the Flow after the file that is chosen, unless it has a name already', () => {
     page.onFileChosen(new File([route], 'timer-to-log.xml'));
     expect(page.name()).toBe('timer-to-log');

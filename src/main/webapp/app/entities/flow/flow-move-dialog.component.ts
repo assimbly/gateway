@@ -9,6 +9,7 @@ import { EventManager, EventWithContent } from 'app/core/util/event-manager.serv
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
 import { IntegrationService } from 'app/entities/integration/integration.service';
+import { ROUTE_FLOW_STANDALONE, isRouteFlow } from 'app/entities/integration/integration-graph';
 
 import { FlowService } from './flow.service';
 
@@ -36,6 +37,9 @@ export class FlowMoveDialogComponent implements OnInit {
       .sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
   );
   readonly currentName = computed(() => this.integrations()?.find(integration => integration.id === this.flow?.integrationId)?.name);
+  /** A Camel route Flow in the Default Integration has nowhere to go: every other Integration refuses it. */
+  readonly unmovable = computed(() => this.routeFlow && !!this.targets()?.every(integration => this.refuses(integration)));
+  readonly noRouteReason = ROUTE_FLOW_STANDALONE;
 
   readonly activeModal = inject(NgbActiveModal);
   private readonly flowService = inject(FlowService);
@@ -52,11 +56,20 @@ export class FlowMoveDialogComponent implements OnInit {
     this.integrationService.query().subscribe({
       next: res => {
         this.integrations.set(res.body ?? []);
-        this.integrationId = this.targets()?.[0]?.id;
+        this.integrationId = this.targets()?.find(integration => !this.refuses(integration))?.id;
       },
       // The alert in the dialog shows why; without the Integrations there is nothing to move to.
       error: () => this.loadFailed.set(true),
     });
+  }
+
+  get routeFlow(): boolean {
+    return !!this.flow && isRouteFlow(this.flow);
+  }
+
+  /** A Camel route Flow is a Standalone Flow (ADR 0007), so only the Default Integration takes it. */
+  refuses(integration: IIntegration): boolean {
+    return this.routeFlow && !integration.standalone;
   }
 
   clear(): void {
