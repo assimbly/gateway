@@ -9,7 +9,7 @@ A unit of integration logic: a tree of Steps joined by Links, starting at exactl
 _Avoid_: Route (a Route is a separate thing: a hand-written Camel route a Step can refer to)
 
 **Editor type**:
-How a Flow is built, chosen when the Flow is created. One is generic: **Visual** (Steps on the canvas, no code). The others are a Flow built around one specialized part, which has its own editor a level below the Flow: **Mapper** (a Visual Flow that starts as Source → Mapper Step → Sink), **Script** (a Source, a script and an error handler, low code), **API** (a Handler Flow, designed as a Visual Flow) and **Camel route** (a single Step that runs a hand-written Route, code). A Camel route Flow is always a Standalone Flow. Every Flow has exactly one editor type, and it never changes. Stored as `editorType`, in DIL under the flow's options.
+How a Flow is built, chosen when the Flow is created. One is generic: **Visual** (Steps on the canvas, no code). The others are a Flow built around one specialized part, which has its own editor a level below the Flow: **Mapper** (a Visual Flow that starts as Source → Mapper Step → Sink), **Script** (a Visual Flow that starts as Source → code Step → Sink, low code), **API** (a Handler Flow, designed as a Visual Flow) and **Camel route** (a single Step that runs a hand-written Route, code). A Camel route Flow is always a Standalone Flow. Every Flow has exactly one editor type, and it never changes. Stored as `editorType`, in DIL under the flow's options.
 _Avoid_: Flow type (DIL's flow `type` is the Flow's role); calling a Route-type Flow "a Route"; calling an API, Mapper or Script a kind of Flow (each is a part of a Flow)
 
 **Flow status**:
@@ -99,7 +99,7 @@ One answer an Operation promises in its contract: a status code with a descripti
 _Avoid_: Response (that is the Sink)
 
 **Handler Flow**:
-The Flow that handles one Operation. Its Source is that Operation, so a request to the Operation is a message entering the Flow. Calling an existing Flow or a database from an Operation is done with Steps in its Handler Flow. Only a Visual or Script Flow can be a Handler Flow, and it lives and dies with its Operation.
+The Flow that handles one Operation. Its Source is that Operation, so a request to the Operation is a message entering the Flow. Calling an existing Flow or a database from an Operation is done with Steps in its Handler Flow. Only a Visual or Script Flow can be a Handler Flow, and it lives and dies with its Operation. A Script has Handler Flows too: the Flows with a Step that uses it. Those are ordinary Flows, which stay when the Script goes.
 _Avoid_: Operation flow, API flow
 
 **Response**:
@@ -112,6 +112,16 @@ A summary of the Flow statuses of an API's Handler Flows, such as "3 of 4 Operat
 **Call Flow**:
 A Step that sends the message to another Flow. As an Action it waits for that Flow's answer and carries on with it; as a Sink it hands the message over and the Flow ends there.
 _Avoid_: Flow link (it isn't a Link), subflow
+
+## Scripts
+
+**Script**:
+A piece of code in one language, such as Groovy or XSLT, with a name. It is kept outside the Flows that use it and edited in the Script editor. Any number of Flows can use one Script; a Step uses exactly one.
+_Avoid_: Script Flow (that is a Flow started from a Script), Script Step (the old Step type that held its own code)
+
+**Code Step**:
+An Action that runs a Script on the message. Its Component is the Script's language, so a Groovy Step runs a Groovy Script.
+_Avoid_: Script Step
 
 ## Integrations
 

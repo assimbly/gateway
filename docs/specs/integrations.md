@@ -150,12 +150,12 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 ### Slice 20: New Flow is a Standalone Flow
 
 68. As a user, I want New Flow on the Flows list to offer one generic Flow (Visual) and the specialized ones (API, Mapper, Script, Camel route) apart, so that I see which is the normal way.
-69. As a user, I want the Flows list to take `?editor=script` and show only Script Flows, so that scripts can be listed.
+69. As a user, I want the Flows list to take `?editor=script` and show only Script Flows, so that scripts can be listed. (Replaced by the Scripts list of `docs/specs/scripts.md`.)
 
 ### Slice 21: The sidebar in three layers
 
 70. As a user, I want the sidebar grouped by layer, with a divider between the groups: **Integrations**; **Flows**; **APIs**, **Mappers** and **Scripts**; then **Broker**, so that the menu reads as the three levels of DIL.
-71. As a user, I want **Scripts** to open the Flows list showing only Script Flows, and only that entry highlighted there and in a Script Flow's editor.
+71. As a user, I want **Scripts** to open the Flows list showing only Script Flows, and only that entry highlighted there and in a Script Flow's editor. (Changed by `docs/specs/scripts.md`: Scripts opens the Scripts list.)
 
 ### Slice 22: The path in every editor
 
@@ -245,7 +245,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **Side panels** (slice 16): status on top, then name, notes and facts; one primary action and a More actions menu, as in the lists.
 - **Loose Flows** (slice 18) are found by the Integration graph model, which the tile, the canvas warnings and Save all ask. The server check is the second line, for a client that skips the first.
 - **The path** (slice 22) is one shared component, used by the Flow editor, the API designer and the Mapper editor. The Flow an editor was opened from is passed as a `flow` query parameter by every link that zooms in; an editor opened without it shows the path as far as it knows it.
-- **Scripts in the sidebar** (slice 21) is the Flows list with `?editor=script`, not a page of its own.
+- **Scripts in the sidebar** (slice 21) is the Flows list with `?editor=script`, not a page of its own. (`docs/specs/scripts.md` makes it the Scripts list.)
 
 ### Schema changes (Liquibase)
 
@@ -288,7 +288,7 @@ Each changeset is shown for approval before it goes in, with its slice.
 - Refusing a Flow editor save, a Flow move or an import that leaves an Integration with a loose Flow; that is shown, not refused (ADR 0007).
 - Moving loose Flows to the Default Integration automatically, or a wizard that splits it into Integrations.
 - Dropping `mapper`, `api` or `script` as editor types: the three layers are a matter of how the Gateway shows them.
-- A Routes entry in the sidebar, or a Scripts page of its own.
+- A Routes entry in the sidebar, or a Scripts page of its own (which `docs/specs/scripts.md` adds later).
 - An API as one node. (Mapper is an editor type of its own, but it is built and edited as a Visual Flow.)
 - A dedicated `topic` Kamelet, or any other runtime or schema change.
 - Rewriting a Camel route's XML.
