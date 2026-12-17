@@ -1404,7 +1404,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     try {
       const created = await this.newMapper(`${node.name} Mapper`, integrationId);
       if (created && (await this.attachMapper(node, created, integrationId)) && this.shownId() === integrationId) {
-        void this.router.navigate(['/mappers', created.id]);
+        void this.router.navigate(['/mappers', created.id], { queryParams: { flow: node.id } });
       }
     } finally {
       this.storingMapper.set(false);

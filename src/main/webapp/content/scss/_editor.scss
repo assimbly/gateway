@@ -9,10 +9,48 @@ jhi-mapper-editor-header {
   container-type: inline-size;
 }
 
-// The name field and the mode toggle are components of their own; their boxes take part in the header's layout.
+// The path, the name field and the mode toggle are components of their own; their boxes take part in the header's layout.
+jhi-editor-path,
 jhi-editor-name,
 jhi-mode-toggle {
   display: contents;
+}
+
+// Keeps its width while the editor's name field gives way; a shrinking path would cut a short Integration name as soon
+// as the row is a pixel too wide. Only in a title too narrow for both does it give way, leaving room for the name field at
+// about its least and the Save button. A part longer than 8rem is always cut short (its full name is in the tooltip):
+// the editor's name, which the user edits here, keeps the room.
+.flow-editor-header__breadcrumb {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: calc(100% - 14rem);
+
+  .breadcrumb {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .breadcrumb-item {
+    display: flex;
+    min-width: 0;
+
+    &:first-child {
+      flex-shrink: 0;
+    }
+  }
+
+  .breadcrumb-item a {
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // The divider before the editor's name field, which is the last part.
+  .breadcrumb-item:last-child::after {
+    padding-left: var(--bs-breadcrumb-item-padding-x);
+    color: var(--bs-breadcrumb-divider-color);
+    content: var(--bs-breadcrumb-divider, '/');
+  }
 }
 
 .flow-editor-header {

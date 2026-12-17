@@ -2632,6 +2632,11 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     return this.integrations?.find(integration => integration.id === this.flow?.integrationId);
   }
 
+  /** The Handler Flow's API opens at its Operation, with a path that leads back to this Flow. */
+  get apiQuery(): Record<string, unknown> {
+    return { operationId: this.handler?.operationId, flow: this.flow?.id };
+  }
+
   /** The `returnTo` query parameter of the current URL, which a switch of mode keeps. */
   private get returnToParam(): string | undefined {
     return this.router.parseUrl(this.location.path()).queryParams['returnTo'];

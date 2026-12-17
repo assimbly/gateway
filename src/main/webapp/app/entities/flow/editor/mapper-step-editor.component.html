@@ -32,7 +32,12 @@
       </select>
     } @else {
       <p class="small mb-2">No mappings yet. Create one in Mapper first, then select it here.</p>
-      <a class="btn btn-fx btn-fx-secondary btn-fx-sm" [routerLink]="['/mappers', 'new']" data-cy="create-mapper-link">
+      <a
+        class="btn btn-fx btn-fx-secondary btn-fx-sm"
+        [routerLink]="['/mappers', 'new']"
+        [queryParams]="{ flow: flowId() }"
+        data-cy="create-mapper-link"
+      >
         <fa-icon icon="plus"></fa-icon> New mapping
       </a>
     }
@@ -51,7 +56,12 @@
           <p class="small text-muted mt-1 mb-0">{{ mapping.description }}</p>
         }
         <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
-          <a class="btn btn-fx btn-fx-secondary btn-fx-sm" [routerLink]="['/mappers', mapping.id]" data-cy="open-mapper-editor">
+          <a
+            class="btn btn-fx btn-fx-secondary btn-fx-sm"
+            [routerLink]="['/mappers', mapping.id]"
+            [queryParams]="{ flow: flowId() }"
+            data-cy="open-mapper-editor"
+          >
             <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open Mapper Editor
           </a>
         </div>

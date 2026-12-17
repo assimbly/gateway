@@ -1132,6 +1132,15 @@ describe('Flow editor loading', () => {
     expect(component.finished).toBe(true);
   });
 
+  it("opens the Handler Flow's API at its Operation, with a path that leads back to the Flow", () => {
+    const { component } = editor({ flow: new Flow(7, 'Orders'), handler: { apiId: 1, operationId: 8 } });
+    component.steps = [];
+
+    component.load('7');
+
+    expect(component.apiQuery).toEqual({ operationId: 8, flow: 7 });
+  });
+
   it('opens a clone without the Operation the Flow handles', () => {
     const { component } = editor({ flow: new Flow(7, 'Orders'), handler: { apiId: 1 } });
     component.steps = [];

@@ -13,23 +13,7 @@
           <fa-icon icon="arrow-left" />
         </a>
       }
-      @if (integration()?.name) {
-        <!-- The Flow's name field just after it is the breadcrumb's last part. -->
-        <nav aria-label="Breadcrumb" class="flow-editor-header__breadcrumb" data-cy="editor-breadcrumb">
-          <ol class="breadcrumb mb-0">
-            <li class="breadcrumb-item"><a routerLink="/integrations">Integrations</a></li>
-            <li class="breadcrumb-item">
-              <a
-                [routerLink]="['/integrations', integration()!.id]"
-                [queryParams]="integrationQuery()"
-                [title]="integration()!.name"
-                data-cy="breadcrumb-integration"
-                >{{ integration()!.name }}</a
-              >
-            </li>
-          </ol>
-        </nav>
-      }
+      <jhi-editor-path [parts]="path()" />
       <jhi-editor-name
         [control]="nameControl()"
         inputId="field_flowName"

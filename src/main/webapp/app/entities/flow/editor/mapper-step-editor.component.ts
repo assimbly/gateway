@@ -39,6 +39,8 @@ export class MapperStepEditorComponent implements OnChanges {
   readonly mappings = input<IDataMapping[]>([]);
   readonly problem = input<string>();
   readonly deletable = input(false);
+  /** The saved Flow of the Step, which the Mapper editor's path leads back to; a new Flow has none yet. */
+  readonly flowId = input<number>();
 
   readonly selectionChange = output<MapperStepSelection>();
   readonly remove = output();

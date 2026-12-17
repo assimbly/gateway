@@ -1068,7 +1068,7 @@
                   ngbDropdownItem
                   class="btn-fx-dropdown-item"
                   [routerLink]="['/rest-apis', handler.apiId]"
-                  [queryParams]="{ operationId: handler.operationId }"
+                  [queryParams]="{ operationId: handler.operationId, flow: flow.id }"
                   [disabled]="saving()"
                   data-cy="panel-open-api"
                 >
@@ -1082,6 +1082,7 @@
                   ngbDropdownItem
                   class="btn-fx-dropdown-item"
                   [routerLink]="['/mappers', mapperId]"
+                  [queryParams]="{ flow: flow.id }"
                   [disabled]="saving()"
                   data-cy="panel-open-mapper"
                 >

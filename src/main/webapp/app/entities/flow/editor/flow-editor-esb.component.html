@@ -461,6 +461,7 @@
                   [mappings]="availableMappings"
                   [problem]="selectedProblem"
                   [deletable]="selectedStepDeletable"
+                  [flowId]="flow?.id"
                   (selectionChange)="onMapperStepChange(selectedStepIndex, $event)"
                   (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
                 />
@@ -624,9 +625,7 @@
               <h5 class="border-bottom">API</h5>
               <p class="small text-muted mb-0">
                 This Flow handles an API Operation. Design its method, path or parameters on the API
-                <a [routerLink]="['/rest-apis', handler?.apiId]" [queryParams]="{ operationId: handler?.operationId }">{{
-                  handler?.apiName
-                }}</a>
+                <a [routerLink]="['/rest-apis', handler?.apiId]" [queryParams]="apiQuery">{{ handler?.apiName }}</a>
                 page.
               </p>
             </div>

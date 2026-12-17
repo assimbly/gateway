@@ -94,6 +94,21 @@ describe('MapperStepEditorComponent', () => {
     expect(createLink?.getAttribute('href')).toBe('/mappers/new');
   });
 
+  it("opens and creates a Mapper with the saved Flow, which the Mapper editor's path leads back to", () => {
+    fixture.componentRef.setInput('flowId', 7);
+    fixture.componentRef.setInput('mappings', []);
+    fixture.detectChanges();
+    const href = (cy: string): string | null => fixture.nativeElement.querySelector(`[data-cy="${cy}"]`).getAttribute('href');
+
+    expect(href('create-mapper-link')).toBe('/mappers/new?flow=7');
+
+    fixture.componentRef.setInput('mappings', sampleMappings);
+    fixture.componentRef.setInput('options', 'mapperId=11');
+    fixture.detectChanges();
+
+    expect(href('open-mapper-editor')).toBe('/mappers/11?flow=7');
+  });
+
   it('warns when a configured mapping cannot be found', () => {
     fixture.componentRef.setInput('mappings', sampleMappings);
     fixture.componentRef.setInput('uri', 'Deleted Mapping');

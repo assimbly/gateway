@@ -2,6 +2,7 @@
   <div class="mapper-editor" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="saving()">
     <jhi-mapper-editor-header
       [nameControl]="form.controls.name"
+      [path]="path()"
       [mappingMode]="mappingIr().mode"
       [mode]="mode()"
       [saving]="saving()"

@@ -164,7 +164,7 @@ describe('Flow editor header', () => {
       ['Integrations', '/integrations'],
       ['default', '/integrations/1'],
     ]);
-    expect(fixture.nativeElement.querySelector('[data-cy="breadcrumb-integration"]').title).toBe('default');
+    expect(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')[1].title).toBe('default');
     expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
   });

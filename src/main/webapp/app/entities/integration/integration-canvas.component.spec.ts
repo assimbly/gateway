@@ -1093,7 +1093,7 @@ describe('Integrations → canvas', () => {
         expect(panelName(fixture)).toBe('Order API');
         const panel: HTMLElement = fixture.nativeElement.querySelector('[data-cy="flow-panel"]');
         expect(shown(panel, 'panel-operation')?.replace(/\s+/g, ' ')).toBe('POST /order-api · Order API');
-        expect(panel.querySelector('[data-cy="panel-open-api"]')!.getAttribute('href')).toBe('/rest-apis/17?operationId=18');
+        expect(panel.querySelector('[data-cy="panel-open-api"]')!.getAttribute('href')).toBe('/rest-apis/17?operationId=18&flow=99');
         expect([flowQuery.mock.calls.length, saveState(fixture)]).toEqual([1, '']);
         expect(navigate).not.toHaveBeenCalled();
       });
@@ -1286,7 +1286,7 @@ describe('Integrations → canvas', () => {
       const shownPanel = click(fixture, 'Create order');
 
       expect(shown(shownPanel, 'panel-operation')?.replace(/\s+/g, ' ')).toBe('POST /orders · Orders');
-      expect(href(shownPanel, 'panel-open-api')).toBe('/rest-apis/7?operationId=8');
+      expect(href(shownPanel, 'panel-open-api')).toBe('/rest-apis/7?operationId=8&flow=6');
       expect(shown(shownPanel, 'panel-open-api')).toBe('Open API Designer');
     });
 
@@ -1299,10 +1299,10 @@ describe('Integrations → canvas', () => {
       const links = (shownPanel: HTMLElement): string[][] =>
         all(shownPanel, '[data-cy="panel-open-mapper"]').map(link => [link.textContent!.trim(), link.getAttribute('href')!]);
 
-      expect(links(click(fixture, 'Order mapping'))).toEqual([['Open mapper', '/mappers/21']]);
+      expect(links(click(fixture, 'Order mapping'))).toEqual([['Open mapper', '/mappers/21?flow=1']]);
       expect(links(click(fixture, 'Order mappings'))).toEqual([
-        ['Open mapper', '/mappers/31'],
-        ['Open mapper 2', '/mappers/32'],
+        ['Open mapper', '/mappers/31?flow=2'],
+        ['Open mapper 2', '/mappers/32?flow=2'],
       ]);
     });
 
@@ -1349,7 +1349,7 @@ describe('Integrations → canvas', () => {
         expect(shown(click(fixture, 'Order mapping'), 'panel-create-mapper')).toBe('Open mapper');
         expect(href(panel(fixture)!, 'panel-open-mapper')).toBeUndefined();
         expect(createButton(click(fixture, 'Order mapped'))).toBeNull();
-        expect(href(panel(fixture)!, 'panel-open-mapper')).toBe('/mappers/31');
+        expect(href(panel(fixture)!, 'panel-open-mapper')).toBe('/mappers/31?flow=2');
         expect(createButton(click(fixture, 'Order visual'))).toBeNull();
         expect(createButton(click(fixture, 'Order lookup mapping'))).toBeNull();
       });
@@ -1377,9 +1377,9 @@ describe('Integrations → canvas', () => {
         expect(flowFind).toHaveBeenCalledWith(1);
         expect(attachedSteps()).toEqual([{ ...mapperFlows[0].steps![1], uri: 'Order mapping Mapper 3', options: 'mapperId=55' }]);
         expect(flowUpdate).not.toHaveBeenCalled();
-        expect(navigate).toHaveBeenCalledWith(['/mappers', 55]);
+        expect(navigate).toHaveBeenCalledWith(['/mappers', 55], { queryParams: { flow: 1 } });
         expect([fixture.componentInstance.unsaved(), saveCanvas.mock.calls.length, mapperDelete.mock.calls.length]).toEqual([false, 0, 0]);
-        expect(href(panel(fixture)!, 'panel-open-mapper')).toBe('/mappers/55');
+        expect(href(panel(fixture)!, 'panel-open-mapper')).toBe('/mappers/55?flow=1');
         expect(createButton(panel(fixture)!)).toBeNull();
       });
 
@@ -1394,7 +1394,7 @@ describe('Integrations → canvas', () => {
         answer.next({ ...mapperCreate.mock.calls[0][0], id: 56 });
         answer.complete();
         await settle(fixture);
-        expect(navigate).toHaveBeenCalledWith(['/mappers', 56]);
+        expect(navigate).toHaveBeenCalledWith(['/mappers', 56], { queryParams: { flow: 1 } });
         expect(createButton(panel(fixture)!)).toBeNull();
       });
 
@@ -1440,7 +1440,7 @@ describe('Integrations → canvas', () => {
         expect(saveCanvas).toHaveBeenCalledTimes(2);
         expect(saveCanvas.mock.invocationCallOrder[1]).toBeLessThan(mapperCreate.mock.invocationCallOrder[0]);
         expect(attachedSteps()[0].options).toBe('mapperId=55');
-        expect(navigate).toHaveBeenCalledWith(['/mappers', 55]);
+        expect(navigate).toHaveBeenCalledWith(['/mappers', 55], { queryParams: { flow: 1 } });
         expect(fixture.componentInstance.unsaved()).toBe(false);
       });
 

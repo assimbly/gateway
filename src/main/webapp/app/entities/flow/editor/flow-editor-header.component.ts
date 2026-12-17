@@ -11,13 +11,14 @@ import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-boots
 import { EMPTY, Observable, Subject, catchError, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
 
 import { Components } from 'app/shared/camel/component-type';
-import { EditorMode, EditorName, ModeToggle } from 'app/shared/editor';
+import { EditorMode, EditorName, EditorPath, ModeToggle } from 'app/shared/editor';
 import { isRunShortcut, isStopShortcut } from 'app/shared/keyboard';
 import { StatusControlsTone } from 'app/shared/table';
 import { IIntegration } from 'app/shared/model/integration.model';
 
 import { DesignerSelection } from '../designer/flow-canvas.component';
 import { FlowService } from '../flow.service';
+import { integrationPath } from '../flow-path';
 import {
   FlowAction,
   FlowFailure,
@@ -80,8 +81,7 @@ export function integrationCanvasOf(path: string): number | null {
 @Component({
   selector: 'jhi-flow-editor-header',
   templateUrl: './flow-editor-header.component.html',
-  styleUrl: './flow-editor-header.component.scss',
-  imports: [NgClass, RouterLink, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts, EditorName, ModeToggle],
+  imports: [NgClass, RouterLink, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts, EditorName, EditorPath, ModeToggle],
   host: {
     '(document:keydown)': 'onKeydown($event)',
   },
@@ -111,6 +111,11 @@ export class FlowEditorHeaderComponent {
   readonly integrationQuery = computed(() =>
     integrationCanvasOf(this.returnTo()) === this.integration()?.id ? this.backLink().queryParams : {},
   );
+  /** Integrations / <Integration> before the Flow's name, once the Integration's name is known. */
+  readonly path = computed(() => {
+    const integration = this.integration();
+    return integration?.name ? integrationPath(integration, this.integrationQuery()) : [];
+  });
   /** The saved Flow's id; a new Flow has none until it is saved. */
   readonly flowId = input<number | null | undefined>();
   /** Why the Flow is a Draft, or null when it is complete enough to run. */

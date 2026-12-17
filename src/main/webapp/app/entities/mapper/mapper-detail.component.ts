@@ -25,7 +25,8 @@ import { MappingChangeDetail, PreviewHandler, registerAssimblyDataMapper } from 
 
 import { downloadText } from 'app/entities/api/download';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
-import { EditorMode } from 'app/shared/editor';
+import { flowParam, flowPath, flowPathReader } from 'app/entities/flow/flow-path';
+import { EditorMode, EditorPathPart } from 'app/shared/editor';
 import { SaveShortcutDirective } from 'app/shared/keyboard';
 import { MapperEditorHeaderComponent } from './mapper-editor-header.component';
 import { IDataMapping, createStarterMapping, formatMimeBadge, parseMappingIr } from './mapper.model';
@@ -34,6 +35,8 @@ import { MapperService, mapperErrorMessage } from './mapper.service';
 type DesignTab = 'canvas' | 'settings';
 
 const CANVAS_MIN_HEIGHT = 500;
+
+const MAPPERS_PATH: EditorPathPart[] = [{ label: 'Mappers', link: '/mappers' }];
 
 /**
  * Thin Angular host for the framework-agnostic <assimbly-data-mapper> Web Component.
@@ -59,6 +62,8 @@ export class MapperDetailComponent implements OnInit {
   readonly dirtyIr = signal(false);
   readonly mode = signal<EditorMode>('design');
   readonly tab = signal<DesignTab>('canvas');
+  /** Mappers /, or Integrations / <Integration> / <Flow> / when opened from a Flow: a Mapper belongs to no single Flow. */
+  readonly path = signal<EditorPathPart[]>([]);
 
   // Test mode state
   readonly testing = signal(false);
@@ -83,7 +88,10 @@ export class MapperDetailComponent implements OnInit {
   private readonly location = inject(Location);
   private readonly modalService = inject(NgbModal);
   private readonly injector = inject(Injector);
+  private readonly readPath = flowPathReader();
   private readonly header = viewChild(MapperEditorHeaderComponent);
+  /** The Flow the editor was opened from, such as the one of a Mapper Step; the path then leads back to it. */
+  private fromFlow?: number;
   private readonly canvasHost = viewChild<ElementRef<HTMLElement>>('canvasHost');
 
   constructor() {
@@ -118,6 +126,14 @@ export class MapperDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.fromFlow = flowParam(this.router.parseUrl(this.location.path()).queryParams);
+    if (this.fromFlow) {
+      this.readPath(this.fromFlow).subscribe(({ integration, flow }) =>
+        this.path.set(integration && flow ? flowPath(integration, flow) : MAPPERS_PATH),
+      );
+    } else {
+      this.path.set(MAPPERS_PATH);
+    }
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');
       if (id && id !== 'new') {
@@ -192,7 +208,7 @@ export class MapperDetailComponent implements OnInit {
     const id = this.mappingRecord()?.id;
     if (id) {
       const urlTree = this.router.createUrlTree(['/mappers', id], {
-        queryParams: nextMode === 'test' ? { view: 'test' } : {},
+        queryParams: { view: nextMode === 'test' ? 'test' : undefined, flow: this.fromFlow },
       });
       this.location.replaceState(this.router.serializeUrl(urlTree));
     }
@@ -237,7 +253,8 @@ export class MapperDetailComponent implements OnInit {
         this.form.markAsPristine();
         this.dirtyIr.set(false);
         if (wasNew && saved.id) {
-          void this.router.navigate(['/mappers', saved.id], { replaceUrl: true });
+          // The path keeps the Flow it was opened from.
+          void this.router.navigate(['/mappers', saved.id], { replaceUrl: true, queryParams: { flow: this.fromFlow } });
         } else {
           this.notice.set('Mapping saved.');
         }

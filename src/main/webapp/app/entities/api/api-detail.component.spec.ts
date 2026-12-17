@@ -1,14 +1,16 @@
 import { Location } from '@angular/common';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
+import { IntegrationService } from 'app/entities/integration/integration.service';
 
 import { ApiDetailComponent } from './api-detail.component';
 import { IApi, IApiOperation, basePathOf } from './api.model';
@@ -28,6 +30,7 @@ describe('ApiDetailComponent', () => {
         { provide: ApiService, useValue: apiService },
         { provide: HandlerFlowsService, useValue: {} },
         { provide: FlowService, useValue: {} },
+        { provide: IntegrationService, useValue: {} },
         { provide: GatewayStageService, useValue: { production: () => false } },
       ],
     });
@@ -44,7 +47,7 @@ describe('ApiDetailComponent', () => {
     fixture.componentInstance.form.controls.name.setValue('Orders');
     fixture.componentInstance.save();
 
-    expect(navigate).toHaveBeenCalledWith(['/rest-apis', 9], { replaceUrl: true });
+    expect(navigate).toHaveBeenCalledWith(['/rest-apis', 9], { replaceUrl: true, queryParams: { flow: undefined } });
   });
 
   it('puts the cursor in the name of a new API', async () => {
@@ -87,6 +90,7 @@ describe('ApiDetailComponent', () => {
         { provide: ApiService, useValue: { find: () => of(api), handlers: () => of({}), listenerUrl: () => of(undefined) } },
         { provide: HandlerFlowsService, useValue: { states: () => of(new Map()) } },
         { provide: FlowService, useValue: {} },
+        { provide: IntegrationService, useValue: {} },
         { provide: GatewayStageService, useValue: { production: () => false } },
       ],
     });
@@ -120,6 +124,89 @@ describe('ApiDetailComponent', () => {
     expect(basePathOf('Greetings')).toBe('/greetings');
     expect(basePathOf('  Customer  orders (v2) ')).toBe('/customer-orders-v2');
     expect(basePathOf('')).toBe('/');
+  });
+
+  describe('the path before its name', () => {
+    const api: IApi = { id: 5, name: 'Customers', basePath: '/customers', integrationId: 1, operations: [] };
+    const handlerFlow = { id: 40, name: 'GET /customers', integrationId: 3, editorType: 'api' };
+    let flowFind: jest.Mock;
+    let integrationFind: jest.Mock;
+
+    function designer(id: string, url: string): ComponentFixture<ApiDetailComponent> {
+      flowFind = jest.fn((flowId: number) =>
+        flowId === 40 ? of(new HttpResponse({ body: handlerFlow })) : throwError(() => new HttpErrorResponse({ status: 404 })),
+      );
+      integrationFind = jest.fn((integrationId: number) =>
+        of(new HttpResponse({ body: integrationId === 3 ? { id: 3, name: 'Order process' } : { id: 1, name: 'default' } })),
+      );
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ id })) } },
+          { provide: ApiService, useValue: { find: () => of(api), handlers: () => of({}), listenerUrl: () => of(undefined) } },
+          { provide: HandlerFlowsService, useValue: { states: () => of(new Map()) } },
+          { provide: FlowService, useValue: { find: flowFind } },
+          { provide: IntegrationService, useValue: { find: integrationFind } },
+          { provide: GatewayStageService, useValue: { production: () => false } },
+        ],
+      });
+      TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+      TestBed.inject(Location).replaceState(url);
+      const fixture = TestBed.createComponent(ApiDetailComponent);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    const path = (fixture: ComponentFixture<ApiDetailComponent>): string[][] =>
+      Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')).map(link => [
+        link.textContent!.trim(),
+        link.getAttribute('href')!,
+      ]);
+
+    afterEach(() => TestBed.inject(Location).replaceState('/'));
+
+    it("leads to the API's Integration when opened from the APIs", () => {
+      const fixture = designer('5', '/rest-apis/5');
+
+      expect(path(fixture)).toEqual([
+        ['Integrations', '/integrations'],
+        ['default', '/integrations/1'],
+      ]);
+      expect(flowFind).not.toHaveBeenCalled();
+    });
+
+    it('leads back to the Flow it was opened from, in its Integration', () => {
+      const fixture = designer('5', '/rest-apis/5?operationId=8&flow=40');
+
+      expect(path(fixture)).toEqual([
+        ['Integrations', '/integrations'],
+        ['Order process', '/integrations/3'],
+        ['GET /customers', '/flow/editor/40?mode=edit&editor=flow&id=40'],
+      ]);
+    });
+
+    it("leads to the API's Integration when the Flow it was opened from can't be read", () => {
+      const fixture = designer('5', '/rest-apis/5?flow=41');
+
+      expect(path(fixture)).toEqual([
+        ['Integrations', '/integrations'],
+        ['default', '/integrations/1'],
+      ]);
+    });
+
+    it('leads to the Integrations from a new API, and keeps the Flow once it is saved', () => {
+      const fixture = designer('new', '/rest-apis/new?flow=41');
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      TestBed.inject(ApiService).create = jest.fn(() => of({ ...api, id: 9 }));
+
+      expect(path(fixture)).toEqual([['Integrations', '/integrations']]);
+      expect(integrationFind).not.toHaveBeenCalled();
+
+      fixture.componentInstance.form.controls.name.setValue('Orders');
+      fixture.componentInstance.save();
+
+      expect(navigate).toHaveBeenCalledWith(['/rest-apis', 9], { replaceUrl: true, queryParams: { flow: 41 } });
+    });
   });
 
   describe('a saved API', () => {
@@ -165,6 +252,7 @@ describe('ApiDetailComponent', () => {
           { provide: ApiService, useValue: apiService },
           { provide: HandlerFlowsService, useValue: { states: () => of(new Map([[40, { status: 'inactive', draft: false }]])) } },
           { provide: FlowService, useValue: flowService },
+          { provide: IntegrationService, useValue: {} },
           { provide: GatewayStageService, useValue: { production: () => false } },
         ],
       });
