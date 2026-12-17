@@ -263,11 +263,8 @@ public class ApiService {
                 .findById(integrationId)
                 .orElseThrow(() -> new ApiRuleException("There is no Integration " + integrationId + "."));
         }
-        return integrationRepository
-            .findAll()
-            .stream()
-            .findFirst()
-            .orElseThrow(() -> new ApiRuleException("Create an Integration first."));
+        // None given: the Default Integration, which is the oldest
+        return integrationRepository.findFirstByOrderByIdAsc().orElseThrow(() -> new ApiRuleException("Create an Integration first."));
     }
 
     private void writeApi(Api api, ApiDTO dto) {

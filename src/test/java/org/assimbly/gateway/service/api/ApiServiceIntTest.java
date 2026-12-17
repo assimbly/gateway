@@ -89,6 +89,18 @@ class ApiServiceIntTest {
     }
 
     @Test
+    void aNewApiWithoutAnIntegrationGoesIntoTheDefaultIntegration() {
+        Integration younger = new Integration();
+        younger.setName("younger");
+        integrationRepository.save(younger);
+
+        ApiDTO api = apiService.createApi(new ApiDTO(null, "Customers", "/customers", "1.0", null, null, 0, null));
+
+        Long oldest = integrationRepository.findAll().stream().map(Integration::getId).min(Long::compare).orElseThrow();
+        assertThat(api.integrationId()).isEqualTo(oldest);
+    }
+
+    @Test
     void aHandlerFlowIsAlwaysAnApiFlowWhateverFlowTypeIsAsked() {
         ApiDTO api = api("Customers", "/customers");
 

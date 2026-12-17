@@ -173,6 +173,20 @@ class FlowImportServiceIntTest {
     }
 
     @Test
+    void aCamelRouteFlowLandsInTheDefaultIntegrationWhicheverIntegrationIsGiven() {
+        Integration younger = new Integration();
+        younger.setName("younger");
+        Long youngerId = integrationRepository.save(younger).getId();
+
+        FlowImportResultDTO result = flowImportService.importCamel(youngerId, ROUTE, null);
+
+        Integration oldest = integrationRepository.findAll().stream().min(Comparator.comparing(Integration::getId)).orElseThrow();
+        assertThat(flowRepository.findById(result.flowId()).orElseThrow().getIntegration().getId())
+            .isEqualTo(oldest.getId())
+            .isNotEqualTo(youngerId);
+    }
+
+    @Test
     void theRouteStepIsLinkedTheWayTheRouteEditorLinksIt() {
         FlowImportResultDTO result = flowImportService.importCamel(integrationId, ROUTE, null);
 

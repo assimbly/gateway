@@ -5,12 +5,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.assimbly.gateway.domain.Flow;
+import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.repository.FlowRepository;
+import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.RouteRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.FlowService;
+import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.api.ApiService;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.mapper.FlowMapper;
@@ -30,6 +33,8 @@ public class FlowServiceImpl implements FlowService {
 
     private final Logger log = LoggerFactory.getLogger(FlowServiceImpl.class);
 
+    private static final String ROUTE = "route";
+
     private final FlowRepository flowRepository;
 
     private final FlowMapper flowMapper;
@@ -42,13 +47,16 @@ public class FlowServiceImpl implements FlowService {
 
     private final ExternalSystemService externalSystemService;
 
+    private final IntegrationRepository integrationRepository;
+
     public FlowServiceImpl(
         FlowRepository flowRepository,
         FlowMapper flowMapper,
         ApiService apiService,
         StepRepository stepRepository,
         RouteRepository routeRepository,
-        ExternalSystemService externalSystemService
+        ExternalSystemService externalSystemService,
+        IntegrationRepository integrationRepository
     ) {
         this.flowRepository = flowRepository;
         this.flowMapper = flowMapper;
@@ -56,6 +64,7 @@ public class FlowServiceImpl implements FlowService {
         this.stepRepository = stepRepository;
         this.routeRepository = routeRepository;
         this.externalSystemService = externalSystemService;
+        this.integrationRepository = integrationRepository;
     }
 
     /**
@@ -72,20 +81,39 @@ public class FlowServiceImpl implements FlowService {
         // Only the Integration's canvas places a Flow: the Flow editor sends back the position it read, which may be stale
         flow.setCoordinateX(null);
         flow.setCoordinateY(null);
-        if (flow.getId() != null) {
-            flowRepository.findById(flow.getId()).ifPresent(saved -> {
-                if (flowDTO.getVariables() == null) {
-                    // A client that doesn't send the Flow's Variables leaves them as they are, rather than removing them
-                    flow.setVariables(new HashMap<>(saved.getVariables()));
-                }
-                keepPositionOnSameCanvas(flow, saved);
-                if (!Objects.equals(integrationIdOf(flow), integrationIdOf(saved))) {
-                    // Its lines to Systems are drawn on the old canvas too
-                    externalSystemService.deleteLines(saved.getId(), integrationIdOf(saved));
-                }
-            });
-        }
+        Optional<Flow> stored = flow.getId() == null ? Optional.empty() : flowRepository.findById(flow.getId());
+        checkRouteFlowInDefault(flow, stored);
+        stored.ifPresent(saved -> {
+            if (flowDTO.getVariables() == null) {
+                // A client that doesn't send the Flow's Variables leaves them as they are, rather than removing them
+                flow.setVariables(new HashMap<>(saved.getVariables()));
+            }
+            keepPositionOnSameCanvas(flow, saved);
+            if (!Objects.equals(integrationIdOf(flow), integrationIdOf(saved))) {
+                // Its lines to Systems are drawn on the old canvas too
+                externalSystemService.deleteLines(saved.getId(), integrationIdOf(saved));
+            }
+        });
         return flowMapper.toDto(flowRepository.save(flow));
+    }
+
+    // A Camel route Flow is a Standalone Flow (ADR 0007). One that already sits in another Integration stays until it is moved.
+    private void checkRouteFlowInDefault(Flow flow, Optional<Flow> stored) {
+        Long integrationId = integrationIdOf(flow);
+        if (!ROUTE.equals(flow.getEditorType()) || integrationId == null) {
+            return;
+        }
+        if (stored.filter(saved -> ROUTE.equals(saved.getEditorType()) && integrationId.equals(integrationIdOf(saved))).isPresent()) {
+            return;
+        }
+        Integration defaultIntegration = integrationRepository.findFirstByOrderByIdAsc().orElseThrow();
+        if (!integrationId.equals(defaultIntegration.getId())) {
+            throw new ApiRuleException(
+                "A Camel route Flow is a Standalone Flow: it can only be in the Default Integration, \"" +
+                    defaultIntegration.getName() +
+                    "\"."
+            );
+        }
     }
 
     // A Flow moved to another Integration loses its position: the old one belongs to the other canvas

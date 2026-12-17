@@ -4,7 +4,6 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -113,9 +112,11 @@ public class FlowImportService {
     /**
      * A Route Flow from Camel XML: a {@code <route>}, a {@code <routes>} or a {@code <camelContext>} (also inside Spring
      * {@code <beans>}). Each route becomes a Route Step with its own Route.
+     *
+     * @param integrationId ignored: a Camel route Flow is a Standalone Flow, so it always lands in the Default Integration
      */
     public FlowImportResultDTO importCamel(Long integrationId, String xml, String name) {
-        Integration integration = integration(integrationId);
+        Integration integration = defaultIntegration();
         requireContent(xml, "The file is empty.");
 
         List<String> warnings = new ArrayList<>();
@@ -201,10 +202,12 @@ public class FlowImportService {
                 .findById(integrationId)
                 .orElseThrow(() -> new FlowImportException("Integration " + integrationId + " doesn't exist."));
         }
+        return defaultIntegration();
+    }
+
+    private Integration defaultIntegration() {
         return integrationRepository
-            .findAll()
-            .stream()
-            .min(Comparator.comparing(Integration::getId))
+            .findFirstByOrderByIdAsc()
             .orElseThrow(() -> new FlowImportException("The Gateway has no integration yet."));
     }
 

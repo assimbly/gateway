@@ -5,6 +5,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.assimbly.gateway.GatewayApp;
+import org.assimbly.gateway.domain.Integration;
+import org.assimbly.gateway.repository.IntegrationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -17,13 +19,16 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
 
-/** A Flow's editor type and its role (its type) over HTTP. */
+/** A Flow's editor type, its role (its type) and where a Camel route Flow may be, over HTTP. */
 @SpringBootTest(classes = GatewayApp.class)
 @Transactional
 class FlowResourceIntTest {
 
     @Autowired
     private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private IntegrationRepository integrationRepository;
 
     private MockMvc mockMvc;
 
@@ -60,6 +65,30 @@ class FlowResourceIntTest {
         mockMvc
             .perform(post("/api/flows").contentType(MediaType.APPLICATION_JSON).content(flow("\"flow\"")))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void aCamelRouteFlowOutsideTheDefaultIntegrationIsRefusedWithTheReason() throws Exception {
+        Integration standalone = integrationRepository.findFirstByOrderByIdAsc().orElseGet(() -> integration("Standalone Flows"));
+        Integration orders = integration("Orders");
+        String routeFlow = """
+        { "name": "Camel orders", "editorType": "route", "integrationId": %d, "autoStart": false, "logLevel": "OFF", "version": 1 }
+        """.formatted(orders.getId());
+
+        mockMvc
+            .perform(post("/api/flows").contentType(MediaType.APPLICATION_JSON).content(routeFlow))
+            .andExpect(status().isBadRequest())
+            .andExpect(
+                jsonPath("$.detail").value(
+                    "A Camel route Flow is a Standalone Flow: it can only be in the Default Integration, \"" + standalone.getName() + "\"."
+                )
+            );
+    }
+
+    private Integration integration(String name) {
+        Integration integration = new Integration();
+        integration.setName(name);
+        return integrationRepository.save(integration);
     }
 
     private static String flow(String type) {
