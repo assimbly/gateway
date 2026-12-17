@@ -1,14 +1,22 @@
 <header class="integration-canvas-header">
   <div class="integration-canvas-header__title">
     <div class="integration-canvas-header__name">
-      <nav aria-label="Breadcrumb">
-        <ol class="breadcrumb mb-0">
-          <li class="breadcrumb-item"><a routerLink="/integrations">Integrations</a></li>
-          @if (integration(); as shown) {
-            <li class="breadcrumb-item active" aria-current="page" data-cy="integration-name">{{ shown.name }}</li>
-          }
-        </ol>
-      </nav>
+      <!-- The editors' path and name field; the hint of a missing name sits under the field. -->
+      <div class="flow-editor-header__title">
+        <jhi-editor-path [parts]="path" />
+        @if (integration()) {
+          <jhi-editor-name
+            [control]="nameControl"
+            inputId="field_integrationName"
+            label="Integration name"
+            placeholder="Integration name, e.g. Order process"
+            [invalid]="nameInvalid()"
+          />
+        }
+        @if (nameInvalid()) {
+          <small id="field_integrationName_hint" class="flow-editor-header__hint text-danger">Name the Integration to save it.</small>
+        }
+      </div>
       <!-- Beside the name, as they act on the whole Integration, apart from the buttons that edit the canvas. -->
       @if (integrationSummary(); as summary) {
         @if (runProgress(); as progress) {
@@ -164,30 +172,6 @@
         </button>
       </div>
     </div>
-    <button
-      type="button"
-      class="btn btn-fx btn-fx-secondary"
-      title="Undo the last change on the canvas (Ctrl+Z)"
-      aria-label="Undo"
-      data-cy="canvas-undo"
-      [hidden]="statsView()"
-      [disabled]="!canUndo()"
-      (click)="undo()"
-    >
-      <fa-icon icon="undo"></fa-icon>
-    </button>
-    <button
-      type="button"
-      class="btn btn-fx btn-fx-secondary"
-      title="Redo the change that was undone (Ctrl+Y)"
-      aria-label="Redo"
-      data-cy="canvas-redo"
-      [hidden]="statsView()"
-      [disabled]="!canRedo()"
-      (click)="redo()"
-    >
-      <fa-icon icon="redo"></fa-icon>
-    </button>
     <button
       class="btn btn-fx"
       [class.btn-fx-primary]="unsaved()"

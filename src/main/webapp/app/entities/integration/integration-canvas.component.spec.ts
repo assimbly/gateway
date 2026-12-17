@@ -148,6 +148,7 @@ describe('Integrations → canvas', () => {
   let getFlowStatus: jest.Mock;
   let getFlowStats: jest.Mock;
   let saveCanvas: jest.Mock;
+  let integrationUpdate: jest.Mock;
   let findSystems: jest.Mock;
   let querySystems: jest.Mock;
   let createFlow: jest.Mock;
@@ -195,6 +196,7 @@ describe('Integrations → canvas', () => {
     const stats = options.stats ?? ((id: number) => of(flowStats(id === 1 ? 'started' : 'stopped')));
     getFlowStats = jest.fn((id: number) => stats(id).pipe(map(read => new HttpResponse({ body: { flow: read } }))));
     saveCanvas = jest.fn(() => of(undefined));
+    integrationUpdate = jest.fn((body: IIntegration) => of(new HttpResponse({ body })));
     findSystems = jest.fn(() => options.systems ?? of([]));
     querySystems = jest.fn(() => of(options.allSystems ?? []));
     createFlow = jest.fn((_id: number, newFlow: NewFlow) => of(createdFlow(99, newFlow)));
@@ -222,7 +224,17 @@ describe('Integrations → canvas', () => {
         provideRouter([]),
         {
           provide: IntegrationService,
-          useValue: { find, query, saveCanvas, findSystems, querySystems, createFlow, createApi, removeCollector: call('removeCollector') },
+          useValue: {
+            find,
+            query,
+            saveCanvas,
+            update: integrationUpdate,
+            findSystems,
+            querySystems,
+            createFlow,
+            createApi,
+            removeCollector: call('removeCollector'),
+          },
         },
         {
           provide: FlowService,
@@ -278,14 +290,101 @@ describe('Integrations → canvas', () => {
     fixture.detectChanges();
   };
 
-  it('shows the breadcrumb and the description of the Integration', () => {
+  it('shows the path, the name and the description of the Integration', () => {
     const fixture = open(orderFlows);
     const breadcrumb = fixture.nativeElement.querySelector('nav[aria-label="Breadcrumb"]');
 
     expect(breadcrumb.querySelector('a').getAttribute('href')).toBe('/integrations');
-    expect(all(breadcrumb, 'li').map(item => item.textContent!.trim())).toEqual(['Integrations', 'Order process']);
+    expect(all(breadcrumb, 'li').map(item => item.textContent!.trim())).toEqual(['Integrations']);
+    expect(fixture.nativeElement.querySelector('#field_integrationName').value).toBe('Order process');
     expect(text(fixture)).toContain('Takes orders from the webshop to the ERP.');
     expect(flowQuery).toHaveBeenCalledWith({ page: 0, size: 1000, sort: ['name,asc'] });
+  });
+
+  describe('the name in the header', () => {
+    const nameField = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLInputElement =>
+      fixture.nativeElement.querySelector('#field_integrationName');
+    const saveButton = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLButtonElement =>
+      fixture.nativeElement.querySelector('[data-cy="canvas-save"]');
+    const hint = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
+      fixture.nativeElement.querySelector('#field_integrationName_hint')?.textContent.trim();
+
+    it('makes the canvas unsaved when changed and saves only the name when nothing else changed', () => {
+      const fixture = open(orderFlows);
+      expect([saveButton(fixture).disabled, fixture.componentInstance.unsaved()]).toEqual([true, false]);
+
+      typeName(fixture, nameField(fixture), ' Order intake process ');
+      expect([
+        saveButton(fixture).disabled,
+        fixture.componentInstance.unsaved(),
+        shown(fixture.nativeElement, 'canvas-save-state'),
+      ]).toEqual([false, true, 'Unsaved changes']);
+
+      saveButton(fixture).click();
+      fixture.detectChanges();
+      expect(integrationUpdate).toHaveBeenCalledWith({ ...integrations[0], name: 'Order intake process' });
+      expect([saveCanvas.mock.calls.length, fixture.componentInstance.unsaved(), saveButton(fixture).disabled]).toEqual([0, false, true]);
+    });
+
+    it('saves the canvas first and then the name', () => {
+      const fixture = open(orderFlows, inDefault);
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-3', position: { x: 40, y: 300 } }]));
+      typeName(fixture, nameField(fixture), 'Order intake process');
+
+      saveButton(fixture).click();
+      fixture.detectChanges();
+      expect(saveCanvas.mock.invocationCallOrder[0]).toBeLessThan(integrationUpdate.mock.invocationCallOrder[0]);
+      expect(integrationUpdate.mock.calls[0][0].name).toBe('Order intake process');
+      expect(fixture.componentInstance.unsaved()).toBe(false);
+    });
+
+    it('shows why the name was refused and keeps it unsaved', () => {
+      const fixture = open(orderFlows);
+      integrationUpdate.mockReturnValueOnce(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'The name is taken.' } })),
+      );
+      typeName(fixture, nameField(fixture), 'Lookup process');
+
+      saveButton(fixture).click();
+      fixture.detectChanges();
+      expect([shown(fixture.nativeElement, 'canvas-save-error'), fixture.componentInstance.unsaved(), nameField(fixture).value]).toEqual([
+        'The name could not be saved. The name is taken.',
+        true,
+        'Lookup process',
+      ]);
+    });
+
+    it('saves nothing without a name and says so under the field', () => {
+      const fixture = open(orderFlows, inDefault);
+      const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
+      draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-3', position: { x: 40, y: 300 } }]));
+      typeName(fixture, nameField(fixture), '  ');
+      expect(hint(fixture)).toBe('Name the Integration to save it.');
+
+      saveButton(fixture).click();
+      fixture.detectChanges();
+      expect([saveCanvas.mock.calls.length, integrationUpdate.mock.calls.length, fixture.componentInstance.unsaved()]).toEqual([
+        0,
+        0,
+        true,
+      ]);
+      expect(nameField(fixture).getAttribute('aria-describedby')).toBe('field_integrationName_hint');
+    });
+
+    it('keeps a typed name over a Refresh and takes the name as read otherwise', async () => {
+      const fixture = open(orderFlows);
+      typeName(fixture, nameField(fixture), 'Order intake process');
+      await fixture.componentInstance.refresh();
+      fixture.detectChanges();
+      expect([nameField(fixture).value, fixture.componentInstance.unsaved()]).toEqual(['Order intake process', true]);
+
+      typeName(fixture, nameField(fixture), 'Order process');
+      find.mockReturnValue(of(new HttpResponse({ body: { ...integrations[0], name: 'Order handling' } })));
+      await fixture.componentInstance.refresh();
+      fixture.detectChanges();
+      expect([nameField(fixture).value, fixture.componentInstance.unsaved()]).toEqual(['Order handling', false]);
+    });
   });
 
   it('draws each Flow with its name, Flow type and Flow status, and marks a Draft', () => {
@@ -937,10 +1036,10 @@ describe('Integrations → canvas', () => {
       const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
       draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-1', position: { x: 40, y: 300 } }]));
       answers = [{ role: 'sink', name: 'Order mail', editorType: 'visual', channel: { kind: 'Async' } }];
-      const disabled = (): boolean[] =>
-        ['canvas-save', 'canvas-undo', 'refresh', 'canvas-new-flow'].map(
-          cy => fixture.nativeElement.querySelector(`[data-cy="${cy}"]`).disabled,
-        );
+      const disabled = (): boolean[] => [
+        ...['canvas-save', 'refresh', 'canvas-new-flow'].map(cy => fixture.nativeElement.querySelector(`[data-cy="${cy}"]`).disabled),
+        !component.canUndo(),
+      ];
 
       await click(fixture, plus(fixture, 'Order intake', 'after')[0]);
       expect(disabled()).toEqual([true, true, true, true]);
@@ -4925,8 +5024,11 @@ describe('Integrations → canvas', () => {
     };
     const button = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): HTMLButtonElement =>
       fixture.nativeElement.querySelector(`[data-cy="${cy}"]`);
-    const buttonsEnabled = (fixture: ComponentFixture<IntegrationCanvasComponent>): boolean[] =>
-      ['canvas-undo', 'canvas-redo'].map(cy => !button(fixture, cy).disabled);
+    /** Whether Ctrl+Z and Ctrl+Y would undo and redo now. */
+    const buttonsEnabled = (fixture: ComponentFixture<IntegrationCanvasComponent>): boolean[] => [
+      fixture.componentInstance.canUndo(),
+      fixture.componentInstance.canRedo(),
+    ];
     const channelsShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
       fixture.componentInstance.channels().map(channel => `${channel.fromName} → ${channel.toName}`);
     const linesShown = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
@@ -4943,11 +5045,11 @@ describe('Integrations → canvas', () => {
     ): ReturnType<IntegrationCanvasComponent['nodes']>[number] => fixture.componentInstance.nodes().find(node => node.name === name)!;
     const drawIntakeToStore = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => drop(fixture, 'way-10', 'in-2');
 
-    it('undoes a drawn Channel with Ctrl+Z or Undo and redoes it with Ctrl+Y, Ctrl+Shift+Z or Redo, keeping every card where it is', () => {
+    it('undoes a drawn Channel with Ctrl+Z and redoes it with Ctrl+Y or Ctrl+Shift+Z, keeping every card where it is', () => {
       const fixture = openToUndo();
       const positions = fixture.componentInstance.nodes().map(node => node.position);
       expect(buttonsEnabled(fixture)).toEqual([false, false]);
-      expect(button(fixture, 'canvas-undo').title).toBe('Undo the last change on the canvas (Ctrl+Z)');
+      expect([button(fixture, 'canvas-undo'), button(fixture, 'canvas-redo')]).toEqual([null, null]);
 
       drawIntakeToStore(fixture);
       expect([channelsShown(fixture), buttonsEnabled(fixture)]).toEqual([['Order intake → Order store'], [true, false]]);
@@ -4959,14 +5061,13 @@ describe('Integrations → canvas', () => {
       expect(press(fixture, 'y')).toBe(true);
       expect([channelsShown(fixture), buttonsEnabled(fixture)]).toEqual([['Order intake → Order store'], [true, false]]);
 
-      button(fixture, 'canvas-undo').click();
-      fixture.detectChanges();
+      press(fixture, 'z');
       expect(channelsShown(fixture)).toEqual([]);
       press(fixture, 'Z', { shiftKey: true });
       expect(channelsShown(fixture)).toEqual(['Order intake → Order store']);
       press(fixture, 'z', { ctrlKey: false, metaKey: true });
-      button(fixture, 'canvas-redo').click();
-      fixture.detectChanges();
+      expect(channelsShown(fixture)).toEqual([]);
+      press(fixture, 'y', { ctrlKey: false, metaKey: true });
       expect(channelsShown(fixture)).toEqual(['Order intake → Order store']);
     });
 
@@ -5469,11 +5570,9 @@ describe('Integrations → canvas', () => {
     };
     const fNodes = (fixture: ComponentFixture<IntegrationCanvasComponent>): FNodeDirective[] =>
       fixture.debugElement.queryAll(By.directive(FNodeDirective)).map(element => element.injector.get(FNodeDirective));
-    /** Which of Add, Undo, Redo and Save are hidden, how many + buttons show, and whether every node is fixed and every dot disabled. */
+    /** Which of Add, Save and Refresh are hidden, how many + buttons show, and whether every node is fixed and every dot disabled. */
     const designControls = (fixture: ComponentFixture<IntegrationCanvasComponent>): unknown[] => [
-      ['canvas-add', 'canvas-undo', 'canvas-redo', 'canvas-save', 'refresh'].map(
-        cy => button(fixture, cy).closest('[hidden], .d-none') !== null,
-      ),
+      ['canvas-add', 'canvas-save', 'refresh'].map(cy => button(fixture, cy).closest('[hidden], .d-none') !== null),
       all(fixture.nativeElement, '[data-cy="node-add-before"], [data-cy="node-add-after"], [data-cy="node-add-system"]').length > 0,
       fNodes(fixture).every(node => node.fDraggingDisabled()),
       all(fixture.nativeElement, '[data-cy="way-out-connector"]').every(dot => dot.classList.contains('f-connector-disabled')),
@@ -5495,7 +5594,7 @@ describe('Integrations → canvas', () => {
     it('is the same canvas, read-only, with the stats of every Flow of this Integration by name in its sidebar', () => {
       const fixture = open(orderFlows, { view: 'stats' });
 
-      expect(designControls(fixture)).toEqual([[true, true, true, true, false], false, true, true]);
+      expect(designControls(fixture)).toEqual([[true, true, false], false, true, true]);
       expect(button(fixture, 'canvas-view-stats').getAttribute('aria-pressed')).toBe('true');
       expect(rows(fixture)).toEqual([
         ['Create order', 'Stopped', 'Not running'],
@@ -5508,7 +5607,7 @@ describe('Integrations → canvas', () => {
       expect(fixture.nativeElement.querySelector('[data-cy="stats-loading"]')).toBeNull();
 
       showView(fixture, undefined);
-      expect(designControls(fixture)).toEqual([[false, false, false, false, false], true, false, false]);
+      expect(designControls(fixture)).toEqual([[false, false, false], true, false, false]);
       expect(fixture.nativeElement.querySelector('[data-cy="stats-panel"]')).toBeNull();
     });
 
@@ -5541,7 +5640,7 @@ describe('Integrations → canvas', () => {
       button(fixture, 'canvas-view-design').click();
       expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: null }, queryParamsHandling: 'merge' });
       showView(fixture, undefined);
-      button(fixture, 'canvas-undo').click();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
       fixture.detectChanges();
 
       expect([fixture.componentInstance.unsaved(), modal.mock.calls.length, navigate.mock.calls.length]).toEqual([false, 0, 2]);

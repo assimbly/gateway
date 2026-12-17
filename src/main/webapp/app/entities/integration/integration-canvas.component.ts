@@ -19,6 +19,8 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { FormControl } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import {
@@ -79,6 +81,8 @@ import { FlowStatsSections } from 'app/entities/flow/flow-stats-sections.compone
 import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
 import { StepService } from 'app/entities/step/step.service';
+import EditorName from 'app/shared/editor/editor-name';
+import EditorPath, { EditorPathPart } from 'app/shared/editor/editor-path';
 import { isRunShortcut, isTypingTarget } from 'app/shared/keyboard/keyboard';
 import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
@@ -208,6 +212,8 @@ const DOING: Record<PanelAction, string> = { start: 'Starting…', resume: 'Resu
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
+    EditorPath,
+    EditorName,
   ],
   host: {
     '(document:keydown.escape)': 'onEscape()',
@@ -246,6 +252,21 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly statsLoading = computed(() => this.statsRows().some(row => !row.counts && !row.note));
 
   readonly integration = signal<IIntegration | undefined>(undefined);
+  /** Integrations / before the Integration's name, as the editors show their path. */
+  readonly path: EditorPathPart[] = [{ label: 'Integrations', link: '/integrations' }];
+  /** The Integration's name, which Save stores with the canvas. Spaces alone are no name. */
+  readonly nameControl = new FormControl('', {
+    nonNullable: true,
+    validators: [control => (control.value.trim() ? null : { required: true })],
+  });
+  /** The typed name as a signal, so a changed name counts as unsaved. */
+  private readonly typedName = toSignal(this.nameControl.valueChanges, { initialValue: '' });
+  /** A save was tried, so a missing name says so even if the field was never typed in. */
+  readonly nameSubmitted = signal(false);
+  readonly nameChanged = computed(() => {
+    const shown = this.integration();
+    return !!shown && this.typedName().trim() !== (shown.name ?? '');
+  });
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly notFound = signal(false);
@@ -295,11 +316,14 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** The roles the user chose for Flows of this Integration since the last save, by Flow id. */
   private readonly chosenRoles = signal<Map<number, FlowRole>>(new Map());
   private readonly rolesChanged = computed(() => rolesToSave(this.savedFlows(), this.chosenRoles()).length > 0);
-  readonly unsaved = computed(() => this.moves().size > 0 || this.rolesChanged() || this.flowsChanged() || this.systemsChanged());
+  private readonly canvasChanged = computed(
+    () => this.moves().size > 0 || this.rolesChanged() || this.flowsChanged() || this.systemsChanged(),
+  );
+  readonly unsaved = computed(() => this.canvasChanged() || this.nameChanged());
   /** Changes that reading everything again would lose; moved Flows and chosen roles survive it. */
   readonly lostOnReload = computed(() => this.flowsChanged() || this.systemsChanged());
   readonly saving = signal(false);
-  /** Undo and redo of the edits that wait for Save; the version tells the template when what they can do changes. */
+  /** Undo and redo of the edits that wait for Save; the version tells `canUndo` and `canRedo` when what they can do changes. */
   private readonly historyVersion = signal(0);
   private readonly history = new IntegrationHistory(() => this.historyVersion.update(version => version + 1));
   readonly saveError = signal<string | undefined>(undefined);
@@ -693,6 +717,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     flows: HttpResponse<IFlow[]>,
     handlers: Record<number, IApiHandler>,
   ): void {
+    // A typed name survives a Refresh, as moved Flows do; otherwise the field takes the name as read.
+    if (!this.nameChanged()) {
+      this.nameControl.reset(integration.body?.name ?? '');
+    }
     this.integration.set(integration.body ?? undefined);
     this.integrationNames.set(new Map(integrations.map(other => [other.id!, other.name ?? ''])));
     this.handlers.set(handlers);
@@ -2043,9 +2071,33 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     );
   }
 
+  /** The name is required: once the user empties it, or tries to save without one, the field says so. */
+  nameInvalid(): boolean {
+    return this.nameControl.invalid && (this.nameControl.dirty || this.nameSubmitted());
+  }
+
   save(): void {
     // The canvas shows why a save failed.
     this.saveRequest().subscribe({ error: () => undefined });
+  }
+
+  /** The canvas first and then the name, each only when changed; nothing is saved without a name, as in the editors. */
+  private saveRequest(): Observable<void> {
+    // A rename, new notes or an attached Mapper store the whole Flow as it was read, Steps included, so a save meanwhile could lose its Step changes.
+    if (this.storing()) {
+      return EMPTY;
+    }
+    if (this.nameControl.invalid) {
+      this.nameSubmitted.set(true);
+      return throwError(() => new Error('Name the Integration to save it.'));
+    }
+    const canvas = this.canvasChanged() || !this.nameChanged() ? this.canvasSaveRequest() : of(undefined);
+    this.saving.set(true);
+    return canvas.pipe(
+      switchMap(() => (this.nameChanged() ? this.nameSaveRequest() : of(undefined))),
+      takeUntil(this.left),
+      finalize(() => this.saving.set(false)),
+    );
   }
 
   /**
@@ -2054,11 +2106,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * user sees. After a save that changed Flows or Systems everything is read again, still as part of the save, so new
    * Steps and placements get their real ids before the next edit.
    */
-  private saveRequest(): Observable<void> {
-    // A rename, new notes or an attached Mapper store the whole Flow as it was read, Steps included, so a save meanwhile could lose its Step changes.
-    if (this.storing()) {
-      return EMPTY;
-    }
+  private canvasSaveRequest(): Observable<void> {
     const graph = this.graph()!;
     // Flows deleted on the canvas are already gone from the graph, so they don't refuse the save that deletes them.
     const refusal = saveRefusal(graph, !!this.integration()?.standalone);
@@ -2072,7 +2120,6 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const systems = systemsToSave(this.savedPlacements(), this.placements(), this.systemPositions());
     const roles = rolesToSave(this.savedFlows(), this.chosenRoles());
     const deletedFlows = this.deletedFlowIds();
-    this.saving.set(true);
     return this.stoppedToDelete(deletedFlows).pipe(
       switchMap(() =>
         this.integrationService.saveCanvas(graph.integrationId, flows, changedFlows, systems, roles, deletedFlows).pipe(
@@ -2086,8 +2133,25 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         ),
       ),
       switchMap(() => (changedFlows.length || systems || deletedFlows.length ? this.read() : of(undefined))),
-      takeUntil(this.left),
-      finalize(() => this.saving.set(false)),
+    );
+  }
+
+  /** Into the Integration as last read, which a canvas save just before may have read again. */
+  private nameSaveRequest(): Observable<void> {
+    const integration = this.integration()!;
+    const name = this.nameControl.value.trim();
+    return this.integrationService.update({ ...integration, name }).pipe(
+      tap({
+        next: response => {
+          this.integration.set(response.body ?? { ...integration, name });
+          this.saveError.set(undefined);
+        },
+        error: (error: HttpErrorResponse) => {
+          const detail: unknown = error.error?.detail;
+          this.saveError.set(`The name could not be saved.${typeof detail === 'string' && detail ? ` ${detail}` : ''}`);
+        },
+      }),
+      map(() => undefined),
     );
   }
 

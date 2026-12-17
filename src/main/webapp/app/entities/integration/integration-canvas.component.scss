@@ -6,7 +6,9 @@
   margin-bottom: 0.75rem;
 }
 
+// Takes the room the actions leave, so the name field can be as wide as in the editors.
 .integration-canvas-header__title {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
