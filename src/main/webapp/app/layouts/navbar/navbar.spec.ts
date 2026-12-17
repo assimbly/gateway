@@ -152,7 +152,7 @@ describe('Navbar Component', () => {
       ['Flows', '/'],
       ['APIs', '/rest-apis'],
       ['Mappers', '/mappers'],
-      ['Scripts', '/flow?editor=script'],
+      ['Scripts', '/scripts'],
       ['Broker', '/broker'],
     ]);
     const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
@@ -184,17 +184,23 @@ describe('Navbar Component', () => {
     expect(highlighted('/admin/metrics')).toEqual([]);
   });
 
-  it('should highlight Scripts instead of Flows on the Script Flows and in the editor of a Script Flow', () => {
+  it('should highlight Scripts on the Scripts and the Script editor, and Flows for every Flow, a Script Flow too', () => {
     const currentUrl = jest.spyOn(comp, 'currentUrl');
     const highlighted = (url: string): string[] => {
       currentUrl.mockReturnValue(url);
       return comp.categories.filter(category => category.active()).map(category => category.label);
     };
 
-    for (const url of ['/flow?editor=script', '/flow/editor/5?mode=edit&editor=script']) {
+    for (const url of ['/scripts', '/scripts/4', '/scripts/new?language=python&flow=5']) {
       expect(highlighted(url)).toEqual(['Scripts']);
     }
-    for (const url of ['/flow', '/flow/editor/5?mode=edit&editor=flow', '/']) {
+    for (const url of [
+      '/flow',
+      '/flow/editor/5?mode=edit&editor=flow',
+      '/',
+      '/flow?editor=script',
+      '/flow/editor/5?mode=edit&editor=script',
+    ]) {
       expect(highlighted(url)).toEqual(['Flows']);
     }
   });
@@ -209,7 +215,7 @@ describe('Navbar Component', () => {
     expect(flows.querySelector('.app-sidebar__label')).toBeNull();
     const scripts: HTMLAnchorElement = fixture.nativeElement.querySelector('#scripts-menu');
     expect(scripts.getAttribute('aria-label')).toBe('Scripts');
-    expect(scripts.getAttribute('href')).toBe('/flow?editor=script');
+    expect(scripts.getAttribute('href')).toBe('/scripts');
   });
 
   it('should keep the manually opened menu open when the navbar is recreated', () => {

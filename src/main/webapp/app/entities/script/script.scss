@@ -1,0 +1,22 @@
+// The Script editor: the code fills the window below the tabs, as the Mapper's canvas does.
+
+.jh-card:has(.script-editor) {
+  padding-left: 0.75rem;
+  padding-right: 0.75rem;
+}
+
+.script-message {
+  white-space: pre-line;
+}
+
+.script-editor-code ngx-codemirror {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+}
+
+.script-editor-code .CodeMirror {
+  border: 1px solid var(--app-border);
+  border-radius: 0.25rem;
+}

@@ -1,0 +1,42 @@
+<!-- Test mode adds the mode switch at the end of this row, with the class flow-editor-header--modes, as the Mapper editor has. -->
+<header class="flow-editor-header">
+  <div class="flow-editor-header__left">
+    <div class="flow-editor-header__title">
+      <jhi-editor-path [parts]="path()" />
+      <jhi-editor-name
+        [control]="nameControl()"
+        inputId="script-name"
+        label="Script name"
+        placeholder="Script name, e.g. Add order total"
+        [invalid]="nameInvalid()"
+      />
+      <button
+        type="button"
+        class="btn btn-fx btn-fx-icon flow-editor-header__save"
+        [ngClass]="unsaved() ? 'btn-fx-primary' : 'btn-fx-secondary'"
+        data-cy="script-save"
+        [disabled]="saving()"
+        (click)="save.emit()"
+        aria-label="Save"
+        aria-keyshortcuts="Control+S"
+        ngbTooltip="Save (Ctrl+S)"
+      >
+        <fa-icon icon="save" />
+      </button>
+      @if (nameInvalid()) {
+        <small id="script-name_hint" class="flow-editor-header__hint text-danger">Name the Script to save it.</small>
+      }
+    </div>
+
+    <div class="flow-editor-header__status">
+      <span class="badge text-bg-secondary" data-cy="script-language-badge">{{ languageLabel() }}</span>
+      <span class="flow-editor-header__save-state" role="status" data-cy="save-state">
+        @if (saving()) {
+          Saving…
+        } @else if (unsaved()) {
+          <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+        }
+      </span>
+    </div>
+  </div>
+</header>

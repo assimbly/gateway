@@ -4,8 +4,8 @@ import { userRouteAccessService } from 'app/core/auth';
 import type { IntegrationCanvasComponent } from './integration-canvas.component';
 
 /**
- * Whether `url` opens an editor the canvas leads to: a Flow's, an API's (a new one too) or a Mapper's, but not their
- * lists, the API import or the API sender. The query and fragment don't count.
+ * Whether `url` opens an editor the canvas leads to: a Flow's, an API's (a new one too), a Mapper's or a Script's, but
+ * not their lists, the API import or the API sender. The query and fragment don't count.
  */
 export function opensAnEditor(url: string): boolean {
   const path = url.split('#')[0].split('?')[0];
@@ -16,6 +16,7 @@ export function opensAnEditor(url: string): boolean {
     case 'rest-apis':
       return second !== undefined && second !== 'import' && second !== 'send' && rest.length === 0;
     case 'mappers':
+    case 'scripts':
       return second !== undefined && rest.length === 0;
     default:
       return false;

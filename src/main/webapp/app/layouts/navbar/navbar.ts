@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, ElementRef, OnInit, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { NavigationEnd, Params, Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -28,8 +28,6 @@ interface Category {
   label: string;
   icon: IconProp;
   route: string;
-  /** Narrows the page to part of what it lists, such as only the Script Flows. */
-  queryParams?: Params;
   /** Broker, shown on a broker Gateway; the others are shown on an integration Gateway. A full Gateway shows all. */
   broker: boolean;
   /** Also on the category's other pages, such as Send, which its page opens. */
@@ -118,8 +116,7 @@ export default class Navbar implements OnInit {
         id: 'scripts-menu',
         label: 'Scripts',
         icon: 'file-alt',
-        route: '/flow',
-        queryParams: { editor: 'script' },
+        route: '/scripts',
         broker: false,
         active: () => this.isScriptsActive(),
         divided: true,
@@ -162,7 +159,7 @@ export default class Navbar implements OnInit {
   }
 
   isFlowsActive(): boolean {
-    return this.isFlowsPath(this.currentUrl()) && !this.isScriptsActive();
+    return this.isFlowsPath(this.currentUrl());
   }
 
   isScriptsActive(): boolean {
@@ -249,9 +246,9 @@ export default class Navbar implements OnInit {
     return path === '/' || path.startsWith('/flow') || path.startsWith('/environment-variables');
   }
 
-  /** The Flows list narrowed to Script Flows, and the editor of a Script Flow: every link to it names the Script editor. */
   private isScriptsPath(url: string): boolean {
-    return this.isFlowsPath(url) && this.router.parseUrl(url).queryParamMap.get('editor') === 'script';
+    const path = url.split('?')[0];
+    return path === '/scripts' || path.startsWith('/scripts/');
   }
 
   private isApisPath(url: string): boolean {

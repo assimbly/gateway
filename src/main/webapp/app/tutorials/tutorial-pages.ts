@@ -24,6 +24,7 @@ const ROUTE_NAMES: Record<string, string> = {
   '/rest-apis': 'APIs',
   '/rest-apis/new': 'new API',
   '/mappers': 'Mappers',
+  '/scripts': 'Scripts',
   '/broker': 'Broker',
   '/queue': 'Queues',
 };

@@ -44,7 +44,6 @@
       class="app-sidebar__link"
       [id]="category.id"
       [routerLink]="category.route"
-      [queryParams]="category.queryParams"
       [class.active]="category.active()"
       [attr.aria-label]="iconOnly ? category.label : null"
       [ngbTooltip]="iconOnly ? category.label : ''"

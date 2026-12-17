@@ -1,0 +1,130 @@
+@if (script(); as current) {
+  <div class="script-editor" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="saving()">
+    <jhi-script-editor-header
+      [nameControl]="form.controls.name"
+      [path]="path()"
+      [languageLabel]="languageLabel()"
+      [saving]="saving()"
+      [unsaved]="unsaved()"
+      [submitted]="submitted()"
+      (save)="save()"
+    />
+
+    @if (message(); as text) {
+      <div class="alert alert-danger alert-dismissible py-2">
+        <span class="script-message" data-cy="script-message">{{ text }}</span>
+        <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
+      </div>
+    }
+    @if (notice(); as text) {
+      <div class="alert alert-info alert-dismissible py-2" data-cy="script-notice">
+        {{ text }}
+        <button type="button" class="btn-close py-2" aria-label="Close" (click)="notice.set(undefined)"></button>
+      </div>
+    }
+
+    <div class="flow-designer-toolbar">
+      <div class="flow-designer-tabs" role="tablist" aria-label="What the Script editor shows">
+        @for (item of tabs(); track item.id) {
+          <button
+            type="button"
+            role="tab"
+            class="btn btn-fx btn-fx-ghost"
+            [attr.data-cy]="'script-tab-' + item.id"
+            [class.active]="tab() === item.id"
+            [attr.aria-selected]="tab() === item.id"
+            (click)="showTab(item.id)"
+          >
+            <fa-icon [icon]="item.icon"></fa-icon><span>{{ item.label }}</span>
+          </button>
+        }
+      </div>
+    </div>
+
+    <!-- Kept in the page on the other tabs, so CodeMirror keeps its state. -->
+    <div class="script-editor-code" [class.d-none]="tab() !== 'script'" data-cy="script-code">
+      <p class="text-muted small mb-1" data-cy="script-hint">{{ hint() }}</p>
+      <ngx-codemirror
+        #codeEditor
+        [formControl]="form.controls.content"
+        [options]="codeOptions()"
+        (codeMirrorLoaded)="onCodeLoaded()"
+      ></ngx-codemirror>
+    </div>
+
+    @if (tab() === 'flows') {
+      <div class="card bg-light text-start" data-cy="script-handler-flows">
+        <div class="card-body">
+          <h5 class="border-bottom pb-2 mb-3">HANDLER FLOWS</h5>
+          @if (handlerFlows()?.length) {
+            <table class="table table-sm mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Flow</th>
+                  <th scope="col">Integration</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (flow of handlerFlows(); track flow.id) {
+                  <tr>
+                    <td>
+                      <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flowEditorQuery(flow)">{{ flow.name }}</a>
+                    </td>
+                    <td>{{ flow.integrationName }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          } @else {
+            <p class="text-muted mb-0" data-cy="script-no-handler-flows">
+              No Flow uses this Script yet: a code Step of a Flow can pick it.
+            </p>
+          }
+        </div>
+      </div>
+    }
+
+    @if (tab() === 'settings') {
+      <div class="card bg-light text-start" data-cy="script-settings">
+        <div class="card-body">
+          <h5 class="border-bottom pb-2 mb-3">SETTINGS</h5>
+          <div class="mb-3">
+            <label class="form-label" for="script-description">Description</label>
+            <textarea
+              id="script-description"
+              class="form-control"
+              rows="3"
+              [formControl]="form.controls.description"
+              placeholder="Describe what this Script does..."
+            ></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="script-language">Language</label>
+            <select id="script-language" class="form-select" [formControl]="form.controls.language" (change)="languageChanged()">
+              @for (language of languages; track language.value) {
+                <option [value]="language.value">{{ language.label }}</option>
+              }
+            </select>
+            @if (languageLocked()) {
+              <small class="form-text text-muted" data-cy="script-language-locked">
+                The Steps that use this Script show its language, so it can't change while a Flow uses it.
+              </small>
+            }
+          </div>
+          @if (!isNew) {
+            <div class="d-flex">
+              <button type="button" class="btn btn-fx btn-fx-ghost text-danger ms-auto" data-cy="script-delete" (click)="deleteScript()">
+                <fa-icon icon="trash"></fa-icon> Delete Script
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    }
+  </div>
+} @else if (message(); as text) {
+  <div class="alert alert-danger">
+    <span class="script-message" data-cy="script-message">{{ text }}</span>
+    <a routerLink="/scripts" class="ms-2">Back to Scripts</a>
+  </div>
+}
