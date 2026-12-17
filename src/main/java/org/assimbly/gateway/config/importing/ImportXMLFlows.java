@@ -18,6 +18,8 @@ import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.*;
 import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.api.ResponseSettings;
+import org.assimbly.gateway.service.dto.ScriptDTO;
+import org.assimbly.gateway.service.script.ScriptService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +58,9 @@ public class ImportXMLFlows {
 
     @Autowired(required = false)
     private DataMappingRepository dataMappingRepository;
+
+    @Autowired
+    private ScriptService scriptService;
 
     private Set<Step> steps;
 
@@ -182,7 +187,6 @@ public class ImportXMLFlows {
             Optional<Integration> integrationOptional = integrationRepository.findById(integrationId);
 
             Flow flow = flowOptional.orElseGet(Flow::new);
-            steps = getStepsFromXML(flowId, doc, flow);
 
             if (integrationOptional.isEmpty()) {
                 log.warn("Integration not found: {}", integrationId);
@@ -192,6 +196,9 @@ public class ImportXMLFlows {
                 leaveOtherCanvas(flow, integration);
                 flow.setIntegration(integration);
             }
+
+            // After the Integration is known: a code Step's new Script goes into it
+            steps = getStepsFromXML(flowId, doc, flow);
 
             flow.setName(ImportXMLUtil.setStringValue(flowName, flowId));
 
@@ -315,14 +322,17 @@ public class ImportXMLFlows {
         // get componenType & uri
         // The name before the first ':' (or '://') is the component (scheme), the rest is the path.
         // Without a ':' (for example 'removeheaders' or 'setbody') the whole value is the component and the path is empty.
+        // Export writes a script Step as <language>:<content> and nothing more, so the content is everything after the
+        // first ':', its whitespace and leading '/' (a comment) included.
+        boolean script = stepType == StepType.SCRIPT;
         String componentType;
         String path;
-        uri = uri.strip();
+        uri = script ? uri.stripLeading() : uri.strip();
         int schemeEnd = uri.indexOf(':');
         if (schemeEnd >= 0) {
             componentType = uri.substring(0, schemeEnd);
             path = uri.substring(schemeEnd + 1);
-            while (path.startsWith("/")) {
+            while (!script && path.startsWith("/")) {
                 path = path.substring(1);
             }
         } else {
@@ -331,7 +341,7 @@ public class ImportXMLFlows {
         }
         // Components are listed in lower case, so this is the name that gets selected
         componentType = componentType.strip().toLowerCase(Locale.ROOT);
-        if (componentType.equals("http") || componentType.equals("https")) {
+        if (!script && (componentType.equals("http") || componentType.equals("https"))) {
             if (path.regionMatches(true, 0, "https://", 0, 8)) {
                 componentType = "https";
             } else if (path.regionMatches(true, 0, "http://", 0, 7)) {
@@ -342,7 +352,7 @@ public class ImportXMLFlows {
         uri = path;
 
         // A Response exported for the runtime: its settings come back from its generated message.
-        ResponseSettings response = responseSettings(doc, uri);
+        ResponseSettings response = script ? null : responseSettings(doc, uri);
         if (response != null) {
             componentType = "setmessage";
             uri = response.body();
@@ -385,6 +395,16 @@ public class ImportXMLFlows {
             } else {
                 options = new StringBuilder(key).append('=').append(value);
             }
+        }
+
+        // A script in a Script language becomes a code Step, which uses the Script with that code
+        if (script && ScriptService.LANGUAGES.contains(componentType)) {
+            String flowName = xPath.evaluate("//flows/flow[id='" + flowId + "']/name", doc);
+            ScriptDTO used = scriptService.findOrCreate(componentType, uri, name, flowName, flow.getIntegration().getId());
+            stepType = StepType.ACTION;
+            componentType = "simple".equals(componentType) ? "setbody" : componentType;
+            uri = used.name();
+            options = new StringBuilder("scriptId=").append(used.id());
         }
 
         // get connection if configured

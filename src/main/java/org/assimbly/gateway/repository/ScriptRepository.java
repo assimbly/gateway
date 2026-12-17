@@ -13,4 +13,6 @@ public interface ScriptRepository extends JpaRepository<Script, Long> {
     Optional<Script> findByNameIgnoreCase(String name);
 
     List<Script> findAllByIntegrationId(Long integrationId);
+
+    List<Script> findAllByLanguageOrderByIdAsc(String language);
 }

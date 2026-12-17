@@ -123,7 +123,8 @@ class FlowImportDilIntTest {
     void aFileWithAsManyStepsOfOtherTypesReplacesAFlow() throws Exception {
         assertReplaced(
             List.of("source timer:a", "action log:b", "sink log:c"),
-            List.of("action log:c", "source timer:a", "script groovy:b")
+            // Not a Script language, so it stays a script Step (ScriptStepDilImportIntTest has the others)
+            List.of("action log:c", "source timer:a", "script ruby:b")
         );
     }
 

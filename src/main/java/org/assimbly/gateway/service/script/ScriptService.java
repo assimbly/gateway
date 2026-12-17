@@ -33,6 +33,26 @@ public class ScriptService {
     /** The languages a Script can have, as a code Step's Component names them. */
     public static final List<String> LANGUAGES = List.of("simple", "groovy", "jactl", "javascript", "python", "xslt", "jslt", "datasonnet");
 
+    /** The languages as the UI names them, which an imported Script without a Step name is named after. */
+    private static final Map<String, String> LABELS = Map.of(
+        "simple",
+        "Simple",
+        "groovy",
+        "Groovy",
+        "jactl",
+        "Jactl",
+        "javascript",
+        "JavaScript",
+        "python",
+        "Python",
+        "xslt",
+        "XSLT",
+        "jslt",
+        "JSLT",
+        "datasonnet",
+        "DataSonnet"
+    );
+
     private static final String SCRIPT_ID = "scriptId=";
 
     private final ScriptRepository repository;
@@ -89,6 +109,25 @@ public class ScriptService {
         script.setLanguage(language);
         applyFields(script, dto, name);
         return toDto(repository.save(script), flows.size());
+    }
+
+    /**
+     * The Script an imported code Step uses: the oldest one with this language and exactly this content, whatever its
+     * name, so that importing a Flow again makes no copies. Otherwise a new one, named after the Step, or without a Step
+     * name after the Flow and the language, with " 2", " 3", … added while another Script has that name.
+     */
+    public ScriptDTO findOrCreate(String language, String content, String stepName, String flowName, Long integrationId) {
+        String lowerCase = language(language);
+        Optional<Script> same = repository
+            .findAllByLanguageOrderByIdAsc(lowerCase)
+            .stream()
+            .filter(script -> content.equals(script.getContent()))
+            .findFirst();
+        if (same.isPresent()) {
+            return toDto(same.get(), flowsUsing(same.get().getId()).size());
+        }
+        String name = freeName(StringUtils.firstNonBlank(stepName, flowName + " " + LABELS.get(lowerCase)));
+        return create(new ScriptDTO(null, name, null, lowerCase, content, null, 0, integrationId, null));
     }
 
     /** Deletes the Script; refused while a Flow uses it, and nothing happens when there is no such Script. */
@@ -176,6 +215,15 @@ public class ScriptService {
                 throw new ApiRuleException("A Script named \"" + other.getName() + "\" already exists.");
             });
         return name;
+    }
+
+    private String freeName(String value) {
+        String name = value.trim();
+        String candidate = name;
+        for (int n = 2; repository.findByNameIgnoreCase(candidate).isPresent(); n++) {
+            candidate = name + " " + n;
+        }
+        return candidate;
     }
 
     private static String language(String value) {
