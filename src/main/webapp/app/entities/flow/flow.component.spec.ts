@@ -363,6 +363,48 @@ describe('Flows → Manage', () => {
       expect(names(fixture).length).toBe(4);
     });
 
+    const search = (fixture: ComponentFixture<FlowComponent>, text: string): void => {
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchTextId');
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    it('says there are no Script Flows yet when the Gateway has Flows of other types only', async () => {
+      const fixture = await openAt(
+        '/?editor=script',
+        typed.filter(flow => flow.editorType !== 'script'),
+        [{ id: 1, name: 'default' }],
+      );
+
+      expect(names(fixture)).toEqual([]);
+      expect(fixture.nativeElement.textContent).toContain('No Script Flows yet. Click Add to make one.');
+      expect(fixture.nativeElement.textContent).not.toContain('No Flows match this filter.');
+    });
+
+    it('says the filter matches nothing when there are Script Flows but the text filter misses them', async () => {
+      const fixture = await openAt('/?editor=script', typed, [{ id: 1, name: 'default' }]);
+
+      search(fixture, 'nothing like this');
+
+      expect(names(fixture)).toEqual([]);
+      expect(fixture.nativeElement.textContent).toContain('No Flows match this filter.');
+      expect(fixture.nativeElement.textContent).not.toContain('Script Flows yet');
+    });
+
+    it('says the filter matches nothing without an Editor type in the link', async () => {
+      const fixture = await openAt(
+        '/',
+        typed.filter(flow => flow.editorType !== 'script'),
+        [{ id: 1, name: 'default' }],
+      );
+
+      search(fixture, 'nothing like this');
+
+      expect(fixture.nativeElement.textContent).toContain('No Flows match this filter.');
+      expect(fixture.nativeElement.textContent).not.toContain('Script Flows yet');
+    });
+
     it('ignores an Editor type it does not filter on', async () => {
       const fixture = await openAt('/?editor=route', typed, [{ id: 1, name: 'default' }]);
 

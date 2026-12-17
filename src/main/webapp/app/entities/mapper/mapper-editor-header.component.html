@@ -43,7 +43,8 @@
     </div>
   </div>
 
-  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
-
   <div class="flow-editor-header__actions"></div>
+
+  <!-- Far right: where the user is, in the same place in every editor. -->
+  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
 </header>

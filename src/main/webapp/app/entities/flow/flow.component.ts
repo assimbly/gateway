@@ -296,6 +296,17 @@ export class FlowComponent implements OnInit, OnDestroy {
       .filter(flow => this.editorFilter === undefined || flow.editorType === this.editorFilter);
   }
 
+  /** With an Editor type in the link but no Flow of that type at all, the list says there is none yet, not that the filter misses. */
+  get emptyMessage(): string {
+    if (this.flowsLoadFailed) {
+      return 'The Flows could not be loaded. Click Refresh to try again.';
+    }
+    if (this.editorFilter !== undefined && !this.flows.some(flow => flow.editorType === this.editorFilter)) {
+      return `No ${EDITOR_FILTERS[this.editorFilter]} yet. Click Add to make one.`;
+    }
+    return 'No Flows match this filter.';
+  }
+
   /** A row reports its Flow's state when it changes, so the list can be sorted on it. */
   onRuntimeChange(id: number, runtime: FlowRuntime): void {
     this.runtimes = { ...this.runtimes, [id]: runtime };

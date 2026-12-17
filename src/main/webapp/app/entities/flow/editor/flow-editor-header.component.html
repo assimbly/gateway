@@ -119,18 +119,7 @@
     </div>
   </div>
 
-  <!-- Centre: where the user is, always in the same place. -->
-  @if (modes()) {
-    <jhi-mode-toggle
-      [mode]="mode()"
-      [designLabel]="designLabel()"
-      [designIcon]="designIcon()"
-      [blocked]="toggleBlocked()"
-      (modeChange)="modeChange.emit($event)"
-    />
-  }
-
-  <!-- Right: what the current mode does. -->
+  <!-- Right: the Flow's actions, without modes only; with modes they are with what they act on. -->
   <div class="flow-editor-header__actions">
     @if (!modes()) {
       @if (flowId()) {
@@ -239,4 +228,15 @@
       </div>
     }
   </div>
+
+  <!-- Far right: where the user is, in the same place in every editor. -->
+  @if (modes()) {
+    <jhi-mode-toggle
+      [mode]="mode()"
+      [designLabel]="designLabel()"
+      [designIcon]="designIcon()"
+      [blocked]="toggleBlocked()"
+      (modeChange)="modeChange.emit($event)"
+    />
+  }
 </header>

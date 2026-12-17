@@ -1,36 +1,6 @@
-.integration-canvas-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 0.75rem;
-}
-
-// The title and the actions share the row, so the Design / Test toggle between them sits in the centre, as in the
-// editors; the name field takes the room the actions leave.
-.integration-canvas-header__title {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-// The Integration status sits beside the name, as a Flow's status does in the Flow editor's header.
-.integration-canvas-header__name {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.integration-canvas-header__actions {
-  display: flex;
-  flex: 1 1 0;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-}
-
+// Under the header's border, as far from it as the canvas below is from the description.
 .integration-canvas-header__description {
-  margin: 0.25rem 0 0;
+  margin: 0 0 0.5rem;
   color: var(--app-text-muted);
   font-size: 0.875rem;
 }

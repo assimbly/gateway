@@ -266,9 +266,20 @@ describe('Integrations → overview', () => {
 
     expect([0, 1, 2].map(i => mainButton(fixture, i).getAttribute('aria-label'))).toEqual(['Start', 'Resume', 'Start']);
     expect(mainButton(fixture, 2).disabled).toBe(true);
-    expect(menu(fixture, 0)).toEqual(['Stop', 'Pause', 'Restart', 'Edit', 'Export', 'Delete']);
-    expect(menu(fixture, 1)).toEqual(['Stop', 'Edit', 'Export', 'Delete']);
-    expect(menu(fixture, 2)).toEqual(['Edit', 'Export', 'Delete']);
+    expect(menu(fixture, 0)).toEqual(['Stop', 'Pause', 'Restart', 'Edit', 'Test', 'Export', 'Delete']);
+    expect(menu(fixture, 1)).toEqual(['Stop', 'Edit', 'Test', 'Export', 'Delete']);
+    expect(menu(fixture, 2)).toEqual(['Edit', 'Test', 'Export', 'Delete']);
+  });
+
+  it("offers Test after Edit in the tile's menu, which opens the Integration's canvas in Test mode", () => {
+    const fixture = open(of([orders, invoices]), new Map([[2, [flow(1, 'active')]]]));
+    const items = Array.from<HTMLElement>(tile(fixture, 1).querySelectorAll('.btn-fx-dropdown-item'));
+    const labels = items.map(item => item.textContent!.trim());
+    const test = items[labels.indexOf('Test')];
+
+    expect(labels.indexOf('Test')).toBe(labels.indexOf('Edit') + 1);
+    expect(test.tagName).toBe('A');
+    expect(test.getAttribute('href')).toBe('/integrations/2?view=test');
   });
 
   it('shows the progress while an action runs, then says what it did and reads the Flows again', () => {
@@ -312,7 +323,7 @@ describe('Integrations → overview', () => {
       'Its Flows could not be read. Click Refresh to try again.',
     );
     expect(mainButton(fixture, 0)).toBeNull();
-    expect(menu(fixture, 0)).toEqual(['Edit', 'Export', 'Delete']);
+    expect(menu(fixture, 0)).toEqual(['Edit', 'Test', 'Export', 'Delete']);
     expect(mainButton(fixture, 1).getAttribute('aria-label')).toBe('Stop');
 
     fixture.componentInstance.delete(orders);

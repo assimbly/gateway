@@ -86,6 +86,7 @@ import EditorName from 'app/shared/editor/editor-name';
 import EditorPath, { EditorPathPart } from 'app/shared/editor/editor-path';
 import ModeToggle, { EditorMode } from 'app/shared/editor/mode-toggle';
 import { isRunShortcut, isTypingTarget } from 'app/shared/keyboard/keyboard';
+import { SaveShortcutDirective } from 'app/shared/keyboard/save-shortcut.directive';
 import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
@@ -228,6 +229,7 @@ type TestTab = (typeof TEST_TABS)[number]['id'];
     EditorPath,
     EditorName,
     ModeToggle,
+    SaveShortcutDirective,
     IntegrationTestPanelComponent,
   ],
   host: {
@@ -2185,6 +2187,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   save(): void {
+    // Save is always enabled, as in the editors; with nothing to save it does nothing.
+    if (!this.unsaved()) {
+      return;
+    }
     // The canvas shows why a save failed.
     this.saveRequest().subscribe({ error: () => undefined });
   }

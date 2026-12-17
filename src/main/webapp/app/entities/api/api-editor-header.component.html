@@ -45,9 +45,9 @@
     </div>
   </div>
 
-  <!-- Centre: where the user is, always in the same place. -->
-  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
-
-  <!-- Right: empty, as in the Flow editor; each mode's actions are with what they act on. -->
+  <!-- Empty, as in the Flow editor; each mode's actions are with what they act on. -->
   <div class="flow-editor-header__actions"></div>
+
+  <!-- Far right: where the user is, in the same place in every editor. -->
+  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
 </header>

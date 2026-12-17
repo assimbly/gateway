@@ -1,7 +1,8 @@
-<header class="integration-canvas-header">
-  <div class="integration-canvas-header__title">
-    <div class="integration-canvas-header__name">
-      <!-- The editors' path and name field; the hint of a missing name sits under the field. -->
+<!-- The editors' header, in a box of its own for its width to decide the layout. Ctrl+S saves wherever the focus is. -->
+<div class="integration-canvas-header" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="storing()">
+  <header class="flow-editor-header flow-editor-header--modes">
+    <div class="flow-editor-header__left">
+      <!-- The hint of a missing name sits under the field. -->
       <div class="flow-editor-header__title">
         <jhi-editor-path [parts]="path" />
         @if (integration()) {
@@ -13,126 +14,135 @@
             [invalid]="nameInvalid()"
           />
         }
+        <!-- In Test too: the canvas can't change there, but the name can. -->
+        <button
+          type="button"
+          class="btn btn-fx btn-fx-icon flow-editor-header__save"
+          [class.btn-fx-primary]="unsaved()"
+          [class.btn-fx-secondary]="!unsaved()"
+          data-cy="canvas-save"
+          [disabled]="storing()"
+          (click)="save()"
+          aria-label="Save"
+          aria-keyshortcuts="Control+S"
+          ngbTooltip="Save (Ctrl+S)"
+        >
+          <fa-icon icon="save" />
+        </button>
         @if (nameInvalid()) {
           <small id="field_integrationName_hint" class="flow-editor-header__hint text-danger">Name the Integration to save it.</small>
         }
       </div>
-      <!-- Beside the name, as the Flow editor shows a Flow's status; Test's Tester starts and stops the Integration. -->
-      @if (integrationSummary(); as summary) {
-        @if (runProgress(); as progress) {
-          <span class="text-muted" role="status" data-cy="integration-progress">{{ progress }}</span>
-        } @else {
-          <span class="table-fx-state" data-cy="integration-state">
-            <span class="table-fx-state__dot" [attr.data-tone]="summary.status.tone" aria-hidden="true"></span>{{ summary.status.label }}
-          </span>
+
+      <!-- As the Flow editor shows a Flow's status; Test's Tester starts and stops the Integration. -->
+      <div class="flow-editor-header__status">
+        @if (integrationSummary(); as summary) {
+          @if (runProgress(); as progress) {
+            <span role="status" data-cy="integration-progress">{{ progress }}</span>
+          } @else {
+            <span class="flow-editor-header__state" data-cy="integration-state">
+              <span class="flow-editor-header__state-dot" [attr.data-tone]="summary.status.tone" aria-hidden="true"></span
+              >{{ summary.status.label }}
+            </span>
+          }
         }
-      }
-    </div>
-    @if (integration()?.description; as description) {
-      <p class="integration-canvas-header__description">{{ description }}</p>
-    }
-  </div>
-  <!-- The editors' Design / Test toggle: Test is the same canvas, read-only, with the Tester or the Stats beside it. -->
-  <jhi-mode-toggle [mode]="testMode() ? 'test' : 'design'" [blocked]="storing() ? 'Saving…' : null" (modeChange)="setMode($event)" />
-  <div class="integration-canvas-header__actions">
-    <span class="flow-editor-header__save-state" role="status" data-cy="canvas-save-state">
-      @if (saving()) {
-        Saving…
-      } @else if (unsaved()) {
-        <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
-      }
-    </span>
-    <!-- Not [hidden]: d-inline-block's display would win over it. -->
-    <div ngbDropdown [class.d-inline-block]="!testMode()" [class.d-none]="testMode()" placement="bottom-end">
-      <button
-        type="button"
-        class="btn btn-fx btn-fx-secondary"
-        id="canvas-add"
-        ngbDropdownToggle
-        [disabled]="!integration()"
-        aria-label="Add"
-        data-cy="canvas-add"
-      >
-        <fa-icon icon="plus"></fa-icon>
-        <span class="d-none d-md-inline"> Add</span>
-      </button>
-      <div ngbDropdownMenu aria-labelledby="canvas-add">
-        <button
-          type="button"
-          ngbDropdownItem
-          class="btn-fx-dropdown-item"
-          [disabled]="saving() || adding()"
-          data-cy="canvas-new-flow"
-          (click)="openNewFlow()"
-        >
-          <fa-icon icon="plus"></fa-icon>
-          <span>New Flow</span>
-        </button>
-        <!-- A direct child of the menu, so the arrow keys reach it. -->
-        <button
-          type="button"
-          ngbDropdownItem
-          class="btn-fx-dropdown-item integration-canvas-move-here"
-          [disabled]="lostOnReload()"
-          [title]="lostOnReload() ? 'Save or discard the Channel and System changes first: moving a Flow here reads every Flow again.' : ''"
-          data-cy="canvas-move-flow-here"
-          (click)="openMoveFlowHere()"
-        >
-          <fa-icon icon="exchange-alt"></fa-icon>
-          <span>Move a Flow here</span>
-        </button>
-        <div class="dropdown-divider"></div>
-        <button
-          type="button"
-          ngbDropdownItem
-          class="btn-fx-dropdown-item"
-          [disabled]="saving()"
-          data-cy="canvas-new-system"
-          (click)="openNewSystem()"
-        >
-          <fa-icon icon="desktop"></fa-icon>
-          <span>New System…</span>
-        </button>
-        <button
-          type="button"
-          ngbDropdownItem
-          class="btn-fx-dropdown-item"
-          [disabled]="saving()"
-          data-cy="canvas-place-system"
-          (click)="openPlaceSystem()"
-        >
-          <fa-icon icon="desktop"></fa-icon>
-          <span>Place a System…</span>
-        </button>
+        <span class="flow-editor-header__save-state" role="status" data-cy="canvas-save-state">
+          @if (saving()) {
+            Saving…
+          } @else if (unsaved()) {
+            <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+          }
+        </span>
       </div>
     </div>
-    <button
-      class="btn btn-fx"
-      [class.btn-fx-primary]="unsaved()"
-      [class.btn-fx-secondary]="!unsaved()"
-      type="button"
-      [disabled]="!unsaved() || storing()"
-      (click)="save()"
-      aria-label="Save"
-      data-cy="canvas-save"
-      [hidden]="testMode()"
-    >
-      <fa-icon icon="save"></fa-icon>
-      <span class="d-none d-md-inline"> Save</span>
-    </button>
-    <button
-      class="btn btn-fx btn-fx-secondary"
-      type="button"
-      [disabled]="storing()"
-      (click)="refresh()"
-      aria-label="Refresh"
-      data-cy="refresh"
-    >
-      <fa-icon icon="sync"></fa-icon>
-      <span class="d-none d-md-inline"> Refresh</span>
-    </button>
-  </div>
-</header>
+
+    <div class="flow-editor-header__actions">
+      <!-- Not [hidden]: d-inline-block's display would win over it. -->
+      <div ngbDropdown [class.d-inline-block]="!testMode()" [class.d-none]="testMode()" placement="bottom-end">
+        <button
+          type="button"
+          class="btn btn-fx btn-fx-secondary"
+          id="canvas-add"
+          ngbDropdownToggle
+          [disabled]="!integration()"
+          aria-label="Add"
+          data-cy="canvas-add"
+        >
+          <fa-icon icon="plus"></fa-icon>
+          <span class="d-none d-md-inline"> Add</span>
+        </button>
+        <div ngbDropdownMenu aria-labelledby="canvas-add">
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item"
+            [disabled]="saving() || adding()"
+            data-cy="canvas-new-flow"
+            (click)="openNewFlow()"
+          >
+            <fa-icon icon="plus"></fa-icon>
+            <span>New Flow</span>
+          </button>
+          <!-- A direct child of the menu, so the arrow keys reach it. -->
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item integration-canvas-move-here"
+            [disabled]="lostOnReload()"
+            [title]="
+              lostOnReload() ? 'Save or discard the Channel and System changes first: moving a Flow here reads every Flow again.' : ''
+            "
+            data-cy="canvas-move-flow-here"
+            (click)="openMoveFlowHere()"
+          >
+            <fa-icon icon="exchange-alt"></fa-icon>
+            <span>Move a Flow here</span>
+          </button>
+          <div class="dropdown-divider"></div>
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item"
+            [disabled]="saving()"
+            data-cy="canvas-new-system"
+            (click)="openNewSystem()"
+          >
+            <fa-icon icon="desktop"></fa-icon>
+            <span>New System…</span>
+          </button>
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item"
+            [disabled]="saving()"
+            data-cy="canvas-place-system"
+            (click)="openPlaceSystem()"
+          >
+            <fa-icon icon="desktop"></fa-icon>
+            <span>Place a System…</span>
+          </button>
+        </div>
+      </div>
+      <button
+        class="btn btn-fx btn-fx-secondary"
+        type="button"
+        [disabled]="storing()"
+        (click)="refresh()"
+        aria-label="Refresh"
+        data-cy="refresh"
+      >
+        <fa-icon icon="sync"></fa-icon>
+        <span class="d-none d-md-inline"> Refresh</span>
+      </button>
+    </div>
+
+    <!-- Far right, as in the editors. Test is the same canvas, read-only, with the Tester or the Stats beside it. -->
+    <jhi-mode-toggle [mode]="testMode() ? 'test' : 'design'" [blocked]="storing() ? 'Saving…' : null" (modeChange)="setMode($event)" />
+  </header>
+</div>
+@if (integration()?.description; as description) {
+  <p class="integration-canvas-header__description">{{ description }}</p>
+}
 
 <!-- The Endpoint a Camel route needs, which the user puts in the route in its editor; the canvas never rewrites one. -->
 <ng-template #endpointToCopy let-endpoint>

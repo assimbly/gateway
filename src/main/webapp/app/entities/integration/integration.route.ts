@@ -37,7 +37,7 @@ export const integrationRoute: Routes = [
   },
   {
     path: 'integrations/:id',
-    title: 'Integration',
+    title: 'Integration editor',
     loadComponent: () => import('./integration-canvas.component').then(m => m.IntegrationCanvasComponent),
     data: {
       authorities: ['ROLE_USER'],

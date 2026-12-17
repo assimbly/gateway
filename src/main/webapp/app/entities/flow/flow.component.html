@@ -77,7 +77,7 @@
       [(sortState)]="sortState"
       [hasRows]="!!filteredFlows.length"
       [loading]="flowsLoading"
-      [emptyMessage]="flowsLoadFailed ? 'The Flows could not be loaded. Click Refresh to try again.' : 'No Flows match this filter.'"
+      [emptyMessage]="emptyMessage"
       ariaLabel="Flows"
     >
       @for (flow of filteredFlows; track flow.id) {

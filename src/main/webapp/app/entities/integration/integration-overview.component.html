@@ -106,6 +106,16 @@
                 <fa-icon icon="pencil-alt"></fa-icon>
                 <span>Edit</span>
               </button>
+              <a
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/integrations', integration.id]"
+                [queryParams]="{ view: 'test' }"
+              >
+                <fa-icon icon="flask"></fa-icon>
+                <span>Test</span>
+              </a>
               <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportIntegration(integration)">
                 <fa-icon icon="file-export"></fa-icon>
                 <span>Export</span>

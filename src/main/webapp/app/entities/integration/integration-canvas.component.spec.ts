@@ -326,19 +326,114 @@ describe('Integrations → canvas', () => {
 
     it('makes the canvas unsaved when changed and saves only the name when nothing else changed', () => {
       const fixture = open(orderFlows);
-      expect([saveButton(fixture).disabled, fixture.componentInstance.unsaved()]).toEqual([true, false]);
+      expect([saveButton(fixture).classList.contains('btn-fx-primary'), fixture.componentInstance.unsaved()]).toEqual([false, false]);
 
       typeName(fixture, nameField(fixture), ' Order intake process ');
       expect([
-        saveButton(fixture).disabled,
+        saveButton(fixture).classList.contains('btn-fx-primary'),
         fixture.componentInstance.unsaved(),
         shown(fixture.nativeElement, 'canvas-save-state'),
-      ]).toEqual([false, true, 'Unsaved changes']);
+      ]).toEqual([true, true, 'Unsaved changes']);
 
       saveButton(fixture).click();
       fixture.detectChanges();
       expect(integrationUpdate).toHaveBeenCalledWith({ ...integrations[0], name: 'Order intake process' });
-      expect([saveCanvas.mock.calls.length, fixture.componentInstance.unsaved(), saveButton(fixture).disabled]).toEqual([0, false, true]);
+      expect([
+        saveCanvas.mock.calls.length,
+        fixture.componentInstance.unsaved(),
+        saveButton(fixture).classList.contains('btn-fx-primary'),
+      ]).toEqual([0, false, false]);
+    });
+
+    describe('the Save button and Ctrl+S, as in the editors', () => {
+      const pressCtrlS = (fixture: ComponentFixture<IntegrationCanvasComponent>, target: EventTarget = document): KeyboardEvent => {
+        const event = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        fixture.detectChanges();
+        return event;
+      };
+
+      it('is an icon button right after the name with the shortcut in its tooltip', () => {
+        const fixture = open(orderFlows);
+        const button = saveButton(fixture);
+
+        expect(button.closest('.flow-editor-header__title')).not.toBeNull();
+        expect(button.classList).toContain('flow-editor-header__save');
+        expect([button.getAttribute('aria-label'), button.getAttribute('aria-keyshortcuts'), button.textContent!.trim()]).toEqual([
+          'Save',
+          'Control+S',
+          '',
+        ]);
+        expect(fixture.debugElement.query(By.css('[data-cy="canvas-save"]')).injector.get(NgbTooltip).ngbTooltip).toBe('Save (Ctrl+S)');
+      });
+
+      it('is enabled and secondary on a clean canvas, and saves nothing when clicked', () => {
+        const fixture = open(orderFlows);
+        expect([saveButton(fixture).disabled, saveButton(fixture).classList.contains('btn-fx-secondary')]).toEqual([false, true]);
+
+        saveButton(fixture).click();
+        fixture.detectChanges();
+
+        expect([
+          saveCanvas.mock.calls.length,
+          integrationUpdate.mock.calls.length,
+          shown(fixture.nativeElement, 'canvas-save-error'),
+        ]).toEqual([0, 0, undefined]);
+      });
+
+      it('is primary while something is unsaved and disabled while it is being saved', () => {
+        const fixture = open(orderFlows);
+        const answer = new Subject<HttpResponse<IIntegration>>();
+        integrationUpdate.mockReturnValueOnce(answer);
+        typeName(fixture, nameField(fixture), 'Order intake process');
+        expect([saveButton(fixture).disabled, saveButton(fixture).classList.contains('btn-fx-primary')]).toEqual([false, true]);
+
+        saveButton(fixture).click();
+        fixture.detectChanges();
+        expect([saveButton(fixture).disabled, shown(fixture.nativeElement, 'canvas-save-state')]).toEqual([true, 'Saving…']);
+
+        answer.next(new HttpResponse({ body: { ...integrations[0], name: 'Order intake process' } }));
+        answer.complete();
+        fixture.detectChanges();
+        expect([saveButton(fixture).disabled, saveButton(fixture).classList.contains('btn-fx-secondary')]).toEqual([false, true]);
+      });
+
+      it('saves with Ctrl+S, also while typing in the name field, and does nothing with Ctrl+S on a clean canvas', () => {
+        const fixture = open(orderFlows);
+        expect(pressCtrlS(fixture).defaultPrevented).toBe(true);
+        expect(integrationUpdate).not.toHaveBeenCalled();
+
+        typeName(fixture, nameField(fixture), 'Order intake process');
+        pressCtrlS(fixture, nameField(fixture));
+
+        expect(integrationUpdate).toHaveBeenCalledWith({ ...integrations[0], name: 'Order intake process' });
+        expect(fixture.componentInstance.unsaved()).toBe(false);
+      });
+
+      it('saves nothing with Ctrl+S while something is being stored', () => {
+        const fixture = open(orderFlows);
+        typeName(fixture, nameField(fixture), 'Order intake process');
+        fixture.componentInstance.storingNotes.set(true);
+
+        pressCtrlS(fixture);
+
+        expect(integrationUpdate).not.toHaveBeenCalled();
+      });
+
+      it('is there in Test too, where it stores a changed name and nothing of the canvas', () => {
+        const fixture = open(orderFlows, { view: 'test' });
+        expect(saveButton(fixture).closest('[hidden], .d-none')).toBeNull();
+
+        typeName(fixture, nameField(fixture), 'Order intake process');
+        saveButton(fixture).click();
+        fixture.detectChanges();
+
+        expect([integrationUpdate.mock.calls.length, saveCanvas.mock.calls.length, fixture.componentInstance.unsaved()]).toEqual([
+          1,
+          0,
+          false,
+        ]);
+      });
     });
 
     it('saves the canvas first and then the name', () => {
@@ -733,11 +828,11 @@ describe('Integrations → canvas', () => {
       return all(fixture.nativeElement, '[aria-labelledby="canvas-add"] [ngbDropdownItem]') as HTMLButtonElement[];
     };
 
-    it('offers New Flow, Move a Flow here, New System and Place a System from an Add menu left of Save', () => {
+    it('offers New Flow, Move a Flow here, New System and Place a System from an Add menu left of Refresh', () => {
       const fixture = openToAdd();
-      const actions = all(fixture.nativeElement, '.integration-canvas-header__actions [data-cy]').map(e => e.getAttribute('data-cy'));
+      const actions = all(fixture.nativeElement, '.flow-editor-header__actions [data-cy]').map(e => e.getAttribute('data-cy'));
 
-      expect(actions.indexOf('canvas-add')).toBeLessThan(actions.indexOf('canvas-save'));
+      expect(actions.indexOf('canvas-add')).toBeLessThan(actions.indexOf('refresh'));
       expect(menuItems(fixture).map(item => item.textContent!.trim())).toEqual([
         'New Flow',
         'Move a Flow here',
@@ -1185,8 +1280,8 @@ describe('Integrations → canvas', () => {
         expect([
           names(fixture).at(-1),
           saveState(fixture),
-          fixture.nativeElement.querySelector('[data-cy="canvas-save"]').disabled,
-        ]).toEqual(['Order webshop', '', true]);
+          fixture.nativeElement.querySelector('[data-cy="canvas-save"]').classList.contains('btn-fx-primary'),
+        ]).toEqual(['Order webshop', '', false]);
       });
     });
 
@@ -2421,9 +2516,11 @@ describe('Integrations → canvas', () => {
           ['Restart', false, ''],
         ],
       ]);
-      expect(header(fixture).querySelector('[data-cy="integration-state"] .table-fx-state__dot')!.getAttribute('data-tone')).toBe(
-        'default',
-      );
+      expect(
+        header(fixture)
+          .querySelector('[data-cy="integration-state"].flow-editor-header__state .flow-editor-header__state-dot')!
+          .getAttribute('data-tone'),
+      ).toBe('default');
     });
 
     it('says Stopped and offers only Start while its own Flows are stopped, whatever a Flow of another Integration does', () => {
@@ -2689,7 +2786,7 @@ describe('Integrations → canvas', () => {
 
     it('shows a dropped Flow where it was dropped, in whole pixels, marks the change and offers Save', () => {
       const fixture = open(orderFlows);
-      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', false]);
       expect(saveButton(fixture).classList).toContain('btn-fx-secondary');
 
       drop(fixture, 1, 40.4, 300.6);
@@ -2705,7 +2802,7 @@ describe('Integrations → canvas', () => {
 
       drop(fixture, 2, 400.2, -0.3);
 
-      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', false]);
     });
 
     it('draws the Channels again from where the Flows are shown', () => {
@@ -2742,7 +2839,7 @@ describe('Integrations → canvas', () => {
       save(fixture);
 
       expect(saveCanvas).toHaveBeenCalledWith(1, [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)], [], undefined, [], []);
-      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', false]);
       expect(grid.map(({ id }) => fNode(fixture, id).position())).toEqual(
         [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)].map(({ x, y }) => ({ x, y })),
       );
@@ -2829,7 +2926,7 @@ describe('Integrations → canvas', () => {
         of(new HttpResponse({ body: orderFlows.map(other => (other.id === 1 ? { ...other, integrationId: 2 } : other)) })),
       );
       refresh(fixture);
-      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', false]);
     });
 
     describe('leaving', () => {
@@ -3095,7 +3192,7 @@ describe('Integrations → canvas', () => {
       expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
         'Create order is the Handler Flow of POST /orders: it receives from its Operation, not from Flows.',
       );
-      expect([channelsShown(fixture), saveState(fixture), saveButton(fixture).disabled]).toEqual([[], '', true]);
+      expect([channelsShown(fixture), saveState(fixture), saveButton(fixture).disabled]).toEqual([[], '', false]);
 
       click(fixture, 'canvas-refusal-close');
       expect(refusal(fixture)).toBeNull();
@@ -3156,7 +3253,7 @@ describe('Integrations → canvas', () => {
       fixture.detectChanges();
 
       expect(flowQuery).toHaveBeenCalledTimes(2);
-      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', true]);
+      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', false]);
       expect(fixture.componentInstance.channels().map(channel => channel.from)).toEqual(['way-31']);
     });
 
@@ -5374,12 +5471,12 @@ describe('Integrations → canvas', () => {
       fixture.detectChanges();
     };
     const names = (fixture: Canvas): string[] => fixture.componentInstance.nodes().map(node => node.name);
-    /** What the header and the banners say, and whether Save can be clicked. */
+    /** What the header and the banners say, and whether Save stands out as having something to save. */
     const said = (fixture: Canvas): unknown[] => [
       shown(fixture.nativeElement, 'canvas-save-state'),
       shown(fixture.nativeElement, 'canvas-save-error'),
       fixture.componentInstance.refusal()?.reason,
-      !fixture.nativeElement.querySelector('[data-cy="canvas-save"]').disabled,
+      fixture.nativeElement.querySelector('[data-cy="canvas-save"]').classList.contains('btn-fx-primary'),
     ];
     const clean = ['', undefined, undefined, false];
     const settle = async (fixture: Canvas): Promise<void> => {
@@ -5698,7 +5795,7 @@ describe('Integrations → canvas', () => {
     const statsTab = { view: 'test', tab: 'stats' };
     const fNodes = (fixture: ComponentFixture<IntegrationCanvasComponent>): FNodeDirective[] =>
       fixture.debugElement.queryAll(By.directive(FNodeDirective)).map(element => element.injector.get(FNodeDirective));
-    /** Which of Add, Save and Refresh are hidden, how many + buttons show, and whether every node is fixed and every dot disabled. */
+    /** Which of Add, Save and Refresh are hidden (Save never is: the name can change in Test too), how many + buttons show, and whether every node is fixed and every dot disabled. */
     const designControls = (fixture: ComponentFixture<IntegrationCanvasComponent>): unknown[] => [
       ['canvas-add', 'canvas-save', 'refresh'].map(cy => button(fixture, cy).closest('[hidden], .d-none') !== null),
       all(fixture.nativeElement, '[data-cy="node-add-before"], [data-cy="node-add-after"], [data-cy="node-add-system"]').length > 0,
@@ -5722,7 +5819,7 @@ describe('Integrations → canvas', () => {
     it('is the same canvas, read-only, with the stats of every Flow by name on the Stats tab, also at the old Stats address', () => {
       const fixture = open(orderFlows, { view: 'stats' });
 
-      expect(designControls(fixture)).toEqual([[true, true, false], false, true, true]);
+      expect(designControls(fixture)).toEqual([[true, false, false], false, true, true]);
       expect([
         button(fixture, 'mode-toggle').getAttribute('aria-checked'),
         button(fixture, 'test-view-stats').getAttribute('aria-selected'),
@@ -5739,7 +5836,7 @@ describe('Integrations → canvas', () => {
 
       showView(fixture, 'test');
       expect([designControls(fixture), button(fixture, 'test-view-tester').getAttribute('aria-selected')]).toEqual([
-        [[true, true, false], false, true, true],
+        [[true, false, false], false, true, true],
         'true',
       ]);
       expect(fixture.nativeElement.querySelector('[data-cy="stats-panel"]')).toBeNull();

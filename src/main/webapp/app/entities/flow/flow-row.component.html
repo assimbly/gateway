@@ -4,7 +4,7 @@
   </a>
   @if (handler(); as handler) {
     <a
-      class="badge text-bg-light border fw-normal text-decoration-none ms-2"
+      class="badge text-bg-light border fw-normal text-decoration-none ms-2 table-fx-handler-badge"
       [routerLink]="['/rest-apis', handler.apiId]"
       [ngbTooltip]="'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
     >
