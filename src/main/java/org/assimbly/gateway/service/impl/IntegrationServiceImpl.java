@@ -22,6 +22,7 @@ import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
+import org.assimbly.gateway.domain.Script;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.repository.ApiRepository;
@@ -30,6 +31,7 @@ import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.LinkRepository;
+import org.assimbly.gateway.repository.ScriptRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.FlowService;
@@ -101,6 +103,8 @@ public class IntegrationServiceImpl implements IntegrationService {
 
     private final DataMappingRepository dataMappingRepository;
 
+    private final ScriptRepository scriptRepository;
+
     private final EnvironmentVariablesRepository environmentVariablesRepository;
 
     /** The status words of the runtime for a Flow that runs or is paused, as the Flows list reads them (flow-status.ts). */
@@ -129,6 +133,7 @@ public class IntegrationServiceImpl implements IntegrationService {
         FlowService flowService,
         IntegrationRuntime integrationRuntime,
         DataMappingRepository dataMappingRepository,
+        ScriptRepository scriptRepository,
         EnvironmentVariablesRepository environmentVariablesRepository
     ) {
         this.integrationRepository = integrationRepository;
@@ -146,6 +151,7 @@ public class IntegrationServiceImpl implements IntegrationService {
         this.flowService = flowService;
         this.integrationRuntime = integrationRuntime;
         this.dataMappingRepository = dataMappingRepository;
+        this.scriptRepository = scriptRepository;
         this.environmentVariablesRepository = environmentVariablesRepository;
     }
 
@@ -316,18 +322,22 @@ public class IntegrationServiceImpl implements IntegrationService {
         }
     }
 
-    // Mappers and environment variables are used Gateway-wide: a Mapper Step in any Integration names its Mapper, and
-    // every Flow is exported with all the variables. So they stay, with the oldest Integration that remains.
+    // Mappers, Scripts and environment variables are used Gateway-wide: a Mapper or code Step in any Integration names
+    // its Mapper or Script, and every Flow is exported with all the variables. So they stay, with the oldest
+    // Integration that remains.
     private void moveGatewayWideParts(Long id) {
         List<DataMapping> mappers = dataMappingRepository.findAllByIntegrationId(id);
+        List<Script> scripts = scriptRepository.findAllByIntegrationId(id);
         List<EnvironmentVariables> variables = environmentVariablesRepository.findAllByIntegrationId(id);
-        if (mappers.isEmpty() && variables.isEmpty()) {
+        if (mappers.isEmpty() && scripts.isEmpty() && variables.isEmpty()) {
             return;
         }
         Integration remaining = integrationRepository.findFirstByIdNotOrderByIdAsc(id).orElseThrow();
         mappers.forEach(mapper -> mapper.setIntegration(remaining));
+        scripts.forEach(script -> script.setIntegration(remaining));
         variables.forEach(variable -> variable.setIntegration(remaining));
         dataMappingRepository.saveAll(mappers);
+        scriptRepository.saveAll(scripts);
         environmentVariablesRepository.saveAll(variables);
     }
 

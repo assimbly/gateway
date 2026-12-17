@@ -90,7 +90,8 @@ public class OpenApiGroupsConfiguration {
                 "TopicResource",
                 "CertificateResource",
                 "ApiResource",
-                "MapperResource"
+                "MapperResource",
+                "ScriptResource"
             )
         ),
         OBSERVABILITY(

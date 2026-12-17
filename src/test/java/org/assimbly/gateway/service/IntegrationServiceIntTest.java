@@ -22,6 +22,7 @@ import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
 import org.assimbly.gateway.domain.Route;
+import org.assimbly.gateway.domain.Script;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.ConnectorType;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
@@ -36,6 +37,7 @@ import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.RouteRepository;
+import org.assimbly.gateway.repository.ScriptRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.api.ApiService;
@@ -143,6 +145,9 @@ class IntegrationServiceIntTest {
     private DataMappingRepository dataMappingRepository;
 
     @Autowired
+    private ScriptRepository scriptRepository;
+
+    @Autowired
     private EnvironmentVariablesRepository environmentVariablesRepository;
 
     @Test
@@ -229,6 +234,21 @@ class IntegrationServiceIntTest {
 
         assertThat(integrationRepository.findById(orders.getId())).isEmpty();
         assertThat(dataMappingRepository.findById(mapper.getId()).orElseThrow().getIntegration().getId()).isEqualTo(invoices.getId());
+    }
+
+    @Test
+    void anIntegrationLeavesItsScriptsToTheOldestIntegrationThatRemains() {
+        noIntegrations();
+        Integration invoices = integration("Invoices");
+        Integration orders = integration("Orders");
+        Script script = script(orders);
+
+        integrationService.delete(orders.getId());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(integrationRepository.findById(orders.getId())).isEmpty();
+        assertThat(scriptRepository.findById(script.getId()).orElseThrow().getIntegration().getId()).isEqualTo(invoices.getId());
     }
 
     @Test
@@ -1813,6 +1833,15 @@ class IntegrationServiceIntTest {
         return dataMappingRepository.save(mapper);
     }
 
+    private Script script(Integration integration) {
+        Script script = new Script();
+        script.setName("Add a total");
+        script.setLanguage("groovy");
+        script.setContent("body");
+        script.setIntegration(integration);
+        return scriptRepository.save(script);
+    }
+
     private EnvironmentVariables variable(Integration integration) {
         EnvironmentVariables variable = new EnvironmentVariables();
         variable.setKey("orders.dir");
@@ -1858,6 +1887,7 @@ class IntegrationServiceIntTest {
             flowService,
             runtime,
             dataMappingRepository,
+            scriptRepository,
             environmentVariablesRepository
         );
     }
