@@ -21,8 +21,11 @@ import org.assimbly.gateway.repository.ExternalSystemPlacementRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.RouteRepository;
+import org.assimbly.gateway.repository.ScriptRepository;
 import org.assimbly.gateway.service.api.ApiPaths;
+import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.api.ResponseSettings;
+import org.assimbly.gateway.service.script.ScriptService;
 import org.assimbly.util.IntegrationUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,6 +85,9 @@ public class ExportXML {
 
     @Autowired(required = false)
     private DataMappingRepository dataMappingRepository;
+
+    @Autowired
+    private ScriptRepository scriptRepository;
 
     @Autowired
     private ExternalSystemPlacementRepository externalSystemPlacementRepository;
@@ -434,7 +440,9 @@ public class ExportXML {
         Element dependencies = setElement("dependencies", null, flow);
 
         for (Step stepDB : stepsDB) {
-            String dependency = stepDB.getComponentType();
+            Script script = scriptOf(stepDB);
+            // The runtime runs a Script as its language, as it ran a Script Flow's Script
+            String dependency = script != null ? script.getLanguage() : stepDB.getComponentType();
 
             if (!dependenciesList.contains(dependency)) {
                 dependenciesList.add(dependency);
@@ -462,7 +470,9 @@ public class ExportXML {
     public void setStep(Element steps, Step stepDB) throws Exception {
         String confId = Long.toString(stepDB.getId());
         String confUri = stepDB.getUri();
-        String confStepType = stepDB.getStepType().getStep();
+        Script script = scriptOf(stepDB);
+        // The runtime knows no Script: it gets DIL's script Step with the code in its uri, as a Script Flow wrote it
+        String confStepType = script != null ? StepType.SCRIPT.getStep() : stepDB.getStepType().getStep();
         String confComponentType = stepDB.getComponentType();
         String confOptions = withFlowlinkPattern(stepDB);
         Message confMessage = stepDB.getMessage();
@@ -476,7 +486,11 @@ public class ExportXML {
         setElement("type", confStepType, step);
 
         ResponseSettings response = isResponse(stepDB) ? ResponseSettings.of(stepDB.getUri(), stepDB.getOptions()) : null;
-        if (response != null) {
+        if (script != null) {
+            confUri = createUri(script.getContent(), script.getLanguage(), null, StepType.SCRIPT);
+            // scriptId means nothing to the runtime, and the script Kamelets take no options
+            confOptions = null;
+        } else if (response != null) {
             // A Response's settings go into a message; with no body, setheaders leaves the body as it is.
             confUri = (response.keepsBody() ? "setheaders" : "setmessage") + ":message:" + responseMessageName(stepDB);
             confOptions = null;
@@ -806,6 +820,32 @@ public class ExportXML {
             return dataMappingRepository.findByNameIgnoreCase(uri.trim()).orElse(null);
         }
         return null;
+    }
+
+    /**
+     * The Script a Step uses through {@code scriptId} in its Options, or null when it uses none. It is found by id
+     * only, since the Script's name in the Step's uri is a label that a rename leaves behind.
+     *
+     * @throws ApiRuleException when the Script no longer exists: the uri is only a name, and must not run as code
+     */
+    private Script scriptOf(Step stepDB) {
+        Long scriptId = ScriptService.scriptId(stepDB.getOptions());
+        if (scriptId == null) {
+            return null;
+        }
+        return scriptRepository
+            .findById(scriptId)
+            .orElseThrow(() ->
+                new ApiRuleException(
+                    "The Step \"" +
+                        StringUtils.firstNonBlank(stepDB.getName(), stepDB.getUri(), String.valueOf(stepDB.getId())) +
+                        "\" of the Flow \"" +
+                        stepDB.getFlow().getName() +
+                        "\" uses a Script that no longer exists (id " +
+                        scriptId +
+                        "). Choose another Script for this Step."
+                )
+            );
     }
 
     private void addResource(String id, String name, String content) {
