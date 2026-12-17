@@ -34,6 +34,21 @@ export const MAPPER_FLOW: FlowTemplate = {
   ],
 };
 
+/**
+ * A new Script Flow: the starter's Source and Sink with a Groovy code Step between them. Its Script is left for the user
+ * to choose, so it opens as a Draft that says so. Not an Example Flow either.
+ */
+export const SCRIPT_FLOW: FlowTemplate = {
+  id: 'script',
+  title: '',
+  description: 'Runs a Script the user chooses on the starter message, and logs the result.',
+  steps: [STARTER_FLOW.steps[0], { key: 'script-step', kind: 'ACTION', componentType: 'groovy' }, STARTER_FLOW.steps[1]],
+  links: [
+    { from: 'starter-source', to: 'script-step', transport: 'sync' },
+    { from: 'script-step', to: 'starter-sink', transport: 'sync' },
+  ],
+};
+
 /** A new Camel route, the same starter in XML. One option only: the export escapes `&` in route content itself. */
 export const STARTER_ROUTE = [
   '<route>',

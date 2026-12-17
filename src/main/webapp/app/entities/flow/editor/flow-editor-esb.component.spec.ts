@@ -7,9 +7,10 @@ import { pathRule } from 'app/shared/camel/endpoint';
 import { Flow } from 'app/shared/model/flow.model';
 import { IStep, Step, StepType } from 'app/shared/model/step.model';
 
-import { EditResult, loadFlowGraph } from '../designer/flow-graph';
+import { EditResult, loadFlowGraph, problems } from '../designer/flow-graph';
 import { FlowGraphHistory } from '../designer/flow-graph-history';
 import { StepRun } from '../test/flow-test-run';
+import { SCRIPT_FLOW } from '../templates/starter-flow';
 import { CODE_STEP_LANGUAGES } from './code-step';
 import { FlowEditorEsbComponent } from './flow-editor-esb.component';
 import { Option, optionForm, parseOptions } from './step-form';
@@ -981,33 +982,6 @@ describe('Script editor', () => {
     expect(component.scriptRun(2)).toBeUndefined();
     expect(component.scriptUnreached(2)).toBe(true);
   });
-
-  it('has a Code and a Test mode, kept in the URL, and forgets the last run once the Scripts are saved', () => {
-    const { component, url } = editor();
-    component.setMode('test');
-
-    expect(component.viewMode).toBe('test');
-    expect(component.testTabs.map(tab => tab.label)).toEqual(['Scripts', 'Stats', 'Log', 'Camel route']);
-    expect(url()).toBe('/flow/editor/7?mode=edit&editor=script&id=7&view=test');
-
-    component.onTestRan({ runId: 'r', status: 'completed', durationMillis: 4, response: null, steps: [stepRun('2', 'completed')] });
-    const restart = jest.fn();
-    Object.assign(component, {
-      afterSaveAction: 'restart',
-      header: { restart, markSaved: jest.fn() },
-      load: jest.fn(),
-      router: {
-        ...(component as any).router,
-        createUrlTree: () => serializer.parse('/flow/editor/7?mode=edit&editor=script&id=7&view=test'),
-      },
-    });
-    (component as any).afterSave();
-
-    expect(restart).toHaveBeenCalledWith(7);
-    expect(component.viewMode).toBe('test');
-    expect(component.testRun).toBeUndefined();
-    expect(component.scriptRun(1)).toBeUndefined();
-  });
 });
 
 describe('Flow editor Call Flow', () => {
@@ -1123,6 +1097,65 @@ describe('Flow editor Call Flow', () => {
     expect(component.steps[0].options).toBe('scriptId=8');
     expect(component.stepFormAt(0).value.uri).toBe('Orders Python');
     expect(component.panelFor(0)).toBe('script');
+  });
+
+  describe('a Step of the old type SCRIPT', () => {
+    function scriptStep(language: string): FlowEditorEsbComponent {
+      const component = editor(StepType.SCRIPT, language);
+      component.steps[0].uri = 'body';
+      const form = component.stepFormAt(0) as FormGroup;
+      form.addControl('stepType', new FormControl(StepType.SCRIPT));
+      form.addControl('uri', new FormControl('body'));
+      component.availableScripts = [];
+      return component;
+    }
+
+    it.each(['simple', 'groovy', 'jactl', 'javascript', 'python', 'xslt', 'jslt', 'datasonnet'])(
+      'shows a %s Step in the Script panel, with its own code to move to a Script',
+      language => {
+        const component = scriptStep(language);
+
+        expect(component.panelFor(0)).toBe('script');
+        expect(component.holdsOwnCodeAt(0)).toBe(true);
+        expect(component.scriptLanguageAt(0)).toBe(language);
+      },
+    );
+
+    it.each([
+      ['groovy', 'groovy'],
+      ['simple', 'setbody'],
+    ])('becomes the code Step of its language once moved to a Script: %s runs in a %s Action', (language, componentType) => {
+      const component = scriptStep(language);
+
+      component.onScriptStepChange(0, { uri: 'Orders', options: 'scriptId=9' });
+
+      expect(component.steps[0]).toMatchObject({ stepType: StepType.ACTION, componentType, options: 'scriptId=9' });
+      expect(component.stepFormAt(0).value).toMatchObject({ stepType: StepType.ACTION, componentType, uri: 'Orders' });
+      expect(component.panelFor(0)).toBe('script');
+      expect(component.holdsOwnCodeAt(0)).toBe(false);
+      expect(component.scriptLanguageAt(0)).toBe(language);
+    });
+
+    it('stays one on the canvas, which is no Draft for it, until it is moved to a Script', () => {
+      const component = scriptStep('python');
+      Object.assign(component, {
+        designer: { current: { steps: [{ key: 'step-1', kind: 'ACTION', stepType: StepType.SCRIPT }], links: [] } },
+        stepKeys: ['step-1'],
+        refreshCanvas: jest.fn(),
+      });
+      const canvasStep = () => (component as any).syncedGraph().steps[0];
+      // The Step stands alone here, so it is an open end too; only what it says of its Script matters.
+      const scriptProblems = (scriptIds: Set<string>) =>
+        problems((component as any).syncedGraph(), undefined, scriptIds).filter(p => p.message === 'Choose a Script for this Step.');
+      expect(canvasStep()).toMatchObject({ kind: 'ACTION', stepType: StepType.SCRIPT, componentType: 'python', uri: 'body' });
+      expect(scriptProblems(new Set())).toEqual([]);
+
+      component.onScriptStepChange(0, { uri: 'Shout', options: 'scriptId=9' });
+
+      expect(canvasStep()).toMatchObject({ kind: 'ACTION', stepType: undefined, componentType: 'python', uri: 'Shout' });
+      expect(scriptProblems(new Set(['9']))).toEqual([]);
+      expect(scriptProblems(new Set())).toEqual([{ stepKey: 'step-1', message: 'Choose a Script for this Step.' }]);
+    });
   });
 
   it('stores the Component with the options the Call Flow panel gives, and saves them as given', () => {
@@ -1395,7 +1428,7 @@ describe('Flow editor Integration of a new Flow', () => {
     it('starts a new Flow without an Integration in the link in the Default Integration, as a Standalone Flow, and saves it there', () => {
       const { component, params, create } = editor();
 
-      params.next({ mode: 'edit', editor: 'script' });
+      params.next({ mode: 'edit', editor: 'flow', template: 'script' });
       expect(component.flow.integrationId).toBe(5);
 
       component.setDataFromForm();
@@ -1439,7 +1472,7 @@ describe('Flow editor Integration of a new Flow', () => {
     const { component, params } = editor();
     params.next({ mode: 'edit', editor: 'flow', integration: '4' });
 
-    params.next({ mode: 'edit', editor: 'script' });
+    params.next({ mode: 'edit', editor: 'flow', template: 'script' });
 
     expect(component.flow.editorType).toBe('script');
     expect(component.flow.integrationId).toBe(4);
@@ -1477,7 +1510,7 @@ describe('Flow editor Integration of a new Flow', () => {
     [{ editor: 'flow' }, 'visual'],
     [{ editor: 'flow', template: 'folder-to-folder' }, 'visual'],
     [{ editor: 'flow', template: 'mapper' }, 'mapper'],
-    [{ editor: 'script' }, 'script'],
+    [{ editor: 'flow', template: 'script' }, 'script'],
     [{ editor: 'route' }, 'route'],
   ])('starts a new Flow from %j as editor type %s, without a role', (link, editorType) => {
     const { component, params } = editor();
@@ -1491,7 +1524,7 @@ describe('Flow editor Integration of a new Flow', () => {
   it.each([
     [{ editor: 'flow' }, 'visual'],
     [{ editor: 'flow', template: 'mapper' }, 'mapper'],
-    [{ editor: 'script' }, 'script'],
+    [{ editor: 'flow', template: 'script' }, 'script'],
     [{ editor: 'route' }, 'route'],
   ])('starts a new Flow from %j with the role of the link, and saves it with it', (link, editorType) => {
     const { component, params, create } = editor();
@@ -1503,6 +1536,31 @@ describe('Flow editor Integration of a new Flow', () => {
     component.setDataFromForm();
     component.createFlow();
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ type: 'sink', editorType }));
+  });
+
+  it('starts a new Script Flow on the canvas, from the Script Flow: Source, Groovy code Step and Log Sink', () => {
+    const { component, params } = editor();
+
+    params.next({ mode: 'edit', editor: 'flow', template: 'script' });
+
+    expect(component.useCanvas).toBe(true);
+    expect(component['loadDesigner']).toHaveBeenCalledWith(component.flow, SCRIPT_FLOW);
+    expect(component.createNewStep).not.toHaveBeenCalled();
+  });
+
+  it('opens a link from before, with editor=script, on the canvas: a new Script Flow, or the saved one', () => {
+    const { component, params } = editor();
+
+    params.next({ mode: 'edit', editor: 'script' });
+    expect([component.activeEditor, component.flow.editorType]).toEqual(['flow', 'script']);
+    expect(component['loadDesigner']).toHaveBeenCalledWith(component.flow, SCRIPT_FLOW);
+
+    const saved = Object.assign(new Flow(7, 'Invoices'), { integrationId: 4, editorType: 'script' } as const);
+    const reopened = editor({ flow: saved });
+    reopened.params.next({ mode: 'edit', editor: 'script', id: '7' });
+    expect(reopened.component.useCanvas).toBe(true);
+    expect(reopened.component['loadDesigner']).toHaveBeenCalledWith(saved);
+    expect(reopened.component.loadSteps).not.toHaveBeenCalled();
   });
 
   it('ignores a role in the link that is not one', () => {

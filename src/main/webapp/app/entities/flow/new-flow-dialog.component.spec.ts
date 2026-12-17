@@ -38,16 +38,16 @@ describe('New Flow dialog', () => {
   });
 
   it.each([
-    ['Visual', 'flow'],
-    ['Script', 'script'],
-    ['Camel route', 'route'],
-  ])('opens the %s editor for a new Flow', async (choice, editor) => {
+    ['Visual', { editor: 'flow' }],
+    ['Script', { editor: 'flow', template: 'script' }],
+    ['Camel route', { editor: 'route' }],
+  ])('opens the editor of a new %s Flow', async (choice, query) => {
     choiceNamed(choice).click();
     await fixture.whenStable();
 
     const url = TestBed.inject(Router).parseUrl(TestBed.inject(Router).url);
     expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor']);
-    expect(url.queryParams).toEqual({ mode: 'edit', editor });
+    expect(url.queryParams).toEqual({ mode: 'edit', ...query });
     expect(activeModal.close).toHaveBeenCalled();
   });
 

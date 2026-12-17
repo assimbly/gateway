@@ -196,6 +196,22 @@ describe('Flow canvas', () => {
     ]);
   });
 
+  it('names a Step of the old type SCRIPT by its language and shows Script, not its code, under it', () => {
+    const graph = loadFlowGraph({
+      id: 6,
+      steps: [
+        { id: 50, stepType: 'SOURCE', componentType: 'file', uri: 'in', links: [{ name: '6-51', bound: 'out' }] },
+        { id: 51, stepType: 'SCRIPT', componentType: 'simple', uri: 'Hello ${body}', links: [{ name: '6-51', bound: 'in' }] },
+      ],
+    } as IFlow);
+    fixture.componentRef.setInput('graph', graph);
+    fixture.detectChanges();
+
+    const script = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.flow-step'))[1];
+    expect(script.querySelector('.flow-step-label')!.textContent!.trim()).toBe('Simple');
+    expect(script.querySelector('.flow-step-caption')!.textContent!.trim()).toBe('Script');
+  });
+
   it('shows no path under a Router', () => {
     const router = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.flow-step'))[1];
 

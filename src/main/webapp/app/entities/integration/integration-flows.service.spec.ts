@@ -24,14 +24,15 @@ describe('Running an action on an Integration', () => {
   const timer = (id: number): IStep => step(id, 'SOURCE', 'timer', { uri: 'tick' });
   const callFlow = (id: number, targetFlowId: number): IStep => step(id, 'SINK', 'flowlink', { options: `targetFlowId=${targetFlowId}` });
   const callFlowSource = (id: number): IStep => step(id, 'SOURCE', 'flowlink');
-  /** A Visual Flow without Steps is a Draft; a Script Flow never is. */
+  const logSink = (id: number): IStep => step(id, 'SINK', 'log', { uri: 'done' });
+  /** A Visual Flow without Steps is a Draft; one from a Source to a Sink is not. */
   const flow = (id: number, status: IntegrationFlowState['status'], draft = false, design: Partial<IFlow> = {}): IntegrationFlowState => ({
     id,
     name: `Flow${id}`,
     status,
     draft,
     alerts: 0,
-    design: { id, editorType: draft ? 'visual' : 'script', steps: [], ...design },
+    design: { id, editorType: 'visual', steps: draft ? [] : [timer(id * 10), logSink(id * 10 + 9)], ...design },
   });
 
   /** Only a file Step needs a path; `schemas` is when the answer comes. */
@@ -42,6 +43,8 @@ describe('Running an action on an Integration', () => {
     const body = component === 'file' ? { component: { syntax: 'file:directoryName' }, properties: { directoryName } } : {};
     return schemas.pipe(map(() => new HttpResponse({ body })));
   };
+  /** The calls for the Flows themselves, without the schema reads that check whether one is a Draft. */
+  const flowCalls = (): string[] => calls.filter(call => !call.startsWith('schema '));
 
   function service(): IntegrationFlowsService {
     schemas = of(undefined);
@@ -87,7 +90,7 @@ describe('Running an action on an Integration', () => {
         .pipe(toArray()),
     );
 
-    expect(calls).toEqual(['configure 1', 'applyTrace 1', 'start 1', 'configure 2', 'resume 2']);
+    expect(flowCalls()).toEqual(['configure 1', 'applyTrace 1', 'start 1', 'configure 2', 'resume 2']);
     expect(reports.map(report => `${report.done} of ${report.total}`)).toEqual(['0 of 2', '1 of 2', '2 of 2', '2 of 2']);
     expect(reports.at(-1)!.outcome!.done.map(f => f.id)).toEqual([1, 2]);
   });
@@ -115,14 +118,14 @@ describe('Running an action on an Integration', () => {
         .pipe(toArray()),
     );
 
-    expect(calls).toEqual(['removeCollector 2', 'stop 2', 'removeCollector 1', 'stop 1']);
+    expect(flowCalls()).toEqual(['removeCollector 2', 'stop 2', 'removeCollector 1', 'stop 1']);
   });
 
   describe('in the order of the Channels', () => {
     const sender = (status: IntegrationFlowState['status']): IntegrationFlowState =>
       flow(1, status, false, { steps: [timer(10), callFlow(11, 2)] });
     const receiver = (status: IntegrationFlowState['status']): IntegrationFlowState =>
-      flow(2, status, false, { steps: [callFlowSource(20)] });
+      flow(2, status, false, { steps: [callFlowSource(20), logSink(29)] });
     const route = flow(3, 'inactive', false, { editorType: 'route', steps: [step(30, 'ROUTE', '', { routeId: 100 })] });
     const started = (): string[] => calls.filter(call => call.startsWith('start '));
 

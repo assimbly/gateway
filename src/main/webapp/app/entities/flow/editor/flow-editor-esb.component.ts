@@ -79,7 +79,7 @@ import {
 } from './script-flow';
 import { ComponentSchemas } from '../component-schemas.service';
 import { FlowTemplate, flowTemplate, templateFlow } from '../templates/flow-templates';
-import { MAPPER_FLOW, STARTER_FLOW, STARTER_ROUTE } from '../templates/starter-flow';
+import { MAPPER_FLOW, SCRIPT_FLOW, STARTER_FLOW, STARTER_ROUTE } from '../templates/starter-flow';
 import { VariableKeysService } from 'app/entities/environment-variables/variable-keys.service';
 import { duplicateVariableKeys, flowVariablesFrom, variableWarnings } from 'app/shared/camel/variables';
 import { LinkEditorComponent } from '../designer/link-editor.component';
@@ -87,7 +87,7 @@ import { ResponseEditorComponent } from './response-editor.component';
 import { CallFlowEditorComponent, CallFlowStep, callFlowKind, callableFlows, transportOption } from './call-flow-editor.component';
 import { MapperStepEditorComponent, MapperStepSelection } from './mapper-step-editor.component';
 import { ScriptStepEditorComponent } from './script-step-editor.component';
-import { ScriptStepSelection, codeStepLanguage, ownCodeLanguage } from './code-step';
+import { ScriptStepSelection, codeStepComponent, codeStepLanguage, ownCodeLanguage } from './code-step';
 import { confirmChoice } from './confirm-dialog.component';
 import { ApiService } from 'app/entities/api/api.service';
 import { operationUrl } from 'app/entities/api/operation-url';
@@ -393,8 +393,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.setComponents();
 
     this.subscription = this.route.queryParams.subscribe(params => {
-      const nextEditor = params['editor'];
-      const nextTemplate = params['id'] ? undefined : flowTemplate(params['template']);
+      // A Script Flow is designed on the canvas; links from before still open it, or a new one, with editor=script.
+      const scriptLink = params['editor'] === 'script';
+      const nextEditor = scriptLink ? 'flow' : params['editor'];
+      const nextTemplate = params['id'] ? undefined : flowTemplate(scriptLink ? SCRIPT_FLOW.id : params['template']);
       const editorChanged =
         !params['id'] && !!this.activeEditor && (this.activeEditor !== nextEditor || this.template?.id !== nextTemplate?.id);
 
@@ -550,7 +552,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.flow.type = this.newFlowRole;
     }
     const editor = editorParam(this.activeEditor);
-    this.flow.editorType = editor !== 'flow' ? editor : this.template === MAPPER_FLOW ? 'mapper' : 'visual';
+    this.flow.editorType =
+      editor !== 'flow' ? editor : this.template === MAPPER_FLOW ? 'mapper' : this.template === SCRIPT_FLOW ? 'script' : 'visual';
     this.flow.notes = '';
     this.flow.autoStart = false;
     this.flow.parallelProcessing = false;
@@ -2177,6 +2180,13 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   onScriptStepChange(index: number, selection: ScriptStepSelection): void {
+    if (this.steps[index].stepType === StepType.SCRIPT) {
+      // Moved to a Script, a Step of the old type SCRIPT becomes the code Step of its language.
+      const componentType = codeStepComponent(this.scriptFieldsAt(index).componentType);
+      this.steps[index].stepType = StepType.ACTION;
+      this.steps[index].componentType = componentType;
+      this.stepFormAt(index).patchValue({ stepType: StepType.ACTION, componentType });
+    }
     this.steps[index].options = selection.options;
     // The reference replaces the option rows too: a Set body Step that drops its Script starts again from an empty expression.
     this.selectOptions(index)?.clear();
@@ -2218,7 +2228,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Script and Route Flows keep the form editor; every other Flow is designed on the canvas. */
+  /** Route Flows keep the form editor; every other Flow is designed on the canvas. */
   get useCanvas(): boolean {
     return opensOnCanvas(this.activeEditor);
   }
@@ -2394,6 +2404,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
           ? {
               ...step,
               id: this.steps[index]?.id ?? undefined,
+              // A Step of the old type SCRIPT keeps it until it is moved to a Script.
+              stepType: form.stepType === StepType.SCRIPT ? StepType.SCRIPT : undefined,
               componentType: form.componentType || undefined,
               uri: form.uri || undefined,
               options: this.steps[index]?.options,

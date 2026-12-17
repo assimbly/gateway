@@ -35,6 +35,7 @@ import {
   ROUTER_KINDS,
   routerShape,
   routerTitle,
+  stepLabel,
   stepsToSave,
   renameStep,
   shownName,
@@ -84,7 +85,7 @@ const contentRouterFlow = (): FlowGraph =>
 
 describe('Flow graph', () => {
   it.each([
-    ['script', 'script', false],
+    ['script', 'flow', true],
     ['route', 'route', false],
     ['visual', 'flow', true],
     ['mapper', 'flow', true],
@@ -95,7 +96,7 @@ describe('Flow graph', () => {
     expect(opensOnCanvas(editorType)).toBe(canvas);
   });
 
-  it.each(['flow', 'route', 'script'])('gives the %s editor a Design and a Test mode', editor => {
+  it.each(['flow', 'route'])('gives the %s editor a Design and a Test mode', editor => {
     expect(hasModes(editor)).toBe(true);
   });
 
@@ -226,6 +227,99 @@ describe('Flow graph', () => {
       const graph = loadFlowGraph(flow([step(9, 'ERROR'), step(10, 'SOURCE', [outbound('1-11')]), step(11, 'SINK', [inbound('1-11')])]));
 
       expect(graph.readOnlyReason).toBeUndefined();
+    });
+
+    describe('a Script Flow with Steps of the old type SCRIPT', () => {
+      const scriptStep = (id: number, componentType: string, uri: string, links: ILink[] = []): IStep =>
+        step(id, 'SCRIPT', links, { componentType, uri, options: '' });
+      const scriptFlow = (): IFlow =>
+        flow([
+          step(9, 'ERROR'),
+          step(14, 'SINK', [], { options: 'showBody=true' }),
+          scriptStep(12, 'simple', 'Hello ${body}'),
+          step(10, 'SOURCE', [], { componentType: 'once', uri: 'hello' }),
+          scriptStep(11, 'python', 'body.upper()'),
+        ]);
+
+      it('shows them as Actions between Source and Sink, in the order they were stored, even without Links', () => {
+        const graph = loadFlowGraph(scriptFlow());
+
+        expect(graph.readOnlyReason).toBeUndefined();
+        expect(graph.steps.map(s => [s.id, s.kind, s.stepType])).toEqual([
+          [14, 'SINK', undefined],
+          [12, 'ACTION', 'SCRIPT'],
+          [10, 'SOURCE', undefined],
+          [11, 'ACTION', 'SCRIPT'],
+        ]);
+        expect(linkIds(graph)).toEqual([
+          [10, 11],
+          [11, 12],
+          [12, 14],
+        ]);
+      });
+
+      it('follows their Links when they have them', () => {
+        const graph = loadFlowGraph(
+          flow([
+            step(10, 'SOURCE', [outbound('1-10')]),
+            scriptStep(12, 'groovy', 'body', [inbound('1-10'), outbound('1-12')]),
+            scriptStep(11, 'jactl', 'body', [inbound('1-12'), outbound('1-11')]),
+            step(13, 'SINK', [inbound('1-11')]),
+          ]),
+        );
+
+        expect(graph.repaired).toBe(false);
+        expect(linkIds(graph)).toEqual([
+          [10, 12],
+          [11, 13],
+          [12, 11],
+        ]);
+      });
+
+      it('keeps the Flow from being a Draft: they hold their code, which is no path to fill in, and need no Script', () => {
+        const twoParts = pathRule('any:first:second', [
+          { name: 'first', kind: 'path', displayName: 'First', required: true },
+          { name: 'second', kind: 'path', displayName: 'Second', required: true },
+        ]);
+
+        expect(
+          problems(loadFlowGraph(scriptFlow()), component => (['simple', 'python'].includes(component) ? twoParts : undefined), new Set()),
+        ).toEqual([]);
+      });
+
+      it('is no Draft when it ends in its last script, without a Sink, as a Script Flow could before', () => {
+        const graph = loadFlowGraph(
+          flow([step(10, 'SOURCE', [], { componentType: 'once', uri: 'hello' }), scriptStep(11, 'groovy', 'body')]),
+        );
+
+        expect(problems(graph)).toEqual([]);
+        expect(openEnds(graph).map(s => s.id)).toEqual([11]);
+      });
+
+      it('names them by their language, as Simple is no Component', () => {
+        const graph = loadFlowGraph(scriptFlow());
+        const labels = graph.steps.filter(s => s.stepType).map(s => stepLabel(graph, s, new Map([['python', 'Python component']])));
+
+        expect(labels).toEqual(['Simple', 'Python']);
+      });
+
+      it('saves them back unchanged, as Steps of the old type SCRIPT', () => {
+        const saved = stepsToSave(loadFlowGraph(scriptFlow()), 1).map(({ step: s }) => [
+          s.id,
+          s.stepType,
+          s.componentType,
+          s.uri,
+          s.options,
+        ]);
+
+        expect(saved).toEqual(
+          expect.arrayContaining([
+            [11, 'SCRIPT', 'python', 'body.upper()', ''],
+            [12, 'SCRIPT', 'simple', 'Hello ${body}', ''],
+          ]),
+        );
+        expect(saved.filter(([, stepType]) => stepType === 'ACTION')).toEqual([]);
+      });
     });
 
     it('opens a Flow without a Source like a new Flow: only a placeholder Source, for the user to add Steps after', () => {

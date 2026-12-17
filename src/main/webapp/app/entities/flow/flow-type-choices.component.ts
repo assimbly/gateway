@@ -65,10 +65,11 @@ const FLOW_TYPE_GROUPS: readonly FlowTypeGroup[] = [
       {
         title: 'Script',
         level: 'Code',
-        audience: 'A Source, a script and an error handler. For when a few lines of code are quicker.',
+        audience: 'A Source, a code Step that runs a Script, and a Sink. For when a few lines of code are quicker.',
         icon: 'file-alt',
         link: '/flow/editor',
-        editor: 'script',
+        editor: 'flow',
+        template: 'script',
       },
       {
         title: 'Camel route',

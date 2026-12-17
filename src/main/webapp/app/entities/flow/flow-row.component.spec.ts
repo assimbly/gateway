@@ -197,14 +197,14 @@ describe('Flow row', () => {
     expect(navigate).toHaveBeenCalledWith(['../../flow/editor', 7], { queryParams: { mode: 'edit', editor: 'flow', id: 7 } });
   });
 
-  it('opens a Script Flow in the Script editor and leaves the Flow and its role as they are', () => {
+  it('opens a Script Flow on the canvas and leaves the Flow and its role as they are', () => {
     const { component, navigate } = row();
     const flow = { id: 7, type: 'source', editorType: 'script' };
     Object.assign(component, { flow: () => flow });
 
     component.navigateToFlowEditor('edit');
 
-    expect(navigate).toHaveBeenCalledWith(['../../flow/editor', 7], { queryParams: { mode: 'edit', editor: 'script', id: 7 } });
+    expect(navigate).toHaveBeenCalledWith(['../../flow/editor', 7], { queryParams: { mode: 'edit', editor: 'flow', id: 7 } });
     expect(flow).toEqual({ id: 7, type: 'source', editorType: 'script' });
   });
 });

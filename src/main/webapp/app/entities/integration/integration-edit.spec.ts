@@ -494,7 +494,7 @@ describe('Drawing a Channel', () => {
         );
       });
 
-      it('a sender that is not a Visual Flow, or whose end answers a request', () => {
+      it('a sender whose Links had to be repaired, such as an old Script Flow, or whose end answers a request', () => {
         const script = flow(14, 'Order script', [step(140, 'SOURCE', 'file', { uri: 'in' }), step(141, 'SCRIPT', 'groovy')], {
           editorType: 'script',
         });
@@ -504,8 +504,8 @@ describe('Drawing a Channel', () => {
           chain(15, [step(150, 'SOURCE', 'rest'), step(151, 'SINK', 'setmessage', { options: 'status=200' })]),
         );
 
-        expect(refusal([script, topicAudit], { from: 14, wayOutId: 140, to: 8 })).toBe(
-          "Order script can't send to Topic audit: Order script is not a Visual Flow, so it is changed in its own editor.",
+        expect(refusal([script, topicAudit], { from: 14, wayOutId: 141, to: 8 })).toBe(
+          "Order script can't send to Topic audit: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
         );
         expect(refusal([answering, orderQueue], { from: 15, wayOutId: 151, to: 6 }, { 15: handler })).toBe(
           'Create order answers a request at this end, so it waits for the answer of Order queue before its Response: on the canvas a Flow waits for an answer over Sync or Async only, and Order queue receives Queue messages.',
@@ -697,9 +697,9 @@ describe('Drawing a Channel', () => {
       );
     });
 
-    it('a sender that is not a Visual Flow, that the Flow designer cannot edit, or whose Links had to be repaired', () => {
-      expect(refusal({ from: 9, wayOutId: 90, to: 2 })).toBe(
-        "Order script can't send to Order store: Order script is not a Visual Flow, so it is changed in its own editor.",
+    it('a sender that the Flow designer cannot edit, or whose Links had to be repaired, such as an old Script Flow', () => {
+      expect(refusal({ from: 9, wayOutId: 91, to: 2 })).toBe(
+        "Order script can't send to Order store: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
       expect(refusal({ from: 13, wayOutId: 130, to: 2 })).toBe(
         "Old import can't send to Order store: the Flow designer can't edit Old import. This Flow uses Step types the designer can't edit: TO.",
@@ -709,12 +709,12 @@ describe('Drawing a Channel', () => {
       );
     });
 
-    it('a receiver whose Source would change and that is not a Visual Flow or whose Links had to be repaired, before asking', () => {
+    it('a receiver whose Source would change and whose Links had to be repaired, such as an old Script Flow, before asking', () => {
       expect(refusal({ from: 1, wayOutId: 11, to: 15 })).toBe(
-        "The Source of Script lookup can't be changed to take messages from Flows: Script lookup is not a Visual Flow, so it is changed in its own editor.",
+        "The Source of Script lookup can't be changed to take messages from Flows: the Links of Script lookup don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
       expect(refusal({ from: 1, wayOutId: 11, to: 9 })).toBe(
-        "The Source of Order script can't be changed to take messages from Flows: Order script is not a Visual Flow, so it is changed in its own editor.",
+        "The Source of Order script can't be changed to take messages from Flows: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
       expect(refusal({ from: 1, wayOutId: 11, to: 16 })).toBe(
         "The Source of Unlinked files can't be changed to take messages from Flows: the Links of Unlinked files don't form a complete Flow. Open it in the Flow editor and save it first.",
@@ -1043,7 +1043,7 @@ describe('Deleting a Channel', () => {
 
     it('a sender the Flow designer cannot edit', () => {
       expect(refusal({ from: 11, fromStepId: 112, to: 2 })).toBe(
-        "The Channel from Order script to Order store can't be deleted: Order script is not a Visual Flow, so it is changed in its own editor.",
+        "The Channel from Order script to Order store can't be deleted: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
       expect(refusal({ from: 12, fromStepId: 122, to: 2 })).toBe(
         "The Channel from Old import to Order store can't be deleted: the Flow designer can't edit Old import. This Flow uses Step types the designer can't edit: TO.",
@@ -1354,10 +1354,10 @@ describe('Changing the Channel kind', () => {
 
     it('a receiver or a sender the Flow designer cannot edit, naming it, before asking', () => {
       expect(refusal(all, { flow: 10, kind: 'Async' })).toBe(
-        "The Channel kind of Script lookup can't be changed: Script lookup is not a Visual Flow, so it is changed in its own editor.",
+        "The Channel kind of Script lookup can't be changed: the Links of Script lookup don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
       expect(refusal([...all, scriptSender], { flow: 2, kind: 'Async' })).toBe(
-        "The Channel kind of Order store can't be changed: Order script is not a Visual Flow, so it is changed in its own editor.",
+        "The Channel kind of Order store can't be changed: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
     });
 
@@ -1537,7 +1537,7 @@ describe('Switching a receiver to and from Queue', () => {
           'Order intake receives from timer, not from Flows: it has no Channel kind.',
         );
         expect(refusal([scriptLookup], { flow: 16, kind: 'Queue' })).toBe(
-          "The Channel kind of Script lookup can't be changed: Script lookup is not a Visual Flow, so it is changed in its own editor.",
+          "The Channel kind of Script lookup can't be changed: the Links of Script lookup don't form a complete Flow. Open it in the Flow editor and save it first.",
         );
       });
 
@@ -2069,7 +2069,7 @@ describe('Switching a receiver to and from Topic', () => {
       );
 
       expect(refusal([...receiving('Topic'), scriptSender], { flow: 2, kind: 'Sync' })).toBe(
-        "The Channel kind of Order store can't be changed: Order script is not a Visual Flow, so it is changed in its own editor.",
+        "The Channel kind of Order store can't be changed: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
     });
   });

@@ -3389,7 +3389,8 @@ describe('Integrations → canvas', () => {
       flow(6, 'Create order', chain(6, [callFlowSource(60), fileSink(61)])),
       flow(7, 'Order queue', chain(7, [step(70, 'SOURCE', 'queue'), fileSink(71)])),
       flow(8, 'Order audit', chain(8, [step(80, 'SOURCE', 'activemq', { uri: 'topic:orders' }), fileSink(81)])),
-      flow(9, 'Script lookup', chain(9, [callFlowSource(90), fileSink(91)]), { editorType: 'script' }),
+      // An old Script Flow is designed on the canvas too; this one's Links were never saved, so it is changed in the Flow editor first.
+      flow(9, 'Script lookup', [callFlowSource(90), step(91, 'SCRIPT', 'groovy', { uri: 'body' })], { editorType: 'script' }),
     ];
     const channelPanel = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement | null =>
       fixture.nativeElement.querySelector('[data-cy="channel-panel"]');
@@ -3761,7 +3762,7 @@ describe('Integrations → canvas', () => {
         choose(fixture, 'Script lookup', 'async');
 
         expect(shown(refusal(fixture)!, 'canvas-refusal-reason')).toBe(
-          "The Channel kind of Script lookup can't be changed: Script lookup is not a Visual Flow, so it is changed in its own editor.",
+          "The Channel kind of Script lookup can't be changed: the Links of Script lookup don't form a complete Flow. Open it in the Flow editor and save it first.",
         );
         expect(saveState(fixture)).toBe('');
       });

@@ -1,4 +1,4 @@
-import { CODE_STEP_LANGUAGES, codeStepLanguage, ownCodeLanguage, scriptIdOption, uniqueScriptName } from './code-step';
+import { CODE_STEP_LANGUAGES, codeStepComponent, codeStepLanguage, ownCodeLanguage, scriptIdOption, uniqueScriptName } from './code-step';
 
 describe('code Step', () => {
   it('reads scriptId from the options as the backend does', () => {
@@ -63,6 +63,24 @@ describe('code Step', () => {
       expect(ownCodeLanguage('ACTION', { componentType: 'python', uri: 'body' })).toBeUndefined();
       expect(ownCodeLanguage('ACTION', { componentType: 'jolt', uri: '[]' })).toBeUndefined();
     });
+
+    it.each(['simple', ...CODE_STEP_LANGUAGES])('is a Step of the old type SCRIPT in %s, whatever its path holds', language => {
+      expect(ownCodeLanguage('SCRIPT', { componentType: language.toUpperCase(), uri: 'body' })).toBe(language);
+      expect(ownCodeLanguage('SCRIPT', { componentType: language, uri: 'file:/data/script' })).toBe(language);
+      expect(ownCodeLanguage('SCRIPT', { componentType: language, uri: '' })).toBe(language);
+      expect(codeStepLanguage('SCRIPT', { componentType: language, uri: 'body' })).toBeUndefined();
+    });
+
+    it('is not a Step of the old type SCRIPT in a language that is no Script language', () => {
+      expect(ownCodeLanguage('SCRIPT', { componentType: 'jolt', uri: '[]' })).toBeUndefined();
+      expect(ownCodeLanguage('SCRIPT', {})).toBeUndefined();
+    });
+  });
+
+  it('runs a Script in the code Step of its language, a Simple Script in a Set body Step', () => {
+    expect(codeStepComponent('groovy')).toBe('groovy');
+    expect(codeStepComponent('python')).toBe('python');
+    expect(codeStepComponent('simple')).toBe('setbody');
   });
 
   it('numbers a Script name that is taken, whatever the case', () => {

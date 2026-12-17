@@ -1,7 +1,7 @@
 import { IStep, StepType } from 'app/shared/model/step.model';
 
 import { DesignLink, DesignStep, FlowGraph, StepKind, newFlowGraph } from '../designer/flow-graph';
-import { MAPPER_FLOW } from './starter-flow';
+import { MAPPER_FLOW, SCRIPT_FLOW } from './starter-flow';
 
 /**
  * An Example Flow: a small, ready-made Visual Flow that opens in the editor as a new, unsaved Flow. Paths that only
@@ -66,9 +66,9 @@ export const FLOW_TEMPLATES: readonly FlowTemplate[] = [
   },
 ];
 
-/** The Example Flow, or the Mapper Flow the Mapper card opens, with this id. */
+/** The Example Flow, or the Mapper or Script Flow the Mapper or Script card opens, with this id. */
 export function flowTemplate(id: string | null | undefined): FlowTemplate | undefined {
-  return [...FLOW_TEMPLATES, MAPPER_FLOW].find(template => template.id === id);
+  return [...FLOW_TEMPLATES, MAPPER_FLOW, SCRIPT_FLOW].find(template => template.id === id);
 }
 
 /** The Example Flow as a Flow graph for the canvas, with each Step as the editor's forms read it, by key. */

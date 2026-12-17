@@ -80,7 +80,7 @@ describe('Import service', () => {
 
     const url = router.parseUrl(router.url);
     expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor', '7']);
-    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'script', id: '7' });
+    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'flow', id: '7' });
     expect(alerts.get().map(alert => alert.message)).toEqual(['Imported Flow Nightly']);
     expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ name: 'flowListModification' }));
   });

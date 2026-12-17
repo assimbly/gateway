@@ -34,7 +34,7 @@ export class ComponentSchemas {
     return loads.length ? forkJoin(loads).pipe(map((): void => undefined)) : of(undefined);
   }
 
-  /** Reads what `isDraft` needs of these Flows, each Component once. Script and Route Flows are never Drafts. */
+  /** Reads what `isDraft` needs of these Flows, each Component once. Camel route Flows are never Drafts. */
   loadFor(flows: IFlow[]): Observable<void> {
     const designed = flows.filter(flow => opensOnCanvas(flow.editorType));
     return this.load(designed.flatMap(flow => loadFlowGraph(flow).steps.map(step => step.componentType)));

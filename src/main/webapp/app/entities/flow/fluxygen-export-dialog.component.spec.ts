@@ -86,7 +86,7 @@ describe('Export for Fluxygen dialog', () => {
     return element('.fluxygen-export__problem')?.textContent?.trim();
   }
 
-  it('lists every Flow, all chosen, and marks the unfinished Visual Flow as a Draft', () => {
+  it('lists every Flow, all chosen, and marks the unfinished Flows designed on the canvas, a Script Flow too, as Drafts', () => {
     const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.fluxygen-export__flows label'));
 
     expect(labels.map(label => label.textContent?.replace('Draft', '').replace(/\s+/g, ' ').trim())).toEqual([
@@ -94,7 +94,7 @@ describe('Export for Fluxygen dialog', () => {
       'Invoice script · Script',
       'Camel route · Camel route',
     ]);
-    expect(labels.map(label => !!label.querySelector('.fluxygen-export__draft'))).toEqual([true, false, false]);
+    expect(labels.map(label => !!label.querySelector('.fluxygen-export__draft'))).toEqual([true, true, false]);
     expect(FLOWS.every(flow => flowCheckbox(flow.id!).checked)).toBe(true);
     expect(element<HTMLInputElement>('#fluxygen-export-all').checked).toBe(true);
   });

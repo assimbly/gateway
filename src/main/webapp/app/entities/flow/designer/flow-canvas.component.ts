@@ -149,6 +149,10 @@ export class FlowCanvasComponent {
    * Step's uri is the name of its Script, as a Mapper Step's is the name of its Mapper.
    */
   uriTitle(step: DesignStep): string {
+    if (step.stepType) {
+      // A Step of the old type SCRIPT holds its code in its uri, in any language.
+      return step.uri ? 'Script' : '';
+    }
     const content = contentStep(step.componentType);
     const holdsContent = content && step.uri && !isContentLocation(step.uri) && !codeStepLanguage(step.kind, step);
     return holdsContent ? content.label : (step.uri ?? '');

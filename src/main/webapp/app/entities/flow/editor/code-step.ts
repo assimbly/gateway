@@ -4,6 +4,7 @@
  */
 
 import { IScript } from 'app/entities/script/script.model';
+import { StepType } from 'app/shared/model/step.model';
 
 import { isContentLocation } from './script-flow';
 
@@ -12,6 +13,9 @@ export const CODE_STEP_LANGUAGES: readonly string[] = ['groovy', 'jactl', 'javas
 
 // Before Scripts, a Step in these languages held its code, or a location of it, in its path; such a Step keeps running that.
 const HELD_OWN_CODE: readonly string[] = ['groovy', 'xslt', 'jslt'];
+
+// A Step of the old type SCRIPT, as a Script Flow had them, holds its code in its path in any of these languages.
+const SCRIPT_STEP_LANGUAGES: readonly string[] = [...CODE_STEP_LANGUAGES, 'simple'];
 
 const SCRIPT_ID = 'scriptId=';
 
@@ -60,9 +64,13 @@ export function codeStepLanguage(kind: string | null | undefined, step: StepFiel
 /**
  * The language of a Step that still holds its code itself, lower case, from before Scripts: it runs that code until it is
  * moved to a Script. Undefined for any other Step, such as one whose path is a location (`file:`, `https:`, …).
+ * A Step of the old type `SCRIPT` always does, in any Script language, `simple` included: it can only be moved.
  */
 export function ownCodeLanguage(kind: string | null | undefined, step: StepFields): string | undefined {
   const language = (step.componentType ?? '').toLowerCase();
+  if (kind === StepType.SCRIPT) {
+    return SCRIPT_STEP_LANGUAGES.includes(language) ? language : undefined;
+  }
   const holdsCode =
     kind === 'ACTION' &&
     HELD_OWN_CODE.includes(language) &&
@@ -70,6 +78,11 @@ export function ownCodeLanguage(kind: string | null | undefined, step: StepField
     !isContentLocation(step.uri) &&
     !scriptIdOption(step.options);
   return holdsCode ? language : undefined;
+}
+
+/** The Component of the code Step that runs a Script of this language: a Simple Script runs in a Set body Step. */
+export function codeStepComponent(language: string): string {
+  return language === 'simple' ? 'setbody' : language;
 }
 
 /** The Scripts of a language, by name. */

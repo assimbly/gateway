@@ -40,7 +40,7 @@ describe('Import a script', () => {
     expect(page.language()).toBe('groovy');
   });
 
-  it('imports the script in its language, then opens the new Flow in the script editor', async () => {
+  it('imports the script in its language, then opens the new Flow on the canvas', async () => {
     page.text.set('print("hi")');
     page.language.set('javascript');
     page.name.set('Hello');
@@ -56,7 +56,7 @@ describe('Import a script', () => {
     const router = TestBed.inject(Router);
     const url = router.parseUrl(router.url);
     expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor', '5']);
-    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'script', id: '5' });
+    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'flow', id: '5' });
   });
 
   it('takes the language and the name of the Flow from the file that is chosen', () => {
