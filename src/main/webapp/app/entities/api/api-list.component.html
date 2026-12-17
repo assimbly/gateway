@@ -27,20 +27,10 @@
       hint="An API groups Operations, such as GET /customers/{id}, under one base path. Each Operation is answered by its own Handler Flow."
     >
       <ng-container actions>
-        <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
-          <a class="btn btn-fx btn-fx-secondary" routerLink="/rest-apis/send" aria-label="Send">
-            <fa-icon icon="paper-plane"></fa-icon>
-            <span class="d-none d-md-inline"> Send</span>
-          </a>
-          <div class="vr"></div>
-        </ng-container>
+        <jhi-overview-menu importLink="/rest-apis/import" sendLink="/rest-apis/send" />
         <a class="btn btn-fx btn-fx-primary" routerLink="/rest-apis/new" aria-label="Add" title="Add an API (N)" aria-keyshortcuts="N">
           <fa-icon icon="plus"></fa-icon>
           <span class="d-none d-md-inline"> Add</span>
-        </a>
-        <a class="btn btn-fx btn-fx-secondary" routerLink="/rest-apis/import" aria-label="Import">
-          <fa-icon icon="file-import"></fa-icon>
-          <span class="d-none d-md-inline"> Import</span>
         </a>
         <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
           <fa-icon icon="sync"></fa-icon>

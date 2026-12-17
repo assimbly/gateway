@@ -5,8 +5,9 @@ import { NgbDropdownModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 
 import { downloadText } from 'app/entities/api/download';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
+import { ImportDialogComponent } from 'app/entities/import/import-dialog.component';
 import { EmptyState } from 'app/shared/empty-state';
-import { SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, OverflowActionDirective, RowActions, Truncate, sortRows } from 'app/shared/table';
@@ -25,6 +26,7 @@ import { MapperService, mapperErrorMessage } from './mapper.service';
     NgbDropdownModule,
     EmptyState,
     SearchToolbar,
+    OverviewMenu,
     DataTable,
     RowActions,
     OverflowActionDirective,
@@ -87,6 +89,11 @@ export class MapperListComponent implements OnInit {
       event.preventDefault();
       void this.router.navigate(['/mappers/new']);
     }
+  }
+
+  /** Mappings have no import of their own, so the Menu's Import opens the one of the Flows list. */
+  openImport(): void {
+    this.modalService.open(ImportDialogComponent, { size: 'lg', ariaLabelledBy: 'import-flow-title' });
   }
 
   load(): void {

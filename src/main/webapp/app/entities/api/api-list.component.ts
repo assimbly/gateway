@@ -5,9 +5,8 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { forkJoin, of, switchMap } from 'rxjs';
 
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
-import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, RowActions, OverflowActionDirective, Truncate, sortRows } from 'app/shared/table';
@@ -29,11 +28,11 @@ const STATUS_RANK: Record<string, number> = { started: 0, default: 1, failed: 2 
   imports: [
     RouterModule,
     FontAwesomeModule,
-    HasAnyAuthorityDirective,
     NgbDropdownModule,
     NgbTooltipModule,
     EmptyState,
     SearchToolbar,
+    OverviewMenu,
     DataTable,
     RowActions,
     OverflowActionDirective,

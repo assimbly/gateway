@@ -143,7 +143,7 @@ describe('Integrations → overview', () => {
     ]);
   });
 
-  it('explains Integrations when there is none, and creates the first one with New Integration', () => {
+  it('explains Integrations when there is none, and creates the first one with Add an Integration', () => {
     const fixture = open(of([]));
     const dialogs = openedDialogs(fixture);
 
@@ -208,10 +208,23 @@ describe('Integrations → overview', () => {
     expect(dialogs.mock.results[0].value.componentInstance).toEqual({ integration: orders, flows: [], only: true });
   });
 
-  it('offers Import to administrators only', () => {
+  it('shows Menu, Add and Refresh in the toolbar, as the other overviews do, and Add opens a new Integration', () => {
     const fixture = open(of([orders]));
-    const importButton = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('[aria-label="Import"]');
-    expect(importButton()).toBeNull();
+    const dialogs = openedDialogs(fixture);
+    const actions: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn'));
+
+    expect(actions.map(action => action.textContent!.trim())).toEqual(['Menu', 'Add', 'Refresh']);
+    actions[1].click();
+    expect(dialogs).toHaveBeenCalledWith(IntegrationDialogComponent, expect.anything());
+  });
+
+  it('offers Import in the Menu to administrators only', () => {
+    const fixture = open(of([orders]));
+    const importButton = (): HTMLButtonElement | undefined =>
+      Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')).find(
+        item => item.textContent!.trim() === 'Import',
+      );
+    expect(importButton()).toBeUndefined();
 
     account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     fixture.detectChanges();

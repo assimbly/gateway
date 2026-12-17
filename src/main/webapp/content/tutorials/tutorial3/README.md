@@ -29,7 +29,7 @@ It takes about 10 minutes.
 An Integration holds the Flows of one business process.
 
 1. Go to **Integrations**.
-2. Click **New Integration**. <!-- show: [aria-label="New Integration"] @ /integrations -->
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /integrations -->
 3. In **Name**, type `Invoice`. <!-- show: #field_name -->
 4. Click **Save**.
 
@@ -94,7 +94,7 @@ You send an invoice to the API from its Test panel.
 
 | What                   | Where                                      | What it does                                                             |
 | ---------------------- | ------------------------------------------ | ------------------------------------------------------------------------ |
-| Integration _Invoice_  | **Integrations → New Integration**         | Holds the Flows of one business process, on its canvas.                  |
+| Integration _Invoice_  | **Integrations → Add**                     | Holds the Flows of one business process, on its canvas.                  |
 | Source Flow _Invoices_ | **Add a Flow** on the canvas, type **API** | Takes invoices in through `POST /invoices`.                              |
 | API _Invoices_         | **Open API Designer** in the Flow's panel  | The API that the Gateway made for the Flow. Test it on its **Test** tab. |
 

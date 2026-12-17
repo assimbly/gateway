@@ -14,13 +14,12 @@ import { AlertService } from 'app/core/util/alert.service';
 
 import { EditorType, IFlow } from 'app/shared/model/flow.model';
 import { AccountService } from 'app/core/auth/account.service';
-import { HasAnyAuthorityDirective } from 'app/shared/auth';
 
 import { FlowService } from './flow.service';
 import { IIntegration, GatewayType, EnvironmentType } from 'app/shared/model/integration.model';
 import { IntegrationService } from 'app/entities/integration/integration.service';
 import { EmptyState } from 'app/shared/empty-state';
-import { SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
 import { DataTable, DataTableColumn } from 'app/shared/table';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { FlowRowComponent } from './flow-row.component';
@@ -59,9 +58,9 @@ const idOf = (value: string | null): number | undefined => (value ? Number(value
   imports: [
     RouterModule,
     FontAwesomeModule,
-    HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
+    OverviewMenu,
     DataTable,
     FlowRowComponent,
     FlowTypeChoicesComponent,

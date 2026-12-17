@@ -69,23 +69,21 @@ describe('APIs → Manage', () => {
     expect(localStorage.getItem('searchApiText')).toBe('cust');
   });
 
-  it('opens Send from the toolbar, left of Add, for admins only as its page requires', () => {
+  it('shows Menu, Add and Refresh in the toolbar, with the API import and the API sender in the Menu', () => {
     const fixture = open(of([customers]));
-    const actions = (): string[][] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
+    const links = (selector: string): string[][] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => [
         action.textContent!.trim(),
         action.getAttribute('href') ?? '',
       ]);
 
-    expect(actions().map(([label]) => label)).toEqual(['Add', 'Import', 'Refresh']);
+    expect(links('.search-toolbar-actions .btn').map(([label]) => label)).toEqual(['Menu', 'Add', 'Refresh']);
 
     account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     fixture.detectChanges();
-    expect(actions()).toEqual([
-      ['Send', '/rest-apis/send'],
-      ['Add', '/rest-apis/new'],
+    expect(links('jhi-overview-menu .btn-fx-dropdown-item').slice(2)).toEqual([
       ['Import', '/rest-apis/import'],
-      ['Refresh', ''],
+      ['Send', '/rest-apis/send'],
     ]);
   });
 

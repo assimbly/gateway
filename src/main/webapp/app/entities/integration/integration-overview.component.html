@@ -17,7 +17,7 @@
   >
     <button primary type="button" class="btn btn-fx btn-fx-primary" (click)="create()">
       <fa-icon icon="plus"></fa-icon>
-      <span> New Integration</span>
+      <span> Add an Integration</span>
     </button>
     <span secondary *jhiHasAnyAuthority="'ROLE_ADMIN'">
       Or <button type="button" class="btn btn-link empty-state__link" (click)="openImport()">import</button> a backup.
@@ -32,19 +32,17 @@
     hint="An Integration is a business process, such as an order process: Flows joined by Channels, with the Systems at its edges."
   >
     <ng-container actions>
-      <button class="btn btn-fx btn-fx-primary" type="button" (click)="create()" aria-label="New Integration">
-        <fa-icon icon="plus"></fa-icon>
-        <span class="d-none d-md-inline"> New Integration</span>
-      </button>
+      <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
       <button
-        *jhiHasAnyAuthority="'ROLE_ADMIN'"
-        class="btn btn-fx btn-fx-secondary"
+        class="btn btn-fx btn-fx-primary"
         type="button"
-        (click)="openImport()"
-        aria-label="Import"
+        (click)="create()"
+        aria-label="Add"
+        title="Add an Integration (N)"
+        aria-keyshortcuts="N"
       >
-        <fa-icon icon="file-import"></fa-icon>
-        <span class="d-none d-md-inline"> Import</span>
+        <fa-icon icon="plus"></fa-icon>
+        <span class="d-none d-md-inline"> Add</span>
       </button>
       <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
         <fa-icon icon="sync"></fa-icon>

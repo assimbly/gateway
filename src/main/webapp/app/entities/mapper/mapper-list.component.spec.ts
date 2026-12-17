@@ -1,9 +1,13 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { of } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
+import { ImportDialogComponent } from 'app/entities/import/import-dialog.component';
 import { MapperListComponent } from './mapper-list.component';
 import { IDataMapping } from './mapper.model';
 import { MapperService } from './mapper.service';
@@ -41,7 +45,11 @@ describe('MapperListComponent', () => {
 
     await TestBed.configureTestingModule({
       imports: [MapperListComponent],
-      providers: [provideRouter([]), { provide: MapperService, useValue: mapperServiceMock }],
+      providers: [
+        provideRouter([]),
+        { provide: MapperService, useValue: mapperServiceMock },
+        { provide: AccountService, useValue: { account: signal({ authorities: ['ROLE_USER'] }), hasAnyAuthority: () => false } },
+      ],
     }).compileComponents();
 
     const library = TestBed.inject(FaIconLibrary);
@@ -66,5 +74,19 @@ describe('MapperListComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.showEmptyState).toBe(true);
+  });
+
+  it('shows Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
+    const fixture = TestBed.createComponent(MapperListComponent);
+    fixture.detectChanges();
+    const open = jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(() => ({}) as never);
+    const labels = (selector: string): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
+
+    expect(labels('.search-toolbar-actions .btn')).toEqual(['Menu', 'Add', 'Refresh']);
+    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import']);
+
+    fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
+    expect(open).toHaveBeenCalledWith(ImportDialogComponent, expect.anything());
   });
 });

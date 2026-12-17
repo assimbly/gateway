@@ -36,19 +36,7 @@
         }
       </ng-container>
       <ng-container actions>
-        <a *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-secondary" routerLink="/flow/message-sender" aria-label="Send">
-          <fa-icon icon="paper-plane"></fa-icon>
-          <span class="d-none d-md-inline"> Send</span>
-        </a>
-        <a class="btn btn-fx btn-fx-secondary" routerLink="/environment-variables" aria-label="Variables">
-          <fa-icon icon="sliders"></fa-icon>
-          <span class="d-none d-md-inline"> Variables</span>
-        </a>
-        <a class="btn btn-fx btn-fx-secondary" routerLink="/connection" aria-label="Connections">
-          <fa-icon icon="plug"></fa-icon>
-          <span class="d-none d-md-inline"> Connections</span>
-        </a>
-        <div class="vr"></div>
+        <jhi-overview-menu (importClick)="openImport()" />
         <button
           type="button"
           class="btn btn-fx btn-fx-primary"
@@ -59,10 +47,6 @@
         >
           <fa-icon icon="plus"></fa-icon>
           <span class="d-none d-md-inline"> Add</span>
-        </button>
-        <button type="button" class="btn btn-fx btn-fx-secondary" (click)="openImport()" aria-label="Import">
-          <fa-icon icon="file-import"></fa-icon>
-          <span class="d-none d-md-inline"> Import</span>
         </button>
         <button class="btn btn-fx btn-fx-secondary" type="button" (click)="reset()" aria-label="Refresh">
           <fa-icon icon="sync"></fa-icon>

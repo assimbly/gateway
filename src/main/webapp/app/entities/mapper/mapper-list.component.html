@@ -26,6 +26,7 @@
       hint="A mapping transforms payloads between JSON, XML, CSV, and YAML by compiling to DataSonnet (.ds)."
     >
       <ng-container actions>
+        <jhi-overview-menu (importClick)="openImport()" />
         <a class="btn btn-fx btn-fx-primary" routerLink="/mappers/new" aria-label="Add" title="Add a mapping (N)" aria-keyshortcuts="N">
           <fa-icon icon="plus"></fa-icon>
           <span class="d-none d-md-inline"> Add</span>

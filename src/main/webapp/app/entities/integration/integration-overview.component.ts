@@ -8,7 +8,8 @@ import { EventManager } from 'app/core/util/event-manager.service';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
+import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { IIntegration } from 'app/shared/model/integration.model';
 import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
@@ -48,11 +49,15 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
     HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
+    OverviewMenu,
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
     StatusControls,
   ],
+  host: {
+    '(document:keydown)': 'onKeydown($event)',
+  },
 })
 export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   private readonly integrationService = inject(IntegrationService);
@@ -136,6 +141,14 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
 
   create(): void {
     this.modalService.open(IntegrationDialogComponent, { backdrop: 'static', ariaLabelledBy: 'integration-dialog-title' });
+  }
+
+  /** N adds an Integration, as it adds a Flow on the Flows list, unless the key is typed into a field or a dialog is open. */
+  onKeydown(event: KeyboardEvent): void {
+    if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
+      event.preventDefault();
+      this.create();
+    }
   }
 
   edit(integration: IIntegration): void {

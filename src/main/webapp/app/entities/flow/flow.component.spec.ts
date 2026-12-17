@@ -111,25 +111,17 @@ describe('Flows → Manage', () => {
     );
   });
 
-  it('opens Send, Variables and Connections from the toolbar, left of Add, and Send only for admins as its page requires', () => {
+  it('shows Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
     const fixture = open(flows(1));
-    const actions = (): string[][] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
-        action.textContent!.trim(),
-        action.getAttribute('href') ?? '',
-      ]);
+    const openImport = jest.spyOn(fixture.componentInstance, 'openImport').mockImplementation(() => undefined);
+    const labels = (selector: string): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
 
-    expect(actions()).toEqual([
-      ['Variables', '/environment-variables'],
-      ['Connections', '/connection'],
-      ['Add', ''],
-      ['Import', ''],
-      ['Refresh', ''],
-    ]);
+    expect(labels('.search-toolbar-actions .btn')).toEqual(['Menu', 'Add', 'Refresh']);
+    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import']);
 
-    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
-    fixture.detectChanges();
-    expect(actions()[0]).toEqual(['Send', '/flow/message-sender']);
+    fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
+    expect(openImport).toHaveBeenCalled();
   });
 
   it('links to Variables from the empty state, which has no toolbar', () => {
