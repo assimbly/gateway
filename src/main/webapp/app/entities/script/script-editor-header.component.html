@@ -1,5 +1,4 @@
-<!-- Test mode adds the mode switch at the end of this row, with the class flow-editor-header--modes, as the Mapper editor has. -->
-<header class="flow-editor-header">
+<header class="flow-editor-header flow-editor-header--modes">
   <div class="flow-editor-header__left">
     <div class="flow-editor-header__title">
       <jhi-editor-path [parts]="path()" />
@@ -39,4 +38,9 @@
       </span>
     </div>
   </div>
+
+  <div class="flow-editor-header__actions"></div>
+
+  <!-- Far right: where the user is, in the same place in every editor. -->
+  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
 </header>

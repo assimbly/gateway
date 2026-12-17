@@ -1,0 +1,57 @@
+<div class="card bg-light text-start" data-cy="script-test">
+  <div class="card-body">
+    <h5 class="border-bottom pb-2 mb-3">TEST</h5>
+    @if (usedByFlows()) {
+      <p class="text-muted small" data-cy="script-test-running-flows">
+        A running Flow keeps the code it started with. Restart the Flow to use the changed code.
+      </p>
+    }
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <label class="form-label" for="script-sample-input">Sample body</label>
+        <textarea
+          id="script-sample-input"
+          class="form-control font-monospace script-test__box"
+          data-cy="script-sample-input"
+          [formControl]="sample()"
+          placeholder="Empty: runs the Script without a body"
+        ></textarea>
+        <button
+          type="button"
+          class="btn btn-fx btn-fx-primary mt-2"
+          data-cy="script-run"
+          [disabled]="running()"
+          (click)="run()"
+          title="Runs the code once on the sample body, without saving it or starting a Flow"
+        >
+          <fa-icon icon="play"></fa-icon>
+          <span>{{ running() ? 'Running…' : 'Run' }}</span>
+        </button>
+      </div>
+      <div class="col-lg-6">
+        <span class="form-label d-block">Resulting body</span>
+        @if (trial(); as result) {
+          @if (result.ok) {
+            @if (result.body) {
+              <pre class="border rounded bg-body p-2 mb-0 text-wrap script-test__box" role="status" data-cy="script-test-result">{{
+                result.body
+              }}</pre>
+            } @else {
+              <p class="fst-italic mb-0" role="status" data-cy="script-test-result">The Script left the body empty.</p>
+            }
+          } @else {
+            <div class="alert alert-danger mb-0" role="alert" data-cy="script-test-error">
+              <div class="fw-semibold">The Script failed</div>
+              <span class="script-message">{{ result.error }}</span>
+            </div>
+          }
+        } @else {
+          <p class="text-muted mb-0" data-cy="script-test-before-run">
+            Run runs the code in the editor once on the sample body, without saving it or starting a Flow, and shows the resulting body
+            here.
+          </p>
+        }
+      </div>
+    </div>
+  </div>
+</div>

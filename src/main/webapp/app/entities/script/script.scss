@@ -16,6 +16,14 @@
   text-align: left;
 }
 
+// Test: the sample body and the resulting body side by side, of the same height. Two classes, to win from Bootstrap's
+// textarea.form-control.
+.script-editor .script-test__box {
+  min-height: 14rem;
+  max-height: 60vh;
+  overflow: auto;
+}
+
 .script-editor-code .CodeMirror {
   border: 1px solid var(--app-border);
   border-radius: 0.25rem;

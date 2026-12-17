@@ -6,13 +6,13 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import { CodemirrorComponent } from '@ctrl/ngx-codemirror';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { IntegrationService } from 'app/entities/integration/integration.service';
 import { ScriptDetailComponent } from './script-detail.component';
-import { starterScript } from './script-language';
+import { ScriptTrial, starterScript } from './script-language';
 import { IHandlerFlow, IScript } from './script.model';
 import { ScriptService } from './script.service';
 
@@ -41,6 +41,7 @@ describe('ScriptDetailComponent', () => {
     delete: jest.Mock;
     handlerFlows: jest.Mock;
   };
+  let tryScript: jest.Mock;
 
   beforeEach(async () => {
     routeId = 'new';
@@ -51,6 +52,7 @@ describe('ScriptDetailComponent', () => {
       delete: jest.fn().mockReturnValue(of(undefined)),
       handlerFlows: jest.fn().mockReturnValue(of([])),
     };
+    tryScript = jest.fn().mockReturnValue(of({ ok: true, body: 'HELLO' }));
 
     await TestBed.configureTestingModule({
       imports: [ScriptDetailComponent],
@@ -64,6 +66,7 @@ describe('ScriptDetailComponent', () => {
               id === 7
                 ? of(new HttpResponse({ body: { id: 7, name: 'Orders', integrationId: 3, editorType: 'flow' } }))
                 : throwError(() => new HttpErrorResponse({ status: 404 })),
+            tryScript,
           },
         },
         { provide: IntegrationService, useValue: { find: () => of(new HttpResponse({ body: { id: 3, name: 'Order process' } })) } },
@@ -169,6 +172,7 @@ describe('ScriptDetailComponent', () => {
         description: 'Adds the order total',
         language: 'groovy',
         content: 'body.toUpperCase()',
+        sampleInput: '',
       });
       expect(comp.hasUnsavedChanges).toBe(false);
     });
@@ -372,6 +376,129 @@ describe('ScriptDetailComponent', () => {
 
       expect(text(fixture, '[data-cy="script-message"]')).toContain("Script 'Add total' is used by Orders.");
       expect(navigate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Test', () => {
+    const element = (fixture: ComponentFixture<ScriptDetailComponent>, selector: string): HTMLElement | null =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(selector);
+
+    function toggleMode(fixture: ComponentFixture<ScriptDetailComponent>): void {
+      element(fixture, '[data-cy="mode-toggle"]')!.click();
+      fixture.detectChanges();
+    }
+
+    function typeSample(fixture: ComponentFixture<ScriptDetailComponent>, sample: string): void {
+      const textarea = element(fixture, '[data-cy="script-sample-input"]') as HTMLTextAreaElement;
+      textarea.value = sample;
+      textarea.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+
+    function run(fixture: ComponentFixture<ScriptDetailComponent>): void {
+      element(fixture, '[data-cy="script-run"]')!.click();
+      fixture.detectChanges();
+    }
+
+    it('opens from a link with view=test, in place of the tabs and the code', () => {
+      const fixture = editor('/scripts/5?view=test');
+
+      expect(fixture.componentInstance.mode()).toBe('test');
+      expect(element(fixture, '[data-cy="mode-toggle"]')!.getAttribute('aria-checked')).toBe('true');
+      expect(element(fixture, '[data-cy="script-test"]')).not.toBeNull();
+      expect(element(fixture, '[data-cy="script-tab-script"]')).toBeNull();
+      expect(element(fixture, '[data-cy="script-code"]')!.classList).toContain('d-none');
+      expect(text(fixture, '[data-cy="script-test-before-run"]')).toBe(
+        'Run runs the code in the editor once on the sample body, without saving it or starting a Flow, and shows the resulting body here.',
+      );
+    });
+
+    it('is switched to and back without asking, keeping unsaved changes and the mode in the link', () => {
+      const fixture = editor('/scripts/5?flow=7');
+      const open = answer(fixture, 'leave');
+      const location = TestBed.inject(Location);
+      const comp = fixture.componentInstance;
+      comp.form.controls.content.setValue('body.reverse()');
+      comp.form.markAsDirty();
+
+      toggleMode(fixture);
+      expect(element(fixture, '[data-cy="script-test"]')).not.toBeNull();
+      expect(location.path()).toBe('/scripts/5?view=test&flow=7');
+
+      toggleMode(fixture);
+      expect(element(fixture, '[data-cy="script-test"]')).toBeNull();
+      expect(element(fixture, '[data-cy="script-code"]')!.classList).not.toContain('d-none');
+      expect(location.path()).toBe('/scripts/5?flow=7');
+
+      expect(open).not.toHaveBeenCalled();
+      expect(comp.form.controls.content.value).toBe('body.reverse()');
+      expect(text(fixture, '[data-cy="save-state"]')).toBe('Unsaved changes');
+    });
+
+    it('runs the code as it is in the editor, unsaved, on the sample body, and shows the resulting body', () => {
+      const fixture = editor('/scripts/5');
+      fixture.componentInstance.form.controls.content.setValue('body.reverse()');
+      toggleMode(fixture);
+
+      typeSample(fixture, 'hello');
+      run(fixture);
+
+      expect(tryScript).toHaveBeenCalledWith('groovy', 'body.reverse()', 'hello');
+      expect(text(fixture, '[data-cy="script-test-result"]')).toBe('HELLO');
+      expect(element(fixture, '[data-cy="script-test-before-run"]')).toBeNull();
+      expect(scriptServiceMock.update).not.toHaveBeenCalled();
+    });
+
+    it('shows the error the language reported, such as a language the runtime does not serve', () => {
+      tryScript.mockReturnValue(of({ ok: false, error: 'Unsupported scripting language' }));
+      const fixture = editor('/scripts/5?view=test');
+
+      run(fixture);
+
+      expect(text(fixture, '[data-cy="script-test-error"] .script-message')).toBe('Unsupported scripting language');
+      expect(element(fixture, '[data-cy="script-test-result"]')).toBeNull();
+    });
+
+    it("can't run again while it runs", () => {
+      const trial = new Subject<ScriptTrial>();
+      tryScript.mockReturnValue(trial);
+      const fixture = editor('/scripts/5?view=test');
+      const button = element(fixture, '[data-cy="script-run"]') as HTMLButtonElement;
+
+      run(fixture);
+      expect(button.disabled).toBe(true);
+      expect(button.textContent!.trim()).toBe('Running…');
+
+      trial.next({ ok: true, body: null });
+      fixture.detectChanges();
+      expect(button.disabled).toBe(false);
+      expect(text(fixture, '[data-cy="script-test-result"]')).toBe('The Script left the body empty.');
+    });
+
+    it('loads the sample body with the Script, and saves a changed one with it', () => {
+      scriptServiceMock.find.mockReturnValue(of({ ...GROOVY_SCRIPT, sampleInput: 'line 1\r\nline 2' }));
+      const fixture = editor('/scripts/5?view=test');
+      const comp = fixture.componentInstance;
+
+      expect((element(fixture, '[data-cy="script-sample-input"]') as HTMLTextAreaElement).value).toBe('line 1\nline 2');
+      expect(comp.hasUnsavedChanges).toBe(false);
+
+      typeSample(fixture, 'hello');
+      expect(text(fixture, '[data-cy="save-state"]')).toBe('Unsaved changes');
+
+      comp.save();
+      expect(scriptServiceMock.update).toHaveBeenCalledWith(5, expect.objectContaining({ sampleInput: 'hello' }));
+    });
+
+    it('says that a running Flow keeps its code when Flows use the Script', () => {
+      scriptServiceMock.handlerFlows.mockReturnValue(of([ORDERS_FLOW]));
+      expect(text(editor('/scripts/5?view=test'), '[data-cy="script-test-running-flows"]')).toBe(
+        'A running Flow keeps the code it started with. Restart the Flow to use the changed code.',
+      );
+    });
+
+    it('says nothing about running Flows while no Flow uses the Script', () => {
+      expect(element(editor('/scripts/5?view=test'), '[data-cy="script-test-running-flows"]')).toBeNull();
     });
   });
 

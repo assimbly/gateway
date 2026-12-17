@@ -11,7 +11,7 @@ export {
   scriptLanguageLabel,
   starterScript,
 } from 'app/entities/flow/editor/script-flow';
-export type { ScriptLanguageInfo } from 'app/entities/flow/editor/script-flow';
+export type { ScriptLanguageInfo, ScriptTrial } from 'app/entities/flow/editor/script-flow';
 
 /** The file extension per language; each one but Simple's is one that Import recognises as that language again. */
 const FILE_EXTENSIONS: Readonly<Record<string, string>> = {

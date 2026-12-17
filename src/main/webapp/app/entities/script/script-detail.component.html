@@ -4,10 +4,12 @@
       [nameControl]="form.controls.name"
       [path]="path()"
       [languageLabel]="languageLabel()"
+      [mode]="mode()"
       [saving]="saving()"
       [unsaved]="unsaved()"
       [submitted]="submitted()"
       (save)="save()"
+      (modeChange)="setMode($event)"
     />
 
     @if (message(); as text) {
@@ -23,26 +25,35 @@
       </div>
     }
 
-    <div class="flow-designer-toolbar">
-      <div class="flow-designer-tabs" role="tablist" aria-label="What the Script editor shows">
-        @for (item of tabs(); track item.id) {
-          <button
-            type="button"
-            role="tab"
-            class="btn btn-fx btn-fx-ghost"
-            [attr.data-cy]="'script-tab-' + item.id"
-            [class.active]="tab() === item.id"
-            [attr.aria-selected]="tab() === item.id"
-            (click)="showTab(item.id)"
-          >
-            <fa-icon [icon]="item.icon"></fa-icon><span>{{ item.label }}</span>
-          </button>
-        }
+    @if (mode() === 'design') {
+      <div class="flow-designer-toolbar">
+        <div class="flow-designer-tabs" role="tablist" aria-label="What the Script editor shows">
+          @for (item of tabs(); track item.id) {
+            <button
+              type="button"
+              role="tab"
+              class="btn btn-fx btn-fx-ghost"
+              [attr.data-cy]="'script-tab-' + item.id"
+              [class.active]="tab() === item.id"
+              [attr.aria-selected]="tab() === item.id"
+              (click)="showTab(item.id)"
+            >
+              <fa-icon [icon]="item.icon"></fa-icon><span>{{ item.label }}</span>
+            </button>
+          }
+        </div>
       </div>
-    </div>
+    } @else {
+      <jhi-script-test-panel
+        [language]="form.controls.language.value"
+        [code]="form.controls.content.value"
+        [sample]="form.controls.sampleInput"
+        [usedByFlows]="usedByFlows()"
+      />
+    }
 
-    <!-- Kept in the page on the other tabs, so CodeMirror keeps its state. -->
-    <div class="script-editor-code" [class.d-none]="tab() !== 'script'" data-cy="script-code">
+    <!-- Kept in the page on the other tabs and in Test, so CodeMirror keeps its state. -->
+    <div class="script-editor-code" [class.d-none]="mode() !== 'design' || tab() !== 'script'" data-cy="script-code">
       <p class="text-muted small mb-1" data-cy="script-hint">{{ hint() }}</p>
       <ngx-codemirror
         #codeEditor
@@ -52,7 +63,7 @@
       ></ngx-codemirror>
     </div>
 
-    @if (tab() === 'flows') {
+    @if (mode() === 'design' && tab() === 'flows') {
       <div class="card bg-light text-start" data-cy="script-handler-flows">
         <div class="card-body">
           <h5 class="border-bottom pb-2 mb-3">HANDLER FLOWS</h5>
@@ -84,7 +95,7 @@
       </div>
     }
 
-    @if (tab() === 'settings') {
+    @if (mode() === 'design' && tab() === 'settings') {
       <div class="card bg-light text-start" data-cy="script-settings">
         <div class="card-body">
           <h5 class="border-bottom pb-2 mb-3">SETTINGS</h5>

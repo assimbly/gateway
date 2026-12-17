@@ -23,9 +23,10 @@ import { map } from 'rxjs';
 import { ThemeService } from 'app/core/theme';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { flowParam, flowPath, flowPathReader } from 'app/entities/flow/flow-path';
-import { EditorPathPart } from 'app/shared/editor';
+import { EditorMode, EditorPathPart } from 'app/shared/editor';
 import { SaveShortcutDirective } from 'app/shared/keyboard';
 import { ScriptEditorHeaderComponent } from './script-editor-header.component';
+import { ScriptTestPanelComponent } from './script-test-panel.component';
 import {
   DEFAULT_SCRIPT_LANGUAGE,
   SCRIPT_LANGUAGES,
@@ -65,7 +66,15 @@ function flowEditorQuery(flow: IHandlerFlow): Params {
   templateUrl: './script-detail.component.html',
   styleUrl: './script.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [ReactiveFormsModule, RouterModule, FontAwesomeModule, CodemirrorModule, ScriptEditorHeaderComponent, SaveShortcutDirective],
+  imports: [
+    ReactiveFormsModule,
+    RouterModule,
+    FontAwesomeModule,
+    CodemirrorModule,
+    ScriptEditorHeaderComponent,
+    ScriptTestPanelComponent,
+    SaveShortcutDirective,
+  ],
 })
 export class ScriptDetailComponent implements OnInit {
   readonly script = signal<IScript | undefined>(undefined);
@@ -75,6 +84,7 @@ export class ScriptDetailComponent implements OnInit {
   readonly notice = signal<string | undefined>(undefined);
   readonly saving = signal(false);
   readonly submitted = signal(false);
+  readonly mode = signal<EditorMode>('design');
   readonly tab = signal<DesignTab>('script');
   /** Scripts /, or Integrations / <Integration> / <Flow> / when opened from a Flow: a Script belongs to no single Flow. */
   readonly path = signal<EditorPathPart[]>([]);
@@ -86,6 +96,7 @@ export class ScriptDetailComponent implements OnInit {
     description: new FormControl('', { nonNullable: true }),
     language: new FormControl(DEFAULT_SCRIPT_LANGUAGE, { nonNullable: true }),
     content: new FormControl('', { nonNullable: true }),
+    sampleInput: new FormControl('', { nonNullable: true }),
   });
 
   readonly language = toSignal(this.form.controls.language.valueChanges, { initialValue: DEFAULT_SCRIPT_LANGUAGE });
@@ -93,8 +104,9 @@ export class ScriptDetailComponent implements OnInit {
   readonly unsaved = toSignal(this.form.events.pipe(map(() => this.form.dirty)), { initialValue: false });
   readonly languageLabel = computed(() => scriptLanguageLabel(this.language()));
   readonly hint = computed(() => scriptHint(this.language()));
+  readonly usedByFlows = computed(() => (this.handlerFlows()?.length ?? this.script()?.handlerFlowCount ?? 0) > 0);
   /** The Steps that use this Script show its language, so it stays while any Flow uses it. */
-  readonly languageLocked = computed(() => (this.handlerFlows()?.length ?? this.script()?.handlerFlowCount ?? 0) > 0);
+  readonly languageLocked = this.usedByFlows;
   readonly tabs = computed(() => {
     const count = this.handlerFlows()?.length;
     return [
@@ -151,6 +163,9 @@ export class ScriptDetailComponent implements OnInit {
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');
       if (id && id !== 'new') {
+        if (queryParams['view'] === 'test') {
+          this.mode.set('test');
+        }
         this.load(Number(id));
       } else {
         this.startNew(knownLanguage(queryParams['language']));
@@ -188,13 +203,27 @@ export class ScriptDetailComponent implements OnInit {
     }
   }
 
+  /** Both modes edit the same form, so switching keeps unsaved changes and asks nothing; the URL keeps the mode for a reload. */
+  setMode(mode: EditorMode): void {
+    this.mode.set(mode);
+    const id = this.script()?.id;
+    if (id) {
+      const url = this.router.createUrlTree(['/scripts', id], { queryParams: { view: this.viewParam(), flow: this.fromFlow } });
+      this.location.replaceState(this.router.serializeUrl(url));
+    }
+    if (mode === 'design') {
+      this.showTab(this.tab());
+    }
+  }
+
   load(id: number): void {
     this.scriptService.find(id).subscribe({
       next: script => {
         this.script.set(script);
-        // CodeMirror keeps only \n, which would otherwise count as a change.
+        // CodeMirror and a textarea keep only \n, which would otherwise count as a change.
         const content = (script.content ?? '').replace(/\r\n/g, '\n');
-        this.form.reset({ name: script.name, description: script.description ?? '', language: script.language, content });
+        const sampleInput = (script.sampleInput ?? '').replace(/\r\n/g, '\n');
+        this.form.reset({ name: script.name, description: script.description ?? '', language: script.language, content, sampleInput });
         this.lockLanguage();
       },
       error: error => this.message.set(scriptErrorMessage(error)),
@@ -233,7 +262,7 @@ export class ScriptDetailComponent implements OnInit {
       description: value.description.trim() || null,
       language: value.language,
       content: value.content,
-      sampleInput: this.script()?.sampleInput ?? null,
+      sampleInput: value.sampleInput || null,
       integrationId: this.script()?.integrationId ?? null,
     };
     this.saving.set(true);
@@ -285,7 +314,7 @@ export class ScriptDetailComponent implements OnInit {
   private startNew(language: string): void {
     this.script.set({ name: '', description: '', language, content: starterScript(language) });
     this.handlerFlows.set([]);
-    this.form.reset({ name: '', description: '', language, content: starterScript(language) });
+    this.form.reset({ name: '', description: '', language, content: starterScript(language), sampleInput: '' });
     this.lockLanguage();
     afterNextRender(() => this.header()?.focusName(), { injector: this.injector });
   }
@@ -297,8 +326,15 @@ export class ScriptDetailComponent implements OnInit {
     this.notice.set('Script saved.');
     if (wasNew && saved.id) {
       // The path keeps the Flow it was opened from.
-      void this.router.navigate(['/scripts', saved.id], { replaceUrl: true, queryParams: { flow: this.fromFlow } });
+      void this.router.navigate(['/scripts', saved.id], {
+        replaceUrl: true,
+        queryParams: { view: this.viewParam(), flow: this.fromFlow },
+      });
     }
+  }
+
+  private viewParam(): string | undefined {
+    return this.mode() === 'test' ? 'test' : undefined;
   }
 
   private lockLanguage(): void {
