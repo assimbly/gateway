@@ -1,0 +1,118 @@
+<div>
+  <!-- Add asks for the language first, so that a new Script opens with a working example in that language. -->
+  <ng-template #addMenu let-compact="compact">
+    <div ngbDropdown class="d-inline-block" placement="bottom-end">
+      <button
+        type="button"
+        class="btn btn-fx btn-fx-primary"
+        id="add-script-menu"
+        ngbDropdownToggle
+        aria-label="Add"
+        title="Add a Script (N)"
+        aria-keyshortcuts="N"
+      >
+        <fa-icon icon="plus"></fa-icon>
+        <span [class.d-none]="compact" [class.d-md-inline]="compact"> Add</span>
+      </button>
+      <div ngbDropdownMenu aria-labelledby="add-script-menu">
+        @for (language of languages; track language.value) {
+          <a ngbDropdownItem class="btn-fx-dropdown-item" routerLink="/scripts/new" [queryParams]="{ language: language.value }">
+            <span>{{ language.label }}</span>
+          </a>
+        }
+      </div>
+    </div>
+  </ng-template>
+
+  @if (message(); as text) {
+    <div class="alert alert-danger alert-dismissible py-2">
+      <span>{{ text }}</span>
+      <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
+    </div>
+  }
+
+  @if (showEmptyState) {
+    <jhi-empty-state
+      heading="Add your first Script"
+      description="A Script is code in one language, such as Groovy, Python or XSLT, that a Step of any Flow can use. Choose a language to start with a small working example."
+      [docs]="false"
+    >
+      <ng-container ngProjectAs="[primary]" [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: false }" />
+    </jhi-empty-state>
+  } @else {
+    <jhi-search-toolbar
+      [(query)]="searchText"
+      placeholder="Filter by Script name or language"
+      persistKey="searchScriptText"
+      inputId="searchScriptsId"
+      hint="A Script is code in one language that a Step of any Flow can use."
+    >
+      <ng-container actions>
+        <jhi-overview-menu (importClick)="openImport()" />
+        <ng-container [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: true }" />
+        <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
+          <fa-icon icon="sync"></fa-icon>
+          <span class="d-none d-md-inline"> Refresh</span>
+        </button>
+      </ng-container>
+    </jhi-search-toolbar>
+
+    <jhi-data-table
+      [columns]="columns"
+      [(sortState)]="sortState"
+      [hasRows]="!!filteredScripts.length"
+      [loading]="loading()"
+      [emptyMessage]="loadFailed() ? 'The Scripts could not be loaded. Click Refresh to try again.' : 'No Scripts match this filter.'"
+      ariaLabel="Scripts"
+    >
+      @for (item of filteredScripts; track item.id) {
+        <tr>
+          <td class="table-fx-identity">
+            <a [routerLink]="['/scripts', item.id]"><jhi-truncate [text]="item.name" /></a>
+          </td>
+          <td>{{ languageLabel(item.language) }}</td>
+          <td class="text-end table-fx-numeric">{{ item.handlerFlowCount ?? 0 }}</td>
+          <td>
+            @if (modified(item); as day) {
+              {{ day | formatMediumDatetime }}
+            } @else {
+              <span class="text-muted">—</span>
+            }
+          </td>
+          <td class="text-end">
+            <jhi-row-actions>
+              <a jhiOverflowAction ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="['/scripts', item.id]">
+                <fa-icon icon="pencil-alt"></fa-icon>
+                <span>Edit</span>
+              </a>
+              <a
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/scripts', item.id]"
+                [queryParams]="{ view: 'test' }"
+              >
+                <fa-icon icon="flask"></fa-icon>
+                <span>Test</span>
+              </a>
+              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportScript(item)">
+                <fa-icon icon="file-export"></fa-icon>
+                <span>Export</span>
+              </button>
+              <button
+                jhiOverflowAction
+                type="button"
+                ngbDropdownItem
+                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                (click)="deleteScript(item)"
+              >
+                <fa-icon icon="trash"></fa-icon>
+                <span>Delete</span>
+              </button>
+            </jhi-row-actions>
+          </td>
+        </tr>
+      }
+    </jhi-data-table>
+  }
+</div>
