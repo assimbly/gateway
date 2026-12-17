@@ -18,12 +18,13 @@ jhi-mode-toggle {
 
 // Keeps its width while the editor's name field gives way; a shrinking path would cut a short Integration name as soon
 // as the row is a pixel too wide. Only in a title too narrow for both does it give way, leaving room for the name field at
-// about its least and the Save button. A part longer than 8rem is always cut short (its full name is in the tooltip):
-// the editor's name, which the user edits here, keeps the room.
+// its least (10rem), the Save button and the gaps between them: 13rem, and no more, or a path that fits is cut all the
+// same once the name field is at its least. A part longer than 8rem is always cut short (its full name is in the
+// tooltip): the editor's name, which the user edits here, keeps the room.
 .flow-editor-header__breadcrumb {
   flex: 0 0 auto;
   min-width: 0;
-  max-width: calc(100% - 14rem);
+  max-width: calc(100% - 13rem);
 
   .breadcrumb {
     flex-wrap: nowrap;
@@ -110,6 +111,12 @@ jhi-mode-toggle {
   flex: 1 1 18rem;
   min-width: 0;
   max-width: 32rem;
+}
+
+// A path down to a Flow, as in the API designer and the Mapper editor, has a part more: the title gets the room of that
+// part at its longest, or two names of an ordinary length are cut short in a header with room to spare.
+.flow-editor-header__title:has(.breadcrumb-item:nth-child(3)) {
+  max-width: 41.5rem;
 }
 
 .flow-editor-header__name-field {
