@@ -241,4 +241,123 @@ describe('Integrations → canvas → Tester', () => {
     ]);
     expect(tester()).toBeUndefined();
   });
+
+  describe('a message into the Integration', () => {
+    const store: TestedFlow = { ...visual, id: 8, name: 'Order store' };
+    const run = (): void => {
+      find('tester-run')!.click();
+      fixture.detectChanges();
+    };
+    const runDisabled = (): boolean => (find('tester-run') as HTMLButtonElement).disabled;
+    let tested: number;
+
+    beforeEach(() => {
+      tested = 0;
+      fixture.componentInstance.tested.subscribe(() => tested++);
+    });
+
+    function setSources(sources: TestedFlow[]): void {
+      fixture.componentRef.setInput('sources', sources);
+      fixture.detectChanges();
+    }
+
+    it('says when the Integration has no Source Flow', () => {
+      expect(find('tester-no-source')!.textContent!.trim()).toBe('This Integration has no Source Flow to send a message into.');
+      expect(find('tester-run')).toBeNull();
+    });
+
+    it('names the only Source Flow, and lets one be chosen among several, the first at first', () => {
+      setSources([visual]);
+      expect([find('tester-source-name')!.textContent!.trim(), find('tester-source')]).toEqual(['Into Order intake', null]);
+
+      setSources([visual, store]);
+      const choice = find('tester-source') as HTMLSelectElement;
+      expect([Array.from(choice.options).map(option => option.textContent!.trim()), fixture.componentInstance.source()!.id]).toEqual([
+        ['Order intake', 'Order store'],
+        7,
+      ]);
+
+      choice.value = '8';
+      choice.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(fixture.componentInstance.source()!.id).toBe(8);
+    });
+
+    it('leaves a Camel route or Script Source Flow to the Test mode of its own editor', () => {
+      setSources([{ ...visual, graph: undefined }]);
+
+      expect(find('tester-source-other-editor')!.textContent!.trim()).toBe('Order intake is tested in its own editor.');
+      expect([find('tester-source-open-test'), find('tester-run')]).toEqual([expect.any(HTMLElement), null]);
+    });
+
+    it('starts a stopped Source Flow on Run, then sends the message into the Step after its Source and shows the run', () => {
+      setStatuses({ 7: 'inactive', 8: 'inactive' });
+      setSources([visual]);
+      fixture.componentInstance.body.set('<order/>');
+
+      run();
+      expect(actions.map(request => [request.id, request.action])).toEqual([[7, 'start']]);
+      http.expectNone('api/flows/7/test-runs');
+
+      actions[0].then!();
+      const request = http.expectOne('api/flows/7/test-runs');
+      expect(request.request.body).toEqual({ entryStepId: '11', body: '<order/>', headers: {} });
+      request.flush({ ...RUN, status: 'failed', durationMillis: 1400, error: 'No route to host' });
+      fixture.detectChanges();
+
+      expect([find('tester-summary')!.textContent!.replace(/\s+/g, ' ').trim(), tested]).toEqual(['Failed 1.4 s in Order intake', 1]);
+      expect(find('tester-error')!.textContent).toContain('No route to host');
+    });
+
+    it('sends into a running Source Flow at once, only into the one still chosen, and says why the message could not go', () => {
+      setSources([visual, store]);
+
+      run();
+      expect(actions).toEqual([]);
+      http.expectOne('api/flows/7/test-runs').flush('The runtime is not reachable.', { status: 502, statusText: 'Bad Gateway' });
+      fixture.detectChanges();
+      expect([find('tester-send-failure')!.textContent!.trim(), tested]).toEqual(['The runtime is not reachable.', 0]);
+
+      setStatuses({ 7: 'paused', 8: 'inactive' });
+      run();
+      fixture.componentInstance.chooseSource('8');
+      actions[0].then!();
+      http.expectNone('api/flows/7/test-runs');
+      http.expectNone('api/flows/8/test-runs');
+    });
+
+    it("can't run a Draft, nor while the Flow status is unknown or an action runs", () => {
+      setSources([{ ...visual, draftReason: 'Choose a component for this Step.' }]);
+      expect([find('tester-source-blocked')!.textContent!.trim(), runDisabled()]).toEqual([
+        'This Flow is a Draft: Choose a component for this Step.',
+        true,
+      ]);
+
+      setSources([visual]);
+      expect(runDisabled()).toBe(false);
+      fixture.componentRef.setInput('acting', new Map([[7, 'start']]));
+      fixture.detectChanges();
+      expect(runDisabled()).toBe(true);
+
+      fixture.componentRef.setInput('acting', new Map());
+      fixture.componentRef.setInput('runProgress', 'Starting… 1 of 2');
+      fixture.detectChanges();
+      expect(runDisabled()).toBe(true);
+
+      fixture.componentRef.setInput('runProgress', undefined);
+      setStatuses({ 8: 'inactive' });
+      fixture.detectChanges();
+      expect(runDisabled()).toBe(true);
+    });
+
+    it('shows the counts of each running Flow next to its status', () => {
+      fixture.componentRef.setInput('counts', new Map([[7, { completed: '3', failed: '1', pending: '0' }]]));
+      fixture.detectChanges();
+
+      expect(all('[data-cy="tester-flow"]').map(row => row.querySelector('[data-cy="tester-flow-counts"]')?.textContent!.trim())).toEqual([
+        'Completed 3 · Failed 1 · Pending 0',
+        undefined,
+      ]);
+    });
+  });
 });

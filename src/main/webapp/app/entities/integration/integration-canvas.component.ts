@@ -165,7 +165,7 @@ import {
   withRole,
 } from './integration-canvas-view';
 import { CanvasState, IntegrationHistory } from './integration-history';
-import { IntegrationTestPanelComponent, TestedFlow } from './integration-test-panel.component';
+import { FlowCounts, IntegrationTestPanelComponent, TestedFlow } from './integration-test-panel.component';
 
 /** Every Flow of the Gateway at once, as the Flows list reads them: a Channel may lead to a Flow of any Integration. */
 const ALL_FLOWS = 1000;
@@ -264,12 +264,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly statsTab = computed(() => canvasView(this.view(), this.tab()).stats);
   readonly testTabs = TEST_TABS;
   /**
-   * The stats of the Flows of this Integration, and of a selected Flow of another, by Flow id, read only on the Stats
-   * tab; a Flow is missing until read.
+   * The stats of the Flows of this Integration, and of a selected Flow of another, by Flow id, read only in Test, where
+   * the Stats tab and the Tester's Flows show them; a Flow is missing until read.
    */
   private readonly flowStats = signal<Map<number, FlowStatsRead>>(new Map());
   readonly statsRows = computed(() => statsRows(this.nodes(), this.flowStats()));
   readonly statsLoading = computed(() => this.statsRows().some(row => !row.counts && !row.note));
+  /** The counts of each Flow of this Integration that runs, which the Tester's Flows show; never on the cards. */
+  readonly testCounts = computed(
+    () => new Map(this.statsRows().flatMap((row): [number, FlowCounts][] => (row.counts ? [[row.id, row.counts]] : []))),
+  );
 
   readonly integration = signal<IIntegration | undefined>(undefined);
   /** Integrations / before the Integration's name, as the editors show their path. */
@@ -514,23 +518,20 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       .map(({ id, name }) => ({ id, name }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   );
-  /** The Flow selected in Test, as the Tester tests it: a message goes through a visual Flow, as in the Flow editor. */
+  /** The Flow selected in Test, as the Tester tests it. */
   readonly testedFlow = computed((): TestedFlow | undefined => {
     const node = this.selected();
-    const shown = node && this.testMode() ? this.graph()?.nodes.find(other => other.flow.id === node.id) : undefined;
-    if (!node || !shown) {
-      return undefined;
-    }
-    const graph = opensOnCanvas(shown.flow.editorType) ? loadFlowGraph(shown.flow, shown.handler) : undefined;
-    return {
-      id: node.id,
-      name: node.name,
-      graph,
-      draftReason: graph && node.draft ? (problems(graph, this.schemas.pathRule)[0]?.message ?? 'Finish its design first.') : null,
-      outdated: this.restartNeeded().has(node.id),
-      testQuery: testModeQuery(node.editorQuery),
-    };
+    return node && this.testMode() ? this.testedFlowOf(node) : undefined;
   });
+  /** The Source Flows of this Integration by name, which the Tester sends a message into; a Handler Flow is one too. */
+  readonly testSources = computed((): TestedFlow[] =>
+    this.testMode()
+      ? this.nodes()
+          .filter(node => !node.foreign && node.role === 'source')
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .flatMap(node => this.testedFlowOf(node) ?? [])
+      : [],
+  );
   /** The Channel whose side panel is open, by its key; it closes by itself when the Channel is no longer drawn. */
   readonly selectedChannelKey = signal<string | undefined>(undefined);
   readonly selectedChannel = computed(() => this.channels().find(channel => channel.key === this.selectedChannelKey()));
@@ -619,7 +620,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       .pipe(filter(() => !document.hidden))
       .subscribe(() => {
         this.readStatuses();
-        if (this.statsTab()) {
+        if (this.testMode()) {
           this.readStats();
         }
       });
@@ -652,7 +653,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  /** Design's panels don't stay open in Test, nor does the Tester's Flow in Design; the stats are read only on their tab. */
+  /** Design's panels don't stay open in Test, nor does the Tester's Flow in Design; the stats are read only in Test. */
   private viewChanged(before: { test: boolean; stats: boolean }): void {
     if (before.test !== this.testMode()) {
       this.closePanel();
@@ -661,10 +662,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         afterNextRender({ read: () => this.fit() }, { injector: this.injector });
       }
     }
-    if (this.statsTab() && !before.stats) {
+    if (this.testMode() && !before.test) {
       this.flowStats.set(new Map());
       this.readStats();
-    } else if (!this.statsTab()) {
+    } else if (!this.testMode()) {
       this.statsReads?.unsubscribe();
     }
   }
@@ -789,7 +790,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.chosenRoles.update(roles => new Map([...roles].filter(([flowId]) => own(flowId))));
     this.loading.set(false);
     this.readStatuses();
-    if (this.statsTab()) {
+    if (this.testMode()) {
       this.readStats();
     }
   }
@@ -823,9 +824,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /**
    * The stats of every Flow of this Integration, and of the selected Flow when it belongs to another, a request per
-   * Flow; each is shown as it arrives.
+   * Flow; each is shown as it arrives. Also right after a test message, so the counts follow it through the Flows.
    */
-  private readStats(): void {
+  readStats(): void {
     const ids = this.nodes()
       .filter(node => !node.foreign || node.id === this.selectedId())
       .map(node => node.id);
@@ -847,6 +848,23 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     if (status === 'inactive' || status === 'inactiveError') {
       this.restartNeeded.update(ids => new Set([...ids].filter(other => other !== id)));
     }
+  }
+
+  /** A Flow as the Tester tests it: a message goes through a visual Flow, as in the Flow editor. */
+  private testedFlowOf(node: NodeView): TestedFlow | undefined {
+    const shown = this.graph()?.nodes.find(other => other.flow.id === node.id);
+    if (!shown) {
+      return undefined;
+    }
+    const graph = opensOnCanvas(shown.flow.editorType) ? loadFlowGraph(shown.flow, shown.handler) : undefined;
+    return {
+      id: node.id,
+      name: node.name,
+      graph,
+      draftReason: graph && node.draft ? (problems(graph, this.schemas.pathRule)[0]?.message ?? 'Finish its design first.') : null,
+      outdated: this.restartNeeded().has(node.id),
+      testQuery: testModeQuery(node.editorQuery),
+    };
   }
 
   /**
@@ -1015,7 +1033,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.closePanel();
     this.selectedId.set(id);
     const foreign = this.nodes().find(node => node.id === id)?.foreign;
-    if (this.statsTab() && foreign && !this.flowStats().has(id)) {
+    if (this.testMode() && foreign && !this.flowStats().has(id)) {
       this.readStats();
     }
     // Measured once the panel is drawn: only then is the canvas as narrow as it gets.

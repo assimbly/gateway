@@ -2324,6 +2324,36 @@ describe('Integrations → canvas', () => {
       expect(calls).toEqual(['configure 7', 'applyTrace 7', 'start 7']);
       expect(testRun).toHaveBeenCalledWith(7, expect.objectContaining({ body: '' }));
     });
+
+    it("sends a message into a Source Flow, reads the stats again at once, and shows each Flow's counts in the list, not on the cards", () => {
+      const fixture = openTest(orderFlows);
+      const counts = (): (string | undefined)[][] =>
+        all(tester(fixture), '[data-cy="tester-flow"]').map(row => [shown(row, 'tester-flow-name'), shown(row, 'tester-flow-counts')]);
+      const choice = tester(fixture).querySelector<HTMLSelectElement>('[data-cy="tester-source"]')!;
+
+      expect(Array.from(choice.options).map(option => option.textContent!.trim())).toEqual(['Create order', 'Order intake']);
+      expect(counts()).toEqual([
+        ['Create order', undefined],
+        ['Order audit', undefined],
+        ['Order check', undefined],
+        ['Order intake', 'Completed 12 · Failed 1 · Pending 0'],
+        ['Order queue', undefined],
+        ['Order store', undefined],
+      ]);
+      expect(all(fixture.nativeElement, '[data-cy="integration-node"]').some(card => card.textContent!.includes('Completed'))).toBe(false);
+
+      choice.value = '1';
+      choice.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      getFlowStats.mockClear();
+      testRun.mockReturnValue(of({ runId: 'r1', status: 'completed', durationMillis: 5, response: null, steps: [] }));
+      tester(fixture).querySelector<HTMLButtonElement>('[data-cy="tester-run"]')!.click();
+      fixture.detectChanges();
+
+      expect(testRun).toHaveBeenCalledWith(1, { entryStepId: '11', body: '', headers: {} });
+      expect(getFlowStats.mock.calls.map(([id]) => id)).toEqual([1, 2, 3, 5, 6, 7]);
+      expect(shown(tester(fixture), 'tester-summary')).toContain('Passed');
+    });
   });
 
   describe('the Integration status in the header and its actions in the Tester', () => {
@@ -5981,23 +6011,26 @@ describe('Integrations → canvas', () => {
       expect([undo.defaultPrevented, fixture.componentInstance.unsaved()]).toEqual([false, true]);
     });
 
-    it('reads the stats on opening the Stats tab and every 10 seconds while it shows, not in Design or the Tester', () => {
+    it('reads the stats on entering Test and every 10 seconds there, on the Tester and the Stats tab alike, not in Design', () => {
       jest.useFakeTimers();
       try {
         const fixture = open(orderFlows);
         jest.advanceTimersByTime(10000);
-        showView(fixture, 'test');
-        jest.advanceTimersByTime(10000);
         expect(getFlowStats).not.toHaveBeenCalled();
 
-        showView(fixture, 'test', 'stats');
+        showView(fixture, 'test');
         expect(getFlowStats.mock.calls.map(([id]) => id)).toEqual([1, 2, 3, 5, 6, 7]);
         jest.advanceTimersByTime(10000);
         expect(getFlowStats).toHaveBeenCalledTimes(12);
 
-        showView(fixture, 'test');
-        jest.advanceTimersByTime(30000);
+        showView(fixture, 'test', 'stats');
         expect(getFlowStats).toHaveBeenCalledTimes(12);
+        jest.advanceTimersByTime(10000);
+        expect(getFlowStats).toHaveBeenCalledTimes(18);
+
+        showView(fixture, undefined);
+        jest.advanceTimersByTime(30000);
+        expect(getFlowStats).toHaveBeenCalledTimes(18);
       } finally {
         jest.useRealTimers();
       }

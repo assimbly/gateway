@@ -624,9 +624,12 @@
             [acting]="acting()"
             [failures]="failures()"
             [selected]="testedFlow()"
+            [sources]="testSources()"
+            [counts]="testCounts()"
             (runIntegration)="runIntegration($event)"
             (selectFlow)="select($event)"
             (flowAction)="act($event.id, $event.action, $event.then)"
+            (tested)="readStats()"
           />
         } @else if (selectedStats(); as stats) {
           <!-- The selected Flow's stats as the stats popover of the Flows list shows them; Esc goes back to every Flow. -->

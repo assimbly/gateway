@@ -1,14 +1,21 @@
-import { ChangeDetectionStrategy, Component, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
 import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 
 import { FlowGraph } from 'app/entities/flow/designer/flow-graph';
+import { explainError } from 'app/entities/flow/flow-errors';
 import { FlowAction, FlowFailure, FlowStatusView, RuntimeStatus, flowStatusView } from 'app/entities/flow/flow-status';
+import { FlowService } from 'app/entities/flow/flow.service';
 import { FlowTestPanelComponent } from 'app/entities/flow/test/flow-test-panel.component';
-import { FlowTestRun } from 'app/entities/flow/test/flow-test-run';
+import { FlowTestRun, entryStepOf, headersOf, shortDuration } from 'app/entities/flow/test/flow-test-run';
+import SendMessageEditor from 'app/shared/send/send-message-editor';
+import { SendHeader } from 'app/shared/send/send-headers';
+import { sendErrorText } from 'app/shared/send/send-state';
+import { BodyMode } from 'app/shared/send/send-upload';
 import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
 import { IntegrationAction, MENU_ITEMS, mainAction, menuActions } from './integration-actions';
+import { StatsRow } from './integration-canvas-view';
 import { IntegrationStatus } from './integration-status';
 
 /** What the Tester shows: the whole Integration, or the Flow selected on the canvas. */
@@ -35,6 +42,9 @@ export interface TestedFlow {
   testQuery: Params;
 }
 
+/** The message counts of a running Flow, as the Stats tab shows them. */
+export type FlowCounts = NonNullable<StatsRow['counts']>;
+
 /** An action on one Flow, and what to do once it is done, such as sending the test message. */
 export interface FlowActionRequest {
   id: number;
@@ -43,9 +53,9 @@ export interface FlowActionRequest {
 }
 
 /**
- * The Tester of the Integration canvas, as the Flow editor has one: the Integration's own Start, Stop and the rest, and
- * either the Flows of the Integration or the Flow selected on the canvas, with the Flow editor's Tester for it. The
- * canvas does the actions; this only asks for them.
+ * The Tester of the Integration canvas, as the Flow editor has one: the Integration's own Start, Stop and the rest, a
+ * message to send into a Source Flow and the Flows of the Integration with their counts, or the Flow selected on the
+ * canvas, with the Flow editor's Tester for it. The canvas does the actions; this only asks for them.
  */
 @Component({
   selector: 'jhi-integration-test-panel',
@@ -58,6 +68,7 @@ export interface FlowActionRequest {
     NgbDropdownModule,
     NgbTooltip,
     FlowTestPanelComponent,
+    SendMessageEditor,
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
@@ -80,10 +91,16 @@ export class IntegrationTestPanelComponent {
   /** Why the last action on a Flow failed, by Flow id. */
   readonly failures = input<Map<number, FlowFailure>>(new Map());
   readonly selected = input<TestedFlow>();
+  /** The Flows a message goes into the Integration by: its Source Flows, a Handler Flow of an API among them. */
+  readonly sources = input<TestedFlow[]>([]);
+  /** The counts of each Flow that runs, by Flow id, read while Test shows. */
+  readonly counts = input<Map<number, FlowCounts>>(new Map());
 
   readonly runIntegration = output<IntegrationAction>();
   readonly selectFlow = output<number>();
   readonly flowAction = output<FlowActionRequest>();
+  /** A test message went through a Flow, so the counts of the Flows it reached changed. */
+  readonly tested = output<void>();
 
   /** Integration or Flow: a Flow selected on the canvas switches to Flow, and none selected back to Integration. */
   readonly level = linkedSignal<number | undefined, IntegrationTestLevel>({
@@ -94,7 +111,33 @@ export class IntegrationTestPanelComponent {
   readonly runs = signal<Map<number, FlowTestRun>>(new Map());
   readonly menuItems = MENU_ITEMS;
 
+  /** The message to send into the Source Flow at the Integration level. */
+  readonly body = signal('');
+  readonly headers = signal<SendHeader[]>([]);
+  readonly bodyMode = signal<BodyMode>('text');
+  readonly sending = signal(false);
+  /** Why the message could not be sent into the Source Flow. */
+  readonly sendFailure = signal<string | null>(null);
+  private readonly chosenSource = signal<number | undefined>(undefined);
+  /** The Source Flow the message goes into: the one chosen, else the first. */
+  readonly source = computed(() => this.sources().find(flow => flow.id === this.chosenSource()) ?? this.sources()[0]);
+  /** Why the message can't go into the Source Flow, as the Flow editor's Tester says it. */
+  readonly sourceBlocked = computed(() => {
+    const flow = this.source();
+    if (!flow?.graph) {
+      return undefined;
+    }
+    if (flow.draftReason !== null) {
+      return `This Flow is a Draft: ${flow.draftReason}`;
+    }
+    return entryStepOf(flow.graph) ? undefined : 'Link a Step after the Source and save the Flow first.';
+  });
+
+  readonly explain = explainError;
+  readonly duration = shortDuration;
+
   private readonly tester = viewChild(FlowTestPanelComponent);
+  private readonly flowService = inject(FlowService);
 
   statusView(status: RuntimeStatus): FlowStatusView {
     return flowStatusView(status, false);
@@ -110,20 +153,50 @@ export class IntegrationTestPanelComponent {
   }
 
   /**
-   * Run in the Flow's Tester: as in the Flow editor, the runtime runs the saved Flow first, and then the message goes. A
-   * stopped Flow starts, a paused one resumes and one saved while it ran restarts. The message goes only to the Flow
-   * it was meant for, so not once another Flow is selected.
+   * Run in the Flow's Tester: as in the Flow editor, the runtime runs the saved Flow first, and then the message goes. The
+   * message goes only to the Flow it was meant for, so not once another Flow is selected.
    */
   runFlow(flow: TestedFlow): void {
+    this.whenRunning(flow, () => {
+      if (this.selected()?.id === flow.id) {
+        this.tester()?.send();
+      }
+    });
+  }
+
+  /** Busy as the Flow's Tester is, and while the message goes. */
+  sourceBusy(flow: TestedFlow): boolean {
+    return this.flowBusy(flow.id) || !this.statuses().has(flow.id) || this.sending();
+  }
+
+  chooseSource(id: string): void {
+    this.chosenSource.set(Number(id));
+    this.sendFailure.set(null);
+  }
+
+  /** Run at the Integration level: the Source Flow runs as on Run in its Tester, then the message goes into it, if still chosen. */
+  runSource(): void {
+    const flow = this.source();
+    if (flow && !this.sourceBlocked() && !this.sending()) {
+      this.whenRunning(flow, () => {
+        if (this.source()?.id === flow.id) {
+          this.send(flow);
+        }
+      });
+    }
+  }
+
+  ran(id: number, run: FlowTestRun): void {
+    this.runs.update(all => new Map(all).set(id, run));
+    this.tested.emit();
+  }
+
+  /** A stopped Flow starts, a paused one resumes and one saved while it ran restarts; then `send` runs. */
+  private whenRunning(flow: TestedFlow, send: () => void): void {
     const status = this.statuses().get(flow.id);
     if (status === undefined || this.flowBusy(flow.id)) {
       return;
     }
-    const send = (): void => {
-      if (this.selected()?.id === flow.id) {
-        this.tester()?.send();
-      }
-    };
     const action: FlowAction | undefined =
       status === 'inactive' || status === 'inactiveError'
         ? 'start'
@@ -139,7 +212,23 @@ export class IntegrationTestPanelComponent {
     }
   }
 
-  ran(id: number, run: FlowTestRun): void {
-    this.runs.update(all => new Map(all).set(id, run));
+  /** Sends the message into the Source Flow at the Step after its Source, as the Flow editor's Tester does. */
+  private send(flow: TestedFlow): void {
+    const entryStepId = flow.graph && entryStepOf(flow.graph);
+    if (!entryStepId) {
+      return;
+    }
+    this.sending.set(true);
+    this.sendFailure.set(null);
+    this.flowService.testRun(flow.id, { entryStepId, body: this.body(), headers: headersOf(this.headers()) }).subscribe({
+      next: run => {
+        this.sending.set(false);
+        this.ran(flow.id, run);
+      },
+      error: error => {
+        this.sending.set(false);
+        this.sendFailure.set(sendErrorText(error));
+      },
+    });
   }
 }
