@@ -884,8 +884,19 @@ describe('Flow graph', () => {
         expect(problems(withAction({ componentType: 'xslt', uri: '' }), () => xsltPath)).toEqual(noScript);
       });
 
-      it('leaves a Groovy Step that holds its own code as it is', () => {
+      it('leaves a Step that holds its own code as it is', () => {
         expect(problems(withAction({ componentType: 'groovy', uri: 'body' }))).toEqual([]);
+        expect(problems(withAction({ componentType: 'jslt', uri: '{ "a": .b }' }), undefined, new Set())).toEqual([]);
+      });
+
+      it('is a Set body Step with a Script, which must still exist', () => {
+        const usesFour = withAction({ componentType: 'setbody', uri: 'Greeting', options: 'scriptId=4' });
+
+        expect(problems(usesFour, undefined, new Set(['3']))).toEqual(noScript);
+        expect(isDraft(usesFour, undefined, new Set(['4']))).toBe(false);
+        expect(problems(withAction({ componentType: 'setbody', options: 'language=simple&expression=hi' }), undefined, new Set())).toEqual(
+          [],
+        );
       });
     });
 

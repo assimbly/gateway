@@ -264,18 +264,25 @@ describe('Flow editor Component Step', () => {
       return fixture.nativeElement.querySelector('ngx-codemirror')?.closest('.step-field') ?? null;
     }
 
-    it('edits a Groovy Action’s script in a code editor instead of the Path', () => {
-      render('groovy', '', []);
+    it.each(['groovy', 'xslt', 'jslt'])(
+      'keeps the Path of a %s Action on the canvas, whose own code the Script panel shows',
+      componentType => {
+        render(componentType, `${componentType}:resourceUri`, []);
+        fixture.componentRef.setInput('onCanvas', true);
+        fixture.detectChanges();
+
+        expect(pathField()).not.toBeNull();
+        expect(contentField()).toBeNull();
+      },
+    );
+
+    it('names a JOLT Action’s content on the canvas and says a location works too', () => {
+      render('jolt', 'jolt:resourceUri', []);
+      fixture.componentRef.setInput('onCanvas', true);
+      fixture.detectChanges();
 
       expect(pathField()).toBeNull();
-      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Script');
-      expect(contentField()?.querySelector('.step-field__hint')?.textContent).not.toContain('file:');
-    });
-
-    it('names an XSLT Action’s content and says a location works too', () => {
-      render('xslt', 'xslt:resourceUri', []);
-
-      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Stylesheet');
+      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Specification');
       expect(contentField()?.querySelector('.step-field__hint')?.textContent).toContain('file:');
     });
 
@@ -292,6 +299,54 @@ describe('Flow editor Component Step', () => {
       fixture.detectChanges();
 
       expect(pathField()).not.toBeNull();
+    });
+  });
+
+  describe('a Set body Step', () => {
+    const scriptRow = (): HTMLElement | null => fixture.nativeElement.querySelector('[data-cy="setbody-script"]');
+    const onCanvas = (): void => {
+      fixture.componentRef.setInput('onCanvas', true);
+      fixture.detectChanges();
+    };
+
+    it('offers the Simple Scripts in place of its expression, and uses the one chosen', () => {
+      render('setbody', '', [
+        { key: 'language', value: 'simple' },
+        { key: 'expression', value: 'Hello' },
+      ]);
+      fixture.componentRef.setInput('scripts', [
+        { id: 4, name: 'Greeting', language: 'simple', content: 'Hello ${body}' },
+        { id: 5, name: 'Shout', language: 'groovy', content: 'body' },
+      ]);
+      onCanvas();
+      const chosen: unknown[] = [];
+      fixture.componentInstance.scriptChange.subscribe(selection => chosen.push(selection));
+
+      const select: HTMLSelectElement = scriptRow()!.querySelector('select')!;
+      expect(Array.from(select.options).map(option => option.textContent!.trim())).toEqual(['Use a Script…', 'Greeting']);
+      expect(scriptRow()!.querySelector('[data-cy="new-script"]')?.textContent?.trim()).toBe('New script');
+      select.value = '4';
+      select.dispatchEvent(new Event('change'));
+
+      expect(chosen).toEqual([{ uri: 'Greeting', options: 'scriptId=4' }]);
+    });
+
+    it('offers them while it has no language yet, as it starts on Simple', () => {
+      render('setbody', '', [{ key: 'expression', value: 'Hello' }]);
+      onCanvas();
+
+      expect(scriptRow()).not.toBeNull();
+    });
+
+    it('offers none for another language, or off the canvas', () => {
+      render('setbody', '', [
+        { key: 'language', value: 'constant' },
+        { key: 'expression', value: 'Hello' },
+      ]);
+      expect(scriptRow()).toBeNull();
+
+      onCanvas();
+      expect(scriptRow()).toBeNull();
     });
   });
 

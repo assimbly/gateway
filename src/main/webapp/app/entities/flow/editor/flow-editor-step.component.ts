@@ -84,6 +84,9 @@ import {
   scriptHint,
   starterScript,
 } from './script-flow';
+import { CODE_STEP_LANGUAGES, ScriptStepSelection } from './code-step';
+import { ScriptPickerComponent } from './script-picker.component';
+import { IScript } from 'app/entities/script/script.model';
 
 import 'codemirror/mode/javascript/javascript';
 import 'codemirror/mode/groovy/groovy';
@@ -121,6 +124,7 @@ export class StepEditorRegistry {
     CodemirrorModule,
     CdkDragHandle,
     NgTemplateOutlet,
+    ScriptPickerComponent,
   ],
 })
 export class FlowEditorStepComponent implements OnChanges, OnDestroy {
@@ -182,6 +186,10 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   readonly errorHandlerPopoverMessage = input.required<string>();
   readonly optionsPopoverMessage = input.required<string>();
   readonly customOptions = input<Array<any>>([]);
+  /** The Scripts a Set body Step with the language Simple can use in place of its expression. */
+  readonly scripts = input<IScript[]>([]);
+  /** A new Script is named after the Flow. */
+  readonly flowName = input<string | null>();
 
   readonly removeStep = output<{ step: IStep; index: number }>();
   readonly addStep = output<{ step: IStep; index: number; stepType?: StepType }>();
@@ -196,6 +204,9 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   readonly createOrEditConnection = output<{ step: IStep; connectionType: string; control: AbstractControl }>();
   /** Opens the Router's `conditionBranch`, where its Condition is set. */
   readonly editBranch = output<void>();
+  /** A Set body Step chose a Simple Script, which makes it a code Step. */
+  readonly scriptChange = output<ScriptStepSelection>();
+  readonly scriptCreated = output<IScript>();
 
   readonly themeService = inject(ThemeService);
   private readonly flowService = inject(FlowService);
@@ -862,7 +873,16 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   /** An Action or Sink of a Visual Flow that can hold its script, stylesheet, template or schema; it gets a code editor. */
   get contentStep(): ContentStepInfo | undefined {
     const visual = (this.stepType === 'ACTION' || this.stepType === 'SINK') && this.activeEditor() !== 'script';
-    return visual ? contentStep(this.componentType) : undefined;
+    // On the canvas such an Action's code is shown in the Script panel, so here its path can only be a location.
+    const codeStep = this.onCanvas() && this.stepType === 'ACTION' && CODE_STEP_LANGUAGES.includes(this.componentType?.toLowerCase() ?? '');
+    return visual && !codeStep ? contentStep(this.componentType) : undefined;
+  }
+
+  /** A Set body Step with the language Simple can run a Simple Script in place of its expression. */
+  get offersSimpleScript(): boolean {
+    return (
+      this.onCanvas() && this.stepType === 'ACTION' && this.componentType?.toLowerCase() === 'setbody' && this.optionLanguage === 'simple'
+    );
   }
 
   get contentHint(): string {

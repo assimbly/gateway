@@ -9,7 +9,8 @@ import { starterScript } from 'app/entities/script/script-language';
 import { IScript } from 'app/entities/script/script.model';
 import { ScriptService } from 'app/entities/script/script.service';
 
-import { ScriptStepEditorComponent, ScriptStepSelection } from './script-step-editor.component';
+import { ScriptStepSelection } from './code-step';
+import { ScriptStepEditorComponent } from './script-step-editor.component';
 
 describe('ScriptStepEditorComponent', () => {
   const scripts: IScript[] = [
@@ -57,9 +58,12 @@ describe('ScriptStepEditorComponent', () => {
 
   it('writes the chosen Script to the Step as a Mapper Step refers to its Mapper: its name and its id', () => {
     show({ uri: '', options: '' });
+    const select = element<HTMLSelectElement>('script-step-select')!;
 
-    component.choose('4');
-    component.choose('');
+    select.value = '4';
+    select.dispatchEvent(new Event('change'));
+    select.value = '';
+    select.dispatchEvent(new Event('change'));
 
     expect(selections).toEqual([
       { uri: 'Orders Groovy', options: 'scriptId=4' },
@@ -122,7 +126,7 @@ describe('ScriptStepEditorComponent', () => {
       create.mockReturnValue(of({ id: 9, name: 'Orders Groovy 3', language: 'groovy', content: '' }));
       show({ flowName: 'orders', scripts: [...scripts, { id: 6, name: 'ORDERS GROOVY 2', language: 'python', content: '' }] });
 
-      component.newScript();
+      element<HTMLButtonElement>('new-script')!.click();
 
       expect(create).toHaveBeenCalledWith(expect.objectContaining({ name: 'orders Groovy 3' }));
     });
@@ -133,11 +137,60 @@ describe('ScriptStepEditorComponent', () => {
       );
       show({ flowName: 'Orders', scripts: [] });
 
-      component.newScript();
+      element<HTMLButtonElement>('new-script')!.click();
       fixture.detectChanges();
 
       expect(element('new-script-error')?.textContent).toContain('A Script named Orders Groovy already exists.');
       expect(element<HTMLButtonElement>('new-script')!.disabled).toBe(false);
+      expect(selections).toEqual([]);
+      expect(created).toEqual([]);
+    });
+  });
+  describe('a Step that holds its own code', () => {
+    const code = "'Hello ' + body";
+
+    it('shows its code read-only with Move to a Script, and no Scripts to choose from', () => {
+      show({ uri: code, options: '', holdsOwnCode: true, deletable: true });
+
+      expect(element('own-code-hint')?.textContent).toContain('still holds its code itself');
+      expect(element('own-code')?.tagName).toBe('PRE');
+      expect(element('own-code')?.textContent).toBe(code);
+      expect(element('move-to-script')?.textContent?.trim()).toBe('Move to a Script');
+      expect(element('script-step-select')).toBeNull();
+      expect(element('new-script')).toBeNull();
+      expect(fixture.nativeElement.textContent).toContain('Delete Step');
+    });
+
+    it('moves the code to a Script named after the Flow and the language, made unique, and has the Step use it', () => {
+      const saved: IScript = { id: 9, name: 'Orders Groovy 2', language: 'groovy', content: code };
+      create.mockReturnValue(of(saved));
+      show({ uri: code, options: '', holdsOwnCode: true, flowName: 'Orders' });
+
+      element<HTMLButtonElement>('move-to-script')!.click();
+
+      expect(create).toHaveBeenCalledWith({ name: 'Orders Groovy 2', language: 'groovy', content: code });
+      expect(created).toEqual([saved]);
+      expect(selections).toEqual([{ uri: 'Orders Groovy 2', options: 'scriptId=9' }]);
+    });
+
+    it('names the Script after the Step when the Step has a name', () => {
+      create.mockReturnValue(of({ id: 10, name: 'To XML', language: 'xslt', content: '<x/>' }));
+      show({ language: 'xslt', uri: '<x/>', options: '', holdsOwnCode: true, flowName: 'Orders', stepName: ' To XML ' });
+
+      element<HTMLButtonElement>('move-to-script')!.click();
+
+      expect(create).toHaveBeenCalledWith({ name: 'To XML', language: 'xslt', content: '<x/>' });
+    });
+
+    it('shows why the server refused it and leaves the Step as it was', () => {
+      create.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'The name is too long.' } })));
+      show({ uri: code, options: '', holdsOwnCode: true, flowName: 'Orders' });
+
+      element<HTMLButtonElement>('move-to-script')!.click();
+      fixture.detectChanges();
+
+      expect(element('move-to-script-error')?.textContent).toContain('The name is too long.');
+      expect(element<HTMLButtonElement>('move-to-script')!.disabled).toBe(false);
       expect(selections).toEqual([]);
       expect(created).toEqual([]);
     });

@@ -691,6 +691,21 @@
           }
         </div>
 
+        @if (offersSimpleScript) {
+          <div class="step-field" data-cy="setbody-script">
+            <label class="step-field__hint" for="field_script_{{ index() }}">Or run a Simple Script in place of the expression</label>
+            <jhi-script-picker
+              language="simple"
+              placeholder="Use a Script…"
+              [selectId]="'field_script_' + index()"
+              [scripts]="scripts()"
+              [flowName]="flowName()"
+              (created)="scriptCreated.emit($event)"
+              (selectionChange)="scriptChange.emit($event)"
+            />
+          </div>
+        }
+
         @if (unknownVariablesWarning; as warning) {
           <div class="alert alert-warning py-1 px-2 small text-start mb-0" role="status">{{ warning }}</div>
         }

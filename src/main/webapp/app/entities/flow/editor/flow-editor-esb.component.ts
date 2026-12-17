@@ -86,8 +86,8 @@ import { LinkEditorComponent } from '../designer/link-editor.component';
 import { ResponseEditorComponent } from './response-editor.component';
 import { CallFlowEditorComponent, CallFlowStep, callFlowKind, callableFlows, transportOption } from './call-flow-editor.component';
 import { MapperStepEditorComponent, MapperStepSelection } from './mapper-step-editor.component';
-import { ScriptStepEditorComponent, ScriptStepSelection } from './script-step-editor.component';
-import { codeStepLanguage } from './code-step';
+import { ScriptStepEditorComponent } from './script-step-editor.component';
+import { ScriptStepSelection, codeStepLanguage, ownCodeLanguage } from './code-step';
 import { confirmChoice } from './confirm-dialog.component';
 import { ApiService } from 'app/entities/api/api.service';
 import { operationUrl } from 'app/entities/api/operation-url';
@@ -2098,15 +2098,41 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (design && this.canvasGraph && isResponse(this.canvasGraph, design)) {
       return 'response';
     }
-    const form = this.stepFormAt(index)?.value;
-    const componentType = (form?.componentType ?? step?.componentType ?? '').toLowerCase();
+    const componentType = this.scriptFieldsAt(index).componentType;
     if (componentType === 'mapper') {
       return 'mapper';
     }
-    if (codeStepLanguage(step?.stepType, { componentType, uri: form?.uri ?? step?.uri, options: step?.options })) {
+    if (this.scriptLanguageAt(index)) {
       return 'script';
     }
     return callFlowKind(componentType) && (step?.stepType === StepType.ACTION || step?.stepType === StepType.SINK) ? 'callFlow' : 'step';
+  }
+
+  /** The language of the Script panel of the Step at this index: of the Script it uses, or of the code it still holds itself. */
+  scriptLanguageAt(index: number): string | undefined {
+    const kind = this.steps[index]?.stepType;
+    const fields = this.scriptFieldsAt(index);
+    return codeStepLanguage(kind, fields) ?? (this.holdsOwnCodeAt(index) ? ownCodeLanguage(kind, fields) : undefined);
+  }
+
+  /**
+   * Whether the Step at this index still holds its code itself. Its saved path must hold code too: a location being
+   * retyped is code for a moment, and keeps its Path field meanwhile.
+   */
+  holdsOwnCodeAt(index: number): boolean {
+    const kind = this.steps[index]?.stepType;
+    const fields = this.scriptFieldsAt(index);
+    return !!ownCodeLanguage(kind, fields) && !!ownCodeLanguage(kind, { ...fields, uri: this.steps[index]?.uri });
+  }
+
+  private scriptFieldsAt(index: number): { componentType: string; uri?: string | null; options?: string | null } {
+    const step = this.steps[index];
+    const form = this.stepFormAt(index)?.value;
+    return {
+      componentType: (form?.componentType ?? step?.componentType ?? '').toLowerCase(),
+      uri: form?.uri ?? step?.uri,
+      options: step?.options,
+    };
   }
 
   /** Whether a Step's options are edited by its own panel rather than by option rows. */
@@ -2152,6 +2178,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   onScriptStepChange(index: number, selection: ScriptStepSelection): void {
     this.steps[index].options = selection.options;
+    // The reference replaces the option rows too: a Set body Step that drops its Script starts again from an empty expression.
+    this.selectOptions(index)?.clear();
+    this.stepsOptions[index]?.splice(0);
+    this.selectedOptions[index] = [];
     const uri = this.stepFormAt(index).controls.uri;
     uri.setValue(selection.uri);
     uri.markAsDirty();

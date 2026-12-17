@@ -1043,12 +1043,70 @@ describe('Flow editor Call Flow', () => {
     expect(component.panelFor(0)).toBe('script');
   });
 
-  it('keeps a Groovy Step that holds its code, and a Mapper Step, in their own panels', () => {
+  it('shows a Groovy Step that holds its code in the Script panel, to move the code to a Script', () => {
     const groovy = editor(StepType.ACTION, 'groovy');
     groovy.steps[0].uri = "'Hello ' + body";
 
-    expect(groovy.panelFor(0)).toBe('step');
+    expect(groovy.panelFor(0)).toBe('script');
+    expect(groovy.holdsOwnCodeAt(0)).toBe(true);
+    expect(groovy.scriptLanguageAt(0)).toBe('groovy');
     expect(editor(StepType.ACTION, 'mapper').panelFor(0)).toBe('mapper');
+  });
+
+  it('keeps the Path of an XSLT Step that points to a location in the Step panel', () => {
+    const xslt = editor(StepType.ACTION, 'xslt');
+    xslt.steps[0].uri = 'file:/data/order.xsl';
+
+    expect(xslt.panelFor(0)).toBe('step');
+    expect(xslt.holdsOwnCodeAt(0)).toBe(false);
+
+    // Retyped, the location is code for a moment: the Path field stays until the Step is saved.
+    (xslt.stepFormAt(0) as FormGroup).addControl('uri', new FormControl('h'));
+    expect(xslt.panelFor(0)).toBe('step');
+  });
+
+  it('shows a Set body Step in the Script panel, as Simple, only while it uses a Script', () => {
+    const setBody = editor(StepType.ACTION, 'setbody');
+    setBody.steps[0].options = 'language=simple&expression=hi';
+    expect(setBody.panelFor(0)).toBe('step');
+
+    setBody.steps[0].options = 'scriptId=4';
+    expect(setBody.panelFor(0)).toBe('script');
+    expect(setBody.scriptLanguageAt(0)).toBe('simple');
+    expect(setBody.holdsOwnCodeAt(0)).toBe(false);
+  });
+
+  it('moves the code of a Step to the Script made of it, and forgets its option rows', () => {
+    const component = editor(StepType.ACTION, 'groovy');
+    (component.stepFormAt(0) as FormGroup).addControl('uri', new FormControl("'Hello ' + body"));
+    component.steps[0].uri = "'Hello ' + body";
+    const script: IScript = { id: 9, name: 'Orders Groovy', language: 'groovy', content: "'Hello ' + body" };
+    component.availableScripts = [];
+
+    component.onScriptCreated(script);
+    component.onScriptStepChange(0, { uri: 'Orders Groovy', options: 'scriptId=9' });
+    component.setOptions();
+
+    expect(component.availableScripts).toEqual([script]);
+    expect(component.steps[0].options).toBe('scriptId=9');
+    expect(component.stepFormAt(0).value.uri).toBe('Orders Groovy');
+    expect(component.selectOptions(0).length).toBe(0);
+    expect(component.panelFor(0)).toBe('script');
+    expect(component.holdsOwnCodeAt(0)).toBe(false);
+  });
+
+  it('brings a Set body Step back to its own panel, with no expression, once its Script is cleared', () => {
+    const component = editor(StepType.ACTION, 'setbody');
+    (component.stepFormAt(0) as FormGroup).addControl('uri', new FormControl('Greeting'));
+    component.steps[0].options = 'scriptId=4';
+
+    component.onScriptStepChange(0, { uri: '', options: '' });
+    component.setOptions();
+
+    expect(component.panelFor(0)).toBe('step');
+    expect(component.steps[0].options).toBe('');
+    expect(component.stepFormAt(0).value.uri).toBe('');
+    expect(component.stepsOptions[0]).toEqual([]);
   });
 
   it('writes the Script a code Step chose to the Step, and knows a Script made there', () => {

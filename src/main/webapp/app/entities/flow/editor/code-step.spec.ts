@@ -1,4 +1,4 @@
-import { CODE_STEP_LANGUAGES, codeStepLanguage, scriptIdOption } from './code-step';
+import { CODE_STEP_LANGUAGES, codeStepLanguage, ownCodeLanguage, scriptIdOption, uniqueScriptName } from './code-step';
 
 describe('code Step', () => {
   it('reads scriptId from the options as the backend does', () => {
@@ -32,7 +32,45 @@ describe('code Step', () => {
 
   it('is no code Step for another Component', () => {
     expect(codeStepLanguage('ACTION', { componentType: 'mapper', uri: '' })).toBeUndefined();
-    expect(codeStepLanguage('ACTION', { componentType: 'setbody', uri: '' })).toBeUndefined();
+    expect(codeStepLanguage('ACTION', { componentType: 'setbody', uri: '', options: 'language=simple&expression=hi' })).toBeUndefined();
     expect(codeStepLanguage('ACTION', {})).toBeUndefined();
+  });
+
+  it('makes a Set body Action with a Script a Simple code Step', () => {
+    expect(codeStepLanguage('ACTION', { componentType: 'setbody', uri: 'Greeting', options: 'scriptId=4' })).toBe('simple');
+    expect(codeStepLanguage('ACTION', { componentType: 'SetBody', uri: '', options: 'scriptId=4' })).toBe('simple');
+    expect(codeStepLanguage('SINK', { componentType: 'setbody', uri: 'Greeting', options: 'scriptId=4' })).toBeUndefined();
+  });
+
+  describe('holding its own code', () => {
+    it.each(['groovy', 'xslt', 'jslt'])('is a %s Action with code in its path and no Script', language => {
+      expect(ownCodeLanguage('ACTION', { componentType: language.toUpperCase(), uri: 'body' })).toBe(language);
+      expect(ownCodeLanguage('ACTION', { componentType: language, uri: 'body', options: 'other=1' })).toBe(language);
+    });
+
+    it.each(['file:/data/order.xsl', ' https://host/order.xsl', 'classpath:order.xsl', 'ref:order'])(
+      'is not a Step whose path is the location %s',
+      uri => {
+        expect(ownCodeLanguage('ACTION', { componentType: 'xslt', uri })).toBeUndefined();
+        expect(codeStepLanguage('ACTION', { componentType: 'xslt', uri })).toBeUndefined();
+      },
+    );
+
+    it('is not a Step that uses a Script, has no code, is no Action or is in another language', () => {
+      expect(ownCodeLanguage('ACTION', { componentType: 'groovy', uri: 'Shout', options: 'scriptId=3' })).toBeUndefined();
+      expect(ownCodeLanguage('ACTION', { componentType: 'groovy', uri: '  ' })).toBeUndefined();
+      expect(ownCodeLanguage('SINK', { componentType: 'groovy', uri: 'body' })).toBeUndefined();
+      expect(ownCodeLanguage('ACTION', { componentType: 'python', uri: 'body' })).toBeUndefined();
+      expect(ownCodeLanguage('ACTION', { componentType: 'jolt', uri: '[]' })).toBeUndefined();
+    });
+  });
+
+  it('numbers a Script name that is taken, whatever the case', () => {
+    const scripts = [
+      { name: 'Orders Groovy', language: 'groovy', content: '' },
+      { name: 'orders groovy 2', language: 'python', content: '' },
+    ];
+    expect(uniqueScriptName('Orders Groovy', scripts)).toBe('Orders Groovy 3');
+    expect(uniqueScriptName('Shout', scripts)).toBe('Shout');
   });
 });
