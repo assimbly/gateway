@@ -94,6 +94,20 @@ describe('MapperStepEditorComponent', () => {
     expect(createLink?.getAttribute('href')).toBe('/mappers/new');
   });
 
+  it('offers a new mapping below the choice of mapping when mappings exist', () => {
+    fixture.componentRef.setInput('flowId', 7);
+    fixture.componentRef.setInput('mappings', sampleMappings);
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector('[data-cy="mapper-step-select"]') as HTMLSelectElement | null;
+    const createLinks = fixture.nativeElement.querySelectorAll('[data-cy="create-mapper-link"]') as NodeListOf<HTMLAnchorElement>;
+    expect(select?.options[0].textContent).toBe('Choose a mapping…');
+    expect(createLinks.length).toBe(1);
+    expect(createLinks[0].textContent!.trim()).toBe('New mapping');
+    expect(createLinks[0].getAttribute('href')).toBe('/mappers/new?flow=7');
+    expect(select!.compareDocumentPosition(createLinks[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("opens and creates a Mapper with the saved Flow, which the Mapper editor's path leads back to", () => {
     fixture.componentRef.setInput('flowId', 7);
     fixture.componentRef.setInput('mappings', []);

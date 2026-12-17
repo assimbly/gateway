@@ -10,7 +10,6 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -55,10 +54,6 @@ export interface AddFlowSetup {
   integrationId?: number;
   /** The Integration's name, which a suggested Flow name starts with; unset for the default Integration. */
   integrationName?: string;
-  /** Whether the Flow is added in the Default Integration, the only one a Camel route Flow can be in (ADR 0007). */
-  standalone?: boolean;
-  /** Where the editor of a Script or Camel route Flow leads back to. */
-  returnTo?: string;
 }
 
 interface RoleChoice {
@@ -113,16 +108,16 @@ const KINDS: SwitchableKind[] = ['Sync', 'Async', 'Queue', 'Topic'];
 
 /**
  * Adds a Flow on an Integration's canvas: its name, role and editor type, and, when it is joined to another Flow, the
- * Channel kind. Visual and Mapper Flows and APIs are made on the canvas, so this only closes with the choice; Script and
- * Camel route Flows are built in their own editor, which the links below the types open. An API, offered for a Source,
- * is never joined: its Handler Flow answers each request with its Response, so no Channel kind is asked for it.
+ * Channel kind. Visual and Mapper Flows and APIs are made on the canvas, so this only closes with the choice. An API,
+ * offered for a Source, is never joined: its Handler Flow answers each request with its Response, so no Channel kind is
+ * asked for it.
  */
 @Component({
   selector: 'jhi-add-flow-dialog',
   templateUrl: './add-flow-dialog.component.html',
   styleUrl: './add-flow-dialog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, FontAwesomeModule],
+  imports: [FontAwesomeModule],
 })
 export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   roles: FlowRole[] = [...FLOW_ROLES];
@@ -138,13 +133,10 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   fixedKind?: { kind: SwitchableKind; reason: string };
   integrationId?: number;
   integrationName?: string;
-  standalone = false;
-  returnTo?: string;
 
   readonly activeModal = inject(NgbActiveModal);
   private readonly injector = inject(Injector);
   readonly noBrokerReason = NO_BROKER;
-  readonly noRouteReason = 'A Camel route Flow is a Standalone Flow: add it in the Default Integration.';
 
   protected roleChoices: RoleChoice[] = [];
   protected readonly role = signal<FlowRole>('source');
@@ -245,18 +237,6 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
     this.topicName.set((event.target as HTMLInputElement).value);
   }
 
-  /** The editor links of a Script or Camel route Flow; an absent parameter is left out of the link. */
-  protected editorQuery(editor: 'script' | 'route'): Params {
-    return {
-      mode: 'edit',
-      editor,
-      name: this.name().trim() || undefined,
-      integration: this.integrationId,
-      role: this.role(),
-      returnTo: this.returnTo,
-    };
-  }
-
   add(): void {
     if (!this.ready()) {
       return;
@@ -275,7 +255,7 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   }
 }
 
-/** Opens the dialog and resolves with what the user chose, or undefined when it is closed or an editor link was followed. */
+/** Opens the dialog and resolves with what the user chose, or undefined when it is closed. */
 export function addAFlow(modal: NgbModal, setup: AddFlowSetup): Promise<AddFlowChoice | undefined> {
   const ref = modal.open(AddFlowDialogComponent, { size: 'lg', backdrop: 'static', ariaLabelledBy: 'add-flow-title' });
   Object.assign(ref.componentInstance as AddFlowDialogComponent, setup);

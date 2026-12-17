@@ -1538,9 +1538,9 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   /**
-   * Asks for a new Flow and creates it at once: Visual and Mapper Flows and APIs are made here, the other editor types
-   * open their editor from the dialog. A Flow added from a + is joined to that Flow by a Channel drawn as a dragged one
-   * is, until Save; an API is not, as its Handler Flow answers each request with its Response. Its card is selected.
+   * Asks for a new Flow and creates it at once: Visual and Mapper Flows and APIs are made here. A Flow added from a + is
+   * joined to that Flow by a Channel drawn as a dragged one is, until Save; an API is not, as its Handler Flow answers
+   * each request with its Response. Its card is selected.
    */
   private async addFlow(from?: AddedFrom): Promise<void> {
     const id = this.shownId();
@@ -1591,8 +1591,6 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       topics: topicsInUse(this.flows(), this.routes()),
       integrationId: id,
       integrationName: integrationName || undefined,
-      standalone: !!integration?.standalone,
-      returnTo: `/integrations/${id}`,
     };
     if (!from) {
       return { ...base, roles: [...FLOW_ROLES] };

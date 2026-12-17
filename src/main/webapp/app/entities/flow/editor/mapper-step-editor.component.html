@@ -32,18 +32,21 @@
       </select>
     } @else {
       <p class="small mb-2">No mappings yet. Create one in Mapper first, then select it here.</p>
-      <a
-        class="btn btn-fx btn-fx-secondary btn-fx-sm"
-        [routerLink]="['/mappers', 'new']"
-        [queryParams]="{ flow: flowId() }"
-        data-cy="create-mapper-link"
-      >
-        <fa-icon icon="plus"></fa-icon> New mapping
-      </a>
     }
+    <!-- Offered with mappings too, so a Step can get a new one without leaving for the Mapper overview first. -->
+    <a
+      class="btn btn-fx btn-fx-secondary btn-fx-sm"
+      [class.mt-2]="mappings().length > 0"
+      [routerLink]="['/mappers', 'new']"
+      [queryParams]="{ flow: flowId() }"
+      data-cy="create-mapper-link"
+    >
+      <fa-icon icon="plus"></fa-icon> New mapping
+    </a>
 
     @if (selectedMapping; as mapping) {
-      <div class="mt-3 p-2 rounded border bg-white">
+      <!-- bg-body, not bg-white: it follows the theme, so the text stays readable in dark mode. -->
+      <div class="mt-3 p-2 rounded border bg-body">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
           <span class="small fw-semibold"> {{ formatMime(mapping.sourceMimeType) }} → {{ formatMime(mapping.targetMimeType) }} </span>
           @if (mapping.mode === 'code') {

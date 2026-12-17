@@ -18,9 +18,8 @@ describe('Add a Flow dialog', () => {
 
   beforeEach(() => {
     activeModal = { close: jest.fn(), dismiss: jest.fn() };
-    // Any path, so following an editor link goes somewhere.
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: '**', children: [] }]), { provide: NgbActiveModal, useValue: activeModal }],
+      providers: [provideRouter([]), { provide: NgbActiveModal, useValue: activeModal }],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
   });
@@ -58,10 +57,6 @@ describe('Add a Flow dialog', () => {
     Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy^="add-flow-type-"]')).map(radio =>
       radio.closest('label')!.querySelector('.add-flow-card-title')!.textContent!.trim(),
     );
-  const href = (fixture: ComponentFixture<AddFlowDialogComponent>, cy: string): URLSearchParams & { path: string } => {
-    const url = new URL(el(fixture, cy).getAttribute('href')!, 'http://localhost');
-    return Object.assign(url.searchParams, { path: url.pathname });
-  };
 
   it('offers every role with what it does, the first preselected, and a name for it', () => {
     const fixture = open();
@@ -268,45 +263,6 @@ describe('Add a Flow dialog', () => {
 
     expect(activeModal.dismiss).toHaveBeenCalledTimes(2);
     expect(activeModal.close).not.toHaveBeenCalled();
-  });
-
-  it('links Script and Camel route to their editor with the name, role, Integration and way back, but not API', () => {
-    const fixture = open({ integrationId: 3, standalone: true, returnTo: '/integrations/3' });
-    pick(fixture, 'add-flow-role-sink');
-
-    const script = href(fixture, 'add-flow-editor-script');
-    expect([script.path, ...script.entries()]).toEqual([
-      '/flow/editor',
-      ['mode', 'edit'],
-      ['editor', 'script'],
-      ['name', 'Sink 1'],
-      ['integration', '3'],
-      ['role', 'sink'],
-      ['returnTo', '/integrations/3'],
-    ]);
-    expect(href(fixture, 'add-flow-editor-route').get('editor')).toBe('route');
-    expect(el(fixture, 'add-flow-editor-api')).toBeNull();
-    expect(fixture.nativeElement.querySelector('.add-flow-editors').textContent).not.toContain('API');
-
-    pick(fixture, 'add-flow-editor-route');
-    expect(activeModal.dismiss).toHaveBeenCalled();
-    expect(el(fixture, 'add-flow-route-reason')).toBeNull();
-  });
-
-  it('shows Camel route without a link, with why, outside the Default Integration, but still links Script', () => {
-    const fixture = open({ integrationId: 3, returnTo: '/integrations/3' });
-
-    expect(el(fixture, 'add-flow-editor-route')).toBeNull();
-    const route = el(fixture, 'add-flow-editor-route-off');
-    expect(route.textContent!.trim()).toBe('Camel route');
-    expect(route.getAttribute('aria-disabled')).toBe('true');
-    expect(el(fixture, 'add-flow-route-reason').textContent!.trim()).toBe(
-      'A Camel route Flow is a Standalone Flow: add it in the Default Integration.',
-    );
-    expect(href(fixture, 'add-flow-editor-script').get('editor')).toBe('script');
-
-    route.click();
-    expect(activeModal.dismiss).not.toHaveBeenCalled();
   });
 
   describe('the Channel kind', () => {
