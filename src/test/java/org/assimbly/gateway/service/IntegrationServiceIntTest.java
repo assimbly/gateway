@@ -606,13 +606,13 @@ class IntegrationServiceIntTest {
                 List.of(new FlowPositionDTO(receive.getId(), 400.0, 160.0)),
                 List.of(toFlowlink(send)),
                 null,
-                List.of(new FlowRoleDTO(send.flow().getId(), "source"), new FlowRoleDTO(receive.getId(), "action"))
+                List.of(new FlowRoleDTO(send.flow().getId(), "action"), new FlowRoleDTO(receive.getId(), "source"))
             )
         );
 
         assertThat(saved).isTrue();
-        assertThat(found(send.flow()).getType()).isEqualTo("source");
-        assertThat(found(receive).getType()).isEqualTo("action");
+        assertThat(found(send.flow()).getType()).isEqualTo("action");
+        assertThat(found(receive).getType()).isEqualTo("source");
         assertThat(found(archive).getType()).as("a Flow without a role in the save keeps its own").isEqualTo("sink");
         assertThat(stepOf(send.flow(), "flowlink")).as("the changed Flow is saved too").isNotNull();
         assertPosition(receive, 400.0, 160.0);
@@ -1332,6 +1332,35 @@ class IntegrationServiceIntTest {
             "Send orders, Archive orders and Bill orders are not connected to the other Flows of this Integration. " +
                 "Draw a Channel to them, or move them to the Default Integration."
         );
+    }
+
+    @Test
+    void deletingTheSourceBeforeAnActionIsRefusedAndNothingIsWritten() {
+        integration("Invoices");
+        Integration orders = integration("Orders");
+        Flow receive = flowWithRole(orders, "source");
+        Flow check = named(flowWithRole(orders, "action"), "Check orders");
+        Flow archive = flowWithRole(orders, "sink");
+        callFlow(receive, check);
+        callFlow(check, archive);
+        assertThat(save(orders, canvas())).isTrue();
+        List<String> before = picture(receive, check, archive);
+
+        assertSaveRefused(
+            orders,
+            deleting(receive.getId()),
+            "Nothing sends to Check orders: an Action or Sink Flow needs a Flow before it. " +
+                "Add a Source Flow before it, or draw a Channel to it."
+        );
+        assertThat(picture(receive, check, archive)).isEqualTo(before);
+        assertThat(
+            save(
+                orders,
+                new IntegrationCanvasDTO(List.of(), null, null, List.of(new FlowRoleDTO(check.getId(), "source")), List.of(receive.getId()))
+            )
+        )
+            .as("the Action becomes the Source in the same save")
+            .isTrue();
     }
 
     @Test

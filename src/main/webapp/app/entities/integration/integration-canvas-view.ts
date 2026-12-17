@@ -29,6 +29,7 @@ import {
   receivingKind,
   roleOf,
   topicName,
+  unfedFlows,
 } from './integration-graph';
 import { RequestEnd, answersRequestAt } from './integration-edit';
 import { RouteRead } from './integration-route';
@@ -158,7 +159,7 @@ export interface SystemLineView {
 }
 
 export interface Warning {
-  kind: 'loop' | 'problem' | 'not-connected' | 'route-flow';
+  kind: 'loop' | 'problem' | 'not-connected' | 'route-flow' | 'no-sender';
   text: string;
   /** The Endpoint a Camel route needs, on a problem that the route has to fix. */
   endpoint?: string;
@@ -472,7 +473,8 @@ function systemLineView(line: SystemLine, graph: IntegrationGraph, route: System
 
 /**
  * A line per loop of Sync Channels, naming its Flows, and one per Channel that will not deliver. Outside the Default
- * Integration also a line naming the Flows that are not joined to the others, and one naming the Camel route Flows.
+ * Integration also a line naming the Flows that are not joined to the others, one naming the Camel route Flows, and one
+ * naming the Action and Sink Flows that no Flow sends to.
  */
 export function warningsOf(graph: IntegrationGraph, standalone = false): Warning[] {
   const nameOf = (id: number): string => {
@@ -506,12 +508,21 @@ export function warningsOf(graph: IntegrationGraph, standalone = false): Warning
     const text = `Camel route Flows are standalone: ${namesOf(misplaced)}. Move ${itOrThem(misplaced)} to the Default Integration.`;
     warnings.push({ kind: 'route-flow', text });
   }
+  const unfed = unfedFlows(graph);
+  if (unfed.length) {
+    const it = itOrThem(unfed);
+    warnings.push({
+      kind: 'no-sender',
+      text: `Nothing sends to: ${namesOf(unfed)}. Add a Source Flow before ${it}, or draw a Channel to ${it}.`,
+    });
+  }
   return warnings;
 }
 
 /**
  * Why the canvas won't save: an Integration is one whole, so Flows not joined to the others and Camel route Flows, which
- * are Standalone Flows, refuse the save (ADR 0007). Unset in the Default Integration and once the picture is whole.
+ * are Standalone Flows, refuse the save (ADR 0007); so do Action and Sink Flows that no Flow sends to, as no message
+ * would reach them. Unset in the Default Integration and once the picture is whole.
  */
 export function saveRefusal(graph: IntegrationGraph, standalone = false): string | undefined {
   if (standalone) {
@@ -536,6 +547,13 @@ export function saveRefusal(graph: IntegrationGraph, standalone = false): string
         ? ['is a Camel route Flow, which is a Standalone Flow', 'it']
         : ['are Camel route Flows, which are Standalone Flows', 'them'];
     sentences.push(`${listOf(misplaced)} ${what}. Move ${it} to the Default Integration.`);
+  }
+  const unfed = unfedFlows(graph);
+  if (unfed.length) {
+    const it = unfed.length === 1 ? 'it' : 'them';
+    sentences.push(
+      `Nothing sends to ${listOf(unfed)}: an Action or Sink Flow needs a Flow before it. Add a Source Flow before ${it}, or draw a Channel to ${it}.`,
+    );
   }
   return sentences.length ? `Not saved: ${sentences.join(' ')}` : undefined;
 }

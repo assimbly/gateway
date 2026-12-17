@@ -26,6 +26,7 @@ import {
   startOrder,
   systemLineHalf,
   systemSpotBeside,
+  unfedFlows,
 } from './integration-graph';
 
 const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
@@ -826,6 +827,54 @@ describe('Integration graph', () => {
       ]);
       expect(looseIds(graph)).toEqual([3]);
       expect(misplacedRouteFlows(graph).map(node => node.flow.id)).toEqual([2]);
+    });
+  });
+
+  describe('Fed by another Flow', () => {
+    const unfedIds = (graph: ReturnType<typeof loadIntegrationGraph>): number[] => unfedFlows(graph).map(node => node.flow.id!);
+    const source = flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)], { type: 'source' });
+    const action = flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'SINK', 3)], { type: 'action' });
+    const sink = flow(3, 'Order store', [callFlowSource(30)], { type: 'sink' });
+
+    it('finds nothing unfed when a Source sends to the Action and the Action to the Sink', () => {
+      expect(unfedIds(graphOf([source, action, sink]))).toEqual([]);
+    });
+
+    it('names the Action once its Source is deleted, though it is still joined to the Sink', () => {
+      const graph = graphOf([action, sink]);
+
+      expect(unfedIds(graph)).toEqual([2]);
+      expect(looseFlows(graph)).toEqual([]);
+    });
+
+    it('counts an Action fed only by a Flow of another Integration or by itself as unfed, in the order of the nodes', () => {
+      const webshop = flow(4, 'Webshop intake', [timer(40), callFlow(41, 'SINK', 3)], { integrationId: 2 });
+      const retry = flow(5, 'Order retry', [callFlowSource(50), callFlow(51, 'SINK', 5)], { type: 'action' });
+
+      const graph = graphOf([{ ...sink, type: 'action' }, webshop, retry]);
+
+      expect(graph.channels.map(c => [c.from, c.to])).toEqual([
+        [5, 5],
+        [4, 3],
+      ]);
+      expect(unfedIds(graph)).toEqual([3, 5]);
+    });
+
+    it('does not name a Flow without a stored role, even when only a Flow of another Integration sends to it', () => {
+      const webshop = flow(4, 'Webshop intake', [timer(40), callFlow(41, 'SINK', 3)], { integrationId: 2 });
+      const graph = graphOf([{ ...action, type: undefined }, { ...sink, type: undefined }, webshop]);
+
+      expect(roleOf(graph.nodes[0], graph)).toEqual({ role: 'source', suggested: true });
+      expect(unfedIds(graph)).toEqual([]);
+      expect(unfedIds(graphOf([{ ...sink, type: undefined }, webshop]))).toEqual([]);
+    });
+
+    it('leaves Camel route Flows out, so what a route sends feeds nothing', () => {
+      const flows = [flow(2, 'Order route', [step(20, 'ROUTE', '', { routeId: 100 })], { editorType: 'route', type: 'action' }), sink];
+      const graph = loadIntegrationGraph(1, flows, {}, [], new Map([[100, '<route><from uri="sync:2"/><to uri="sync:3"/></route>']]));
+
+      expect(graph.channels.map(c => [c.from, c.to])).toEqual([[2, 3]]);
+      expect(unfedIds(graph)).toEqual([3]);
     });
   });
 

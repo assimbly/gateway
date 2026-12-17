@@ -404,9 +404,10 @@ public class IntegrationServiceImpl implements IntegrationService {
         kept.removeAll(deleted);
         // The Default Integration holds the Standalone Flows, so it is the one Integration that needn't be one whole
         if (!integrationId.equals(defaultIntegrationId())) {
-            List<ChannelFlow> afterSave = keptAfterSave(kept, flows, changes);
+            List<ChannelFlow> afterSave = keptAfterSave(kept, flows, changes, roles);
             checkNoRouteFlows(afterSave);
             checkOneWhole(afterSave);
+            checkEveryFlowFed(afterSave);
         }
         // Last, because it writes its part as soon as that is checked; the positions and changed Flows are checked by now
         if (canvas.systems() != null) {
@@ -584,20 +585,42 @@ public class IntegrationServiceImpl implements IntegrationService {
         }
     }
 
+    // An Action or Sink that no Flow sends to never gets a message, as when its Source was deleted
+    private static void checkEveryFlowFed(List<ChannelFlow> flows) {
+        List<ChannelFlow> unfed = IntegrationChannels.unfedFlows(flows);
+        if (!unfed.isEmpty()) {
+            String which = unfed.size() == 1 ? "it" : "them";
+            throw new ApiRuleException(
+                "Nothing sends to " +
+                    listOf(unfed) +
+                    ": an Action or Sink Flow needs a Flow before it. Add a Source Flow before " +
+                    which +
+                    ", or draw a Channel to " +
+                    which +
+                    "."
+            );
+        }
+    }
+
     // As the canvas lists them: "A, B and C"
     private static String listOf(List<ChannelFlow> flows) {
         List<String> names = flows.stream().map(ChannelFlow::nameOrId).toList();
         return names.size() == 1 ? names.getFirst() : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
     }
 
-    // The kept Flows of this Integration with the Steps they will have once this save is written
-    private List<ChannelFlow> keptAfterSave(Set<Long> kept, Map<Long, Flow> flows, List<ChangedFlowDTO> changes) {
+    // The kept Flows of this Integration with the roles and Steps they will have once this save is written
+    private List<ChannelFlow> keptAfterSave(Set<Long> kept, Map<Long, Flow> flows, List<ChangedFlowDTO> changes, List<FlowRoleDTO> roles) {
         Map<Long, ChangedFlowDTO> changed = changes.stream().collect(Collectors.toMap(ChangedFlowDTO::id, Function.identity()));
+        Map<Long, String> newRoles = roles.stream().collect(Collectors.toMap(FlowRoleDTO::id, FlowRoleDTO::type, (_, last) -> last));
         Map<Long, Long> apiIds = apiIdsOfHandlerFlows(kept);
         return kept
             .stream()
             .sorted()
-            .map(id -> ChannelFlow.of(flows.get(id), apiIds.get(id), stepsAfterSave(flows.get(id), changed.get(id))))
+            .map(id -> {
+                Flow flow = flows.get(id);
+                String role = newRoles.getOrDefault(id, flow.getType());
+                return ChannelFlow.of(flow, apiIds.get(id), role, stepsAfterSave(flow, changed.get(id)));
+            })
             .toList();
     }
 

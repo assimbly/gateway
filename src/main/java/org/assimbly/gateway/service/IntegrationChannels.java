@@ -19,9 +19,9 @@ import org.assimbly.gateway.service.dto.StepDTO;
 
 /**
  * The Channels between Flows, read from their Steps (docs/adr/0006-a-channel-is-held-by-its-flows.md), and whether the
- * Flows of an Integration are one whole (docs/adr/0007-an-integration-is-one-whole.md). Mirrors handOverOf, listensOn
- * and looseFlows in src/main/webapp/app/entities/integration/integration-graph.ts for Visual Flows: keep the two in step.
- * A Camel route Flow holds its Channels in its Routes, which are not read here, so it joins nothing.
+ * Flows of an Integration are one whole (docs/adr/0007-an-integration-is-one-whole.md). Mirrors handOverOf, listensOn,
+ * looseFlows and unfedFlows in src/main/webapp/app/entities/integration/integration-graph.ts for Visual Flows: keep the
+ * two in step. A Camel route Flow holds its Channels in its Routes, which are not read here, so it joins nothing.
  */
 public final class IntegrationChannels {
 
@@ -52,10 +52,11 @@ public final class IntegrationChannels {
      *
      * @param route whether it is a Camel route Flow
      * @param apiId the API of a Handler Flow; null for any other Flow
+     * @param role its role in the Integration: source, action or sink; null when it has none
      */
-    public record ChannelFlow(Long id, String name, boolean route, Long apiId, List<ChannelStep> steps) {
-        public static ChannelFlow of(Flow flow, Long apiId, List<ChannelStep> steps) {
-            return new ChannelFlow(flow.getId(), flow.getName(), "route".equals(flow.getEditorType()), apiId, steps);
+    public record ChannelFlow(Long id, String name, boolean route, Long apiId, String role, List<ChannelStep> steps) {
+        public static ChannelFlow of(Flow flow, Long apiId, String role, List<ChannelStep> steps) {
+            return new ChannelFlow(flow.getId(), flow.getName(), "route".equals(flow.getEditorType()), apiId, role, steps);
         }
 
         /** As the canvas names a Flow. */
@@ -97,6 +98,31 @@ public final class IntegrationChannels {
         return members
             .stream()
             .filter(flow -> !theWhole.contains(flow.id()))
+            .toList();
+    }
+
+    /**
+     * The Action and Sink Flows among these Flows that no other of them sends to, so no message ever reaches them. A
+     * Channel from a Flow that is not among them, or from a Camel route Flow, feeds nothing, and Camel route Flows are
+     * left out. A Handler Flow is a Source, so it is never one of them. In ascending id. Mirrors unfedFlows in
+     * integration-graph.ts.
+     */
+    public static List<ChannelFlow> unfedFlows(List<ChannelFlow> flows) {
+        List<ChannelFlow> members = flows
+            .stream()
+            .filter(flow -> !flow.route())
+            .sorted(Comparator.comparing(ChannelFlow::id))
+            .toList();
+        Set<Long> fed = new HashSet<>();
+        for (ChannelFlow sender : members) {
+            receiversOf(sender, members)
+                .stream()
+                .filter(receiver -> !receiver.equals(sender.id()))
+                .forEach(fed::add);
+        }
+        return members
+            .stream()
+            .filter(flow -> ("action".equals(flow.role()) || "sink".equals(flow.role())) && !fed.contains(flow.id()))
             .toList();
     }
 

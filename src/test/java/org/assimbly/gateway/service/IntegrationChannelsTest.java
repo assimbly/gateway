@@ -10,7 +10,7 @@ import org.assimbly.gateway.service.IntegrationChannels.ChannelStep;
 import org.assimbly.gateway.service.IntegrationChannels.HandOver;
 import org.junit.jupiter.api.Test;
 
-/** Reading a hand-over from a Step as the canvas reads it (integration-graph.ts), and the loose Flows of an Integration. */
+/** Reading a hand-over from a Step as the canvas reads it (integration-graph.ts), and the loose and unfed Flows of an Integration. */
 class IntegrationChannelsTest {
 
     @Test
@@ -99,7 +99,7 @@ class IntegrationChannelsTest {
         ChannelFlow intake = flow(1L, 9L);
         ChannelFlow returns = flow(2L, 9L);
         ChannelFlow other = flow(3L, 8L);
-        ChannelFlow route = new ChannelFlow(4L, "Route", true, null, List.of(callFlow(3L)));
+        ChannelFlow route = new ChannelFlow(4L, "Route", true, null, null, List.of(callFlow(3L)));
         ChannelFlow callsTheRoute = flow(5L, null, callFlow(4L));
 
         assertThat(IntegrationChannels.looseFlows(List.of(intake, returns, other, route, callsTheRoute))).containsExactly(
@@ -112,12 +112,57 @@ class IntegrationChannelsTest {
         assertThat(IntegrationChannels.looseFlows(List.of())).isEmpty();
     }
 
+    @Test
+    void anActionOrSinkThatNoOtherFlowSendsToIsUnfed() {
+        ChannelFlow source = withRole(1L, "source", callFlow(2L));
+        ChannelFlow action = withRole(2L, "action", callFlow(3L));
+        ChannelFlow sink = withRole(3L, "sink");
+
+        assertThat(IntegrationChannels.unfedFlows(List.of(source, action, sink))).isEmpty();
+        assertThat(IntegrationChannels.unfedFlows(List.of(sink, action)))
+            .as("the Source deleted")
+            .containsExactly(action);
+        assertThat(IntegrationChannels.unfedFlows(List.of(withRole(2L, "action", callFlow(2L), callFlow(3L)), sink)))
+            .as("an Action that only sends to itself")
+            .extracting(ChannelFlow::id)
+            .containsExactly(2L);
+        assertThat(IntegrationChannels.unfedFlows(List.of(flow(2L, null, callFlow(3L)), sink)))
+            .as("a Flow without a role")
+            .isEmpty();
+        assertThat(IntegrationChannels.unfedFlows(List.of(withRole(1L, "source"), withRole(2L, "other"))))
+            .as("a Source and an unknown role")
+            .isEmpty();
+    }
+
+    @Test
+    void aCamelRouteFlowFeedsNothingAndIsLeftOut() {
+        ChannelFlow route = new ChannelFlow(1L, "Route", true, null, "action", List.of(callFlow(3L)));
+        ChannelFlow sink = withRole(2L, "sink");
+        ChannelFlow action = withRole(3L, "action");
+
+        assertThat(IntegrationChannels.unfedFlows(List.of(action, route, sink)))
+            .as("in ascending id")
+            .containsExactly(sink, action);
+    }
+
+    @Test
+    void aTopicFeedsTheFlowsListeningOnIt() {
+        ChannelFlow source = withRole(1L, "source", sink("activemq", "topic:orders", null));
+        ChannelFlow listener = withRole(2L, "sink", source("activemq", "topic:orders"));
+
+        assertThat(IntegrationChannels.unfedFlows(List.of(source, listener))).isEmpty();
+    }
+
     private static Optional<HandOver> handOver(String componentType, String uri, String options) {
         return IntegrationChannels.handOverOf(new ChannelStep(StepType.SINK, componentType, uri, options));
     }
 
     private static ChannelFlow flow(Long id, Long apiId, ChannelStep... steps) {
-        return new ChannelFlow(id, "Flow " + id, false, apiId, List.of(steps));
+        return new ChannelFlow(id, "Flow " + id, false, apiId, null, List.of(steps));
+    }
+
+    private static ChannelFlow withRole(Long id, String role, ChannelStep... steps) {
+        return new ChannelFlow(id, "Flow " + id, false, null, role, List.of(steps));
     }
 
     private static ChannelStep source(String componentType, String uri) {

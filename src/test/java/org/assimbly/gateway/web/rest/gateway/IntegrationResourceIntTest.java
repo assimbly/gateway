@@ -205,7 +205,9 @@ class IntegrationResourceIntTest {
 
         mockMvc
             .perform(
-                put("/api/integrations/{id}/canvas", orders.getId()).contentType(MediaType.APPLICATION_JSON).content(json.formatted("sink"))
+                put("/api/integrations/{id}/canvas", orders.getId())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json.formatted("source"))
             )
             .andExpect(status().isNoContent());
         mockMvc
@@ -215,7 +217,7 @@ class IntegrationResourceIntTest {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.detail").value("Flow " + receive.getId() + " needs a role of source, action or sink."));
 
-        assertThat(flowRepository.findById(receive.getId()).orElseThrow().getType()).isEqualTo("sink");
+        assertThat(flowRepository.findById(receive.getId()).orElseThrow().getType()).isEqualTo("source");
     }
 
     @Test

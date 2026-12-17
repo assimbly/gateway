@@ -318,6 +318,23 @@ export function looseFlows(graph: IntegrationGraph): FlowNode[] {
   return members.filter(node => !whole.includes(node));
 }
 
+/**
+ * The Action and Sink Flows of this Integration that no other Flow of it sends to, so no message ever reaches them, as
+ * after their Source was deleted. A Channel from a Flow of another Integration or from a Camel route Flow feeds
+ * nothing, as for looseFlows. Only a stored or chosen role counts: the save sends no suggested one, so the server
+ * wouldn't refuse it. A Handler Flow is a Source. In the order of the nodes. Mirrors unfedFlows in
+ * IntegrationChannels.java, which refuses the save: keep the two in step.
+ */
+export function unfedFlows(graph: IntegrationGraph): FlowNode[] {
+  const members = graph.nodes.filter(node => !node.foreign && !isRouteFlow(node.flow));
+  const memberIds = new Set(members.map(node => node.flow.id));
+  const fed = (node: FlowNode): boolean => graph.channels.some(({ from, to }) => to === node.flow.id && from !== to && memberIds.has(from));
+  return members.filter(node => {
+    const { role, suggested } = roleOf(node, graph);
+    return !suggested && (role === 'action' || role === 'sink') && !fed(node);
+  });
+}
+
 /** The Flows of this Integration that are Camel route Flows, which are Standalone Flows (ADR 0007). */
 export function misplacedRouteFlows(graph: IntegrationGraph): FlowNode[] {
   return graph.nodes.filter(node => !node.foreign && isRouteFlow(node.flow));

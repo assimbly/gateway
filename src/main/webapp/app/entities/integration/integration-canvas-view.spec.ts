@@ -168,6 +168,42 @@ describe('Integration canvas view', () => {
     });
   });
 
+  describe('an Action or Sink Flow that nothing sends to', () => {
+    const store = flow(3, 'Order store', [step(30, 'SOURCE', 'flowlink')], { type: 'sink' });
+    const action = (id: number, name: string): IFlow =>
+      flow(id, name, [step(id * 10, 'SOURCE', 'flowlink'), step(id * 10 + 1, 'SINK', 'flowlink', { options: 'targetFlowId=3' })], {
+        type: 'action',
+      });
+    const one = loadIntegrationGraph(1, [action(1, 'Order check'), store], {});
+    const two = loadIntegrationGraph(1, [action(1, 'Order check'), action(2, 'Order audit'), store], {});
+
+    it('warns that nothing sends to it, in the singular or plural', () => {
+      expect(warningsOf(one)).toEqual([
+        { kind: 'no-sender', text: 'Nothing sends to: Order check. Add a Source Flow before it, or draw a Channel to it.' },
+      ]);
+      expect(warningsOf(two)).toEqual([
+        {
+          kind: 'no-sender',
+          text: 'Nothing sends to: Order check, Order audit. Add a Source Flow before them, or draw a Channel to them.',
+        },
+      ]);
+    });
+
+    it('refuses the Save, in the singular or plural', () => {
+      expect(saveRefusal(one)).toBe(
+        'Not saved: Nothing sends to Order check: an Action or Sink Flow needs a Flow before it. Add a Source Flow before it, or draw a Channel to it.',
+      );
+      expect(saveRefusal(two)).toBe(
+        'Not saved: Nothing sends to Order check and Order audit: an Action or Sink Flow needs a Flow before it. Add a Source Flow before them, or draw a Channel to them.',
+      );
+    });
+
+    it('warns and refuses nothing in the Default Integration', () => {
+      expect(warningsOf(two, true)).toEqual([]);
+      expect(saveRefusal(two, true)).toBeUndefined();
+    });
+  });
+
   it('tells a Channel from or to a Camel route Flow, with the Endpoint it needs', () => {
     const positions = layoutIntegrationGraph(graph);
     const lines = routeChannels(graph, positions);
