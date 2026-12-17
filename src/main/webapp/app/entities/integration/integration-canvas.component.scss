@@ -6,13 +6,14 @@
   margin-bottom: 0.75rem;
 }
 
-// Takes the room the actions leave, so the name field can be as wide as in the editors.
+// The title and the actions share the row, so the Design / Test toggle between them sits in the centre, as in the
+// editors; the name field takes the room the actions leave.
 .integration-canvas-header__title {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
 }
 
-// The Integration status and its actions sit beside the name, as a Flow's status does in the Flow editor's header.
+// The Integration status sits beside the name, as a Flow's status does in the Flow editor's header.
 .integration-canvas-header__name {
   display: flex;
   flex-wrap: wrap;
@@ -22,8 +23,9 @@
 
 .integration-canvas-header__actions {
   display: flex;
-  flex: none;
+  flex: 1 1 0;
   align-items: center;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 
@@ -165,7 +167,7 @@
   }
 }
 
-// The actions of the Stats view's panel.
+// The actions of the Stats tab's panel.
 .integration-flow-panel-actions {
   display: flex;
   flex-direction: column;
@@ -190,20 +192,33 @@
   }
 }
 
-// The Design | Stats switch takes the look of the Flow editor's Design / Test toggle, with a button per view.
-.integration-view-switch .flow-mode-toggle__option {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+// Test's sidebar: its tabs, as above the Flow editor's Test, then the Tester or the Stats, which scroll below them. The
+// Tester is as wide as the Flow editor's.
+.integration-test-sidebar {
+  display: flex;
+  flex: 0 0 16rem;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--app-border, #d0d5dd);
+  background: var(--app-surface, #fff);
 
-  &.is-active {
-    color: var(--app-primary-accessible, var(--app-primary));
+  > .integration-flow-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-left: 0;
   }
 }
 
-// A Flow in the Stats view's sidebar, which a click selects to show all its stats.
+.integration-test-sidebar--tester {
+  flex-basis: 24rem;
+}
+
+.integration-test-tabs {
+  padding: 0.5rem 0.75rem 0;
+  border-bottom: 1px solid var(--app-border, #d0d5dd);
+}
+
+// A Flow in the Stats tab's list, which a click selects to show all its stats.
 .integration-stats-row {
   display: flex;
   flex-direction: column;
@@ -237,8 +252,8 @@
   text-overflow: ellipsis;
 }
 
-// Nothing is drawn in Stats: the dots a line is drawn from are hidden, but kept for the lines that end on them.
-.integration-canvas-stats .integration-connector-out:not(.integration-connector-call) {
+// Nothing is drawn in Test: the dots a line is drawn from are hidden, but kept for the lines that end on them.
+.integration-canvas-test .integration-connector-out:not(.integration-connector-call) {
   visibility: hidden;
 
   .integration-way-out {

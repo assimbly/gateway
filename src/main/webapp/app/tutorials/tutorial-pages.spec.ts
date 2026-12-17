@@ -36,7 +36,7 @@ describe('TutorialPages', () => {
     expect(pageName('/integrations')).toBe('Integrations');
   });
 
-  it('opens the canvas of the Integration with the name, in any case, and in Stats when asked', async () => {
+  it("opens the canvas of the Integration with the name, in any case, and in Test or on Test's Stats tab when asked", async () => {
     const http = TestBed.inject(HttpTestingController);
     const design = firstValueFrom(pages.url('integration:Invoice'));
     const request = http.expectOne(req => req.url.endsWith('api/integrations'));
@@ -46,7 +46,11 @@ describe('TutorialPages', () => {
 
     const stats = firstValueFrom(pages.url('integration:Invoice:stats'));
     http.expectOne(req => req.url.endsWith('api/integrations')).flush([{ id: 3, name: 'Invoice' }]);
-    expect(router.serializeUrl((await stats)!)).toBe('/integrations/3?view=stats');
+    expect(router.serializeUrl((await stats)!)).toBe('/integrations/3?view=test&tab=stats');
+
+    const test = firstValueFrom(pages.url('integration:Invoice:test'));
+    http.expectOne(req => req.url.endsWith('api/integrations')).flush([{ id: 3, name: 'Invoice' }]);
+    expect(router.serializeUrl((await test)!)).toBe('/integrations/3?view=test');
 
     const missing = firstValueFrom(pages.url('integration:Invoice'));
     http.expectOne(req => req.url.endsWith('api/integrations')).flush([]);

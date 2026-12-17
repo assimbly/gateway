@@ -209,21 +209,22 @@ export function nodeViews(
 }
 
 /**
- * Opens a Flow's editor from the Stats view: in Test mode where the editor has one, and back to the Stats view. A Flow
- * of another Integration opens in Test mode too, and leads back to this canvas.
+ * Opens a Flow's editor from the canvas's Test: in Test mode where the editor has one, and back to the tab of Test it
+ * was opened from, the Tester or the Stats. A Flow of another Integration opens in Test mode too, and leads back to this
+ * canvas.
  */
-export function testModeQuery(editorQuery: Params): Params {
+export function testModeQuery(editorQuery: Params, tab?: 'stats'): Params {
   return {
     ...editorQuery,
     ...(hasModes(editorQuery['editor']) ? { view: 'test' } : {}),
-    returnTo: `${editorQuery['returnTo']}?view=stats`,
+    returnTo: `${editorQuery['returnTo']}?view=test${tab ? `&tab=${tab}` : ''}`,
   };
 }
 
 /** A Flow's stats as the Stats view read them: null when the runtime answered without any, 'unread' when the read failed. */
 export type FlowStatsRead = IFlowStats | null | 'unread';
 
-/** A Flow in the sidebar of the Stats view, which a click selects to show all its stats. */
+/** A Flow in the sidebar of Test's Stats tab, which a click selects to show all its stats. */
 export interface StatsRow {
   id: number;
   name: string;
@@ -267,7 +268,7 @@ function statsOf(read: FlowStatsRead | undefined): Pick<StatsRow, 'counts' | 'no
   };
 }
 
-/** The stats of the Flow selected in the Stats view, for `jhi-flow-stats-sections`. */
+/** The stats of the Flow selected on Test's Stats tab, for `jhi-flow-stats-sections`. */
 export interface FlowStatsPanel {
   loading: boolean;
   empty: boolean;

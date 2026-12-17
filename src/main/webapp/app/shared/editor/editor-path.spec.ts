@@ -14,7 +14,7 @@ describe('Editor path', () => {
   it('leads a level up by each part, in order, each with its full name as a tooltip', () => {
     fixture.componentRef.setInput('parts', [
       { label: 'Integrations', link: '/integrations' },
-      { label: 'Order process', link: ['/integrations', 3], queryParams: { view: 'stats' } },
+      { label: 'Order process', link: ['/integrations', 3], queryParams: { view: 'test', tab: 'stats' } },
       { label: 'Orders', link: ['/flow/editor', 7], queryParams: { mode: 'edit', editor: 'flow', id: 7 } },
     ]);
     fixture.detectChanges();
@@ -24,7 +24,7 @@ describe('Editor path', () => {
     expect(nav.getAttribute('aria-label')).toBe('Breadcrumb');
     expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href'), link.title])).toEqual([
       ['Integrations', '/integrations', 'Integrations'],
-      ['Order process', '/integrations/3?view=stats', 'Order process'],
+      ['Order process', '/integrations/3?view=test&tab=stats', 'Order process'],
       ['Orders', '/flow/editor/7?mode=edit&editor=flow&id=7', 'Orders'],
     ]);
   });

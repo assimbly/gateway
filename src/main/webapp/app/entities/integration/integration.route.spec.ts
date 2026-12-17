@@ -47,7 +47,7 @@ describe('Integration routes', () => {
     expect([allowed, canDeactivate.mock.calls]).toEqual([true, [['/flow/editor/3?mode=edit']]]);
   });
 
-  it("doesn't ask the canvas when only the query changes, as a switch to the Stats view does", async () => {
+  it("doesn't ask the canvas when only the query changes, as a switch to Test or its Stats tab does", async () => {
     @Component({ template: '' })
     class CanvasStub {
       canDeactivate = jest.fn().mockResolvedValue(true);
@@ -64,8 +64,8 @@ describe('Integration routes', () => {
     const harness = await RouterTestingHarness.create();
     const canvas = await harness.navigateByUrl('/integrations/1', CanvasStub);
 
-    await harness.navigateByUrl('/integrations/1?view=stats');
-    await TestBed.inject(Router).navigate([], { queryParams: { view: null }, queryParamsHandling: 'merge' });
+    await harness.navigateByUrl('/integrations/1?view=test&tab=stats');
+    await TestBed.inject(Router).navigate([], { queryParams: { view: null, tab: null }, queryParamsHandling: 'merge' });
     expect([TestBed.inject(Router).url, canvas.canDeactivate.mock.calls]).toEqual(['/integrations/1', []]);
 
     await harness.navigateByUrl('/flows');

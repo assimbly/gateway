@@ -64,6 +64,7 @@ import { FlowService } from 'app/entities/flow/flow.service';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { MapperService } from 'app/entities/mapper/mapper.service';
 import {
+  FlowAction,
   FlowFailure,
   FlowStatusView,
   RuntimeStatus,
@@ -76,24 +77,25 @@ import {
   sourceStepOf,
 } from 'app/entities/flow/flow-status';
 import { ComponentSchemas } from 'app/entities/flow/component-schemas.service';
-import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
+import { isDraft, loadFlowGraph, opensOnCanvas, problems } from 'app/entities/flow/designer/flow-graph';
 import { FlowStatsSections } from 'app/entities/flow/flow-stats-sections.component';
 import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
 import { StepService } from 'app/entities/step/step.service';
 import EditorName from 'app/shared/editor/editor-name';
 import EditorPath, { EditorPathPart } from 'app/shared/editor/editor-path';
+import ModeToggle, { EditorMode } from 'app/shared/editor/mode-toggle';
 import { isRunShortcut, isTypingTarget } from 'app/shared/keyboard/keyboard';
 import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole, IFlow } from 'app/shared/model/flow.model';
 import { IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
 import { IRoute } from 'app/shared/model/route.model';
-import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
+import { OverflowActionDirective, PrimaryActionDirective, RowActions } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
 import { opensAnEditor } from './integration.route';
 import { AddFlowChoice, AddFlowSetup, addAFlow } from './add-flow-dialog.component';
 import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
-import { IntegrationAction, MENU_ITEMS, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
+import { IntegrationAction, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
 import { integrationStatus } from './integration-status';
 import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
 import { placeASystem } from './place-system-dialog.component';
@@ -163,6 +165,7 @@ import {
   withRole,
 } from './integration-canvas-view';
 import { CanvasState, IntegrationHistory } from './integration-history';
+import { IntegrationTestPanelComponent, TestedFlow } from './integration-test-panel.component';
 
 /** Every Flow of the Gateway at once, as the Flows list reads them: a Channel may lead to a Flow of any Integration. */
 const ALL_FLOWS = 1000;
@@ -177,8 +180,6 @@ const CLICK_SLACK = 4;
 /** How long in milliseconds a Copy button says Copied. */
 const COPIED_FOR = 2000;
 
-type PanelAction = 'start' | 'resume' | 'stop';
-
 /** Where a + on a Flow's card adds a Flow: after one of its ways out, to receive from it, or before it, to send to it. */
 type AddedFrom = { side: 'after'; node: NodeView; wayOutId: number } | { side: 'before'; node: NodeView };
 
@@ -189,7 +190,20 @@ interface AddedKindChange {
 }
 
 /** The panel's Flow status while an action on the Flow runs. */
-const DOING: Record<PanelAction, string> = { start: 'Starting…', resume: 'Resuming…', stop: 'Stopping…' };
+const DOING: Record<FlowAction, string> = {
+  start: 'Starting…',
+  resume: 'Resuming…',
+  stop: 'Stopping…',
+  pause: 'Pausing…',
+  restart: 'Restarting…',
+};
+
+/** The tabs of Test, as the Flow editor's Test has tabs: the Tester first. */
+const TEST_TABS = [
+  { id: 'tester', label: 'Tester', icon: 'flask' },
+  { id: 'stats', label: 'Stats', icon: 'chart-bar' },
+] as const;
+type TestTab = (typeof TEST_TABS)[number]['id'];
 
 /**
  * Integrations → one Integration: its Flows as nodes and the Channels between them. The user drags the Flows of this
@@ -207,16 +221,17 @@ const DOING: Record<PanelAction, string> = { start: 'Starting…', resume: 'Resu
     FFlowModule,
     NgbDropdownModule,
     NgbTooltip,
-    StatusControls,
     FlowStatsSections,
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
     EditorPath,
     EditorName,
+    ModeToggle,
+    IntegrationTestPanelComponent,
   ],
   host: {
-    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown.escape)': 'onEscape($event)',
     '(document:keydown.delete)': 'onDeleteKey($event)',
     '(document:keydown.backspace)': 'onDeleteKey($event)',
     '(document:keydown)': 'onHistoryKey($event)',
@@ -239,13 +254,18 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** The Integration's id, from the route. */
   readonly id = input<string>();
-  /** The `view` query parameter: `stats` shows the Stats view, anything else the Design view. */
+  /** The `view` query parameter: `test` shows Test, anything else Design. */
   readonly view = input<string>();
-  /** The same canvas, read-only, with the stats of every Flow of this Integration, or of the selected one, in its sidebar. */
-  readonly statsView = computed(() => this.view() === 'stats');
+  /** The `tab` query parameter in Test: `stats` shows the Stats tab, anything else the Tester. */
+  readonly tab = input<string>();
+  /** Test: the same canvas, read-only, with the Tester or the Stats in its sidebar. */
+  readonly testMode = computed(() => canvasView(this.view(), this.tab()).test);
+  /** Test's Stats tab: the stats of every Flow of this Integration, or of the selected one, in the sidebar. */
+  readonly statsTab = computed(() => canvasView(this.view(), this.tab()).stats);
+  readonly testTabs = TEST_TABS;
   /**
-   * The stats of the Flows of this Integration, and of a selected Flow of another, by Flow id, read only in the Stats
-   * view; a Flow is missing until read.
+   * The stats of the Flows of this Integration, and of a selected Flow of another, by Flow id, read only on the Stats
+   * tab; a Flow is missing until read.
    */
   private readonly flowStats = signal<Map<number, FlowStatsRead>>(new Map());
   readonly statsRows = computed(() => statsRows(this.nodes(), this.flowStats()));
@@ -272,8 +292,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly notFound = signal(false);
   /** The Flow status of each drawn Flow, by Flow id; a Flow is missing until its status has arrived. */
   readonly statuses = signal<Map<number, RuntimeStatus>>(new Map());
-  /** The action running on a Flow from its side panel, by Flow id, until its answer arrives. */
-  readonly acting = signal<Map<number, PanelAction>>(new Map());
+  /** The action running on a Flow from the Tester, by Flow id, until its answer arrives. */
+  readonly acting = signal<Map<number, FlowAction>>(new Map());
   /** Why the last action on a Flow failed, by Flow id; it stays until the next action on that Flow. */
   readonly failures = signal<Map<number, FlowFailure>>(new Map());
   /** Flows a save changed while they ran, until this page sees them stopped; a reload forgets them. */
@@ -423,9 +443,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly runMessage = signal<{ text: string; failed: boolean } | undefined>(undefined);
   /** The runtime runs the Flows as saved, so an action waits until the canvas shows what it would run. */
   readonly runBlocked = computed(() => (this.unsaved() || this.storing() ? 'Save first' : undefined));
-  /** An action on the whole Integration and one on a single Flow from its panel don't run at the same time. */
+  /** An action on the whole Integration and one on a single Flow from the Tester don't run at the same time. */
   readonly runBusy = computed(() => !!this.runProgress() || this.acting().size > 0);
-  readonly menuItems = MENU_ITEMS;
   private readonly layout = computed(() => {
     const graph = this.graph();
     return graph ? layoutIntegrationGraph(graph) : new Map<number, NodePosition>();
@@ -474,10 +493,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** The Flow whose side panel is open. Its panel closes by itself when a Refresh no longer draws it. */
   readonly selectedId = signal<number | undefined>(undefined);
   readonly selected = computed(() => this.nodes().find(node => node.id === this.selectedId()));
-  /** The stats of the Flow selected in the Stats view, as the stats popover of the Flows list shows them. */
+  /** The stats of the Flow selected on the Stats tab, as the stats popover of the Flows list shows them. */
   readonly selectedStats = computed(() => {
     const node = this.selected();
-    if (!node || !this.statsView()) {
+    if (!node || !this.statsTab()) {
       return undefined;
     }
     const editorType = this.graph()?.nodes.find(shown => shown.flow.id === node.id)?.flow.editorType;
@@ -485,6 +504,30 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       node,
       ...flowStatsPanel(this.flowStats().get(node.id)),
       detailsLink: opensOnCanvas(editorType) ? ['/flow', node.id, 'stats'] : undefined,
+      testQuery: testModeQuery(node.editorQuery, 'stats'),
+    };
+  });
+  /** The Flows of this Integration by name, which the Tester lists. */
+  readonly testFlows = computed(() =>
+    this.nodes()
+      .filter(node => !node.foreign)
+      .map(({ id, name }) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  );
+  /** The Flow selected in Test, as the Tester tests it: a message goes through a visual Flow, as in the Flow editor. */
+  readonly testedFlow = computed((): TestedFlow | undefined => {
+    const node = this.selected();
+    const shown = node && this.testMode() ? this.graph()?.nodes.find(other => other.flow.id === node.id) : undefined;
+    if (!node || !shown) {
+      return undefined;
+    }
+    const graph = opensOnCanvas(shown.flow.editorType) ? loadFlowGraph(shown.flow, shown.handler) : undefined;
+    return {
+      id: node.id,
+      name: node.name,
+      graph,
+      draftReason: graph && node.draft ? (problems(graph, this.schemas.pathRule)[0]?.message ?? 'Finish its design first.') : null,
+      outdated: this.restartNeeded().has(node.id),
       testQuery: testModeQuery(node.editorQuery),
     };
   });
@@ -544,7 +587,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly injector = inject(Injector);
   /** Where the pointer was pressed on a Flow, to tell a click from a pan that started on it. */
   private pressedAt?: { x: number; y: number };
-  /** The same for the canvas around the Flows, where a click in Stats goes back to the list of every Flow. */
+  /** The same for the canvas around the Flows, where a click in Test deselects the Flow. */
   private canvasPressedAt?: { x: number; y: number };
   /**
    * The Flow the first click of a double click selected. The panel that click opens can move what lies under the
@@ -576,7 +619,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       .pipe(filter(() => !document.hidden))
       .subscribe(() => {
         this.readStatuses();
-        if (this.statsView()) {
+        if (this.statsTab()) {
           this.readStats();
         }
       });
@@ -601,17 +644,28 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       this.fitted = false;
       this.load();
     }
-    // Only the query parameter changed, so the canvas keeps its state; a panel doesn't open in Stats.
-    if (changes['view'] && !changes['view'].firstChange) {
+    // Only the query parameters changed, so the canvas keeps its state.
+    const view = changes['view'];
+    const tab = changes['tab'];
+    if ((view && !view.firstChange) || (tab && !tab.firstChange)) {
+      this.viewChanged(canvasView(view ? view.previousValue : this.view(), tab ? tab.previousValue : this.tab()));
+    }
+  }
+
+  /** Design's panels don't stay open in Test, nor does the Tester's Flow in Design; the stats are read only on their tab. */
+  private viewChanged(before: { test: boolean; stats: boolean }): void {
+    if (before.test !== this.testMode()) {
       this.closePanel();
-      if (this.statsView()) {
-        this.flowStats.set(new Map());
-        this.readStats();
+      if (this.testMode()) {
         // The sidebar narrows the canvas, which could hide the Flows on the right under it.
         afterNextRender({ read: () => this.fit() }, { injector: this.injector });
-      } else {
-        this.statsReads?.unsubscribe();
       }
+    }
+    if (this.statsTab() && !before.stats) {
+      this.flowStats.set(new Map());
+      this.readStats();
+    } else if (!this.statsTab()) {
+      this.statsReads?.unsubscribe();
     }
   }
 
@@ -735,7 +789,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.chosenRoles.update(roles => new Map([...roles].filter(([flowId]) => own(flowId))));
     this.loading.set(false);
     this.readStatuses();
-    if (this.statsView()) {
+    if (this.statsTab()) {
       this.readStats();
     }
   }
@@ -795,8 +849,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  /** Starts, resumes or stops one Flow with the calls a Flows row makes; its answer sets the Flow status at once. */
-  act(id: number, action: PanelAction): void {
+  /**
+   * Acts on one Flow with the calls a Flows row makes; its answer sets the Flow status at once. `then` runs once the
+   * action is done, such as the Tester sending its message; a Flow that restarted runs what was saved.
+   */
+  act(id: number, action: FlowAction, then?: () => void): void {
     if (this.runProgress()) {
       return;
     }
@@ -815,6 +872,12 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
           this.failures.update(all => new Map(all).set(id, failure));
         }
         this.setStatus(id, failure ? 'inactiveError' : runtimeStatusOf(event));
+        if (!failure && action === 'restart') {
+          this.restartNeeded.update(ids => new Set([...ids].filter(other => other !== id)));
+        }
+        if (!failure) {
+          then?.();
+        }
       });
   }
 
@@ -860,7 +923,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /**
    * The browser also clicks when a pan started and ended on the same Flow, which moved along: that selects nothing. In
-   * Stats as well a click selects the Flow, there to show its stats, and a double click opens it.
+   * Test as well a click selects the Flow, there to test it or show its stats, and a double click opens it.
    */
   onClick(event: MouseEvent, id: number, card: HTMLElement): void {
     const clicked = this.isClick(event);
@@ -895,8 +958,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /**
    * Runs after a Flow's or System's own click: a first click beside every Flow forgets the Flow, and beside every System
-   * the System, so a double click there opens nothing. In Stats a click on the empty canvas, but not a pan, goes back
-   * from the selected Flow's stats to the list of every Flow.
+   * the System, so a double click there opens nothing. In Test a click on the empty canvas, but not a pan, deselects the
+   * Flow: the Tester goes back to the Integration, and the Stats tab to the list of every Flow.
    */
   onBodyClick(event: MouseEvent): void {
     if (event.detail > 1) {
@@ -913,13 +976,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.canvasPressedAt = undefined;
     const onEmptyCanvas =
       !!target.closest('.integration-canvas') && !target.closest('.integration-node, .integration-system, f-connection');
-    if (this.statsView() && onEmptyCanvas && stayedPut(event, pressed)) {
+    if (this.testMode() && onEmptyCanvas && stayedPut(event, pressed)) {
       this.closePanel();
     }
   }
 
   /**
-   * A Flow opens in its editor, from Stats in the editor's Test mode, but not while saving: opening the editor saves
+   * A Flow opens in its editor, from Test in the editor's Test mode, but not while saving: opening the editor saves
    * first, as the panel's Open editor does, which is disabled meanwhile. A System opens its website in a new tab, when
    * it has one.
    */
@@ -929,7 +992,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       if (this.saving()) {
         return;
       }
-      if (this.statsView()) {
+      if (this.testMode()) {
         this.openTest(node.id);
       } else {
         this.openEditor(node);
@@ -944,14 +1007,15 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   /**
-   * Without its card, as for a Flow just added, the card is looked up once it is drawn. In Stats the sidebar shows the
-   * Flow's stats instead of its panel; those of a Flow of another Integration are only read once it is selected.
+   * Without its card, as for a Flow just added, the card is looked up once it is drawn. In Test the sidebar shows the
+   * Flow in the Tester, or its stats, instead of its panel; the stats of a Flow of another Integration are only read
+   * once it is selected.
    */
   select(id: number, card?: HTMLElement): void {
     this.closePanel();
     this.selectedId.set(id);
     const foreign = this.nodes().find(node => node.id === id)?.foreign;
-    if (this.statsView() && foreign && !this.flowStats().has(id)) {
+    if (this.statsTab() && foreign && !this.flowStats().has(id)) {
       this.readStats();
     }
     // Measured once the panel is drawn: only then is the canvas as narrow as it gets.
@@ -964,7 +1028,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   selectSystem(id: number, card: HTMLElement): void {
-    if (this.statsView()) {
+    if (this.testMode()) {
       return;
     }
     this.closePanel();
@@ -986,10 +1050,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /**
    * Esc closes the side panel, but with a menu open, such as a panel's More actions, it closes only that menu, which
-   * ng-bootstrap does. The menu is put in the body, so it is found by its class rather than inside the panel.
+   * ng-bootstrap does. The menu is put in the body, so it is found by its class rather than inside the panel. In Test it
+   * leaves a message being typed in the Tester alone: deselecting the Flow would close the Tester.
    */
-  onEscape(): void {
-    if (!document.querySelector('.dropdown-menu.show')) {
+  onEscape(event: Event): void {
+    if (!document.querySelector('.dropdown-menu.show') && !(this.testMode() && isTypingTarget(event.target))) {
       this.closePanel();
     }
   }
@@ -1004,14 +1069,14 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   }
 
   selectChannel(key: string): void {
-    if (!this.statsView()) {
+    if (!this.testMode()) {
       this.closePanel();
       this.selectedChannelKey.set(key);
     }
   }
 
   selectLine(key: string): void {
-    if (!this.statsView()) {
+    if (!this.testMode()) {
       this.closePanel();
       this.selectedLineKey.set(key);
     }
@@ -1041,7 +1106,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Delete takes the selected Flow, Channel or line to a System away, unless the user is typing or a dialog is open. */
   onDeleteKey(event: Event): void {
-    if (this.statsView()) {
+    if (this.testMode()) {
       return;
     }
     const target = event.target;
@@ -1519,22 +1584,47 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.router.navigate(['/flow/editor', node.id], { queryParams: node.editorQuery });
   }
 
-  /** From the Stats view: unsaved canvas changes are saved first, by `canDeactivate`, as when opening any editor. */
+  /**
+   * From Test, leading back to the tab it was opened from. Unsaved canvas changes are saved first, by `canDeactivate`,
+   * as when opening any editor.
+   */
   openTest(id: number): void {
     const node = this.nodes().find(shown => shown.id === id);
     if (node) {
-      this.router.navigate(['/flow/editor', id], { queryParams: testModeQuery(node.editorQuery) });
+      this.router.navigate(['/flow/editor', id], { queryParams: testModeQuery(node.editorQuery, this.statsTab() ? 'stats' : undefined) });
     }
   }
 
   /**
-   * Only the query parameter changes, so the canvas keeps its state, unsaved changes and undo history, and nothing asks:
+   * Test runs what was saved, so a switch to it saves the changes first, as the Flow editor does; when that fails or is
+   * refused, the canvas stays in Design and says why.
+   */
+  setMode(mode: EditorMode): void {
+    if ((mode === 'test') === this.testMode()) {
+      return;
+    }
+    if (mode === 'test' && this.unsaved()) {
+      firstValueFrom(this.saveRequest()).then(
+        () => this.showView('test'),
+        () => undefined,
+      );
+      return;
+    }
+    this.showView(mode === 'test' ? 'test' : undefined);
+  }
+
+  setTab(tab: TestTab): void {
+    if ((tab === 'stats') !== this.statsTab()) {
+      this.showView('test', tab === 'stats' ? 'stats' : undefined);
+    }
+  }
+
+  /**
+   * Only the query parameters change, so the canvas keeps its state, unsaved changes and undo history, and nothing asks:
    * the router runs no `canDeactivate` when only the query changes.
    */
-  setView(view: 'design' | 'stats'): void {
-    if ((view === 'stats') !== this.statsView()) {
-      void this.router.navigate([], { queryParams: { view: view === 'stats' ? 'stats' : null }, queryParamsHandling: 'merge' });
-    }
+  private showView(view?: 'test', tab?: 'stats'): void {
+    void this.router.navigate([], { queryParams: { view: view ?? null, tab: tab ?? null }, queryParamsHandling: 'merge' });
   }
 
   /** Adds a Flow of any role, joined to no other Flow yet. */
@@ -2039,7 +2129,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
    * never gets them, as its own undo would take back text typed earlier in a field.
    */
   onHistoryKey(event: Event): void {
-    if (this.statsView()) {
+    if (this.testMode()) {
       return;
     }
     if (!(event instanceof KeyboardEvent) || !(event.ctrlKey || event.metaKey) || event.altKey || isTypingTarget(event.target)) {
@@ -2284,6 +2374,15 @@ function reasonOf(error: unknown, fallback: string): string {
 /** Whether the pointer stayed about where it was pressed, so the browser's click is a click and not the end of a pan. */
 function stayedPut(event: MouseEvent, pressed: { x: number; y: number } | undefined): boolean {
   return !pressed || Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) <= CLICK_SLACK;
+}
+
+/**
+ * Test, and its Stats tab, from the query parameters. `view=stats` is the address the Stats view had, so links and
+ * bookmarks to it open Test's Stats tab.
+ */
+function canvasView(view: string | undefined, tab: string | undefined): { test: boolean; stats: boolean } {
+  const stats = view === 'stats' || (view === 'test' && tab === 'stats');
+  return { test: stats || view === 'test', stats };
 }
 
 function without<T>(all: Map<number, T>, id: number): Map<number, T> {

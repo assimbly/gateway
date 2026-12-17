@@ -76,7 +76,7 @@ You start all three Flows with one click.
 
 The tile says **Running**: all three Flows run.
 
-> **Did the tile say 1 of 3 running before you clicked?** Then _Invoices_ was still running from Tutorial 3, with the design it had before it got its Channel, so it doesn't send the invoices on. Open the canvas of _Invoice_, click the card _Invoices_, and click **■** (Stop) and then **▶** (Start) at the top of the panel.
+> **Did the tile say 1 of 3 running before you clicked?** Then _Invoices_ was still running from Tutorial 3, with the design it had before it got its Channel, so it doesn't send the invoices on. Open the canvas of _Invoice_, click **Test**, click the card _Invoices_, and click **■** (Stop) and then **▶** (Start) in the Tester.
 
 ## Step 4: Call the Integration
 
@@ -88,7 +88,8 @@ You send an invoice to the API. It goes through all three Flows.
 2. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Invoices -->
 3. In **Body**, type the invoice of Tutorial 3. <!-- show: #try-body @ api:Invoices:test -->
 4. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Invoices:test -->
-5. Go to **Integrations**, click **Invoice** and click **Stats** at the top of the canvas. <!-- show: [data-cy="canvas-view-stats"] @ integration:Invoice -->
+5. Go to **Integrations**, click **Invoice** and click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
+6. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ integration:Invoice:test -->
 
 The answer of the API is the invoice as JSON:
 
@@ -106,9 +107,9 @@ On **Stats**, each of the three Flows has completed messages and no failed ones.
 
 You stop _SendInvoice_, the way a system can go down, and send another invoice.
 
-1. Click **Design** at the top of the canvas. <!-- show: [data-cy="canvas-view-design"] @ integration:Invoice -->
-2. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice -->
-3. Click **■** (Stop) at the top of the panel on the right. <!-- show: aside[aria-label="Flow SendInvoice"] [data-cy="panel-controls"] @ integration:Invoice -->
+1. Click the **Tester** tab. <!-- show: [data-cy="test-view-tester"] @ integration:Invoice:test -->
+2. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice:test -->
+3. Click **■** (Stop) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
 4. Go to **APIs**, click **Invoices** and click **Test**. <!-- show: [data-cy="mode-toggle"] @ api:Invoices -->
 5. In **Body**, type this invoice: <!-- show: #try-body @ api:Invoices:test -->
 
@@ -135,9 +136,10 @@ The API still answers, with _INV-1002_ as JSON. On **Queues & Topics**, one queu
 You start _SendInvoice_ again. It takes the waiting invoice off the queue.
 
 1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
-2. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice -->
-3. Click **▶** (Start) at the top of the panel on the right. <!-- show: aside[aria-label="Flow SendInvoice"] [data-cy="panel-controls"] @ integration:Invoice -->
-4. Go to **Broker → Queues & Topics**.
+2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
+3. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice:test -->
+4. Click **▶** (Start) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
+5. Go to **Broker → Queues & Topics**.
 
 The queue of _SendInvoice_ has 0 messages and 1 consumer: _SendInvoice_. It sent _INV-1002_ to httpbin.org.
 
@@ -145,12 +147,12 @@ The queue of _SendInvoice_ has 0 messages and 1 consumer: _SendInvoice_. It sent
 
 **Done!** _Invoice_ is one Integration: it takes invoices in, maps them and delivers them through a queue.
 
-| What                    | Where                                           | What it does                                                     |
-| ----------------------- | ----------------------------------------------- | ---------------------------------------------------------------- |
-| Sink Flow _SendInvoice_ | **+** at the right of a card, role **Sink**     | Sends every invoice to the REST API with its **HTTP** Sink.      |
-| Channel **Queue**       | The line between two cards                      | Keeps the invoices on the broker until _SendInvoice_ takes them. |
-| Start and Stop          | The tile on **Integrations**, or a Flow's panel | Starts or stops all Flows of the Integration, or one Flow.       |
-| **Stats**               | At the top of the canvas                        | Shows the completed and failed messages of each Flow.            |
+| What                    | Where                                       | What it does                                                     |
+| ----------------------- | ------------------------------------------- | ---------------------------------------------------------------- |
+| Sink Flow _SendInvoice_ | **+** at the right of a card, role **Sink** | Sends every invoice to the REST API with its **HTTP** Sink.      |
+| Channel **Queue**       | The line between two cards                  | Keeps the invoices on the broker until _SendInvoice_ takes them. |
+| Start and Stop          | The tile on **Integrations**, or the Tester | Starts or stops all Flows of the Integration, or one Flow.       |
+| **Stats**               | A tab of the canvas in **Test**             | Shows the completed and failed messages of each Flow.            |
 
 **Clean up:**
 

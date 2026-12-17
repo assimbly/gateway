@@ -1,4 +1,5 @@
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
@@ -24,6 +25,7 @@ import { FlowService, IFlowStats } from 'app/entities/flow/flow.service';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { MapperService } from 'app/entities/mapper/mapper.service';
 import { NewFlow, roleFlow } from 'app/entities/flow/templates/role-flow';
+import { FlowTestPanelComponent } from 'app/entities/flow/test/flow-test-panel.component';
 import { RouteService } from 'app/entities/route/route.service';
 import { StepService } from 'app/entities/step/step.service';
 import { IConnection } from 'app/shared/model/connection.model';
@@ -160,10 +162,14 @@ describe('Integrations → canvas', () => {
   let mapperCreate: jest.Mock;
   let mapperDelete: jest.Mock;
   let stepsUpdate: jest.Mock;
-  /** The start, resume and stop calls made, such as `start 2`, and the answers to give instead of the runtime's usual one. */
+  let testRun: jest.Mock;
+  /**
+   * The start, pause, resume, restart and stop calls made, such as `start 2`, and the answers to give instead of the
+   * runtime's usual one.
+   */
   let calls: string[];
   let answers: Record<string, () => Observable<unknown>>;
-  const EVENTS: Record<string, string> = { start: 'started', resume: 'resumed', stop: 'stopped' };
+  const EVENTS: Record<string, string> = { start: 'started', pause: 'suspended', resume: 'resumed', restart: 'restarted', stop: 'stopped' };
 
   beforeAll(() => {
     (globalThis as any).ResizeObserver ??= class {
@@ -184,6 +190,7 @@ describe('Integrations → canvas', () => {
       routes?: Observable<IRoute[]>;
       handlers?: Record<number, IApiHandler>;
       view?: string;
+      tab?: string;
       stats?: (id: number) => Observable<IFlowStats | null>;
       schema?: (component: string) => Observable<unknown>;
     } = {},
@@ -208,6 +215,7 @@ describe('Integrations → canvas', () => {
     mapperCreate = jest.fn((mapping: IDataMapping) => of({ ...mapping, id: 55 }));
     mapperDelete = jest.fn(() => of({}));
     stepsUpdate = jest.fn((body: IStep[]) => of(new HttpResponse({ body })));
+    testRun = jest.fn(() => NEVER);
     calls = [];
     answers = {};
     const call =
@@ -217,11 +225,16 @@ describe('Integrations → canvas', () => {
           calls.push(`${name} ${id}`);
           return answers[`${name} ${id}`]?.() ?? of(new HttpResponse({ body: `{"flow":{"event":"${EVENTS[name] ?? ''}"}}` }));
         });
-    const actions = Object.fromEntries(['configure', 'applyTrace', 'start', 'resume', 'stop'].map(name => [name, call(name)]));
+    const actions = Object.fromEntries(
+      ['configure', 'applyTrace', 'start', 'pause', 'resume', 'restart', 'stop'].map(name => [name, call(name)]),
+    );
     TestBed.configureTestingModule({
       imports: [IntegrationCanvasComponent],
       providers: [
         provideRouter([]),
+        // The Flow editor's Tester in Test offers the saved message templates, which are read over HTTP.
+        provideHttpClient(),
+        provideHttpClientTesting(),
         {
           provide: IntegrationService,
           useValue: {
@@ -244,6 +257,7 @@ describe('Integrations → canvas', () => {
             getFlowStats,
             find: flowFind,
             update: flowUpdate,
+            testRun,
             getComponentOptions: (component: string) =>
               (options.schema?.(component) ?? of({})).pipe(map(body => new HttpResponse({ body }))),
             ...actions,
@@ -259,8 +273,9 @@ describe('Integrations → canvas', () => {
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const fixture = TestBed.createComponent(IntegrationCanvasComponent);
     fixture.componentRef.setInput('id', '1');
-    // Always set, as the router does, so a later switch of the view is no first change.
+    // Always set, as the router does, so a later switch of the view or tab is no first change.
     fixture.componentRef.setInput('view', options.view);
+    fixture.componentRef.setInput('tab', options.tab);
     fixture.detectChanges();
     return fixture;
   }
@@ -2062,227 +2077,284 @@ describe('Integrations → canvas', () => {
       expect(center).toHaveBeenCalledWith('flow-7', true);
     });
 
-    describe('Start and Stop', () => {
-      /** The controls in the panel, each with whether it is disabled. */
-      const controls = (fixture: ComponentFixture<IntegrationCanvasComponent>): [string, boolean][] =>
-        all(panel(fixture)!, '[data-cy="panel-controls"] button').map(button => [
-          button.getAttribute('aria-label')!,
-          (button as HTMLButtonElement).disabled,
-        ]);
-      const press = (fixture: ComponentFixture<IntegrationCanvasComponent>, label: string): void => {
-        panel(fixture)!.querySelector<HTMLButtonElement>(`[data-cy="panel-controls"] button[aria-label="${label}"]`)!.click();
-        fixture.detectChanges();
-      };
-      const tooltip = (fixture: ComponentFixture<IntegrationCanvasComponent>): NgbTooltip =>
-        fixture.debugElement.query(By.css('[data-cy="panel-controls"]')).injector.get(NgbTooltip);
-      const panelStatus = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
-        shown(panel(fixture)!, 'panel-status');
-      const failure = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] | undefined => {
-        const block = panel(fixture)!.querySelector('[data-cy="panel-failure"]');
-        return block ? [block.getAttribute('role')!, ...all(block as HTMLElement, 'div').map(line => line.textContent!.trim())] : undefined;
-      };
-      const refresh = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
-        fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
-        fixture.detectChanges();
-      };
+    it('has no Start or Stop in Design: Test starts and stops a Flow, as in the Flow editor', () => {
+      const fixture = open(orderFlows);
 
-      it('offers Start for a stopped Flow and Stop for a running one, without Pause or Restart', () => {
-        const fixture = open(orderFlows);
+      const shownPanel = click(fixture, 'Order queue');
 
-        click(fixture, 'Order queue');
-        expect(controls(fixture)).toEqual([['Start', false]]);
-        expect(tooltip(fixture).disableTooltip).toBe(true);
-
-        click(fixture, 'Order intake');
-        expect(controls(fixture)).toEqual([['Stop', false]]);
-      });
-
-      it('offers Resume and Stop for a paused Flow', () => {
-        const fixture = open(orderFlows, { status: () => of('suspended') });
-
-        click(fixture, 'Order queue');
-
-        expect(controls(fixture)).toEqual([
-          ['Resume', false],
-          ['Stop', false],
-        ]);
-      });
-
-      it("doesn't let a Draft start or resume, says why, and still lets it stop", () => {
-        const fixture = open(orderFlows);
-        click(fixture, 'Order store');
-        expect(controls(fixture)).toEqual([['Start', true]]);
-        expect([tooltip(fixture).ngbTooltip, tooltip(fixture).disableTooltip]).toEqual([
-          'This Flow is a Draft. Finish its design to start it.',
-          false,
-        ]);
-
-        getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'suspended' })));
-        refresh(fixture);
-        expect(controls(fixture)).toEqual([
-          ['Resume', true],
-          ['Stop', false],
-        ]);
-
-        getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'started' })));
-        refresh(fixture);
-        expect(controls(fixture)).toEqual([['Stop', false]]);
-        expect(tooltip(fixture).disableTooltip).toBe(true);
-      });
-
-      it('offers nothing while the Flow status is not known yet', () => {
-        const fixture = open(orderFlows, { status: () => NEVER });
-
-        click(fixture, 'Order queue');
-
-        expect(panel(fixture)!.querySelector('[data-cy="panel-controls"]')).toBeNull();
-      });
-
-      it('makes the calls of a Flows row, and shows the new Flow status at once in the panel and on the card', () => {
-        const fixture = open(orderFlows);
-        click(fixture, 'Order queue');
-
-        press(fixture, 'Start');
-        expect(calls).toEqual(['configure 7', 'applyTrace 7', 'start 7']);
-        expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Running', 'Running']);
-        expect(controls(fixture)).toEqual([['Stop', false]]);
-
-        press(fixture, 'Stop');
-        expect(calls.slice(3)).toEqual(['removeCollector 7', 'stop 7']);
-        expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Stopped', 'Stopped']);
-        // Only when the status is read every 10 seconds, not after an action.
-        expect(getFlowStatus).toHaveBeenCalledTimes(orderFlows.length);
-      });
-
-      it('resumes a paused Flow by configuring it first', () => {
-        const fixture = open(orderFlows, { status: () => of('suspended') });
-        click(fixture, 'Order queue');
-
-        press(fixture, 'Resume');
-
-        expect(calls).toEqual(['configure 7', 'resume 7']);
-        expect(panelStatus(fixture)).toBe('Running');
-      });
-
-      it("is busy while the call runs, ignores a status read meanwhile, and shows another Flow's own state", () => {
-        jest.useFakeTimers();
-        try {
-          const fixture = open(orderFlows);
-          const answer = new Subject<HttpResponse<string>>();
-          answers['start 7'] = () => answer;
-          click(fixture, 'Order queue');
-
-          press(fixture, 'Start');
-          expect([panelStatus(fixture), controls(fixture)]).toEqual(['Starting…', [['Start', true]]]);
-
-          getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'suspended' })));
-          jest.advanceTimersByTime(10000);
-          fixture.detectChanges();
-          expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Starting…', 'Stopped']);
-
-          click(fixture, 'Order intake');
-          expect([panelStatus(fixture), controls(fixture)]).toEqual([
-            'Paused',
-            [
-              ['Resume', false],
-              ['Stop', false],
-            ],
-          ]);
-
-          answer.next(new HttpResponse({ body: '{"flow":{"event":"started"}}' }));
-          answer.complete();
-          click(fixture, 'Order queue');
-          expect([panelStatus(fixture), controls(fixture)]).toEqual(['Running', [['Stop', false]]]);
-        } finally {
-          jest.useRealTimers();
-        }
-      });
-
-      it('shows Error and why when the answer reports a failure, keeps it while the Flow is read as stopped, and clears it on Start', () => {
-        const fixture = open(orderFlows);
-        answers['start 7'] = () =>
-          of(
-            new HttpResponse({
-              body: JSON.stringify({
-                flow: {
-                  status: 'error',
-                  installed: { total: 3, failed: 2 },
-                  steps: [
-                    { id: 22, uri: 'activemq:topic:orders', status: 'error', message: 'Connection refused' },
-                    { id: 21, status: 'error', message: 'No such Flow' },
-                  ],
-                },
-              }),
-            }),
-          );
-        click(fixture, 'Order queue');
-
-        press(fixture, 'Start');
-        expect([panelStatus(fixture), shown(nodeNamed(fixture, 'Order queue'), 'node-status')]).toEqual(['Error', 'Error']);
-        expect(failure(fixture)).toEqual([
-          'alert',
-          '2 of 3 Steps failed to start.',
-          'activemq:topic:orders: Connection refused',
-          'No such Flow',
-        ]);
-
-        refresh(fixture);
-        expect([panelStatus(fixture), failure(fixture)?.[1]]).toEqual(['Error', '2 of 3 Steps failed to start.']);
-
-        delete answers['start 7'];
-        press(fixture, 'Start');
-        expect([panelStatus(fixture), failure(fixture)]).toEqual(['Running', undefined]);
-      });
-
-      it('shows Error and why when the call fails', () => {
-        const fixture = open(orderFlows);
-        answers['configure 7'] = () => throwError(() => new HttpErrorResponse({ status: 500, error: 'The runtime is not reachable.' }));
-        click(fixture, 'Order queue');
-
-        press(fixture, 'Start');
-
-        expect(calls).toEqual(['configure 7']);
-        expect([panelStatus(fixture), failure(fixture)]).toEqual(['Error', ['alert', 'The runtime is not reachable.']]);
-        expect(controls(fixture)).toEqual([['Start', false]]);
-      });
-
-      it('starts a Flow of another Integration too', () => {
-        const fixture = open(orderFlows);
-        click(fixture, 'Order lookup');
-
-        press(fixture, 'Start');
-
-        expect(calls).toEqual(['configure 4', 'applyTrace 4', 'start 4']);
-        expect(panelStatus(fixture)).toBe('Running');
-      });
+      expect([shown(shownPanel, 'panel-status'), shownPanel.querySelector('jhi-status-controls')]).toEqual(['Stopped', null]);
     });
   });
 
-  describe('the Integration status and its actions in the header', () => {
+  describe("Test's Tester", () => {
+    const openTest = (flows: IFlow[], options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> =>
+      open(flows, { view: 'test', ...options });
+    const tester = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement =>
+      fixture.nativeElement.querySelector('[data-cy="integration-test-panel"]');
+    const select = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): void => {
+      nodeNamed(fixture, name).click();
+      fixture.detectChanges();
+    };
+    /** The Flow's controls in the Flow editor's Tester, each with whether it is disabled. */
+    const controls = (fixture: ComponentFixture<IntegrationCanvasComponent>): [string, boolean][] =>
+      all(tester(fixture), 'jhi-flow-test-panel jhi-status-controls button').map(button => [
+        button.getAttribute('aria-label')!,
+        (button as HTMLButtonElement).disabled,
+      ]);
+    const press = (fixture: ComponentFixture<IntegrationCanvasComponent>, label: string): void => {
+      tester(fixture).querySelector<HTMLButtonElement>(`jhi-flow-test-panel jhi-status-controls button[aria-label="${label}"]`)!.click();
+      fixture.detectChanges();
+    };
+    const cardStatus = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): string | undefined =>
+      shown(nodeNamed(fixture, name), 'node-status');
+    const failure = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] | undefined => {
+      const block = tester(fixture).querySelector('[data-cy="tester-failure"]');
+      return block ? [block.getAttribute('role')!, ...all(block as HTMLElement, 'div').map(line => line.textContent!.trim())] : undefined;
+    };
+    const refresh = (fixture: ComponentFixture<IntegrationCanvasComponent>): void => {
+      fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
+      fixture.detectChanges();
+    };
+
+    it('lists the Flows of this Integration, and tests a Flow selected on the canvas or in the list until Escape', () => {
+      const fixture = openTest(orderFlows);
+      const flowTester = (): FlowTestPanelComponent | undefined =>
+        fixture.debugElement.query(By.directive(FlowTestPanelComponent))?.componentInstance;
+
+      expect(all(tester(fixture), '[data-cy="tester-flow-name"]').map(name => name.textContent!.trim())).toEqual([
+        'Create order',
+        'Order audit',
+        'Order check',
+        'Order intake',
+        'Order queue',
+        'Order store',
+      ]);
+
+      select(fixture, 'Order intake');
+      expect([flowTester()!.flowId(), flowTester()!.flowName(), flowTester()!.graph()!.flowId]).toEqual([1, 'Order intake', 1]);
+      expect(nodeNamed(fixture, 'Order intake').classList).toContain('integration-node-selected');
+
+      pressOn(fixture, fixture.nativeElement.querySelector('#field_integrationName'), 'Escape');
+      expect(flowTester()!.flowName()).toBe('Order intake');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      expect([fixture.componentInstance.selectedId(), flowTester()]).toEqual([undefined, undefined]);
+
+      all(tester(fixture), '[data-cy="tester-flow"]')[2].click();
+      fixture.detectChanges();
+      expect(flowTester()!.flowName()).toBe('Order check');
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+    });
+
+    it('says a Draft is one, and leaves a Camel route Flow to its own editor', () => {
+      const route = flow(8, 'Order route', [step(80, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' });
+      const fixture = openTest([...orderFlows, route]);
+
+      select(fixture, 'Order store');
+      expect(fixture.debugElement.query(By.directive(FlowTestPanelComponent)).componentInstance.draftReason()).toEqual(expect.any(String));
+
+      select(fixture, 'Order route');
+      expect(shown(tester(fixture), 'tester-other-editor')).toBe('Order route is tested in its own editor.');
+      expect(tester(fixture).querySelector('[data-cy="tester-open-test"]')!.getAttribute('href')).toBe(
+        '/flow/editor/8?mode=edit&editor=route&id=8&returnTo=%2Fintegrations%2F1%3Fview%3Dtest&view=test',
+      );
+    });
+
+    it('offers the controls of the Flow editor for the Flow status', () => {
+      const fixture = openTest(orderFlows);
+
+      select(fixture, 'Order queue');
+      expect(controls(fixture)).toEqual([
+        ['Start', false],
+        ['Pause', true],
+        ['Stop', true],
+      ]);
+
+      select(fixture, 'Order intake');
+      expect(controls(fixture)).toEqual([
+        ['Pause', false],
+        ['Stop', false],
+        ['Restart', false],
+      ]);
+    });
+
+    it("doesn't let a Draft start, and still lets it stop", () => {
+      const fixture = openTest(orderFlows);
+      select(fixture, 'Order store');
+      expect(controls(fixture)[0]).toEqual(['Start', true]);
+
+      getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'started' })));
+      refresh(fixture);
+      expect(controls(fixture)).toEqual([
+        ['Pause', false],
+        ['Stop', false],
+        ['Restart', false],
+      ]);
+    });
+
+    it('offers nothing while the Flow status is not known yet', () => {
+      const fixture = openTest(orderFlows, { status: () => NEVER });
+
+      select(fixture, 'Order queue');
+
+      expect(controls(fixture).every(([, disabled]) => disabled)).toBe(true);
+    });
+
+    it('makes the calls of a Flows row, and shows the new Flow status at once in the Tester and on the card', () => {
+      const fixture = openTest(orderFlows);
+      select(fixture, 'Order queue');
+
+      press(fixture, 'Start');
+      expect(calls).toEqual(['configure 7', 'applyTrace 7', 'start 7']);
+      expect([cardStatus(fixture, 'Order queue'), controls(fixture)[0]]).toEqual(['Running', ['Pause', false]]);
+
+      press(fixture, 'Pause');
+      expect(calls.slice(3)).toEqual(['pause 7']);
+      expect(cardStatus(fixture, 'Order queue')).toBe('Paused');
+
+      press(fixture, 'Resume');
+      expect(calls.slice(4)).toEqual(['configure 7', 'resume 7']);
+
+      press(fixture, 'Restart');
+      expect(calls.slice(6)).toEqual(['configure 7', 'applyTrace 7', 'restart 7']);
+
+      press(fixture, 'Stop');
+      expect(calls.slice(9)).toEqual(['removeCollector 7', 'stop 7']);
+      expect(cardStatus(fixture, 'Order queue')).toBe('Stopped');
+      // Only when the status is read every 10 seconds, not after an action.
+      expect(getFlowStatus).toHaveBeenCalledTimes(orderFlows.length);
+    });
+
+    it("is busy while the call runs, ignores a status read meanwhile, and shows another Flow's own state", () => {
+      jest.useFakeTimers();
+      try {
+        const fixture = openTest(orderFlows);
+        const answer = new Subject<HttpResponse<string>>();
+        answers['start 7'] = () => answer;
+        select(fixture, 'Order queue');
+
+        press(fixture, 'Start');
+        expect(controls(fixture).every(([, disabled]) => disabled)).toBe(true);
+
+        getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'suspended' })));
+        jest.advanceTimersByTime(10000);
+        fixture.detectChanges();
+        expect(cardStatus(fixture, 'Order queue')).toBe('Stopped');
+
+        select(fixture, 'Order intake');
+        expect(controls(fixture)).toEqual([
+          ['Resume', false],
+          ['Stop', false],
+          ['Restart', false],
+        ]);
+
+        answer.next(new HttpResponse({ body: '{"flow":{"event":"started"}}' }));
+        answer.complete();
+        fixture.detectChanges();
+        expect(cardStatus(fixture, 'Order queue')).toBe('Running');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('shows Error and why when the answer reports a failure, keeps it while the Flow is read as stopped, and clears it on Start', () => {
+      const fixture = openTest(orderFlows);
+      answers['start 7'] = () =>
+        of(
+          new HttpResponse({
+            body: JSON.stringify({
+              flow: {
+                status: 'error',
+                installed: { total: 3, failed: 2 },
+                steps: [
+                  { id: 22, uri: 'activemq:topic:orders', status: 'error', message: 'Connection refused' },
+                  { id: 21, status: 'error', message: 'No such Flow' },
+                ],
+              },
+            }),
+          }),
+        );
+      select(fixture, 'Order queue');
+
+      press(fixture, 'Start');
+      expect(cardStatus(fixture, 'Order queue')).toBe('Error');
+      expect(failure(fixture)).toEqual([
+        'alert',
+        '2 of 3 Steps failed to start.',
+        'activemq:topic:orders: Connection refused',
+        'No such Flow',
+      ]);
+
+      refresh(fixture);
+      expect([cardStatus(fixture, 'Order queue'), failure(fixture)?.[1]]).toEqual(['Error', '2 of 3 Steps failed to start.']);
+
+      delete answers['start 7'];
+      press(fixture, 'Start');
+      expect([cardStatus(fixture, 'Order queue'), failure(fixture)]).toEqual(['Running', undefined]);
+    });
+
+    it('shows Error and why when the call fails', () => {
+      const fixture = openTest(orderFlows);
+      answers['configure 7'] = () => throwError(() => new HttpErrorResponse({ status: 500, error: 'The runtime is not reachable.' }));
+      select(fixture, 'Order queue');
+
+      press(fixture, 'Start');
+
+      expect(calls).toEqual(['configure 7']);
+      expect([cardStatus(fixture, 'Order queue'), failure(fixture)]).toEqual(['Error', ['alert', 'The runtime is not reachable.']]);
+      expect(controls(fixture)[0]).toEqual(['Start', false]);
+    });
+
+    it('starts a Flow of another Integration too', () => {
+      const fixture = openTest(orderFlows);
+      select(fixture, 'Order lookup');
+
+      press(fixture, 'Start');
+
+      expect(calls).toEqual(['configure 4', 'applyTrace 4', 'start 4']);
+      expect(cardStatus(fixture, 'Order lookup')).toBe('Running');
+    });
+
+    it('starts a stopped Flow on Run, and then sends the message through it', () => {
+      const fixture = openTest(orderFlows);
+      select(fixture, 'Order queue');
+
+      tester(fixture).querySelector<HTMLButtonElement>('[data-cy="test-run"]')!.click();
+
+      expect(calls).toEqual(['configure 7', 'applyTrace 7', 'start 7']);
+      expect(testRun).toHaveBeenCalledWith(7, expect.objectContaining({ body: '' }));
+    });
+  });
+
+  describe('the Integration status in the header and its actions in the Tester', () => {
     /** Order intake sends to Order store, which sends to Order lookup of another Integration. */
     const runFlows: IFlow[] = [
       flow(1, 'Order intake', chain(1, [timer(10), callFlow(11, 'SINK', 2)])),
       flow(2, 'Order store', chain(2, [callFlowSource(20), callFlow(21, 'SINK', 3)])),
       flow(3, 'Order lookup', chain(3, [callFlowSource(30), fileSink(31)]), { integrationId: 2 }),
     ];
+    const openTest = (flows: IFlow[], options: Parameters<typeof open>[1] = {}): ComponentFixture<IntegrationCanvasComponent> =>
+      open(flows, { view: 'test', ...options });
     const header = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement =>
       fixture.nativeElement.querySelector('.integration-canvas-header');
+    const tester = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLElement =>
+      fixture.nativeElement.querySelector('[data-cy="integration-test-panel"]');
     /** The header's Integration status, or its progress while an action runs. */
     const state = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
       shown(header(fixture), 'integration-state') ?? shown(header(fixture), 'integration-progress');
     const buttons = (fixture: ComponentFixture<IntegrationCanvasComponent>): [string, boolean][] =>
-      all(header(fixture), '[data-cy="integration-actions"] button[aria-label]:not([aria-label="More actions"])').map(button => [
+      all(tester(fixture), '[data-cy="integration-actions"] button[aria-label]:not([aria-label="More actions"])').map(button => [
         button.getAttribute('aria-label')!,
         (button as HTMLButtonElement).disabled,
       ]);
     const menu = (fixture: ComponentFixture<IntegrationCanvasComponent>): [string, boolean, string][] =>
-      all(header(fixture), '[data-cy="integration-actions"] [ngbDropdownItem]').map(item => [
+      all(tester(fixture), '[data-cy="integration-actions"] [ngbDropdownItem]').map(item => [
         item.textContent!.trim(),
         (item as HTMLButtonElement).disabled,
         item.title,
       ]);
     const press = (fixture: ComponentFixture<IntegrationCanvasComponent>, label: string): void => {
-      all(header(fixture), '[data-cy="integration-actions"] button, [data-cy="integration-actions"] [ngbDropdownItem]')
+      all(tester(fixture), '[data-cy="integration-actions"] button, [data-cy="integration-actions"] [ngbDropdownItem]')
         .find(button => button.getAttribute('aria-label') === label || button.textContent!.trim() === label)!
         .click();
       fixture.detectChanges();
@@ -2291,8 +2363,25 @@ describe('Integrations → canvas', () => {
       fixture.debugElement.query(By.css('[data-cy="integration-actions"]')).injector.get(NgbTooltip);
     const spyOnRun = (): jest.SpyInstance => jest.spyOn(TestBed.inject(IntegrationFlowsService), 'run');
 
-    it('sums up the Flow statuses of its own Flows only, and offers the actions of its tile', () => {
+    it('shows only the status in the header, in Design and on both tabs of Test', () => {
       const fixture = open(runFlows);
+      expect([state(fixture), fixture.nativeElement.querySelector('[data-cy="integration-actions"]')]).toEqual(['1 of 2 running', null]);
+
+      fixture.componentRef.setInput('view', 'test');
+      fixture.detectChanges();
+      expect([state(fixture), header(fixture).querySelector('[data-cy="integration-actions"]'), buttons(fixture)]).toEqual([
+        '1 of 2 running',
+        null,
+        [['Start', false]],
+      ]);
+
+      fixture.componentRef.setInput('tab', 'stats');
+      fixture.detectChanges();
+      expect([state(fixture), fixture.nativeElement.querySelector('[data-cy="integration-actions"]')]).toEqual(['1 of 2 running', null]);
+    });
+
+    it('sums up the Flow statuses of its own Flows only, and offers the actions of its tile', () => {
+      const fixture = openTest(runFlows);
       expect([state(fixture), buttons(fixture), menu(fixture)]).toEqual([
         '1 of 2 running',
         [['Start', false]],
@@ -2308,14 +2397,14 @@ describe('Integrations → canvas', () => {
     });
 
     it('says Stopped and offers only Start while its own Flows are stopped, whatever a Flow of another Integration does', () => {
-      const fixture = open(runFlows, { status: id => of(id === 3 ? 'started' : 'stopped') });
+      const fixture = openTest(runFlows, { status: id => of(id === 3 ? 'started' : 'stopped') });
 
       expect([state(fixture), buttons(fixture), menu(fixture)]).toEqual(['Stopped', [['Start', false]], []]);
-      expect(header(fixture).querySelector('.table-fx-overflow')!.classList).toContain('d-none');
+      expect(tester(fixture).querySelector('.table-fx-overflow')!.classList).toContain('d-none');
     });
 
-    it('offers Stop beside it, and Pause and Restart in its menu, for a running Integration, also in the Stats view', () => {
-      const fixture = open(runFlows, { status: () => of('started'), view: 'stats' });
+    it('offers Stop beside it, and Pause and Restart in its menu, for a running Integration', () => {
+      const fixture = openTest(runFlows, { status: () => of('started') });
 
       expect([state(fixture), buttons(fixture), menu(fixture)]).toEqual([
         'Running',
@@ -2325,11 +2414,11 @@ describe('Integrations → canvas', () => {
           ['Restart', false, ''],
         ],
       ]);
-      expect(header(fixture).querySelector('.table-fx-overflow')!.classList).not.toContain('d-none');
+      expect(tester(fixture).querySelector('.table-fx-overflow')!.classList).not.toContain('d-none');
     });
 
     it('runs the action on its own Flows as saved, shows its progress, then says what it did and reads the Flow statuses again', () => {
-      const fixture = open(runFlows);
+      const fixture = openTest(runFlows);
       const progress = new Subject<IntegrationRun>();
       const run = spyOnRun().mockReturnValue(progress);
 
@@ -2343,7 +2432,11 @@ describe('Integrations → canvas', () => {
 
       progress.next({ done: 0, total: 1 });
       fixture.detectChanges();
-      expect([state(fixture), buttons(fixture)]).toEqual(['Starting… 0 of 1', [['Start', true]]]);
+      expect([state(fixture), shown(tester(fixture), 'tester-progress'), buttons(fixture)]).toEqual([
+        'Starting… 0 of 1',
+        'Starting… 0 of 1',
+        [['Start', true]],
+      ]);
 
       getFlowStatus.mockClear();
       getFlowStatus.mockImplementation(() => of(new HttpResponse({ body: 'started' })));
@@ -2362,7 +2455,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('shows a failed outcome as failed', () => {
-      const fixture = open(runFlows);
+      const fixture = openTest(runFlows);
       const run = spyOnRun();
       run.mockImplementation((_action, flows: IntegrationFlowState[]) =>
         of({ done: 1, total: 1, outcome: { done: [], failed: [flows[1]], skipped: [] } }),
@@ -2378,8 +2471,8 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
-    it('blocks a second action, and the Start and Stop of a Flow in its panel, while one runs', () => {
-      const fixture = open(runFlows, { status: () => of('started') });
+    it('blocks a second action, and the actions on a Flow in the Tester, while one runs', () => {
+      const fixture = openTest(runFlows, { status: () => of('started') });
       const run = spyOnRun().mockReturnValue(new Subject<IntegrationRun>().pipe(startWith({ done: 0, total: 2 })));
 
       press(fixture, 'Pause');
@@ -2394,9 +2487,9 @@ describe('Integrations → canvas', () => {
       fixture.componentInstance.runIntegration('restart');
       nodeNamed(fixture, 'Order intake').click();
       fixture.detectChanges();
-      expect(all(fixture.nativeElement, '[data-cy="panel-controls"] button').map(button => (button as HTMLButtonElement).disabled)).toEqual(
-        [true],
-      );
+      expect(
+        all(tester(fixture), 'jhi-flow-test-panel jhi-status-controls button').map(button => (button as HTMLButtonElement).disabled),
+      ).toEqual([true, true, true]);
       fixture.componentInstance.act(1, 'stop');
 
       expect(run).toHaveBeenCalledTimes(1);
@@ -2404,7 +2497,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('is disabled with "Save first" while the canvas has unsaved changes, and runs nothing', () => {
-      const fixture = open(runFlows, { status: () => of('started') });
+      const fixture = openTest(runFlows, { status: () => of('started') });
       const run = spyOnRun();
       (fixture.componentInstance as any).moves.set(new Map([[1, { x: 0, y: 0 }]]));
       fixture.detectChanges();
@@ -2417,16 +2510,16 @@ describe('Integrations → canvas', () => {
         ],
       ]);
       expect([tooltip(fixture).ngbTooltip, tooltip(fixture).disableTooltip]).toEqual(['Save first', false]);
-      expect(header(fixture).querySelector('[data-cy="integration-actions"]')!.getAttribute('tabindex')).toBe('0');
+      expect(tester(fixture).querySelector('[data-cy="integration-actions"]')!.getAttribute('tabindex')).toBe('0');
       fixture.componentInstance.runIntegration('stop');
       expect(run).not.toHaveBeenCalled();
     });
 
     it('says an Integration without Flows has none yet, and offers no actions', () => {
-      const fixture = open([]);
+      const fixture = openTest([]);
 
-      expect(state(fixture)).toBe('No Flows yet');
-      expect(header(fixture).querySelector('[data-cy="integration-actions"]')).toBeNull();
+      expect([state(fixture), shown(tester(fixture), 'tester-no-flows')]).toEqual(['No Flows yet', 'This Integration has no Flows yet.']);
+      expect(tester(fixture).querySelector('[data-cy="integration-actions"]')).toBeNull();
     });
   });
 
@@ -3868,18 +3961,20 @@ describe('Integrations → canvas', () => {
         expect(marked(fixture)).toEqual([]);
       });
 
-      it('stays on Refresh, and goes once the Flow is stopped from its side panel', () => {
+      it.each(['Stop', 'Restart'])('stays on Refresh, and goes once the Flow is acted on with %s in Test', label => {
         const fixture = openToDraw(editFlows, { status: running, ...inDefault });
         deleteMoveAndSave(fixture);
 
         click(fixture, 'refresh');
         expect(marked(fixture)).toEqual(['Order check']);
 
-        selectFlow(fixture, 'Order check');
-        flowPanel(fixture)!.querySelector<HTMLButtonElement>('[data-cy="panel-controls"] button[aria-label="Stop"]')!.click();
+        fixture.componentRef.setInput('view', 'test');
+        fixture.detectChanges();
+        nodeNamed(fixture, 'Order check').click();
+        fixture.detectChanges();
+        fixture.nativeElement.querySelector(`jhi-flow-test-panel jhi-status-controls button[aria-label="${label}"]`).click();
         fixture.detectChanges();
         expect(marked(fixture)).toEqual([]);
-        expect(shown(flowPanel(fixture)!, 'panel-restart')).toBeUndefined();
       });
 
       it('goes once the Flow status read every 10 seconds says it stopped', () => {
@@ -5561,13 +5656,16 @@ describe('Integrations → canvas', () => {
     });
   });
 
-  describe('the Stats view', () => {
+  describe('Test and its Stats tab', () => {
     const button = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): HTMLButtonElement =>
       fixture.nativeElement.querySelector(`[data-cy="${cy}"]`);
-    const showView = (fixture: ComponentFixture<IntegrationCanvasComponent>, view: string | undefined): void => {
+    /** Sets the query parameters as the router does. */
+    const showView = (fixture: ComponentFixture<IntegrationCanvasComponent>, view: string | undefined, tab?: string): void => {
       fixture.componentRef.setInput('view', view);
+      fixture.componentRef.setInput('tab', tab);
       fixture.detectChanges();
     };
+    const statsTab = { view: 'test', tab: 'stats' };
     const fNodes = (fixture: ComponentFixture<IntegrationCanvasComponent>): FNodeDirective[] =>
       fixture.debugElement.queryAll(By.directive(FNodeDirective)).map(element => element.injector.get(FNodeDirective));
     /** Which of Add, Save and Refresh are hidden, how many + buttons show, and whether every node is fixed and every dot disabled. */
@@ -5588,14 +5686,17 @@ describe('Integrations → canvas', () => {
       editor: 'flow',
       id,
       view: 'test',
-      returnTo: '/integrations/1?view=stats',
+      returnTo: '/integrations/1?view=test&tab=stats',
     });
 
-    it('is the same canvas, read-only, with the stats of every Flow of this Integration by name in its sidebar', () => {
+    it('is the same canvas, read-only, with the stats of every Flow by name on the Stats tab, also at the old Stats address', () => {
       const fixture = open(orderFlows, { view: 'stats' });
 
       expect(designControls(fixture)).toEqual([[true, true, false], false, true, true]);
-      expect(button(fixture, 'canvas-view-stats').getAttribute('aria-pressed')).toBe('true');
+      expect([
+        button(fixture, 'mode-toggle').getAttribute('aria-checked'),
+        button(fixture, 'test-view-stats').getAttribute('aria-selected'),
+      ]).toEqual(['true', 'true']);
       expect(rows(fixture)).toEqual([
         ['Create order', 'Stopped', 'Not running'],
         ['Order audit', 'Stopped', 'Not running'],
@@ -5606,14 +5707,24 @@ describe('Integrations → canvas', () => {
       ]);
       expect(fixture.nativeElement.querySelector('[data-cy="stats-loading"]')).toBeNull();
 
-      showView(fixture, undefined);
-      expect(designControls(fixture)).toEqual([[false, false, false], true, false, false]);
+      showView(fixture, 'test');
+      expect([designControls(fixture), button(fixture, 'test-view-tester').getAttribute('aria-selected')]).toEqual([
+        [[true, true, false], false, true, true],
+        'true',
+      ]);
       expect(fixture.nativeElement.querySelector('[data-cy="stats-panel"]')).toBeNull();
+
+      showView(fixture, undefined);
+      expect([designControls(fixture), button(fixture, 'mode-toggle').getAttribute('aria-checked')]).toEqual([
+        [[false, false, false], true, false, false],
+        'false',
+      ]);
+      expect(fixture.nativeElement.querySelector('[data-cy="integration-test-panel"]')).toBeNull();
     });
 
     it('shows the last completed and failed time only when there is one', () => {
       const completedAt = new Date(2026, 11, 15, 9, 30, 5).getTime();
-      const fixture = open(orderFlows, { view: 'stats', stats: () => of(flowStats('started', { lastCompleted: completedAt })) });
+      const fixture = open(orderFlows, { ...statsTab, stats: () => of(flowStats('started', { lastCompleted: completedAt })) });
       const row = all(fixture.nativeElement, '[data-cy="stats-row"]')[0];
 
       expect([shown(row, 'stats-last-completed'), shown(row, 'stats-last-failed')]).toEqual([
@@ -5622,8 +5733,8 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
-    it('switches by the query parameter only, keeping the unsaved changes and their undo without asking', () => {
-      const fixture = open(orderFlows);
+    it('switches to Test by the query parameter only, saving the changes first, and back to Design without asking', async () => {
+      const fixture = open(orderFlows, inDefault);
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const modal = jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open');
       const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
@@ -5631,27 +5742,56 @@ describe('Integrations → canvas', () => {
       nodeNamed(fixture, 'Order check').click();
       fixture.detectChanges();
 
-      button(fixture, 'canvas-view-stats').click();
-      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: 'stats' }, queryParamsHandling: 'merge' });
-      showView(fixture, 'stats');
-      expect([fixture.componentInstance.unsaved(), shown(fixture.nativeElement, 'canvas-save-state')]).toEqual([true, 'Unsaved changes']);
-      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+      button(fixture, 'mode-toggle').click();
+      await Promise.resolve();
+      expect(saveCanvas).toHaveBeenCalledTimes(1);
+      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: 'test', tab: null }, queryParamsHandling: 'merge' });
+      showView(fixture, 'test');
+      expect([fixture.componentInstance.unsaved(), fixture.nativeElement.querySelector('[data-cy="flow-panel"]')]).toEqual([false, null]);
 
-      button(fixture, 'canvas-view-design').click();
-      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: null }, queryParamsHandling: 'merge' });
-      showView(fixture, undefined);
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
-      fixture.detectChanges();
+      button(fixture, 'test-view-stats').click();
+      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: 'test', tab: 'stats' }, queryParamsHandling: 'merge' });
 
-      expect([fixture.componentInstance.unsaved(), modal.mock.calls.length, navigate.mock.calls.length]).toEqual([false, 0, 2]);
+      button(fixture, 'mode-toggle').click();
+      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: null, tab: null }, queryParamsHandling: 'merge' });
+      expect([modal.mock.calls.length, navigate.mock.calls.length, saveCanvas.mock.calls.length]).toEqual([0, 3, 1]);
     });
 
-    it('fits the Flows into view when the sidebar of the Stats view narrows the canvas, not when leaving it', () => {
+    it('stays in Design when the save before Test fails or is refused, and says why', async () => {
+      const fixture = open(orderFlows, inDefault);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      saveCanvas.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      (fixture.componentInstance as any).moves.set(new Map([[3, { x: 40, y: 300 }]]));
+      fixture.detectChanges();
+
+      button(fixture, 'mode-toggle').click();
+      await Promise.resolve();
+      fixture.detectChanges();
+      expect([navigate.mock.calls, fixture.componentInstance.saveError()]).toEqual([[], expect.stringContaining('could not be saved')]);
+
+      fixture.componentInstance.nameControl.setValue(' ');
+      button(fixture, 'mode-toggle').click();
+      await Promise.resolve();
+      expect([navigate.mock.calls, saveCanvas.mock.calls.length, fixture.componentInstance.nameSubmitted()]).toEqual([[], 1, true]);
+    });
+
+    it('switches with T, as the editors do, but not while typing', () => {
+      const fixture = open(orderFlows);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      pressOn(fixture, fixture.nativeElement.querySelector('#field_integrationName'), 't');
+      expect(navigate).not.toHaveBeenCalled();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 't', bubbles: true, cancelable: true }));
+      expect(navigate).toHaveBeenLastCalledWith([], { queryParams: { view: 'test', tab: null }, queryParamsHandling: 'merge' });
+    });
+
+    it("fits the Flows into view when Test's sidebar narrows the canvas, not when leaving it", () => {
       const fixture = open(orderFlows);
       const canvas = fixture.debugElement.query(By.directive(FCanvasComponent)).injector.get(FCanvasComponent);
       const fitToScreen = jest.spyOn(canvas, 'fitToScreen').mockImplementation(() => undefined);
 
-      showView(fixture, 'stats');
+      showView(fixture, 'test');
       TestBed.tick();
       expect(fitToScreen).toHaveBeenCalledTimes(1);
 
@@ -5677,7 +5817,7 @@ describe('Integrations → canvas', () => {
     };
 
     it("shows a clicked card's Flow with its status and stats as the stats popover of the Flows list does, and marks the card", () => {
-      const fixture = open(orderFlows, { view: 'stats' });
+      const fixture = open(orderFlows, statsTab);
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
       clickOn(fixture, nodeNamed(fixture, 'Order intake'));
@@ -5688,7 +5828,7 @@ describe('Integrations → canvas', () => {
       expect(pathAndQuery(panel(fixture).querySelector('[data-cy="stats-details"]')!)).toEqual([['flow', '1', 'stats'], {}]);
       expect(pathAndQuery(panel(fixture).querySelector('[data-cy="stats-open-test"]')!)).toEqual([
         ['flow', 'editor', '1'],
-        { mode: 'edit', editor: 'flow', id: '1', view: 'test', returnTo: '/integrations/1?view=stats' },
+        { mode: 'edit', editor: 'flow', id: '1', view: 'test', returnTo: '/integrations/1?view=test&tab=stats' },
       ]);
       expect(nodeNamed(fixture, 'Order intake').classList).toContain('integration-node-selected');
       expect(all(fixture.nativeElement, '[data-cy="stats-row"]')).toEqual([]);
@@ -5706,7 +5846,7 @@ describe('Integrations → canvas', () => {
     it('says while the stats of the selected Flow are read and when they could not be, and leaves Show details out for a Camel route', () => {
       const route = flow(8, 'Order route', [step(80, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' });
       const fixture = open([...orderFlows, route], {
-        view: 'stats',
+        ...statsTab,
         stats: id => (id === 2 ? throwError(() => new HttpErrorResponse({ status: 500 })) : id === 3 ? NEVER : of(flowStats('started'))),
       });
 
@@ -5722,7 +5862,7 @@ describe('Integrations → canvas', () => {
       jest.useFakeTimers();
       try {
         let checkStatus = 'stopped';
-        const fixture = open(orderFlows, { view: 'stats', stats: id => of(flowStats(id === 2 ? checkStatus : 'stopped')) });
+        const fixture = open(orderFlows, { ...statsTab, stats: id => of(flowStats(id === 2 ? checkStatus : 'stopped')) });
         clickOn(fixture, nodeNamed(fixture, 'Order check'));
         expect(statsShown(fixture)).toEqual(["There are no stats while the Flow isn't running."]);
 
@@ -5737,7 +5877,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('reads the stats of a selected Flow of another Integration, which the list leaves out', () => {
-      const fixture = open(orderFlows, { view: 'stats' });
+      const fixture = open(orderFlows, statsTab);
       getFlowStats.mockClear();
 
       clickOn(fixture, nodeNamed(fixture, 'Order lookup'));
@@ -5750,7 +5890,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('opens a Flow in Test mode on a double click, also one of another Integration, but not after a pan', () => {
-      const fixture = open(orderFlows, { view: 'stats' });
+      const fixture = open(orderFlows, statsTab);
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const doubleClick = (name: string): void => {
         const node = nodeNamed(fixture, name);
@@ -5772,10 +5912,17 @@ describe('Integrations → canvas', () => {
         [['/flow/editor', 4], { queryParams: testQuery(4) }],
       ]);
       expect(shown(panel(fixture), 'stats-flow-name')).toBe('Order store');
+
+      showView(fixture, 'test');
+      doubleClick('Order check');
+      expect(navigate.mock.calls[2]).toEqual([
+        ['/flow/editor', 2],
+        { queryParams: { ...testQuery(2), returnTo: '/integrations/1?view=test' } },
+      ]);
     });
 
     it("selects a row's Flow to show its stats instead of opening it", () => {
-      const fixture = open(orderFlows, { view: 'stats' });
+      const fixture = open(orderFlows, statsTab);
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const row = all(fixture.nativeElement, '[data-cy="stats-row"]').find(shownRow => shown(shownRow, 'stats-name') === 'Order check')!;
 
@@ -5790,7 +5937,7 @@ describe('Integrations → canvas', () => {
     });
 
     it('goes back to every Flow with the back button, Escape or a click on the empty canvas, not after a pan or on a Channel', () => {
-      const fixture = open(orderFlows, { view: 'stats' });
+      const fixture = open(orderFlows, statsTab);
       const select = (): void => clickOn(fixture, nodeNamed(fixture, 'Order check'));
       const listed = (): boolean => all(fixture.nativeElement, '[data-cy="stats-row"]').length > 0;
       const canvas: HTMLElement = fixture.nativeElement.querySelector('f-flow');
@@ -5820,7 +5967,7 @@ describe('Integrations → canvas', () => {
       const fixture = open(orderFlows);
       const draggable = fixture.debugElement.query(By.directive(FDraggableDirective)).injector.get(FDraggableDirective);
       draggable.fMoveNodes.emit(new FMoveNodesEvent([{ id: 'flow-3', position: { x: 40, y: 300 } }]));
-      showView(fixture, 'stats');
+      showView(fixture, 'test');
 
       fixture.nativeElement.querySelector('[data-cy="channel-label"]').click();
       fixture.componentInstance.selectedId.set(3);
@@ -5834,19 +5981,21 @@ describe('Integrations → canvas', () => {
       expect([undo.defaultPrevented, fixture.componentInstance.unsaved()]).toEqual([false, true]);
     });
 
-    it('reads the stats on entering the Stats view and every 10 seconds while it shows', () => {
+    it('reads the stats on opening the Stats tab and every 10 seconds while it shows, not in Design or the Tester', () => {
       jest.useFakeTimers();
       try {
         const fixture = open(orderFlows);
         jest.advanceTimersByTime(10000);
+        showView(fixture, 'test');
+        jest.advanceTimersByTime(10000);
         expect(getFlowStats).not.toHaveBeenCalled();
 
-        showView(fixture, 'stats');
+        showView(fixture, 'test', 'stats');
         expect(getFlowStats.mock.calls.map(([id]) => id)).toEqual([1, 2, 3, 5, 6, 7]);
         jest.advanceTimersByTime(10000);
         expect(getFlowStats).toHaveBeenCalledTimes(12);
 
-        showView(fixture, undefined);
+        showView(fixture, 'test');
         jest.advanceTimersByTime(30000);
         expect(getFlowStats).toHaveBeenCalledTimes(12);
       } finally {
@@ -5856,7 +6005,7 @@ describe('Integrations → canvas', () => {
 
     it('says while the stats are read, and which could not be read', () => {
       const fixture = open(orderFlows, {
-        view: 'stats',
+        ...statsTab,
         stats: id => (id === 2 ? throwError(() => new HttpErrorResponse({ status: 500 })) : id === 3 ? NEVER : of(flowStats('started'))),
       });
 

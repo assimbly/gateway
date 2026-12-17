@@ -1,7 +1,7 @@
 import { Location } from '@angular/common';
 import { HttpContext } from '@angular/common/http';
 import { Service, inject } from '@angular/core';
-import { Router, UrlTree } from '@angular/router';
+import { Params, Router, UrlTree } from '@angular/router';
 
 import { Observable, catchError, map, of } from 'rxjs';
 
@@ -35,7 +35,8 @@ const ROUTE_NAMES: Record<string, string> = {
  * - `/queue`: a route, as it is
  * - `flow:<name>`: the editor of the Flow with this name; `flow:<name>:test` opens it in Test
  * - `api:<name>`: the editor of the API with this name; `api:<name>:test` opens it in Test
- * - `integration:<name>`: the canvas of the Integration with this name; `integration:<name>:stats` opens it in Stats
+ * - `integration:<name>`: the canvas of the Integration with this name; `integration:<name>:test` opens it in Test, and
+ *   `integration:<name>:stats` on Test's Stats tab
  */
 @Service()
 export class TutorialPages {
@@ -81,7 +82,7 @@ export class TutorialPages {
         map(integration =>
           integration?.id === undefined
             ? undefined
-            : this.router.createUrlTree(['/integrations', integration.id], { queryParams: view === 'stats' ? { view } : {} }),
+            : this.router.createUrlTree(['/integrations', integration.id], { queryParams: integrationQuery(view) }),
         ),
         catchError(() => of(undefined)),
       );
@@ -112,4 +113,9 @@ export function pageName(page: string): string | undefined {
 
 function pathOf(url: UrlTree): string {
   return '/' + (url.root.children['primary']?.segments.map(segment => segment.path).join('/') ?? '');
+}
+
+/** The canvas's Test, and its Stats tab, as the canvas reads them from its query. */
+function integrationQuery(view: string | undefined): Params {
+  return view === 'stats' ? { view: 'test', tab: 'stats' } : view === 'test' ? { view } : {};
 }

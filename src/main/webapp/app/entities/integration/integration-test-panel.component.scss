@@ -1,0 +1,37 @@
+:host {
+  display: block;
+}
+
+// A Flow of the Integration, which a click selects to test it, as a Flow in the list of the Stats tab.
+.integration-test-flow {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--app-hover);
+  }
+}
+
+.integration-test-flow-name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.integration-test-flow-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}

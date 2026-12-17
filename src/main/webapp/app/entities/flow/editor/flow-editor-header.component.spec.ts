@@ -29,7 +29,7 @@ describe('the page the editor returns to', () => {
 
   it("knows an Integration's canvas", () => {
     expect(integrationCanvasOf('/integrations/12')).toBe(12);
-    expect(integrationCanvasOf('/integrations/12?view=stats')).toBe(12);
+    expect(integrationCanvasOf('/integrations/12?view=test&tab=stats')).toBe(12);
   });
 
   it.each(['/rest-apis/5', '/', '/integrations', '/integrations/12/x', '/integrations/abc'])('takes %p for another page', path => {
@@ -181,12 +181,12 @@ describe('Flow editor header', () => {
     expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
   });
 
-  it("leads back to the canvas's Stats view when opened from there, but not from another Integration's", () => {
-    fixture.componentRef.setInput('returnTo', '/integrations/3?view=stats');
+  it("leads back to the canvas's Stats tab when opened from there, but not from another Integration's", () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3?view=test&tab=stats');
     fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
     fixture.detectChanges();
 
-    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3?view=stats']);
+    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3?view=test&tab=stats']);
 
     // A Flow of another Integration opened from this canvas: its own Integration opens as usual.
     fixture.componentRef.setInput('integration', { id: 1, name: 'default' });

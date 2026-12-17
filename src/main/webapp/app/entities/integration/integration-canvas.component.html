@@ -17,7 +17,7 @@
           <small id="field_integrationName_hint" class="flow-editor-header__hint text-danger">Name the Integration to save it.</small>
         }
       </div>
-      <!-- Beside the name, as they act on the whole Integration, apart from the buttons that edit the canvas. -->
+      <!-- Beside the name, as the Flow editor shows a Flow's status; Test's Tester starts and stops the Integration. -->
       @if (integrationSummary(); as summary) {
         @if (runProgress(); as progress) {
           <span class="text-muted" role="status" data-cy="integration-progress">{{ progress }}</span>
@@ -26,81 +26,15 @@
             <span class="table-fx-state__dot" [attr.data-tone]="summary.status.tone" aria-hidden="true"></span>{{ summary.status.label }}
           </span>
         }
-        @if (summary.status.total) {
-          @let reason = runBlocked() ?? summary.main.blocked ?? '';
-          <!-- Disabled buttons get no pointer events or focus, so the reason sits on a wrapper that takes the focus instead. -->
-          <span
-            class="d-inline-block"
-            [attr.tabindex]="reason ? 0 : null"
-            [ngbTooltip]="reason"
-            [disableTooltip]="!reason"
-            data-cy="integration-actions"
-          >
-            <jhi-row-actions>
-              <span jhiPrimaryAction>
-                <jhi-status-controls
-                  [busy]="runBusy() || !!runBlocked()"
-                  [tone]="summary.status.tone"
-                  [showStart]="summary.main.action === 'start'"
-                  [startDisabled]="!!summary.main.blocked"
-                  [showResume]="summary.main.action === 'resume'"
-                  [showStop]="summary.main.action === 'stop'"
-                  (start)="runIntegration('start')"
-                  (resume)="runIntegration('resume')"
-                  (stop)="runIntegration('stop')"
-                />
-              </span>
-              <ng-container ngProjectAs="[jhiOverflowAction]">
-                @for (action of summary.menu; track action) {
-                  <button
-                    jhiOverflowAction
-                    type="button"
-                    ngbDropdownItem
-                    class="btn-fx-dropdown-item"
-                    [disabled]="runBusy() || !!runBlocked()"
-                    [title]="runBlocked() ?? ''"
-                    [attr.data-cy]="'integration-' + action"
-                    (click)="runIntegration(action)"
-                  >
-                    <fa-icon [icon]="menuItems[action].icon"></fa-icon>
-                    <span>{{ menuItems[action].label }}</span>
-                  </button>
-                }
-              </ng-container>
-            </jhi-row-actions>
-          </span>
-        }
       }
     </div>
     @if (integration()?.description; as description) {
       <p class="integration-canvas-header__description">{{ description }}</p>
     }
   </div>
+  <!-- The editors' Design / Test toggle: Test is the same canvas, read-only, with the Tester or the Stats beside it. -->
+  <jhi-mode-toggle [mode]="testMode() ? 'test' : 'design'" [blocked]="storing() ? 'Saving…' : null" (modeChange)="setMode($event)" />
   <div class="integration-canvas-header__actions">
-    <!-- The Flow editor's Design / Test toggle, with a button per view: Stats is the same canvas, read-only. -->
-    <div class="flow-mode-toggle integration-view-switch" [class.flow-mode-toggle--test]="statsView()" role="group" aria-label="View">
-      <span class="flow-mode-toggle__thumb" aria-hidden="true"></span>
-      <button
-        type="button"
-        class="flow-mode-toggle__option"
-        [class.is-active]="!statsView()"
-        [attr.aria-pressed]="!statsView()"
-        data-cy="canvas-view-design"
-        (click)="setView('design')"
-      >
-        <fa-icon icon="pencil-alt"></fa-icon><span>Design</span>
-      </button>
-      <button
-        type="button"
-        class="flow-mode-toggle__option"
-        [class.is-active]="statsView()"
-        [attr.aria-pressed]="statsView()"
-        data-cy="canvas-view-stats"
-        (click)="setView('stats')"
-      >
-        <fa-icon icon="chart-bar"></fa-icon><span>Stats</span>
-      </button>
-    </div>
     <span class="flow-editor-header__save-state" role="status" data-cy="canvas-save-state">
       @if (saving()) {
         Saving…
@@ -109,7 +43,7 @@
       }
     </span>
     <!-- Not [hidden]: d-inline-block's display would win over it. -->
-    <div ngbDropdown [class.d-inline-block]="!statsView()" [class.d-none]="statsView()" placement="bottom-end">
+    <div ngbDropdown [class.d-inline-block]="!testMode()" [class.d-none]="testMode()" placement="bottom-end">
       <button
         type="button"
         class="btn btn-fx btn-fx-secondary"
@@ -181,7 +115,7 @@
       (click)="save()"
       aria-label="Save"
       data-cy="canvas-save"
-      [hidden]="statsView()"
+      [hidden]="testMode()"
     >
       <fa-icon icon="save"></fa-icon>
       <span class="d-none d-md-inline"> Save</span>
@@ -256,7 +190,7 @@
   <!-- The second click of a double click on a Flow or System can land on the panel its first click opened, or on the background. -->
   <div
     class="integration-canvas-body"
-    [class.integration-canvas-stats]="statsView()"
+    [class.integration-canvas-test]="testMode()"
     (click)="onBodyClick($event)"
     (dblclick)="onDoubleClick()"
   >
@@ -392,7 +326,7 @@
                 fDragHandle
                 [fNodeId]="'flow-' + node.id"
                 [fNodePosition]="node.position"
-                [fNodeDraggingDisabled]="node.foreign || saving() || statsView()"
+                [fNodeDraggingDisabled]="node.foreign || saving() || testMode()"
                 [fNodeSelectionDisabled]="true"
                 class="integration-node"
                 [class.integration-node-foreign]="node.foreign"
@@ -422,7 +356,7 @@
                   class="integration-connector integration-connector-in"
                 ></div>
                 <!-- The + buttons beside the card add a Flow; they neither drag nor select the card, nor open its editor. -->
-                @if (addsBefore(node) && !saving() && !statsView()) {
+                @if (addsBefore(node) && !saving() && !testMode()) {
                   <button
                     type="button"
                     fDragBlocker
@@ -506,7 +440,7 @@
                   </div>
                 }
                 <!-- Attaches a System by the Flow's role; like the + buttons it neither drags nor selects the card. -->
-                @if (!node.foreign && !saving() && !statsView()) {
+                @if (!node.foreign && !saving() && !testMode()) {
                   @let attachLabel = systemByRole[node.role].label + ' to ' + node.name;
                   <button
                     type="button"
@@ -533,7 +467,7 @@
                     [fConnectorId]="connector.id"
                     [fConnectorMultiple]="true"
                     [fConnectorSelfConnectable]="false"
-                    [fConnectorDisabled]="!connector.drawable || saving() || statsView()"
+                    [fConnectorDisabled]="!connector.drawable || saving() || testMode()"
                     class="integration-connector integration-connector-out"
                     [class.integration-connector-call]="!wayOut"
                     [style.top.%]="connector.top"
@@ -544,7 +478,7 @@
                       <span class="integration-way-out" [title]="'Way out: ' + connector.name" data-cy="way-out">{{ connector.name }}</span>
                     }
                   </div>
-                  @if (wayOut && addsAfter(node, connector) && !saving() && !statsView()) {
+                  @if (wayOut && addsAfter(node, connector) && !saving() && !testMode()) {
                     @let addLabel = 'Add a Flow that receives from ' + node.name + (connector.name ? ', way out ' + connector.name : '');
                     <button
                       type="button"
@@ -574,7 +508,7 @@
                 fDragHandle
                 [fNodeId]="'system-' + system.id"
                 [fNodePosition]="system.position"
-                [fNodeDraggingDisabled]="saving() || statsView()"
+                [fNodeDraggingDisabled]="saving() || testMode()"
                 [fNodeSelectionDisabled]="true"
                 class="integration-system"
                 [class.integration-system-selected]="system.id === selectedSystemId()"
@@ -610,7 +544,7 @@
                   [fConnectorId]="system.outConnectorId"
                   [fConnectorMultiple]="true"
                   [fConnectorSelfConnectable]="false"
-                  [fConnectorDisabled]="saving() || statsView()"
+                  [fConnectorDisabled]="saving() || testMode()"
                   class="integration-connector integration-connector-out integration-system-connector"
                   title="Drag to a Flow to draw a line: this System sends to it"
                   data-cy="system-connector"
@@ -630,7 +564,7 @@
       </f-flow>
 
       <!-- Over the canvas of an Integration without Flows, whose Systems are still drawn, so they can be moved, edited or taken off. -->
-      @if (!nodes().length && !statsView()) {
+      @if (!nodes().length && !testMode()) {
         <div class="integration-canvas-add-first">
           <button
             type="button"
@@ -660,107 +594,144 @@
       </div>
     </div>
 
-    @if (statsView() && selectedStats(); as stats) {
-      <!-- The selected Flow's stats as the stats popover of the Flows list shows them; Esc goes back to every Flow. -->
-      @let flow = stats.node;
-      <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
-        <div class="integration-flow-panel-head">
-          <button
-            type="button"
-            class="btn btn-fx btn-fx-ghost btn-fx-icon"
-            aria-label="Back to all Flows"
-            title="Back to all Flows (Esc)"
-            data-cy="stats-back"
-            (click)="closePanel()"
-          >
-            <fa-icon icon="arrow-left"></fa-icon>
-          </button>
-          <h2
-            class="integration-flow-panel-name integration-stats-flow-name"
-            id="stats-panel-title"
-            [title]="flow.name"
-            data-cy="stats-flow-name"
-          >
-            {{ flow.name }}
-          </h2>
+    @if (testMode()) {
+      <!-- Test's tabs above its sidebar, as above the Flow editor's Test. -->
+      <div class="integration-test-sidebar" [class.integration-test-sidebar--tester]="!statsTab()">
+        <div class="flow-designer-tabs integration-test-tabs" role="tablist" aria-label="What Test shows">
+          @for (shownTab of testTabs; track shownTab.id) {
+            <button
+              type="button"
+              role="tab"
+              class="btn btn-fx btn-fx-ghost"
+              [attr.data-cy]="'test-view-' + shownTab.id"
+              [class.active]="(shownTab.id === 'stats') === statsTab()"
+              [attr.aria-selected]="(shownTab.id === 'stats') === statsTab()"
+              (click)="setTab(shownTab.id)"
+            >
+              <fa-icon [icon]="shownTab.icon"></fa-icon><span>{{ shownTab.label }}</span>
+            </button>
+          }
         </div>
-        @if (statuses().get(flow.id); as status) {
-          @let shownStatus = statusView(status);
-          <span class="integration-node-status" data-cy="stats-flow-status">
-            <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span>{{ shownStatus.label }}
-          </span>
-        }
-        <div data-cy="stats-flow">
-          <jhi-flow-stats-sections
-            [loading]="stats.loading"
-            [empty]="stats.empty"
-            [emptyMessage]="stats.emptyMessage"
-            [sections]="stats.sections"
+        @if (!statsTab()) {
+          <jhi-integration-test-panel
+            class="integration-flow-panel"
+            [lifecycle]="integrationSummary()"
+            [runBlocked]="runBlocked()"
+            [runBusy]="runBusy()"
+            [runProgress]="runProgress()"
+            [flows]="testFlows()"
+            [statuses]="statuses()"
+            [acting]="acting()"
+            [failures]="failures()"
+            [selected]="testedFlow()"
+            (runIntegration)="runIntegration($event)"
+            (selectFlow)="select($event)"
+            (flowAction)="act($event.id, $event.action, $event.then)"
           />
-          @if (stats.detailsLink && !stats.loading && !stats.empty) {
-            <a class="flow-stats-details" [routerLink]="stats.detailsLink" data-cy="stats-details"
-              >Show details <fa-icon icon="arrow-right"></fa-icon
-            ></a>
-          }
-        </div>
-        <div class="integration-flow-panel-actions">
-          <a
-            class="btn btn-fx btn-fx-primary"
-            [routerLink]="['/flow/editor', flow.id]"
-            [queryParams]="stats.testQuery"
-            [class.disabled]="saving()"
-            [attr.aria-disabled]="saving() || null"
-            data-cy="stats-open-test"
-          >
-            <fa-icon icon="flask"></fa-icon> Open in Test mode
-          </a>
-        </div>
-      </aside>
-    } @else if (statsView()) {
-      <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
-        <div class="integration-flow-panel-head">
-          <h2 class="integration-flow-panel-name" id="stats-panel-title">Stats</h2>
-          @if (statsLoading()) {
-            <span class="text-muted small" role="status" data-cy="stats-loading">Loading…</span>
-          }
-        </div>
-        <ul class="list-unstyled mb-0">
-          @for (row of statsRows(); track row.id) {
-            <li>
+        } @else if (selectedStats(); as stats) {
+          <!-- The selected Flow's stats as the stats popover of the Flows list shows them; Esc goes back to every Flow. -->
+          @let flow = stats.node;
+          <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
+            <div class="integration-flow-panel-head">
               <button
                 type="button"
-                class="integration-stats-row"
-                [title]="'Show the stats of ' + row.name"
-                data-cy="stats-row"
-                (click)="select(row.id)"
+                class="btn btn-fx btn-fx-ghost btn-fx-icon"
+                aria-label="Back to all Flows"
+                title="Back to all Flows (Esc)"
+                data-cy="stats-back"
+                (click)="closePanel()"
               >
-                <span class="integration-stats-name" data-cy="stats-name">{{ row.name }}</span>
-                @if (statuses().get(row.id); as status) {
-                  @let shownStatus = statusView(status);
-                  <span class="integration-node-status" data-cy="stats-status">
-                    <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span>{{ shownStatus.label }}
-                  </span>
-                }
-                @if (row.counts; as counts) {
-                  <span data-cy="stats-counts"
-                    >Completed {{ counts.completed }} · Failed {{ counts.failed }} · Pending {{ counts.pending }}</span
-                  >
-                  @if (counts.lastCompleted) {
-                    <span data-cy="stats-last-completed">Last completed {{ counts.lastCompleted }}</span>
-                  }
-                  @if (counts.lastFailed) {
-                    <span data-cy="stats-last-failed">Last failed {{ counts.lastFailed }}</span>
-                  }
-                } @else if (row.note) {
-                  <span class="text-muted" data-cy="stats-note">{{ row.note }}</span>
-                }
+                <fa-icon icon="arrow-left"></fa-icon>
               </button>
-            </li>
-          }
-        </ul>
-      </aside>
+              <h2
+                class="integration-flow-panel-name integration-stats-flow-name"
+                id="stats-panel-title"
+                [title]="flow.name"
+                data-cy="stats-flow-name"
+              >
+                {{ flow.name }}
+              </h2>
+            </div>
+            @if (statuses().get(flow.id); as status) {
+              @let shownStatus = statusView(status);
+              <span class="integration-node-status" data-cy="stats-flow-status">
+                <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span>{{ shownStatus.label }}
+              </span>
+            }
+            <div data-cy="stats-flow">
+              <jhi-flow-stats-sections
+                [loading]="stats.loading"
+                [empty]="stats.empty"
+                [emptyMessage]="stats.emptyMessage"
+                [sections]="stats.sections"
+              />
+              @if (stats.detailsLink && !stats.loading && !stats.empty) {
+                <a class="flow-stats-details" [routerLink]="stats.detailsLink" data-cy="stats-details"
+                  >Show details <fa-icon icon="arrow-right"></fa-icon
+                ></a>
+              }
+            </div>
+            <div class="integration-flow-panel-actions">
+              <a
+                class="btn btn-fx btn-fx-primary"
+                [routerLink]="['/flow/editor', flow.id]"
+                [queryParams]="stats.testQuery"
+                [class.disabled]="saving()"
+                [attr.aria-disabled]="saving() || null"
+                data-cy="stats-open-test"
+              >
+                <fa-icon icon="flask"></fa-icon> Open in Test mode
+              </a>
+            </div>
+          </aside>
+        } @else {
+          <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
+            <div class="integration-flow-panel-head">
+              <h2 class="integration-flow-panel-name" id="stats-panel-title">Stats</h2>
+              @if (statsLoading()) {
+                <span class="text-muted small" role="status" data-cy="stats-loading">Loading…</span>
+              }
+            </div>
+            <ul class="list-unstyled mb-0">
+              @for (row of statsRows(); track row.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="integration-stats-row"
+                    [title]="'Show the stats of ' + row.name"
+                    data-cy="stats-row"
+                    (click)="select(row.id)"
+                  >
+                    <span class="integration-stats-name" data-cy="stats-name">{{ row.name }}</span>
+                    @if (statuses().get(row.id); as status) {
+                      @let shownStatus = statusView(status);
+                      <span class="integration-node-status" data-cy="stats-status">
+                        <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span
+                        >{{ shownStatus.label }}
+                      </span>
+                    }
+                    @if (row.counts; as counts) {
+                      <span data-cy="stats-counts"
+                        >Completed {{ counts.completed }} · Failed {{ counts.failed }} · Pending {{ counts.pending }}</span
+                      >
+                      @if (counts.lastCompleted) {
+                        <span data-cy="stats-last-completed">Last completed {{ counts.lastCompleted }}</span>
+                      }
+                      @if (counts.lastFailed) {
+                        <span data-cy="stats-last-failed">Last failed {{ counts.lastFailed }}</span>
+                      }
+                    } @else if (row.note) {
+                      <span class="text-muted" data-cy="stats-note">{{ row.note }}</span>
+                    }
+                  </button>
+                </li>
+              }
+            </ul>
+          </aside>
+        }
+      </div>
     }
-    @if (!statsView() && selected(); as flow) {
+    @if (!testMode() && selected(); as flow) {
       @let status = statuses().get(flow.id);
       @let action = acting().get(flow.id);
       <aside class="integration-flow-panel" [attr.aria-label]="'Flow ' + flow.name" data-cy="flow-panel">
@@ -783,25 +754,6 @@
             }
             @if (restartNeeded().has(flow.id)) {
               <span class="badge text-bg-warning" [title]="restartTitle" data-cy="panel-restart">Restart to apply</span>
-            }
-            @if (status) {
-              @let stopped = status === 'inactive' || status === 'inactiveError';
-              @let blocked = flow.draft && status !== 'active' ? 'This Flow is a Draft. Finish its design to start it.' : '';
-              <!-- Disabled buttons get no pointer events, so the reason a Draft can't start sits on a wrapper, as on a tile. -->
-              <span class="d-inline-block" [ngbTooltip]="blocked" [disableTooltip]="!blocked" data-cy="panel-controls">
-                <jhi-status-controls
-                  [busy]="!!action || !!runProgress()"
-                  [tone]="statusView(status).tone"
-                  [showStart]="stopped"
-                  [startDisabled]="flow.draft"
-                  [showResume]="status === 'paused'"
-                  [resumeDisabled]="flow.draft"
-                  [showStop]="!stopped"
-                  (start)="act(flow.id, 'start')"
-                  (resume)="act(flow.id, 'resume')"
-                  (stop)="act(flow.id, 'stop')"
-                />
-              </span>
             }
           </div>
           <button

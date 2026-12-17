@@ -307,14 +307,15 @@ describe('Integration canvas view', () => {
       returnTo: '/integrations/1',
     });
 
-    it.each(['flow', 'route', 'script'])('opens the %s editor in Test mode, leading back to the Stats view', editor => {
+    it.each(['flow', 'route', 'script'])('opens the %s editor in Test mode, leading back to the Tester or the Stats', editor => {
       expect(testModeQuery(editorQuery(3, editor))).toEqual({
         mode: 'edit',
         editor,
         id: 3,
         view: 'test',
-        returnTo: '/integrations/1?view=stats',
+        returnTo: '/integrations/1?view=test',
       });
+      expect(testModeQuery(editorQuery(3, editor), 'stats')['returnTo']).toBe('/integrations/1?view=test&tab=stats');
     });
 
     const node = (id: number, name: string, foreign = false): NodeView =>

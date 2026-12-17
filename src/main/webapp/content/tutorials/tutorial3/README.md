@@ -101,8 +101,9 @@ You send an invoice to the API from its Test panel.
 **Clean up:** Keep the Integration _Invoice_. Tutorial 4 builds on it. Stop _Invoices_:
 
 1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
-2. Click the card _Invoices_. <!-- show: [aria-label="Flow Invoices"] @ integration:Invoice -->
-3. Click **■** (Stop) at the top of the panel on the right. <!-- show: aside[aria-label="Flow Invoices"] [data-cy="panel-controls"] @ integration:Invoice -->
+2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
+3. Click the card _Invoices_. <!-- show: [aria-label="Flow Invoices"] @ integration:Invoice:test -->
+4. Click **■** (Stop) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
 
 A running Flow keeps the design it had when it started. Tutorial 4 joins _Invoices_ to a new Flow, and Tutorial 5 starts it again with that design.
 

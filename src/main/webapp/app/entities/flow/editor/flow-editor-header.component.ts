@@ -107,7 +107,7 @@ export class FlowEditorHeaderComponent {
   });
   /** The return path with its query, such as the Operation to open, as a link. */
   readonly backLink = computed(() => this.router.parseUrl(this.returnTo()));
-  /** Opened from this Integration's canvas, the breadcrumb leads back to the view it was opened from, such as Stats. */
+  /** Opened from this Integration's canvas, the breadcrumb leads back to the view it was opened from, such as Test's Stats tab. */
   readonly integrationQuery = computed(() =>
     integrationCanvasOf(this.returnTo()) === this.integration()?.id ? this.backLink().queryParams : {},
   );

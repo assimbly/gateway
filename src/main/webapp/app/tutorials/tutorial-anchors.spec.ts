@@ -62,7 +62,7 @@ describe('tutorial anchors', () => {
   });
 
   it.each(pages)('the page %s is a route, a Flow, an API or an Integration', page => {
-    expect(page).toMatch(/^(\/[\w/-]*|flow:\w+(:test)?|api:\w+(:test)?|integration:\w+(:stats)?)$/);
+    expect(page).toMatch(/^(\/[\w/-]*|flow:\w+(:test)?|api:\w+(:test)?|integration:\w+(:test|:stats)?)$/);
   });
 
   it.each(pages.filter(page => page.startsWith('/')))('a link goes to the page %s', page => {
