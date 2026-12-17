@@ -1121,6 +1121,42 @@ describe('Integration graph', () => {
       expect(newFlowPosition([])).toEqual({ x: 0, y: 0 });
     });
 
+    describe('a Source, which goes in front', () => {
+      const action = { x: 400, y: 160 };
+      const sink = { x: 800, y: 160 };
+
+      it('goes in the column of the Source Flows, below them', () => {
+        const sources = [
+          { x: 0, y: 160 },
+          { x: 0, y: 160 + LAYOUT_ROW_HEIGHT },
+        ];
+
+        expect(newFlowPosition([...sources, action, sink], undefined, undefined, { role: 'source', sources })).toEqual({
+          x: 0,
+          y: 160 + 2 * LAYOUT_ROW_HEIGHT,
+        });
+      });
+
+      it('goes a column left of the left-most Flow, at its height, when there is no Source yet', () => {
+        expect(newFlowPosition([sink, action], undefined, undefined, { role: 'source', sources: [] })).toEqual({
+          x: 400 - LAYOUT_COLUMN_WIDTH,
+          y: 160,
+        });
+      });
+
+      it('goes in the centre of the view on an empty canvas', () => {
+        expect(newFlowPosition([], undefined, { x: 120, y: 90 }, { role: 'source', sources: [] })).toEqual({ x: 120, y: 90 });
+      });
+
+      it('leaves an Action or a Sink right of the right-most Flow', () => {
+        const sources = [{ x: 0, y: 160 }];
+        const taken = [...sources, action, sink];
+
+        expect(newFlowPosition(taken, undefined, undefined, { role: 'action', sources })).toEqual({ x: 800 + LAYOUT_COLUMN_WIDTH, y: 160 });
+        expect(newFlowPosition(taken, undefined, undefined, { role: 'sink', sources })).toEqual({ x: 800 + LAYOUT_COLUMN_WIDTH, y: 160 });
+      });
+    });
+
     it('steps a row down while a card stands there, also one that only partly covers the spot', () => {
       const taken = [intake, { x: 800, y: 160 }, { x: 800 + FLOW_CARD_SIZE.width - 1, y: 160 + LAYOUT_ROW_HEIGHT + 10 }];
 

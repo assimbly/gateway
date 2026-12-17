@@ -785,6 +785,20 @@ describe('Integrations → canvas', () => {
       expect(places.map(({ id }: { id: number }) => id)).toContain(99);
     });
 
+    it('puts a Source added from the toolbar in front of the other Flows', async () => {
+      const fixture = openToAdd([
+        flow(5, 'Order enrich', chain(5, [callFlowSource(50), callFlow(51, 'SINK', 2)]), { type: 'action' }),
+        addFlows[1],
+      ]);
+      const enrich = fixture.componentInstance.nodes().find(node => node.name === 'Order enrich')!.position;
+      answers = [{ role: 'source', name: 'Order intake', editorType: 'visual' }];
+
+      fixture.componentInstance.openNewFlow();
+      await settle(fixture);
+
+      expect(created()).toEqual(expect.objectContaining({ name: 'Order intake', type: 'source', x: enrich.x - 400, y: enrich.y }));
+    });
+
     it('offers a + after each way out of a Source and Action Flow and before an Action and Sink Flow, not on Flows of another Integration or Camel routes', () => {
       const fixture = openToAdd([
         ...addFlows,
@@ -1075,7 +1089,9 @@ describe('Integrations → canvas', () => {
 
       it('creates it with its POST / Operation where a Visual Flow would go, and shows its Handler Flow, from which its API opens', async () => {
         const fixture = openToAdd();
-        const rightMost = Math.max(...fixture.componentInstance.nodes().map(node => node.position.x));
+        // An API is a Source, so it goes in the column of the Source Flows.
+        const sources = fixture.componentInstance.nodes().filter(node => node.role === 'source');
+        const sourceColumn = Math.min(...sources.map(node => node.position.x));
         createApi.mockImplementation((id: number, newApi: { x: number; y: number }) => of(handlerFlow(id, newApi)));
         apiHandlers.mockReturnValue(of({ 6: handler, 99: orderApi }));
         const navigate = jest.spyOn(TestBed.inject(Router), 'navigate');
@@ -1084,7 +1100,7 @@ describe('Integrations → canvas', () => {
         fixture.componentInstance.openNewFlow();
         await settle(fixture);
 
-        expect(createApi).toHaveBeenCalledWith(1, { name: 'Order API', basePath: '/order-api', x: rightMost + 400, y: expect.any(Number) });
+        expect(createApi).toHaveBeenCalledWith(1, { name: 'Order API', basePath: '/order-api', x: sourceColumn, y: expect.any(Number) });
         expect(createFlow).not.toHaveBeenCalled();
         expect(apiHandlers).toHaveBeenCalledTimes(2);
         expect(shown(nodeNamed(fixture, 'Order API'), 'node-role')).toBe('Source');

@@ -656,17 +656,25 @@ function overlap(a: NodePosition, b: NodePosition): boolean {
 
 /**
  * Where a Flow added on the canvas goes: a column after or before the Flow it is added from, at its height, as the
- * layout puts a receiver or sender; otherwise right of the right-most Flow, or at `centre` when no Flow is drawn yet.
- * A row lower while a card stands there.
+ * layout puts a receiver or sender. Otherwise a Source goes in front, where the process starts: in the column of the
+ * Source Flows shown (`added.sources`), else a column left of the left-most Flow; any other Flow goes right of the
+ * right-most Flow. At `centre` when no Flow is drawn yet. A row lower while a card stands there.
  */
 export function newFlowPosition(
   taken: NodePosition[],
   beside?: { of: NodePosition; side: 'after' | 'before' },
   centre: NodePosition = { x: 0, y: 0 },
+  added?: { role: FlowRole; sources: NodePosition[] },
 ): NodePosition {
   let spot: NodePosition;
   if (beside) {
     spot = { x: beside.of.x + (beside.side === 'after' ? LAYOUT_COLUMN_WIDTH : -LAYOUT_COLUMN_WIDTH), y: beside.of.y };
+  } else if (added?.role === 'source' && added.sources.length) {
+    const x = Math.min(...added.sources.map(source => source.x));
+    spot = { x, y: Math.min(...added.sources.filter(source => source.x === x).map(source => source.y)) };
+  } else if (added?.role === 'source' && taken.length) {
+    const leftMost = taken.reduce((left, other) => (other.x < left.x ? other : left));
+    spot = { x: leftMost.x - LAYOUT_COLUMN_WIDTH, y: leftMost.y };
   } else if (taken.length) {
     const rightMost = taken.reduce((right, other) => (other.x > right.x ? other : right));
     spot = { x: rightMost.x + LAYOUT_COLUMN_WIDTH, y: rightMost.y };

@@ -1640,7 +1640,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private async createFlow(id: number, { name, role, editorType, channel }: AddFlowChoice, from?: AddedFrom): Promise<IFlow | undefined> {
     const shown = this.positions();
     const beside = from && { of: shown.get(from.node.id)!, side: from.side };
-    const position = newFlowPosition([...shown.values()], beside, this.visibleCentre());
+    const sources = this.nodes()
+      .filter(node => node.role === 'source' && !node.foreign)
+      .map(node => node.position);
+    const position = newFlowPosition([...shown.values()], beside, this.visibleCentre(), { role, sources });
     // Only a Flow added after another receives from it; one added before has no sender yet, so it receives Sync.
     const receiving = from?.side === 'after' ? channel : undefined;
     this.refusal.set(undefined);
