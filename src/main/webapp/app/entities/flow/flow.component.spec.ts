@@ -111,7 +111,7 @@ describe('Flows → Manage', () => {
     );
   });
 
-  it('opens Send and Variables from the toolbar, left of Add, and Send only for admins as its page requires', () => {
+  it('opens Send, Variables and Connections from the toolbar, left of Add, and Send only for admins as its page requires', () => {
     const fixture = open(flows(1));
     const actions = (): string[][] =>
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
@@ -121,6 +121,7 @@ describe('Flows → Manage', () => {
 
     expect(actions()).toEqual([
       ['Variables', '/environment-variables'],
+      ['Connections', '/connection'],
       ['Add', ''],
       ['Import', ''],
       ['Refresh', ''],

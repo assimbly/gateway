@@ -1,80 +1,118 @@
 <div>
-  <div class="row">
-    <div class="col-12">
-      <h2>
-        <span>Connections</span>
-      </h2>
-    </div>
-  </div>
-  <br />
-  <div class="row">
-    <div class="col-10"></div>
-    <div class="col-2">
-      <button id="jh-create-entity" class="btn btn-primary float-right jh-create-entity create-connection" [routerLink]="['/connection/new']">
-        <fa-icon [icon]="'plus'"></fa-icon>
-        <span>Add Connection</span>
-      </button>
-    </div>
-  </div>
-  <br />
-  <div class="table-responsive">
-    <table class="table table-striped">
-      <thead>
-        <tr jhiSort [(sortState)]="sortState">
-          <th jhiSortBy="name">
-            <span>Name</span>
-            <fa-icon></fa-icon>
-          </th>
-          <th jhiSortBy="type">
-            <span>Type</span>
-            <fa-icon></fa-icon>
-          </th>
-          <th></th>
+  @if (showEmptyState()) {
+    <jhi-empty-state
+      [heading]="isAdmin ? 'Add your first Connection' : 'No Connections yet'"
+      description="A Connection holds the address and sign-in of a system or Broker, such as a database or ActiveMQ. Steps use it by name, so you change it in one place."
+      [docs]="true"
+    >
+      <a
+        primary
+        *jhiHasAnyAuthority="'ROLE_ADMIN'"
+        id="jh-create-entity"
+        class="btn btn-fx btn-fx-primary jh-create-entity create-connection"
+        [routerLink]="['/connection/new']"
+      >
+        <fa-icon icon="plus"></fa-icon>
+        <span> Add</span>
+      </a>
+    </jhi-empty-state>
+  } @else {
+    <jhi-search-toolbar
+      [(query)]="searchText"
+      placeholder="Filter by name or type"
+      persistKey="searchConnectionsText"
+      inputId="searchConnectionsId"
+      hint="A Connection holds the address and sign-in of a system or Broker. Steps use it by name."
+    >
+      <ng-container actions>
+        <a
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          id="jh-create-entity"
+          class="btn btn-fx btn-fx-primary jh-create-entity create-connection"
+          [routerLink]="['/connection/new']"
+          aria-label="Add connection"
+        >
+          <fa-icon icon="plus"></fa-icon>
+          <span class="d-none d-md-inline"> Add</span>
+        </a>
+        <button class="btn btn-fx btn-fx-secondary" type="button" (click)="reset()" aria-label="Refresh">
+          <fa-icon icon="sync"></fa-icon>
+          <span class="d-none d-md-inline"> Refresh</span>
+        </button>
+      </ng-container>
+    </jhi-search-toolbar>
+
+    <jhi-data-table
+      [columns]="columns"
+      [(sortState)]="sortState"
+      (sortChange)="onSortChange()"
+      [hasRows]="!!filteredConnections().length"
+      [loading]="loading()"
+      [emptyMessage]="
+        loadFailed() ? 'The Connections could not be loaded. Click Refresh to try again.' : 'No Connections match this filter.'
+      "
+      ariaLabel="Connections"
+    >
+      @for (connection of filteredConnections(); track connection.id) {
+        <tr>
+          <td class="table-fx-identity">
+            @if (isAdmin) {
+              <a [routerLink]="['/connection', connection.id, 'edit']">
+                <jhi-truncate [text]="connection.name" />
+              </a>
+            } @else {
+              <jhi-truncate [text]="connection.name" />
+            }
+          </td>
+          <td>
+            @if (connection.type) {
+              <jhi-truncate [text]="connection.type" />
+            } @else {
+              <span class="text-muted">—</span>
+            }
+          </td>
+          <td class="text-end">
+            <jhi-row-actions *jhiHasAnyAuthority="'ROLE_ADMIN'">
+              <a
+                jhiPrimaryAction
+                class="btn btn-fx btn-fx-sm btn-fx-ghost"
+                [routerLink]="['/connection', connection.id, 'edit']"
+                aria-label="Edit"
+              >
+                <fa-icon icon="pencil-alt"></fa-icon>
+                <span class="d-none d-md-inline">Edit</span>
+              </a>
+              <button
+                jhiOverflowAction
+                type="button"
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/connection', connection.id, 'edit']"
+                fragment="clone"
+                queryParamsHandling="merge"
+              >
+                <fa-icon icon="clone"></fa-icon>
+                <span>Clone</span>
+              </button>
+              <button
+                jhiOverflowAction
+                type="button"
+                ngbDropdownItem
+                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                (click)="delete(connection)"
+              >
+                <fa-icon icon="trash"></fa-icon>
+                <span>Delete</span>
+              </button>
+            </jhi-row-actions>
+          </td>
         </tr>
-      </thead>
-      <tbody infinite-scroll>
-        @for (connection of connections; track connection.id) {
-          <tr>
-            <td style="width:20%">
-              <a [routerLink]="['/connection', connection.id, 'edit']" queryParamsHandling="merge">{{ connection.name }}</a>
-            </td>
-            <td style="width:65%">
-              {{ connection.type }}
-            </td>
-            <td style="width:15%" class="text-right">
-              <div class="btn-group flex-btn-group-container">
-                <button
-                  type="button"
-                  [routerLink]="['/connection', connection.id, 'edit']"
-                  queryParamsHandling="merge"
-                  class="btn btn-primary btn-sm"
-                  >
-                  <fa-icon icon="pencil-alt"></fa-icon>
-                  <span class="d-none d-md-inline">Edit</span>
-                </button>
-                <button
-                  type="button"
-                  [routerLink]="['/connection', connection.id, 'edit']"
-                  queryParamsHandling="merge"
-                  fragment="clone"
-                  class="btn btn-info btn-sm"
-                  >
-                  <fa-icon icon="clone"></fa-icon>
-                  <span class="d-none d-md-inline">Clone</span>
-                </button>
-                <button
-                  type="button"
-                  (click)="delete(connection)"
-                  class="btn btn-danger btn-sm"
-                  >
-                  <fa-icon icon="times"></fa-icon>
-                  <span class="d-none d-md-inline">Delete</span>
-                </button>
-              </div>
-            </td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
+      }
+    </jhi-data-table>
+    @if (total() > connections().length) {
+      <p class="small text-muted mt-2 mb-0" data-cy="connections-truncated">
+        Showing the first {{ connections().length }} of {{ total() }} Connections.
+      </p>
+    }
+  }
 </div>
