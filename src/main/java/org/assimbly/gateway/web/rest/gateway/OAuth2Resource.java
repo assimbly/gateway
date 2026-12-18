@@ -3,9 +3,17 @@ package org.assimbly.gateway.web.rest.gateway;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.io.*;
-
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.assimbly.gateway.tenant.TenantVariableManager;
+import org.assimbly.gateway.web.rest.util.OAuth2RequestUtil;
 import org.assimbly.oauth2token.exception.OAuth2TokenException;
 import org.json.JSONObject;
 import org.slf4j.Logger;
@@ -15,15 +23,6 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-
-import java.net.HttpURLConnection;
-import java.net.URI;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 /**
  * REST controller for managing oauth2 (Open Authorization v2).
@@ -63,10 +62,7 @@ public class OAuth2Resource {
      * @return Map token information
      */
     @Operation(summary = "Exchange an authorization code for token info")
-    @GetMapping(
-        path = "/info",
-        produces = {MediaType.APPLICATION_JSON_VALUE}
-    )
+    @GetMapping(path = "/info", produces = { MediaType.APPLICATION_JSON_VALUE })
     public Map<String, String> tokenInfo(
         @RequestParam(value = "id") String id,
         @RequestParam(value = "tenant") String tenant,
@@ -91,6 +87,7 @@ public class OAuth2Resource {
         String redirectUriVarName = OAUTH2_PREFIX + id + OAUTH2_REDIRECT_URI_SUFFIX;
         String credentialsTypeVarName = OAUTH2_PREFIX + id + OAUTH2_CREDENTIALS_TYPE_URI_SUFFIX;
         String tokenTenantVarName = OAUTH2_PREFIX + id + OAUTH2_TOKEN_TENANT_VAR_SUFFIX;
+        String codeVerifierVarName = OAUTH2_PREFIX + id + OAuth2RequestUtil.OAUTH2_CODE_VERIFIER_SUFFIX;
 
         // check if there's a tenant variable inside tenantVar, and return real value
         String scope = TenantVariableManager.getTenantVariableValue(scopeVarName, tenant, environment);
@@ -100,33 +97,43 @@ public class OAuth2Resource {
         String uriToken = TenantVariableManager.getTenantVariableValue(uriTokenVarName, tenant, environment);
         String credentialsType = TenantVariableManager.getTenantVariableValue(credentialsTypeVarName, tenant, environment);
         String tokenTenantVar = TenantVariableManager.getTenantVariableValue(tokenTenantVarName, tenant, environment);
+        // PKCE (RFC 7636): set by the front-end when the authorization request carried a code challenge
+        String codeVerifier = TenantVariableManager.getTenantVariableValue(codeVerifierVarName, tenant, environment);
 
-        boolean customCredentialsType = StringUtils.isEmpty(credentialsType) ||
-            credentialsType.equals(CREDENTIALS_TYPE_CUSTOM);
+        boolean customCredentialsType = StringUtils.isEmpty(credentialsType) || credentialsType.equals(CREDENTIALS_TYPE_CUSTOM);
 
         // prepare data to send
-        String urlParameters  = "client_id="+(customCredentialsType ? clientId : GOOGLE_CLIENT_ID)+
-            (scope!=null && !scope.trim().isEmpty() ? "&scope="+scope : "")+
-            "&redirect_uri="+redirectUri+
-            "&grant_type=authorization_code"+
-            "&client_secret="+(customCredentialsType ? clientSecret : GOOGLE_CLIENT_SECRET)+
-            "&code="+code;
+        String urlParameters = OAuth2RequestUtil.buildAuthorizationCodeRequest(
+            customCredentialsType ? clientId : GOOGLE_CLIENT_ID,
+            customCredentialsType ? clientSecret : GOOGLE_CLIENT_SECRET,
+            scope,
+            redirectUri,
+            code,
+            codeVerifier
+        );
 
         // call service
-        callService(tokenInfoMap, uriToken, urlParameters);
+        try {
+            callService(tokenInfoMap, uriToken, urlParameters);
+        } finally {
+            // a code verifier is only valid for one authorization code
+            if (StringUtils.isNotEmpty(codeVerifier)) {
+                TenantVariableManager.saveTenantVariable(codeVerifierVarName, "", tenant, environment);
+            }
+        }
 
         // save token info into tenant vars
         String expiresIn = tokenInfoMap.get(SERVICE_PARAM_EXPIRES_IN);
-        if(expiresIn!=null && !expiresIn.isEmpty()) {
+        if (expiresIn != null && !expiresIn.isEmpty()) {
             TenantVariableManager.saveTenantVariable(expireDateVarName, expiresIn, tenant, environment);
         }
         String accessToken = tokenInfoMap.get(SERVICE_PARAM_ACCESS_TOKEN);
-        if(accessToken!=null && !accessToken.isEmpty()) {
+        if (accessToken != null && !accessToken.isEmpty()) {
             TenantVariableManager.saveTenantVariable(accessTokenVarName, accessToken, tenant, environment);
             TenantVariableManager.discoverAndSaveTenantVariable(tokenTenantVar, accessToken, tenant, environment);
         }
         String refreshToken = tokenInfoMap.get(SERVICE_PARAM_REFRESH_TOKEN);
-        if(refreshToken!=null && !refreshToken.isEmpty()) {
+        if (refreshToken != null && !refreshToken.isEmpty()) {
             TenantVariableManager.saveTenantVariable(refreshTokenVarName, refreshToken, tenant, environment);
         }
 
@@ -135,12 +142,10 @@ public class OAuth2Resource {
 
         // return token info hashmap
         return tokenInfoMap;
-
     }
 
     // call service
     private static void callService(Map<String, String> tokenInfoMap, String uriToken, String urlParameters) throws IOException {
-
         HttpURLConnection con;
         // prepare connection
         URI uri = URI.create(uriToken);
@@ -152,8 +157,7 @@ public class OAuth2Resource {
         con.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
         con.setUseCaches(false);
 
-        try(OutputStreamWriter wr = new OutputStreamWriter(con.getOutputStream())) {
-
+        try (OutputStreamWriter wr = new OutputStreamWriter(con.getOutputStream())) {
             InputStream stream;
             String tokenInfoResp;
 
@@ -169,19 +173,16 @@ public class OAuth2Resource {
                 stream = con.getErrorStream();
             }
 
-            BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets. UTF_8 ));
+            BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
             tokenInfoResp = reader.lines().collect(Collectors.joining(System.lineSeparator()));
 
             JSONObject tokenInfoJson = new JSONObject(tokenInfoResp);
             if (!tokenInfoJson.isNull(SERVICE_PARAM_ERROR)) {
                 log.info("tokenInfoResp > {}", tokenInfoResp);
-                String error = (
-                    tokenInfoJson.has(SERVICE_PARAM_ERROR) ? tokenInfoJson.getString(SERVICE_PARAM_ERROR) : ""
-                );
-                String errorDescription = (
-                    tokenInfoJson.has(SERVICE_PARAM_ERROR_DESCRIPTION) ?
-                        tokenInfoJson.getString(SERVICE_PARAM_ERROR_DESCRIPTION) : ""
-                );
+                String error = tokenInfoJson.has(SERVICE_PARAM_ERROR) ? tokenInfoJson.getString(SERVICE_PARAM_ERROR) : "";
+                String errorDescription = tokenInfoJson.has(SERVICE_PARAM_ERROR_DESCRIPTION)
+                    ? tokenInfoJson.getString(SERVICE_PARAM_ERROR_DESCRIPTION)
+                    : "";
                 throw new OAuth2TokenException(error + " - " + errorDescription);
             } else {
                 // expire_date
@@ -196,7 +197,6 @@ public class OAuth2Resource {
                 tokenInfoMap.put(SERVICE_PARAM_ACCESS_TOKEN, accessToken);
                 tokenInfoMap.put(SERVICE_PARAM_REFRESH_TOKEN, refreshToken);
             }
-
         } catch (IOException e) {
             log.error("Error calling the service, with the following parameters: {}", urlParameters, e);
         }
