@@ -28,7 +28,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 1. As an architect, I want **Integrations** at the top of the sidebar with a divider below it, on integration and full Gateways, so that the process view comes first.
 2. As an architect, I want every Integration shown as a tile with its name and description, so that I can read which processes run here.
 3. As an operator, I want each tile to show its **Integration status** (Running, Stopped, Paused, Error, or "3 of 5 running") with one main action that fits it, so that I can start or stop a whole process.
-4. As an operator, I want Start to skip Drafts and name them, so that I know what didn't start.
+4. As an operator, I want an Integration with a Draft not to start, with Start naming its Drafts, so that a process never runs half-finished.
 5. As an operator, I want a tile to show "5 Flows · 2 Systems" and an Alert badge when any of its Flows has Alerts, so that I see where to look.
 6. As a user, I want to create an Integration with a name and a description, edit both, and export it, so that a process is something I can manage.
 7. As a user, I want deleting an Integration that still has Flows to list those Flows and to say they must be moved or deleted first, and to offer deleting it with all its Flows (its APIs and their Handler Flows included) only once none of them is running or paused, so that I can't remove a process's Flows by accident, nor leave Flows running without their design.
@@ -202,7 +202,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 - **Deleting a Channel** removes the sender's hand-over. If that leaves an open end, the Flow is a Draft. The receiver keeps its Source.
 - **A Camel route Flow is read, never rewritten.**
 - **Integration status is computed, never stored:** a summary of its Flows' Flow statuses, with Drafts counted separately.
-- **Start** starts every Flow that isn't a Draft, receivers before senders. **Stop** goes the other way. With a loop there is no such order, and any order is used.
+- **Start** starts every Flow, receivers before senders. **Stop** goes the other way. While any Flow is a Draft, the Integration can't start, resume or restart: Start is blocked and names the Drafts. Stop and Pause still work, Drafts included, and a single Flow that isn't a Draft can still be started on its own. With a loop there is no such order, and any order is used.
 - **A System** has a name and an optional description. Its line to a Flow has a direction: the System sends to the Flow, the Flow sends to the System, or the Flow **enriches** from the System (asks it and carries on with its answer, drawn with two arrowheads). Neither is checked against the Flow's Steps. Added from a Flow, the role picks the direction: Source → sends to the Flow, Action → enrich, Sink → the Flow sends to it.
 - **Gateway settings** (stage, type, environment name, default components) stay columns on each Integration. One form writes the same values to all of them, and a new Integration starts with them.
 - **Variables, Mappers, Connections and APIs are Gateway-wide.** A new Handler Flow starts in the Integration its API points to.

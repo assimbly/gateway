@@ -28,6 +28,18 @@
         }
       </select>
       <small class="text-muted">Only Flows with a Call Flow Source can be called.</small>
+      @if (target; as flow) {
+        <div class="mt-2">
+          <a
+            class="btn btn-fx btn-fx-secondary btn-fx-sm"
+            [routerLink]="['/flow/editor', flow.id]"
+            [queryParams]="editorQuery(flow)"
+            data-cy="open-called-flow"
+          >
+            <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open Flow
+          </a>
+        </div>
+      }
     } @else {
       <p class="small">No Flow has a Call Flow Source yet. Give the Flow you want to call a Call Flow Source first.</p>
     }

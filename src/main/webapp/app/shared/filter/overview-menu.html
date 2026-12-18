@@ -12,10 +12,10 @@
       <fa-icon icon="plug"></fa-icon>
       <span>Connections</span>
     </a>
-    <!-- The divider goes with Import: Send is admin-only, so it never shows without Import. -->
-    @if (importShown()) {
+    <!-- The divider sets Import and Send apart from the pages above; Send is admin-only. -->
+    @if (importShown() || isAdmin()) {
     <div class="dropdown-divider"></div>
-    @if (importLink(); as link) {
+    } @if (importShown()) { @if (importLink(); as link) {
     <a ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="link">
       <fa-icon icon="file-import"></fa-icon>
       <span>Import</span>

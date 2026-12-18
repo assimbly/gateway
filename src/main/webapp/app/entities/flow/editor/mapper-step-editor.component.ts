@@ -24,6 +24,29 @@ export function parseMapperIdOption(options: string | null | undefined): string 
   return '';
 }
 
+/** The id of the mapping a Mapper Step uses, by its `mapperId` option, its `mapper-<id>` path or its name; '' when it is none of `mappings`. */
+export function selectedMapperId(mappings: IDataMapping[], uri: string | null | undefined, options: string | null | undefined): string {
+  const known = (id: string): boolean => mappings.some(m => m.id != null && String(m.id) === id);
+  const idFromOptions = parseMapperIdOption(options);
+  if (idFromOptions && known(idFromOptions)) {
+    return idFromOptions;
+  }
+
+  const uriValue = (uri ?? '').trim();
+  if (uriValue) {
+    const idMatch = /^mapper-(\d+)$/i.exec(uriValue);
+    if (idMatch && known(idMatch[1])) {
+      return idMatch[1];
+    }
+    const byName = mappings.find(m => m.name === uriValue) ?? mappings.find(m => m.name.toLowerCase() === uriValue.toLowerCase());
+    if (byName?.id != null) {
+      return String(byName.id);
+    }
+  }
+
+  return '';
+}
+
 /**
  * The right-hand panel for a Mapper Step: lets the user pick a saved DataSonnet mapping from Mapper
  * and open the Visual Data Mapper editor directly to edit it.
@@ -48,28 +71,7 @@ export class MapperStepEditorComponent implements OnChanges {
   selectedMapperId = '';
 
   ngOnChanges(): void {
-    const list = this.mappings();
-    const idFromOptions = parseMapperIdOption(this.options());
-    if (idFromOptions && list.some(m => m.id != null && String(m.id) === idFromOptions)) {
-      this.selectedMapperId = idFromOptions;
-      return;
-    }
-
-    const uriValue = (this.uri() ?? '').trim();
-    if (uriValue) {
-      const idMatch = /^mapper-(\d+)$/i.exec(uriValue);
-      if (idMatch && list.some(m => m.id != null && String(m.id) === idMatch[1])) {
-        this.selectedMapperId = idMatch[1];
-        return;
-      }
-      const byName = list.find(m => m.name === uriValue) ?? list.find(m => m.name.toLowerCase() === uriValue.toLowerCase());
-      if (byName?.id != null) {
-        this.selectedMapperId = String(byName.id);
-        return;
-      }
-    }
-
-    this.selectedMapperId = '';
+    this.selectedMapperId = selectedMapperId(this.mappings(), this.uri(), this.options());
   }
 
   get selectedMapping(): IDataMapping | undefined {

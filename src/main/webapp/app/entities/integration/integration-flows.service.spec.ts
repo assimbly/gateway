@@ -95,20 +95,31 @@ describe('Running an action on an Integration', () => {
     expect(reports.at(-1)!.outcome!.done.map(f => f.id)).toEqual([1, 2]);
   });
 
-  it('names a Flow whose answer reports a failure and one whose request fails, goes on with the rest, and names the Drafts', async () => {
+  it('names a Flow whose answer reports a failure and one whose request fails, and goes on with the rest', async () => {
     const runner = service();
     answers['start 1'] = () => of(new HttpResponse({ body: '{"flow":{"status":"error","message":"Port in use"}}' }));
     answers['configure 2'] = () => throwError(() => new Error('down'));
 
     const reports = await lastValueFrom(
-      runner.run('start', [flow(1, 'inactive'), flow(2, 'inactive'), flow(3, 'inactiveError'), flow(4, 'inactive', true)]).pipe(toArray()),
+      runner.run('start', [flow(1, 'inactive'), flow(2, 'inactive'), flow(3, 'inactiveError')]).pipe(toArray()),
     );
 
     const outcome = reports.at(-1)!.outcome!;
     expect(outcome.failed.map(f => f.id)).toEqual([1, 2]);
     expect(outcome.done.map(f => f.id)).toEqual([3]);
-    expect(outcome.skipped.map(f => f.id)).toEqual([4]);
+    expect(outcome.skipped).toEqual([]);
     expect(calls).toContain('start 3');
+  });
+
+  it('starts no Flow of an Integration with a Draft, and names the Draft', async () => {
+    const reports = await lastValueFrom(
+      service()
+        .run('start', [flow(1, 'inactive'), flow(4, 'inactive', true)])
+        .pipe(toArray()),
+    );
+
+    expect(reports.at(-1)!.outcome!.skipped.map(f => f.id)).toEqual([4]);
+    expect(calls.filter(call => call.startsWith('start '))).toEqual([]);
   });
 
   it('stops from the last Flow and removes each trace collector', async () => {

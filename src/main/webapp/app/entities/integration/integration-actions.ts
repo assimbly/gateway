@@ -5,24 +5,34 @@ import { RuntimeStatus } from 'app/entities/flow/flow-status';
 /** What can be done to an Integration: the same to each of its Flows, one Flow at a time. */
 export type IntegrationAction = 'start' | 'stop' | 'pause' | 'resume' | 'restart';
 
-type FlowLike = { status: RuntimeStatus; draft: boolean };
+type FlowLike = { name?: string; status: RuntimeStatus; draft: boolean };
 
-/** The one action a tile offers beside its menu; Start is blocked, with the reason, while no Flow can be started. */
+/**
+ * The one action a tile offers beside its menu. An Integration with a Draft can't run, so while one of its Flows is a
+ * Draft, Start is blocked, naming the Drafts; Stop is still offered while any of its Flows runs.
+ */
 export function mainAction(flows: FlowLike[]): { action: 'start' | 'stop' | 'resume'; blocked?: string } {
-  const startable = flows.filter(flow => !flow.draft);
-  if (!startable.length) {
-    return {
-      action: 'start',
-      blocked: flows.length ? 'Every Flow is a Draft: finish one to start it.' : 'This Integration has no Flows yet.',
-    };
+  if (!flows.length) {
+    return { action: 'start', blocked: 'This Integration has no Flows yet.' };
   }
-  if (startable.every(flow => flow.status === 'active')) {
+  const drafts = flows.filter(flow => flow.draft);
+  if (drafts.length) {
+    const running = flows.some(flow => flow.status === 'active' || flow.status === 'paused');
+    return running ? { action: 'stop' } : { action: 'start', blocked: draftsBlock(drafts) };
+  }
+  if (flows.every(flow => flow.status === 'active')) {
     return { action: 'stop' };
   }
-  if (startable.some(flow => flow.status === 'paused') && !startable.some(flow => isStopped(flow.status))) {
+  if (flows.some(flow => flow.status === 'paused') && !flows.some(flow => isStopped(flow.status))) {
     return { action: 'resume' };
   }
   return { action: 'start' };
+}
+
+/** Why an Integration with Drafts can't start: it names them. */
+function draftsBlock(drafts: FlowLike[]): string {
+  const names = drafts.map(flow => flow.name).join(', ');
+  return drafts.length === 1 ? `Finish the Draft ${names} first.` : `Finish the Drafts ${names} first.`;
 }
 
 /** How the menu of a tile, or of the canvas header, shows each of its actions. */
@@ -41,26 +51,26 @@ export function menuActions(flows: FlowLike[]): ('stop' | 'pause' | 'restart')[]
 }
 
 /**
- * The calls an action makes, Flow by Flow, and the Drafts it leaves out; `flows` are in the order to start them. Start
- * also resumes the paused Flows, so the Integration ends up running. Stop and Pause go through the Flows from the last;
- * a running Draft can still be stopped or paused, but it is never started, resumed or restarted.
+ * The calls an action makes, Flow by Flow; `flows` are in the order to start them. Start also resumes the paused Flows,
+ * so the Integration ends up running. Stop and Pause go through the Flows from the last. While any Flow is a Draft,
+ * Start, Resume and Restart make no call at all and name the Drafts in `skipped`; Stop and Pause still go through every
+ * Flow, Drafts included.
  */
 export function actionPlan<F extends FlowLike>(
   action: IntegrationAction,
   flows: F[],
 ): { steps: { flow: F; call: IntegrationAction }[]; skipped: F[] } {
-  const steps: { flow: F; call: IntegrationAction }[] = [];
-  const skipped: F[] = [];
-  const ordered = action === 'stop' || action === 'pause' ? [...flows].reverse() : flows;
-  for (const flow of ordered) {
-    const call = callFor(action, flow.status);
-    if (call && flow.draft && action !== 'stop' && action !== 'pause') {
-      skipped.push(flow);
-    } else if (call) {
-      steps.push({ flow, call });
-    }
+  const runs = action !== 'stop' && action !== 'pause';
+  const drafts = flows.filter(flow => flow.draft);
+  if (runs && drafts.length) {
+    return { steps: [], skipped: drafts };
   }
-  return { steps, skipped };
+  const ordered = runs ? flows : [...flows].reverse();
+  const steps = ordered.flatMap(flow => {
+    const call = callFor(action, flow.status);
+    return call ? [{ flow, call }] : [];
+  });
+  return { steps, skipped: [] };
 }
 
 function callFor(action: IntegrationAction, status: RuntimeStatus): IntegrationAction | undefined {

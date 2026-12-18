@@ -61,6 +61,7 @@ import { CamelRouteDrawerComponent } from '../camel-route-drawer.component';
 import { FlowTestRun, StepRunMark, graphShape, runResultsByStepKey } from '../test/flow-test-run';
 import { automaticErrorHandlerPath, defaultErrorHandlerStep, errorHandlerPath, errorHandlerPathOnSave } from './error-handler';
 import { chainLinks } from './step-links';
+import { StepTarget, stepTarget } from './step-target';
 import { Option, encodeOptionValue, newStepFor, optionForm, parseOptions, stepForm } from './step-form';
 import { isRouteConfiguration, isRouteStep, missingRouteFields, nextRouteName, routeToSave } from './route-step';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -2365,12 +2366,35 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** A double-click on a Step opens it in the Editor full page. In Test it goes back to Design, with the Step in the side panel. */
+  /**
+   * A double-click on a Step opens what it uses, once chosen: the API of its Operation, the Flow it calls, or its Mapper or
+   * Script. Any other Step opens in the Editor full page; in Test it goes back to Design, with the Step in the side panel.
+   */
   openStepEditor(key: string): void {
+    const target = this.stepTargetOf(key);
+    if (target) {
+      void this.router.navigate(target.link, { queryParams: target.queryParams });
+      return;
+    }
     const fromTest = this.viewMode === 'test';
     this.setMode('design');
     this.onSelectionChange({ type: 'step', key });
     this.setTabLayout(fromTest ? 'panel' : 'full');
+  }
+
+  private stepTargetOf(key: string): StepTarget | undefined {
+    const index = this.stepKeys.indexOf(key);
+    if (index < 0) {
+      return undefined;
+    }
+    return stepTarget(this.panelFor(index), this.scriptFieldsAt(index), {
+      flowId: this.flow?.id,
+      apiId: this.handler?.apiId,
+      apiQuery: this.apiQuery,
+      callableFlows: this.callableFlows,
+      mappings: this.availableMappings,
+      scripts: this.availableScripts,
+    });
   }
 
   // Design tabs

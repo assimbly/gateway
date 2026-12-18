@@ -1,4 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { faArrowUpRightFromSquare } from '@fortawesome/free-solid-svg-icons';
 
 import { Flow } from 'app/shared/model/flow.model';
 import { Step, StepType } from 'app/shared/model/step.model';
@@ -60,7 +63,8 @@ describe('CallFlowEditorComponent', () => {
     fixture.nativeElement.querySelector(selector)?.textContent.replace(/\s+/g, ' ').trim();
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [CallFlowEditorComponent] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [CallFlowEditorComponent], providers: [provideRouter([])] }).compileComponents();
+    TestBed.inject(FaIconLibrary).addIcons(faArrowUpRightFromSquare);
 
     fixture = TestBed.createComponent(CallFlowEditorComponent);
     component = fixture.componentInstance;
@@ -134,6 +138,19 @@ describe('CallFlowEditorComponent', () => {
     expect(component.targetFlowId).toBe('4');
     expect(text('[data-cy="call-flow-kind"]')).toBe('Async: through an in-memory queue. The Source of Order audit sets it.');
     expect(text('[data-cy="call-flow-stored-otherwise"]')).toBeUndefined();
+  });
+
+  it('links to the Flow it calls, opened in its own editor', () => {
+    open('SINK', 'flowlink-async', 'transport=async&targetFlowId=4&exchangePattern=InOnly');
+
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="open-called-flow"]');
+    expect(link.getAttribute('href')).toBe('/flow/editor/4?mode=edit&editor=flow&id=4');
+  });
+
+  it('offers no link until a Flow is chosen', () => {
+    open('SINK', 'flowlink');
+
+    expect(fixture.nativeElement.querySelector('[data-cy="open-called-flow"]')).toBeNull();
   });
 
   it('shows the Channel kind of the Component until a Flow is chosen', () => {

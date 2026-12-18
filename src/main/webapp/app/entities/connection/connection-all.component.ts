@@ -9,7 +9,7 @@ import { AlertService } from 'app/core/util/alert.service';
 import { SortState, sortParams } from 'app/shared/sort';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
 import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirective, RowActions, Truncate } from 'app/shared/table';
 
 import { IConnection } from 'app/shared/model/connection.model';
@@ -30,6 +30,7 @@ const ALL_CONNECTIONS = 1000;
     HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
+    OverviewMenu,
     DataTable,
     RowActions,
     PrimaryActionDirective,

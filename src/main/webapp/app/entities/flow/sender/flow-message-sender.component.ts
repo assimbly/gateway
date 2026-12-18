@@ -26,6 +26,7 @@ import { StepService } from 'app/entities/step/step.service';
 
 import SendMessageEditor from 'app/shared/send/send-message-editor';
 import SendResultPanel from 'app/shared/send/send-result';
+import { OverviewMenu } from 'app/shared/filter';
 import SendToolbar from 'app/shared/send/send-toolbar';
 import { focusFirstInvalid } from 'app/shared/send/send-form';
 import { SendHeader, filledHeaders, headersToTemplateJson } from 'app/shared/send/send-headers';
@@ -58,6 +59,7 @@ type SendOutcome = FlowResponse & { error?: unknown };
     NgSelectModule,
     CodemirrorModule,
     SendToolbar,
+    OverviewMenu,
     SendResultPanel,
     SendMessageEditor,
   ],

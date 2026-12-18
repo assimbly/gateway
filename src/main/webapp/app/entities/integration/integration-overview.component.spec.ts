@@ -260,7 +260,7 @@ describe('Integrations → overview', () => {
       new Map([
         [1, [flow(1, 'active'), flow(2, 'inactive')]],
         [2, [flow(3, 'paused')]],
-        [3, [flow(4, 'inactive', true)]],
+        [3, [flow(5, 'inactive'), flow(4, 'inactive', true)]],
       ]),
     );
 
@@ -283,30 +283,30 @@ describe('Integrations → overview', () => {
   });
 
   it('shows the progress while an action runs, then says what it did and reads the Flows again', () => {
-    const fixture = open(of([orders]), new Map([[1, [flow(1, 'inactive'), flow(2, 'inactive'), flow(3, 'inactive', true)]]]));
+    const fixture = open(of([orders]), new Map([[1, [flow(1, 'inactive'), flow(2, 'inactive')]]]));
     const progress = new Subject<IntegrationRun>();
     run.mockReturnValue(progress);
 
     mainButton(fixture, 0).click();
-    expect(run).toHaveBeenCalledWith('start', [flow(1, 'inactive'), flow(2, 'inactive'), flow(3, 'inactive', true)]);
+    expect(run).toHaveBeenCalledWith('start', [flow(1, 'inactive'), flow(2, 'inactive')]);
     progress.next({ done: 1, total: 2 });
     fixture.detectChanges();
     expect(tile(fixture, 0).querySelector('[data-cy="integration-progress"]')!.textContent!.trim()).toBe('Starting… 1 of 2');
     expect(mainButton(fixture, 0).disabled).toBe(true);
 
-    states$.mockReturnValue(of(new Map([[1, [flow(1, 'active'), flow(2, 'inactiveError'), flow(3, 'inactive', true)]]])));
+    states$.mockReturnValue(of(new Map([[1, [flow(1, 'active'), flow(2, 'inactiveError')]]])));
     progress.next({
       done: 2,
       total: 2,
-      outcome: { done: [flow(1, 'inactive')], failed: [flow(2, 'inactive')], skipped: [flow(3, 'inactive', true)] },
+      outcome: { done: [flow(1, 'inactive')], failed: [flow(2, 'inactive')], skipped: [] },
     });
     fixture.detectChanges();
 
     const message: HTMLElement = fixture.nativeElement.querySelector('[data-cy="integration-message"]');
-    expect(message.textContent!.trim()).toBe('Order process: started 1 Flow. 1 did not start: Flow2. Skipped 1 Draft: Flow3.');
+    expect(message.textContent!.trim()).toBe('Order process: started 1 Flow. 1 did not start: Flow2.');
     expect(message.classList).toContain('alert-danger');
     expect(states$).toHaveBeenLastCalledWith([1]);
-    expect(tile(fixture, 0).querySelector('[data-cy="integration-state"]')!.textContent!.trim()).toBe('1 of 3 running, 1 Error, 1 Draft');
+    expect(tile(fixture, 0).querySelector('[data-cy="integration-state"]')!.textContent!.trim()).toBe('1 of 2 running, 1 Error');
   });
 
   it('says on the tile that its Flows could not be read, without Start or Stop, and shows the other tiles as usual', () => {

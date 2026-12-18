@@ -32,10 +32,14 @@ export function flowPath(integration?: IIntegration, flow?: IFlow): EditorPathPa
   }
   const path = integrationPath(integration);
   if (flow?.id) {
-    const query = { mode: 'edit', editor: editorParam(flow.editorType), id: flow.id };
-    path.push({ label: flow.name ?? '', link: ['/flow/editor', flow.id], queryParams: query });
+    path.push({ label: flow.name ?? '', link: ['/flow/editor', flow.id], queryParams: flowEditorQuery(flow) });
   }
   return path;
+}
+
+/** The query parameters of a link to `/flow/editor/<id>` that opens the Flow in its own editor. */
+export function flowEditorQuery(flow: IFlow): Params {
+  return { mode: 'edit', editor: editorParam(flow.editorType), id: flow.id };
 }
 
 /**

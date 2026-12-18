@@ -78,4 +78,14 @@ describe('OverviewMenu', () => {
     asAdmin(fixture);
     expect(items(fixture).map(([label]) => label)).toEqual(['Variables', 'Connections', 'Import', 'Send']);
   });
+
+  it('leaves Import out on a page with nothing to import', () => {
+    const fixture = open({ withImport: false });
+    expect(items(fixture).map(([label]) => label)).toEqual(['Variables', 'Connections']);
+    expect(fixture.nativeElement.querySelector('.dropdown-divider')).toBeNull();
+
+    asAdmin(fixture);
+    expect(items(fixture).map(([label]) => label)).toEqual(['Variables', 'Connections', 'Send']);
+    expect(fixture.nativeElement.querySelector('.dropdown-divider')).not.toBeNull();
+  });
 });

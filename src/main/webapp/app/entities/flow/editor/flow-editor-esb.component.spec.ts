@@ -177,6 +177,7 @@ describe('Flow editor modes', () => {
       selection: { type: 'flow' },
       canvasProblems: [],
       availableScripts: [],
+      stepKeys: [],
       flow: { id: flowId },
       activeEditor: 'flow',
       editFlowForm: new FormGroup({}),

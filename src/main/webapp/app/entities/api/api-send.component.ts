@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
 
+import { OverviewMenu } from 'app/shared/filter';
 import SendToolbar from 'app/shared/send/send-toolbar';
 import { IApi } from './api.model';
 import { ApiService, errorMessage } from './api.service';
@@ -19,7 +20,7 @@ import { OperationTryComponent } from './operation-try.component';
   templateUrl: './api-send.component.html',
   styleUrl: './api.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [FormsModule, RouterModule, NgSelectModule, SendToolbar, OperationTryComponent],
+  imports: [FormsModule, RouterModule, NgSelectModule, SendToolbar, OperationTryComponent, OverviewMenu],
 })
 export class ApiSendComponent implements OnInit {
   private readonly apiService = inject(ApiService);

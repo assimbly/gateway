@@ -1,9 +1,11 @@
 import { Component, OnChanges, output, input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { ChannelKind, optionOf, receivingKind } from 'app/entities/integration/integration-graph';
 import { IFlow } from 'app/shared/model/flow.model';
+import { flowEditorQuery } from '../flow-path';
 import { sourceStepOf } from '../flow-status';
 
 /** The Channel kinds a Call Flow carries a message with. */
@@ -54,7 +56,7 @@ export function callableFlows(flows: IFlow[], exceptFlowId?: number): IFlow[] {
 @Component({
   selector: 'jhi-call-flow-editor',
   templateUrl: './call-flow-editor.component.html',
-  imports: [FormsModule, FontAwesomeModule],
+  imports: [FormsModule, FontAwesomeModule, RouterLink],
 })
 export class CallFlowEditorComponent implements OnChanges {
   readonly componentType = input<string | null>();
@@ -93,6 +95,11 @@ export class CallFlowEditorComponent implements OnChanges {
     const kind = this.channelKind;
     const stored = (this.options() ?? '').split('&');
     return !!this.target && (callFlowKind(this.componentType()) !== kind || !stored.includes(transportOption(kind)));
+  }
+
+  /** Opens the Flow the Step calls in its own editor. */
+  editorQuery(flow: IFlow): Params {
+    return flowEditorQuery(flow);
   }
 
   emit(): void {
