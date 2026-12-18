@@ -3,8 +3,6 @@ import { FormArray, FormControl, FormGroup } from '@angular/forms';
 import { IRoute } from 'app/shared/model/route.model';
 import { IStep, Step, StepType } from 'app/shared/model/step.model';
 
-import { DEFAULT_RESULT_LOG, DEFAULT_SCRIPT_LANGUAGE } from './script-flow';
-
 /** An Option of a Step: one key=value of its options. */
 export class Option {
   constructor(
@@ -39,18 +37,12 @@ export function stepForm(step: IStep, route?: IRoute): FormGroup {
   });
 }
 
-/** The Step that Add puts in this editor: a Log Action in a Flow, a Script (or the result's Sink) in a Script Flow, a Route in a Route Flow. */
-export function newStepFor(editor: string, stepType?: StepType): Step {
+/** The Step that Add puts in this editor: a Log Action in a Flow, a Route in a Route Flow. */
+export function newStepFor(editor: string): Step {
   const step = new Step();
   if (editor === 'flow') {
     step.stepType = StepType.ACTION;
     step.componentType = 'log';
-  } else if (editor === 'script' && stepType === StepType.SINK) {
-    step.stepType = StepType.SINK;
-    step.componentType = DEFAULT_RESULT_LOG.componentType;
-  } else if (editor === 'script') {
-    step.stepType = StepType.SCRIPT;
-    step.componentType = DEFAULT_SCRIPT_LANGUAGE;
   } else if (editor === 'route') {
     step.stepType = StepType.ROUTE;
     step.componentType = '';

@@ -74,16 +74,15 @@ import { KnownVariable, VariableKeysService } from 'app/entities/environment-var
 import { isRouteStep, missingRouteFields } from './route-step';
 import { Subscription } from 'rxjs';
 import { FlowService } from '../flow.service';
+import { ContentStepInfo, contentStep } from './script-flow';
 import {
-  ContentStepInfo,
   ScriptLanguageInfo,
   ScriptTrial,
-  contentStep,
   isStarterScript,
   scriptEditorMode,
   scriptHint,
   starterScript,
-} from './script-flow';
+} from 'app/entities/script/script-language';
 import { CODE_STEP_LANGUAGES, ScriptStepSelection } from './code-step';
 import { ScriptPickerComponent } from './script-picker.component';
 import { IScript } from 'app/entities/script/script.model';
@@ -148,10 +147,10 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   readonly conditionBranch = input<string>();
   /**
    * On the canvas, whether the Flow keeps a valid shape without this Step; the canvas decides which Steps can go. In the
-   * Route and Script editors, whether the Flow has another Route or Script.
+   * Route editor, whether the Flow has another Route.
    */
   readonly deletable = input(false);
-  /** The Route and Script editors let each Route or Script be dragged to another place by its handle. */
+  /** The Route editor lets each Route be dragged to another place by its handle. */
   readonly draggable = input(false);
   readonly formSubmitted = input(false);
 
@@ -754,19 +753,10 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     if (this.onCanvas()) {
       return this.deletable();
     }
-    return (
-      this.stepType === 'ACTION' ||
-      this.stepType === 'ROUTER' ||
-      this.stepType === 'SCRIPT' ||
-      this.stepType === 'ROUTE' ||
-      (this.stepType === 'SINK' && this.activeEditor() === 'script')
-    );
+    return this.stepType === 'ACTION' || this.stepType === 'ROUTER' || this.stepType === 'ROUTE';
   }
 
-  /**
-   * The remove button: the first Step of a form editor stays. A Route or a Script can go while the Flow has another
-   * one (`deletable`).
-   */
+  /** The remove button: the first Step of a form editor stays. A Route can go while the Flow has another one (`deletable`). */
   get showsRemove(): boolean {
     if (!this.canRemoveStep) {
       return false;
@@ -774,7 +764,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     if (this.onCanvas()) {
       return true;
     }
-    return this.stepType === 'ROUTE' || this.stepType === 'SCRIPT' ? this.deletable() : this.index() > 0;
+    return this.stepType === 'ROUTE' ? this.deletable() : this.index() > 0;
   }
 
   /** What the delete button of this card deletes, in the words of its editor. */
@@ -792,11 +782,6 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   /** A Route, or the Error handler of a Route Flow: a name and a Camel route in XML. */
   get isRouteStep(): boolean {
     return isRouteStep(this.stepType, this.activeEditor());
-  }
-
-  /** What the drag handle moves. */
-  get dragLabel(): string {
-    return this.stepType === 'SCRIPT' ? 'Drag to move this Script' : 'Drag to move this Route';
   }
 
   get routeStepLabel(): string {
@@ -823,7 +808,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
       this.stepType === 'ROUTER' ||
       this.stepType === 'SOURCE' ||
       this.stepType === 'SINK' ||
-      (this.stepType === 'ERROR' && (activeEditor === 'flow' || activeEditor === 'script'))
+      (this.stepType === 'ERROR' && activeEditor === 'flow')
     );
   }
 
@@ -872,7 +857,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
 
   /** An Action or Sink of a Visual Flow that can hold its script, stylesheet, template or schema; it gets a code editor. */
   get contentStep(): ContentStepInfo | undefined {
-    const visual = (this.stepType === 'ACTION' || this.stepType === 'SINK') && this.activeEditor() !== 'script';
+    const visual = this.stepType === 'ACTION' || this.stepType === 'SINK';
     // On the canvas such an Action's code is shown in the Script panel, so here its path can only be a location.
     const codeStep = this.onCanvas() && this.stepType === 'ACTION' && CODE_STEP_LANGUAGES.includes(this.componentType?.toLowerCase() ?? '');
     return visual && !codeStep ? contentStep(this.componentType) : undefined;

@@ -44,9 +44,8 @@ export type TestLevel = 'flow' | 'step';
  * The Test panel of the visual editor: sends one message through the running Flow, from the Step after the Source,
  * and shows what came back. Run asks the editor to save the Flow and start or restart it first, when needed. Flow shows the In (the message to send) and Out (what came back) of the whole Flow; Step
  * shows the In and Out of the Step selected on the canvas, in the same layout. Selecting a Step switches to Step.
- * The Route and Script editors use it too, without a graph and so without Step. In a Route Flow the message goes into
- * its first Route, as a Route has no Steps inside. In a Script Flow it goes into its first Script, and the editor shows
- * what each Script made of it.
+ * The Route editor uses it too, without a graph and so without Step. In a Route Flow the message goes into its first
+ * Route, as a Route has no Steps inside.
  */
 @Component({
   selector: 'jhi-flow-test-panel',
@@ -60,10 +59,8 @@ export class FlowTestPanelComponent {
   readonly flowName = input<string | null | undefined>();
   /** The visual Flow; a Route Flow has none and names its entry instead. */
   readonly graph = input<FlowGraph | undefined>();
-  /** The Step the message goes into, when there is no graph: the first Route of a Route Flow, or the first Script of a Script Flow. */
+  /** The Step the message goes into, when there is no graph: the first Route of a Route Flow. */
   readonly entryStepId = input<string | undefined>();
-  /** What `entryStepId` is. */
-  readonly entryKind = input<'route' | 'script'>('route');
   /** The key of the Step selected on the canvas, whose messages are shown. */
   readonly selectedKey = input<string | undefined>();
   readonly running = input(false);
@@ -134,24 +131,17 @@ export class FlowTestPanelComponent {
   }
 
   /** Whether the panel tests a Route Flow: the message goes into its first Route, and there are no Steps to select. */
-  readonly routes = computed(() => !this.graph() && this.entryKind() === 'route');
-
-  /** Whether the panel tests a Script Flow: the message goes into its first Script, and the editor shows each Script's result. */
-  readonly scripts = computed(() => !this.graph() && this.entryKind() === 'script');
+  readonly routes = computed(() => !this.graph());
 
   /** What a test does, behind the info icon of the Flow. */
   readonly flowInfo = computed(() => {
-    const into = this.routes()
-      ? 'into the first Route, past its from endpoint'
-      : this.scripts()
-        ? 'into the first Script, past the Source'
-        : 'from the Step after the Source';
+    const into = this.routes() ? 'into the first Route, past its from endpoint' : 'from the Step after the Source';
     const what = this.routes() ? 'The Routes' : 'The Steps';
     return `Runs one message through the running Flow, ${into}. ${what} do what they always do: they write files, call APIs and put messages on queues.`;
   });
 
   readonly inInfo = computed(() => {
-    const where = this.routes() ? 'the first Route' : this.scripts() ? 'the first Script' : 'the Step after the Source';
+    const where = this.routes() ? 'the first Route' : 'the Step after the Source';
     return `What goes into the Flow: the message that goes into ${where}. Type its body and, if needed, its headers, then click Run.`;
   });
 

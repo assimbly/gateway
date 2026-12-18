@@ -22,18 +22,6 @@
             }
           </select>
         }
-        @if (editorFilter) {
-          <a
-            class="btn btn-fx btn-fx-secondary"
-            routerLink="."
-            [queryParams]="{ editor: null }"
-            queryParamsHandling="merge"
-            title="Show every Flow"
-            data-cy="flow-editor-filter"
-          >
-            {{ editorFilters[editorFilter] }} <fa-icon icon="times" /><span class="visually-hidden">: show every Flow</span>
-          </a>
-        }
       </ng-container>
       <ng-container actions>
         <jhi-overview-menu (importClick)="openImport()" />

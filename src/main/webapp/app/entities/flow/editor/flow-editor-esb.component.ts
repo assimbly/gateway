@@ -58,25 +58,13 @@ import { FlowTestPanelComponent } from '../test/flow-test-panel.component';
 import { FlowRunStatsComponent } from '../stats/flow-run-stats.component';
 import { FlowLogDrawerComponent } from '../flow-log-drawer.component';
 import { CamelRouteDrawerComponent } from '../camel-route-drawer.component';
-import { FlowTestRun, StepRun, StepRunMark, graphShape, runResultsByStepKey, shortDuration, stepRunsById } from '../test/flow-test-run';
+import { FlowTestRun, StepRunMark, graphShape, runResultsByStepKey } from '../test/flow-test-run';
 import { automaticErrorHandlerPath, defaultErrorHandlerStep, errorHandlerPath, errorHandlerPathOnSave } from './error-handler';
 import { chainLinks } from './step-links';
 import { Option, encodeOptionValue, newStepFor, optionForm, parseOptions, stepForm } from './step-form';
 import { isRouteConfiguration, isRouteStep, missingRouteFields, nextRouteName, routeToSave } from './route-step';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import {
-  DEFAULT_RESULT_LOG,
-  DEFAULT_SCRIPT_LANGUAGE,
-  SCRIPT_LANGUAGES,
-  SCRIPT_STARTER_SOURCE,
-  ScriptFlowSummary,
-  defaultResultLogStep,
-  nextSchedulerName,
-  scriptEditorMode,
-  scriptFlowSummary,
-  scriptLanguageLabel,
-  starterScript,
-} from './script-flow';
+import { SCRIPT_LANGUAGES } from 'app/entities/script/script-language';
 import { ComponentSchemas } from '../component-schemas.service';
 import { FlowTemplate, flowTemplate, templateFlow } from '../templates/flow-templates';
 import { MAPPER_FLOW, SCRIPT_FLOW, STARTER_FLOW, STARTER_ROUTE } from '../templates/starter-flow';
@@ -580,12 +568,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       if (this.template && !this.nameControl.value) {
         this.nameControl.setValue(this.template.title);
       }
-    } else if (this.activeEditor === 'script') {
-      this.createNewStep(StepType.SOURCE, SCRIPT_STARTER_SOURCE.componentType, 0);
-      this.createNewStep(StepType.SCRIPT, DEFAULT_SCRIPT_LANGUAGE, 1);
-      this.addStepForm(defaultResultLogStep());
-      this.addStepForm(defaultErrorHandlerStep());
-      this.applyScriptFlowDefaults();
     } else if (this.activeEditor === 'route') {
       this.createNewStep(StepType.ROUTE, '', 0);
       this.createNewStep(StepType.ERROR, '', 1);
@@ -705,19 +687,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.enableMessage[index] = false;
 
     this.active = index.toString();
-  }
-
-  /**
-   * A new Script Flow runs as created: its once Source sends the script a body when the Flow starts, and its Script
-   * Step starts with an example. Runs after the Steps are created, as creating a Step clears these fields.
-   */
-  private applyScriptFlowDefaults(): void {
-    const source = this.steps[0];
-    source.uri = SCRIPT_STARTER_SOURCE.uri;
-    this.stepFormAt(0).patchValue({ uri: source.uri });
-    this.fillOptions(0, SCRIPT_STARTER_SOURCE.options);
-
-    this.stepFormAt(1).patchValue({ uri: starterScript(DEFAULT_SCRIPT_LANGUAGE) });
   }
 
   /** Gives a new Step these options (`key=value&key=value`), in the Step, its form rows and the rows the Step editor shows. */
@@ -881,15 +850,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       }
       this.clonedHandler = undefined;
       this.flow.editorType = 'visual';
-    }
-
-    // The copy of a Script Flow gets its own scheduler.
-    if (this.activeEditor === 'script') {
-      const sourceIndex = this.steps.findIndex(step => step.stepType === StepType.SOURCE && step.componentType === 'scheduler');
-      if (sourceIndex >= 0) {
-        this.steps[sourceIndex].uri = nextSchedulerName(this.allsteps);
-        this.stepFormAt(sourceIndex).patchValue({ uri: this.steps[sourceIndex].uri });
-      }
     }
 
     // The copy logs to its own name and id once it is saved.
@@ -1088,7 +1048,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     });
   }
 
-  addStep(step: Step, index: number, stepType?: StepType): void {
+  addStep(step: Step, index: number): void {
     let newIndex = index + 1;
 
     //keep connections or message enabled if true
@@ -1108,7 +1068,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       }
     }
 
-    const newStep = newStepFor(this.activeEditor, stepType);
+    const newStep = newStepFor(this.activeEditor);
     this.steps.splice(newIndex, 0, newStep);
     this.stepsOptions.splice(newIndex, 0, [new Option()]);
     this.componentOptions.splice(newIndex, 0, []);
@@ -1126,10 +1086,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     // Pass component type as change event so options load for the default component (e.g. log)
     this.setTypeLinks(newStep, newIndex, newStep.componentType as any);
 
-    if (newStep.stepType === StepType.SCRIPT) {
-      this.stepFormAt(newIndex).patchValue({ uri: starterScript(newStep.componentType) });
-    }
-
     this.enableConnection[newIndex] = false;
     this.enableMessage[newIndex] = false;
 
@@ -1137,149 +1093,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     optionArray.splice(0, 0, '');
     this.selectedOptions.splice(newIndex, 0, optionArray);
 
-    if (newStep.stepType === StepType.SINK && this.activeEditor === 'script') {
-      newStep.uri = '';
-      this.fillOptions(newIndex, DEFAULT_RESULT_LOG.options);
-    }
-
     this.active = newIndex.toString();
   }
-
-  // Script editor
-  //
-  // Code edits the Scripts, the Source and where the result goes, the Error handler and the Notes, each on a tab. Test
-  // shows the Scripts read-only, each with what it made of the test message, beside the Test panel and the stats.
-
-  scriptTab: ScriptTab = 'scripts';
-
-  readonly scriptTabs = [
-    { id: 'scripts', label: 'Scripts', icon: 'code' },
-    { id: 'source', label: 'Source & result', icon: 'sign-in-alt' },
-    { id: 'errorHandler', label: 'Error handler', icon: 'exclamation-triangle' },
-    { id: 'notes', label: 'Notes', icon: 'file-alt' },
-  ] as const;
-
-  showScriptTab(tab: ScriptTab): void {
-    this.scriptTab = tab;
-    this.openTabLayout();
-    this.scrollCodeToTop();
-    this.cdr.markForCheck();
-  }
-
-  /** The indices of the Scripts of a Script Flow, in their order. */
-  get scriptIndices(): number[] {
-    return this.steps.flatMap((step, index) => (step.stepType === StepType.SCRIPT ? [index] : []));
-  }
-
-  get scriptCount(): number {
-    return this.scriptIndices.length;
-  }
-
-  /** The Steps on the Source & result tab: the Source and, when the Flow has one, the Sink. */
-  get scriptEndIndices(): number[] {
-    return this.steps.flatMap((step, index) => (step.stepType === StepType.SOURCE || step.stepType === StepType.SINK ? [index] : []));
-  }
-
-  get hasResultStep(): boolean {
-    return this.steps.some(step => step.stepType === StepType.SINK);
-  }
-
-  /** Where a new Script or the Log of the result goes after: the last Script, or the Source of a Flow without Scripts. */
-  private get lastScriptIndex(): number {
-    const last = this.steps.map(step => step.stepType).lastIndexOf(StepType.SCRIPT);
-    return last >= 0 ? last : this.steps.findIndex(step => step.stepType === StepType.SOURCE);
-  }
-
-  /** The Steps the Scripts tab sums up, as the user has them in the form. */
-  get scriptSummary(): ScriptFlowSummary {
-    return scriptFlowSummary(
-      this.steps.map((step, index) => {
-        const form = this.stepFormAt(index)?.getRawValue();
-        const options = ((form?.options ?? []) as { key?: string; value?: string }[])
-          .filter(option => option.key && option.value)
-          .map(option => `${option.key}=${option.value}`)
-          .join('&');
-        return { stepType: step.stepType, componentType: form?.componentType, uri: form?.uri, options };
-      }),
-    );
-  }
-
-  /** Whether a Step the Scripts tab sums up needs the user's attention after a save attempt. */
-  summaryItemInvalid(index: number | undefined): boolean {
-    return this.formSubmitted && index !== undefined && !!this.stepFormAt(index)?.invalid;
-  }
-
-  /** Shows the tab of a Step the Scripts tab sums up, with the Step in view. */
-  showSummaryStep(index: number): void {
-    this.showScriptTab(this.steps[index]?.stepType === StepType.ERROR ? 'errorHandler' : 'source');
-    this.cdr.detectChanges();
-    document.getElementById(`step-card-${index}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  }
-
-  /** Adds a Script after the last one, before the Sink, and puts its code in view. */
-  addScript(): void {
-    const last = this.lastScriptIndex;
-    this.addStep(this.steps[last], last);
-    this.cdr.detectChanges();
-    const card = document.getElementById(`step-card-${last + 1}`);
-    card?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-    // The code editor of the new Script is made after the view is.
-    setTimeout(() => card?.querySelector<HTMLElement & { CodeMirror?: { focus: () => void } }>('.CodeMirror')?.CodeMirror?.focus());
-  }
-
-  /** Adds a Log Step after the last Script for the result, from the Source & result tab. */
-  addResultLog(): void {
-    const index = this.lastScriptIndex;
-    if (index >= 0) {
-      this.addStep(this.steps[index], index, StepType.SINK);
-      this.cdr.markForCheck();
-    }
-  }
-
-  /** The saved id of the Step a test message goes into: the first Script, past the Source; or the Sink of a Flow without Scripts. */
-  get scriptEntryStepId(): string | undefined {
-    const entry = this.steps.find(step => step.stepType === StepType.SCRIPT) ?? this.steps.find(step => step.stepType === StepType.SINK);
-    return entry?.id != null ? String(entry.id) : undefined;
-  }
-
-  /** What the Script at this index did with the last test message; undefined when it didn't run or there is no run. */
-  scriptRun(index: number): StepRun | undefined {
-    const id = this.steps[index]?.id;
-    return id != null ? this.stepRuns?.get(String(id)) : undefined;
-  }
-
-  /** Whether the last test message never got to the Script at this index. */
-  scriptUnreached(index: number): boolean {
-    return !!this.stepRuns && !this.scriptRun(index);
-  }
-
-  /** The language the Script at this index is written in, by its name. */
-  scriptLanguage(index: number): string {
-    return scriptLanguageLabel(this.stepFormAt(index)?.value.componentType);
-  }
-
-  readonly duration = shortDuration;
-
-  /** The read-only editor options of a Script in Test, in its language and the editor's theme. */
-  readOnlyScriptOptions(language: string | null | undefined): Record<string, unknown> {
-    const theme = this.themeService.editorTheme();
-    const key = `${language}|${theme}`;
-    let options = this.readOnlyScriptOptionsCache.get(key);
-    if (!options) {
-      options = {
-        mode: scriptEditorMode(language),
-        theme,
-        lineNumbers: true,
-        lineWrapping: true,
-        readOnly: true,
-        viewportMargin: Infinity,
-      };
-      this.readOnlyScriptOptionsCache.set(key, options);
-    }
-    return options;
-  }
-
-  private readonly readOnlyScriptOptionsCache = new Map<string, Record<string, unknown>>();
 
   removeStep(step: Step, index: number): void {
     // The first Step stays, except a Route while the Flow has other Routes.
@@ -1334,10 +1149,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     return this.routeIndices.length;
   }
 
-  /** In the lists of the Route and Script editors, a Route or Script can be moved and removed while the Flow has another. */
+  /** In the list of the Route editor, a Route can be moved and removed while the Flow has another. */
   isMovableListStep(index: number): boolean {
-    const stepType = this.steps[index]?.stepType;
-    return (stepType === StepType.ROUTE && this.routeCount > 1) || (stepType === StepType.SCRIPT && this.scriptCount > 1);
+    return this.steps[index]?.stepType === StepType.ROUTE && this.routeCount > 1;
   }
 
   /** The names typed in the Routes, read from the form, which also has a Route that is being added. */
@@ -1363,15 +1177,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.moveListedStep(this.routeIndices, from, to);
   }
 
-  /** Moves the Script at one place in the list to another. */
-  moveScript(from: number, to: number): void {
-    this.moveListedStep(this.scriptIndices, from, to);
-  }
-
   /**
-   * Moves the Step at one place in a list of the Route or Script editor, which has the Steps at these indices, to
-   * another. Each Step's per-index state moves along with it; the order is saved as the links between the Steps,
-   * which follow `steps`.
+   * Moves the Step at one place in the list of the Route editor, which has the Steps at these indices, to another. Each
+   * Step's per-index state moves along with it; the order is saved as the links between the Steps, which follow `steps`.
    */
   private moveListedStep(indices: number[], from: number, to: number): void {
     if (from === to || from < 0 || to < 0 || from >= indices.length || to >= indices.length) {
@@ -2499,27 +2307,27 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   // Tab layout
   //
-  // A tab shows in a side panel beside the canvas (or the Routes or Scripts), full page, or not at all, leaving just the
-  // canvas. On the Visual flow the panel holds the Editor in Design and the Tester in Test; the Routes and Scripts of
-  // Code have no panel. The buttons at the right of the tabs enlarge it to full page, take it back to the panel, or hide
-  // it; a click on a tab shows a hidden panel again. The layout is the same for every tab, in Design and in Test.
+  // A tab shows in a side panel beside the canvas (or the Routes), full page, or not at all, leaving just the canvas. On
+  // the Visual flow the panel holds the Editor in Design and the Tester in Test; the Routes of Code have no panel. The
+  // buttons at the right of the tabs enlarge it to full page, take it back to the panel, or hide it; a click on a tab
+  // shows a hidden panel again. The layout is the same for every tab, in Design and in Test.
 
   tabLayout: TabLayout = 'panel';
 
-  /** The tab whose canvas, or list of Routes or Scripts, the other tabs show beside. */
+  /** The tab whose canvas, or list of Routes, the other tabs show beside. */
   get firstTab(): string {
     if (this.viewMode === 'test' || this.useCanvas) {
       return 'flow';
     }
-    return this.activeEditor === 'script' ? 'scripts' : 'routes';
+    return 'routes';
   }
 
-  /** Whether the open tab has something to show beside the canvas: every tab but the Routes or Scripts of Code. */
+  /** Whether the open tab has something to show beside the canvas: every tab but the Routes of Code. */
   get hasPanel(): boolean {
     return this.activeTab !== this.firstTab || this.viewMode === 'test' || this.useCanvas;
   }
 
-  /** Whether the canvas (or the Routes or Scripts) shows. Behind a full-page tab it is hidden, not removed. */
+  /** Whether the canvas (or the Routes) shows. Behind a full-page tab it is hidden, not removed. */
   get canvasShown(): boolean {
     return !this.hasPanel || this.tabLayout !== 'full';
   }
@@ -2587,7 +2395,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (this.useCanvas) {
       return CANVAS_DESIGN_TABS;
     }
-    return this.activeEditor === 'script' ? this.scriptTabs : this.routeTabs;
+    return this.routeTabs;
   }
 
   get activeTab(): string {
@@ -2597,7 +2405,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (this.useCanvas) {
       return this.designTab;
     }
-    return this.activeEditor === 'script' ? this.scriptTab : this.routeTab;
+    return this.routeTab;
   }
 
   showTab(id: string): void {
@@ -2605,8 +2413,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.showTestView(id as TestView);
     } else if (this.useCanvas) {
       this.showDesignTab(id as DesignTab);
-    } else if (this.activeEditor === 'script') {
-      this.showScriptTab(id as ScriptTab);
     } else {
       this.showRouteTab(id as 'routes' | 'errorHandler' | 'notes');
     }
@@ -2630,12 +2436,12 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   /** The completed and failed messages of each Step, while the Flow runs. */
   runCounts?: Map<string, IFlowCounts>;
 
-  /** What Test shows: the Flow (on the canvas, or its Routes or Scripts) with the Tester, the stats, its Log and the Camel route. */
+  /** What Test shows: the Flow (on the canvas, or its Routes) with the Tester, the stats, its Log and the Camel route. */
   get testTabs(): readonly EditorTab[] {
     if (this.useCanvas) {
       return CANVAS_TEST_TABS;
     }
-    return this.activeEditor === 'script' ? SCRIPT_TEST_TABS : ROUTE_TEST_TABS;
+    return ROUTE_TEST_TABS;
   }
 
   // Route editor
@@ -2658,7 +2464,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** A tab opens at its top, not where the last tab was scrolled to; the canvas, Routes or Scripts beside it stay put. */
+  /** A tab opens at its top, not where the last tab was scrolled to; the canvas or Routes beside it stay put. */
   private scrollCodeToTop(): void {
     document.querySelector('.flow-designer-tab .code-flow-pane')?.scrollTo?.({ top: 0 });
   }
@@ -2687,12 +2493,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     const stepsData = this.editFlowForm.controls.stepsData as FormArray;
     const firstInvalid = stepsData.controls.findIndex(form => form.invalid);
     const stepType = this.steps[firstInvalid]?.stepType;
-    if (this.activeEditor === 'script') {
-      this.scriptTab =
-        stepType === StepType.ERROR ? 'errorHandler' : stepType === StepType.SOURCE || stepType === StepType.SINK ? 'source' : 'scripts';
-    } else {
-      this.routeTab = stepType === StepType.ERROR ? 'errorHandler' : 'routes';
-    }
+    this.routeTab = stepType === StepType.ERROR ? 'errorHandler' : 'routes';
     this.openTabLayout();
     this.cdr.detectChanges();
   }
@@ -2801,8 +2602,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   testRun?: FlowTestRun;
   testMarks?: Map<string, StepRunMark>;
-  /** What each Step did in the last test run, by its saved id, in an editor without a canvas. */
-  private stepRuns?: Map<string, StepRun>;
   private testedShape?: string;
 
   /** The Test button of the header opens Test on the Visual flow, with the Tester beside it. */
@@ -2817,8 +2616,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   onTestRan(run: FlowTestRun): void {
     this.testRun = run;
     if (!this.canvasGraph) {
-      // A Route or Script Flow has no canvas to mark; the Script editor shows each Script's run.
-      this.stepRuns = stepRunsById(run);
+      // A Route Flow has no canvas to mark.
       this.cdr.markForCheck();
       return;
     }
@@ -2855,7 +2653,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   private clearTestRun(): void {
     this.testRun = undefined;
     this.testMarks = undefined;
-    this.stepRuns = undefined;
     this.testedShape = undefined;
   }
 
@@ -3111,10 +2908,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (this.hasModes && (then === 'test' || then === 'start' || then === 'restart')) {
       this.openTest();
     }
-    if (this.activeEditor === 'script') {
-      // What each Script made of the last test message was made by the Scripts as they were.
-      this.clearTestRun();
-    }
     if (this.useCanvas && this.designer) {
       this.refreshCanvas();
     } else {
@@ -3129,19 +2922,16 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     }
   }
 
-  /**
-   * A logging Error Handler, and the Log Step of a Script Flow's result, log to FlowName/FlowID; the path is set once
-   * the Flow has its id.
-   */
+  /** A logging Error Handler logs to FlowName/FlowID; the path is set once the Flow has its id. */
   private fillLogPaths(): void {
     this.steps
       .filter(step => this.followsFlowWhenLogging(step))
       .forEach(step => (step.uri = errorHandlerPathOnSave(step, this.flow, this.savedFlowName)!));
   }
 
-  /** The Steps whose path follows the Flow while they log to an empty path: the Error Handler and a Script Flow's Sink. */
+  /** The Steps whose path follows the Flow while they log to an empty path: the Error Handler. */
   private followsFlowWhenLogging(step: IStep | undefined): boolean {
-    return step?.stepType === StepType.ERROR || (step?.stepType === StepType.SINK && this.activeEditor === 'script');
+    return step?.stepType === StepType.ERROR;
   }
 
   get nameControl(): FormControl<string> {
@@ -3321,12 +3111,6 @@ const CANVAS_TEST_TABS = [
 
 /** The Route editor shows its Routes where the visual editor shows its canvas. */
 const ROUTE_TEST_TABS = [{ id: 'flow', label: 'Routes', icon: 'list' }, ...CANVAS_TEST_TABS.slice(1)] as const;
-
-/** The Script editor shows its Scripts there. */
-const SCRIPT_TEST_TABS = [{ id: 'flow', label: 'Scripts', icon: 'code' }, ...CANVAS_TEST_TABS.slice(1)] as const;
-
-/** What the Script editor shows in Code. */
-type ScriptTab = 'scripts' | 'source' | 'errorHandler' | 'notes';
 
 /** The height in pixels the designer never shrinks below, however small the window. */
 const DESIGNER_MIN_HEIGHT = 400;

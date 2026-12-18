@@ -7,7 +7,7 @@ import { serverApiUrl } from 'app/config';
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 
 import { FlowService } from './flow.service';
-import { ScriptTrial } from './editor/script-flow';
+import { ScriptTrial } from 'app/entities/script/script-language';
 
 describe('FlowService', () => {
   let service: FlowService;

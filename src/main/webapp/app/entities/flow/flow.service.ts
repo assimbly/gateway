@@ -13,7 +13,7 @@ import { IIntegration } from 'app/shared/model/integration.model';
 import { IFlow, Flow, LogLevelType } from 'app/shared/model/flow.model';
 import { traceCollector } from 'app/shared/collect/collectors';
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
-import { ScriptTrial, scriptTrialError, scriptTrialRequest, scriptTrialResult } from './editor/script-flow';
+import { ScriptTrial, scriptTrialError, scriptTrialRequest, scriptTrialResult } from 'app/entities/script/script-language';
 import { FlowTestRun, TestRunRequest } from './test/flow-test-run';
 import { FlowVerb, failureLines } from './flow-alerts';
 import { FlowFailure, failureOfError, flowFailureOf } from './flow-status';

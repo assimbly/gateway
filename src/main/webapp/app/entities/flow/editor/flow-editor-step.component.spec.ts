@@ -13,7 +13,7 @@ import { StepType } from 'app/shared/model/step.model';
 
 import { FlowService } from '../flow.service';
 import { FlowEditorStepComponent, StepEditorRegistry } from './flow-editor-step.component';
-import { SCRIPT_LANGUAGES, ScriptTrial } from './script-flow';
+import { SCRIPT_LANGUAGES, ScriptTrial } from 'app/entities/script/script-language';
 
 /** The step editor with the text inputs every Flow editor binds, before a test sets its own. */
 function createStep(): ComponentFixture<FlowEditorStepComponent> {
@@ -291,14 +291,6 @@ describe('Flow editor Component Step', () => {
 
       expect(pathField()).not.toBeNull();
       expect(contentField()).toBeNull();
-    });
-
-    it('keeps the Path in a Script Flow, whose own Scripts have their editor', () => {
-      render('xslt', 'xslt:resourceUri', []);
-      fixture.componentRef.setInput('activeEditor', 'script');
-      fixture.detectChanges();
-
-      expect(pathField()).not.toBeNull();
     });
   });
 
@@ -806,28 +798,6 @@ describe('Flow editor Route Step', () => {
     render(StepType.ACTION, 'flow');
 
     expect(removeConnectionButton()).toBeNull();
-  });
-
-  it('leaves adding a Script to the list below the Scripts, and reveals its Connection in place', () => {
-    render(StepType.SCRIPT, 'script', false);
-
-    expect(addButton()).toBeNull();
-    expect(addConnectionLink()).not.toBeNull();
-  });
-
-  it('can remove a Script while the Flow has others, and drag it by its handle', () => {
-    render(StepType.SCRIPT, 'script');
-    const remove = () => fixture.nativeElement.querySelector('.step-card__remove');
-    const drag = () => fixture.nativeElement.querySelector('.step-card__drag');
-    expect(remove()).toBeNull();
-    expect(drag()).toBeNull();
-
-    fixture.componentRef.setInput('deletable', true);
-    fixture.componentRef.setInput('draggable', true);
-    fixture.detectChanges();
-
-    expect(remove().getAttribute('aria-label')).toBe('Delete this Script');
-    expect(drag().getAttribute('aria-label')).toBe('Drag to move this Script');
   });
 
   it('offers every Connection to a Route', () => {

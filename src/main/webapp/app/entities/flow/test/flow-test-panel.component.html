@@ -104,9 +104,7 @@
           [placeholder]="run() ? 'Nothing came back.' : 'Run the test to see what goes out of the Flow.'"
         />
         @if (run()) {
-          @if (scripts()) {
-            <p class="text-muted small mb-0">Each Script shows its Out on the Scripts tab.</p>
-          } @else if (!routes()) {
+          @if (!routes()) {
             <p class="text-muted small mb-0"><ng-container *ngTemplateOutlet="selectStep"></ng-container></p>
           }
         }

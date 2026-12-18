@@ -5,7 +5,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { errorMessage } from 'app/entities/api/api.service';
 
-import { DEFAULT_SCRIPT_LANGUAGE, SCRIPT_LANGUAGES } from 'app/entities/flow/editor/script-flow';
+import { DEFAULT_SCRIPT_LANGUAGE, SCRIPT_LANGUAGES } from 'app/entities/script/script-language';
 
 import { baseName, languageOfFile } from './import-files';
 import { ImportService } from './import.service';

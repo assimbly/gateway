@@ -4,7 +4,7 @@ import { IStep, StepType } from 'app/shared/model/step.model';
 import { PathRule, missingPathParts } from 'app/shared/camel/endpoint';
 import { responseSettings } from './response';
 import { codeStepLanguage, ownCodeLanguage, scriptIdOption } from '../editor/code-step';
-import { scriptLanguageLabel } from '../editor/script-flow';
+import { scriptLanguageLabel } from 'app/entities/script/script-language';
 
 export type StepKind = 'SOURCE' | 'ACTION' | 'ROUTER' | 'SINK';
 
