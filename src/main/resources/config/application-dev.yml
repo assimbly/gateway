@@ -15,7 +15,9 @@
 encryption:
   jasypt:
     algorithm: PBEWithHMACSHA512AndAES_256
-    password: Pl34s3_Ch4ng3!_Th1s_1s_N0t_V3ry_S3c4r3!
+    # The runtime decrypts a Flow's values with ASSIMBLY_ENCRYPTION_SECRET when it is set, so the Gateway must
+    # encrypt with that same key; without it, both fall back to this dev key.
+    password: ${ASSIMBLY_ENCRYPTION_SECRET:Pl34s3_Ch4ng3!_Th1s_1s_N0t_V3ry_S3c4r3!}
 
 logging:
   level:
