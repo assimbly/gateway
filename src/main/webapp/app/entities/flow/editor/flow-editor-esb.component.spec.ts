@@ -3,7 +3,9 @@ import { DefaultUrlSerializer, UrlTree } from '@angular/router';
 import { Subject, of } from 'rxjs';
 
 import { IScript } from 'app/entities/script/script.model';
+import { Connections } from 'app/shared/camel/connections';
 import { pathRule } from 'app/shared/camel/endpoint';
+import { Connection } from 'app/shared/model/connection.model';
 import { Flow } from 'app/shared/model/flow.model';
 import { IStep, Step, StepType } from 'app/shared/model/step.model';
 
@@ -58,6 +60,29 @@ describe('Flow editor Connection of a Step', () => {
 
     expect(component.enableConnection[0]).toBe(false);
     expect(component.editFlowForm.dirty).toBe(true);
+  });
+
+  describe('to choose from', () => {
+    const gatewayBroker = { id: 1301, name: 'Gateway broker', type: 'Artemis' } as Connection;
+    const classic = { id: 2, name: 'Classic', type: 'ActiveMQ' } as Connection;
+    const jms = { id: 3, name: 'Other JMS', type: 'JMS' } as Connection;
+
+    function choices(componentType: string): Connection[] {
+      const component = editor(new Step(7, StepType.SOURCE));
+      component.connectionsList = new Connections();
+      component.connections = [gatewayBroker, classic, jms];
+      component.filterConnection = [[]];
+      component.filterConnections(componentType, 0);
+      return component.filterConnection[0];
+    }
+
+    it.each(['queue', 'queue-async'])('a %s Step goes over any Broker, such as the Gateway broker', componentType => {
+      expect(choices(componentType)).toEqual([gatewayBroker, classic]);
+    });
+
+    it('another Step takes the Connections of its own type', () => {
+      expect(choices('jms')).toEqual([jms]);
+    });
   });
 });
 

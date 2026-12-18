@@ -44,6 +44,7 @@ import { StepService } from '../../step/step.service';
 import { MessageService } from '../../message/message.service';
 import { IntegrationService } from '../../integration/integration.service';
 import { isRouteFlow } from '../../integration/integration-graph';
+import { QUEUE_COMPONENTS, brokersOf } from '../../integration/integration-edit';
 import { RouteService } from '../../route/route.service';
 import { ConnectionService } from '../../connection/connection.service';
 import { FlowService, IFlowCounts } from '../flow.service';
@@ -1380,6 +1381,11 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   // this filters connections not of the correct type
   filterConnections(componentType: string, index: number): void {
+    // A queue goes over any Broker, such as the Gateway broker (Artemis), as its Channel on the Integration canvas does
+    if (QUEUE_COMPONENTS.includes(componentType.toLowerCase())) {
+      this.filterConnection[index] = brokersOf(this.connections);
+      return;
+    }
     const mappedType = this.connectionsList.getConnectionType(componentType);
 
     const filteredConnections: Connection[] = this.connections.filter(

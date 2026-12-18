@@ -114,7 +114,7 @@ const GATEWAY_BROKER = 'Gateway broker';
 export const TOPIC_NAME_RULE = 'A Topic name has letters, digits, dots, dashes and underscores only.';
 
 /** The Connections a Queue or Topic Channel can go over: those to a Broker of type ActiveMQ or Artemis. */
-export function brokersOf(connections: IConnection[]): IConnection[] {
+export function brokersOf<T extends IConnection>(connections: T[]): T[] {
   return connections.filter(connection => ['activemq', 'artemis'].includes(connection.type?.toLowerCase() ?? ''));
 }
 
@@ -167,7 +167,7 @@ function callFlowComponent(kind: CallFlowKind): string {
 }
 
 const CALL_FLOW_COMPONENTS = ['flowlink', 'flowlink-async'];
-const QUEUE_COMPONENTS = ['queue', 'queue-async'];
+export const QUEUE_COMPONENTS = ['queue', 'queue-async'];
 
 const refused = (reason: string, endpoint?: string): ChannelEditResult =>
   endpoint ? { outcome: 'refused', reason, endpoint } : { outcome: 'refused', reason };

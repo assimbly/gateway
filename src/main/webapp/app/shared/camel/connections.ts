@@ -365,7 +365,7 @@ export class Connections {
       return 'SJMS2';
     } else if (componentType === 'spring-rabbitmq') {
       return 'RabbitMQ';
-    } else if (componentType === 'queue') {
+    } else if (componentType === 'queue' || componentType === 'queue-async') {
       return 'ActiveMQ';
     } else if (componentType === 'rabbitmq' || componentType === 'rabbitmqenrich') {
       return 'RabbitMQ';

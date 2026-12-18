@@ -881,6 +881,7 @@ export const COMPONENTS_WITH_CONNECTION: readonly string[] = [
   'ibmmq',
   'spring-rabbitmq',
   'queue',
+  'queue-async',
   'rabbitmq',
   'rabbitmqenrich',
 ];
