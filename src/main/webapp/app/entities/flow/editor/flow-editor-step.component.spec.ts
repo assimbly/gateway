@@ -828,3 +828,56 @@ describe('Flow editor Route Step', () => {
     expect(sink.componentChoices.map(choice => choice.name)).toEqual(['file', 'log']);
   });
 });
+
+describe('Flow editor queue Source', () => {
+  function render(stepType: 'SOURCE' | 'SINK', flowId?: number): HTMLElement {
+    TestBed.configureTestingModule({
+      imports: [FlowEditorStepComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), StepEditorRegistry],
+    });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+
+    const fixture = createStep();
+    fixture.componentRef.setInput('step', { stepType, componentType: 'queue', options: '' });
+    fixture.componentRef.setInput('index', 0);
+    fixture.componentRef.setInput(
+      'stepForm',
+      new FormGroup({
+        id: new FormControl(null),
+        stepType: new FormControl(stepType),
+        message: new FormControl(null),
+        connection: new FormControl(1301),
+        componentType: new FormControl('queue'),
+        uri: new FormControl(''),
+        options: new FormArray([]),
+      }),
+    );
+    fixture.componentRef.setInput('uriPlaceholder', '');
+    fixture.componentRef.setInput('flowId', flowId);
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
+  it('shows the queue it listens on, named after its Flow, with a link to its messages on the Broker page', () => {
+    const element = render('SOURCE', 1056);
+    const link = element.querySelector<HTMLAnchorElement>('.step-field__queue a')!;
+
+    expect(element.querySelector('#field_uri_0')).toBeNull();
+    expect(element.querySelector('.step-field__queue')!.textContent).toContain('Listens on queue 1056, named after this Flow.');
+    expect(link.getAttribute('href')).toBe('/broker/browser/message-browser?endpointName=1056&endpointType=queue');
+  });
+
+  it('says a new Flow names its queue once it is saved', () => {
+    const element = render('SOURCE');
+
+    expect(element.querySelector('.step-field__queue')!.textContent).toContain('once the Flow is saved');
+    expect(element.querySelector('.step-field__queue a')).toBeNull();
+  });
+
+  it('leaves a queue Sink as it was: it names the queue to send to in its Options', () => {
+    const element = render('SINK', 1056);
+
+    expect(element.querySelector('.step-field__queue')).toBeNull();
+    expect(element.querySelector('#field_uri_0')).not.toBeNull();
+  });
+});

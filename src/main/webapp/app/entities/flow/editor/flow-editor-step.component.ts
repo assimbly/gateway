@@ -71,6 +71,7 @@ import { IMessage } from 'app/shared/model/message.model';
 import { Connection } from 'app/shared/model/connection.model';
 import { ThemeService } from 'app/core/theme';
 import { KnownVariable, VariableKeysService } from 'app/entities/environment-variables/variable-keys.service';
+import { QUEUE_COMPONENTS } from 'app/entities/integration/integration-edit';
 import { isRouteStep, missingRouteFields } from './route-step';
 import { Subscription } from 'rxjs';
 import { FlowService } from '../flow.service';
@@ -189,6 +190,8 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   readonly scripts = input<IScript[]>([]);
   /** A new Script is named after the Flow. */
   readonly flowName = input<string | null>();
+  /** A queue Source listens on the queue named after the Flow; a new Flow has no id yet. */
+  readonly flowId = input<number>();
 
   readonly removeStep = output<{ step: IStep; index: number }>();
   readonly addStep = output<{ step: IStep; index: number; stepType?: StepType }>();
@@ -1033,6 +1036,11 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     // A Router's kind is its whole setup, so it reads no path either.
     const noPath = this.uriPlaceholder() === '' || this.stepType === 'ROUTER';
     return noPath && !this.stepForm().get('uri')?.value && !this.autoPath();
+  }
+
+  /** Whether the Step is a queue Source: it listens on the queue named after its Flow, so it has no path to set. */
+  get queueSource(): boolean {
+    return this.stepType === 'SOURCE' && QUEUE_COMPONENTS.includes(this.componentType?.toLowerCase());
   }
 
   /** The Component's name as the component list shows it; a Router is called by its kind. */

@@ -33,6 +33,13 @@ import { IHeader } from 'app/shared/model/header.model';
 import { ViewChild } from '@angular/core';
 import { CodemirrorComponent } from '@ctrl/ngx-codemirror';
 
+/** Whether the Broker answered that it has no such queue or topic, such as the queue of a Flow that never started. */
+export function isMissingEndpoint(res: HttpErrorResponse): boolean {
+  // The Broker sends the bare text, though it says JSON; an Accept of only JSON gets it wrapped
+  const message = typeof res.error === 'string' ? res.error : `${res.error?.message ?? ''}`;
+  return res.status === 400 && message.startsWith('Endpoint ') && message.endsWith(' not found');
+}
+
 @Component({
   selector: 'jhi-broker-message-browser',
   templateUrl: './broker-message-browser.component.html',
@@ -75,11 +82,13 @@ export class BrokerMessageBrowserComponent implements OnInit, OnDestroy {
   headers: any;
   headerKeys!: IHeader[];
 
-  brokers!: IBroker[];
+  brokers: IBroker[] = [];
   brokerType!: string;
   endpointName!: string;
   endpointType!: string;
   targetEndpointName!: string;
+  /** The Broker has no queue or topic of this name yet; it makes one once a Flow listens on it or sends to it. */
+  endpointMissing = false;
 
   currentAccount: any;
   eventSubscriber!: Subscription;
@@ -172,15 +181,27 @@ export class BrokerMessageBrowserComponent implements OnInit, OnDestroy {
   }
 
   getMessages() {
+    this.endpointMissing = false;
     this.brokerService.countMessages(this.brokerType, this.endpointName).subscribe(
       (res: HttpResponse<string>) => this.onSuccessCount(res.body!, res.headers),
-      (res: HttpErrorResponse) => this.onError(res.message),
+      (res: HttpErrorResponse) => this.onLoadError(res),
     );
 
     this.brokerService.browseMessages(this.brokerType, this.endpointName, this.page, this.numberOfMessages, true).subscribe(
       (res: HttpResponse<IMessage[]>) => this.onSuccess(res.body, res.headers),
-      (res: HttpErrorResponse) => this.onError(res.message),
+      (res: HttpErrorResponse) => this.onLoadError(res),
     );
+  }
+
+  /** A queue or topic that isn't on the Broker yet is said on the page, not alerted as an error. */
+  private onLoadError(res: HttpErrorResponse) {
+    if (!isMissingEndpoint(res)) {
+      this.onError(res.message);
+      return;
+    }
+    this.isLoading = false;
+    this.endpointMissing = true;
+    this.changeDetector.detectChanges();
   }
 
   private onSuccess(data: any, headers: HttpHeaders) {

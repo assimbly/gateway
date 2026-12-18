@@ -348,6 +348,27 @@
               <div class="invalid-field-message">*{{ content.label }} is required.</div>
             }
           </div>
+        } @else if (queueSource) {
+          <div class="step-field">
+            <div class="step-field__head">
+              <span class="step-field__label">Queue</span>
+            </div>
+            @if (flowId(); as flowId) {
+              <p class="step-field__queue">
+                Listens on queue
+                <a
+                  class="font-monospace"
+                  routerLink="/broker/browser/message-browser"
+                  [queryParams]="{ endpointName: flowId, endpointType: 'queue' }"
+                  target="_blank"
+                  rel="noopener"
+                  title="Show the messages on this queue on the Broker page"
+                  >{{ flowId }}</a>, named after this Flow. Other Flows send to it with a queue Sink.
+              </p>
+            } @else {
+              <p class="step-field__queue">Listens on a queue named after this Flow, once the Flow is saved.</p>
+            }
+          </div>
         } @else {
           <div class="step-field step-field--bounded">
             <div class="step-field__head">
