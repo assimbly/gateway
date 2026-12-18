@@ -2,6 +2,7 @@ package org.assimbly.gateway.web.rest.gateway;
 
 import org.apache.commons.lang3.StringUtils;
 import org.assimbly.gateway.tenant.TenantVariableManager;
+import org.assimbly.gateway.web.rest.util.OAuth2RequestUtil;
 import org.assimbly.util.exception.OAuth2TokenException;
 import org.json.JSONObject;
 import org.slf4j.Logger;
@@ -81,6 +82,7 @@ public class OAuth2Resource {
         String redirectUriVarName = OAUTH2_PREFIX + id + OAUTH2_REDIRECT_URI_SUFFIX;
         String credentialsTypeVarName = OAUTH2_PREFIX + id + OAUTH2_CREDENTIALS_TYPE_URI_SUFFIX;
         String tokenTenantVarName = OAUTH2_PREFIX + id + OAUTH2_TOKEN_TENANT_VAR_SUFFIX;
+        String codeVerifierVarName = OAUTH2_PREFIX + id + OAuth2RequestUtil.OAUTH2_CODE_VERIFIER_SUFFIX;
 
         // check if there's a tenant variable inside tenantVar, and return real value
         String scope = TenantVariableManager.getTenantVariableValue(scopeVarName, tenant, environment);
@@ -90,20 +92,27 @@ public class OAuth2Resource {
         String uriToken = TenantVariableManager.getTenantVariableValue(uriTokenVarName, tenant, environment);
         String credentialsType = TenantVariableManager.getTenantVariableValue(credentialsTypeVarName, tenant, environment);
         String tokenTenantVar = TenantVariableManager.getTenantVariableValue(tokenTenantVarName, tenant, environment);
+        // PKCE (RFC 7636): set by the front-end when the authorization request carried a code challenge
+        String codeVerifier = TenantVariableManager.getTenantVariableValue(codeVerifierVarName, tenant, environment);
 
         boolean customCredentialsType = StringUtils.isEmpty(credentialsType) ||
             credentialsType.equals(CREDENTIALS_TYPE_CUSTOM);
 
         // prepare data to send
-        String urlParameters  = "client_id="+(customCredentialsType ? clientId : GOOGLE_CLIENT_ID)+
-            (scope!=null && !scope.trim().equals("") ? "&scope="+scope : "")+
-            "&redirect_uri="+redirectUri+
-            "&grant_type=authorization_code"+
-            "&client_secret="+(customCredentialsType ? clientSecret : GOOGLE_CLIENT_SECRET)+
-            "&code="+code;
+        String urlParameters = OAuth2RequestUtil.buildAuthorizationCodeRequest(
+            customCredentialsType ? clientId : GOOGLE_CLIENT_ID,
+            customCredentialsType ? clientSecret : GOOGLE_CLIENT_SECRET,
+            scope, redirectUri, code, codeVerifier);
 
         // call service
-        callService(tokenInfoMap, uriToken, urlParameters);
+        try {
+            callService(tokenInfoMap, uriToken, urlParameters);
+        } finally {
+            // a code verifier is only valid for one authorization code
+            if (StringUtils.isNotEmpty(codeVerifier)) {
+                TenantVariableManager.saveTenantVariable(codeVerifierVarName, "", tenant, environment);
+            }
+        }
 
         // save token info into tenant vars
         String expiresIn = tokenInfoMap.get(SERVICE_PARAM_EXPIRES_IN);
