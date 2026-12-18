@@ -9,6 +9,7 @@ import { FlowAction, FlowFailure, FlowStatusView, RuntimeStatus, flowStatusView 
 import { FlowService } from 'app/entities/flow/flow.service';
 import { FlowTestPanelComponent } from 'app/entities/flow/test/flow-test-panel.component';
 import { FlowTestRun, entryStepOf, headersOf, shortDuration } from 'app/entities/flow/test/flow-test-run';
+import { TestMessageComponent } from 'app/entities/flow/test/test-message.component';
 import SendMessageEditor from 'app/shared/send/send-message-editor';
 import { SendHeader } from 'app/shared/send/send-headers';
 import { sendErrorText } from 'app/shared/send/send-state';
@@ -68,6 +69,7 @@ export interface FlowActionRequest {
     NgbDropdownModule,
     NgbTooltip,
     FlowTestPanelComponent,
+    TestMessageComponent,
     SendMessageEditor,
     RowActions,
     PrimaryActionDirective,
@@ -97,6 +99,8 @@ export class IntegrationTestPanelComponent {
   readonly counts = input<Map<number, FlowCounts>>(new Map());
 
   readonly runIntegration = output<IntegrationAction>();
+  /** Start on the whole Integration, as its Start button does; then what to do once no Flow failed, such as sending the test message. */
+  readonly runAll = output<() => void>();
   readonly selectFlow = output<number>();
   readonly flowAction = output<FlowActionRequest>();
   /** A test message went through a Flow, so the counts of the Flows it reached changed. */
@@ -132,6 +136,27 @@ export class IntegrationTestPanelComponent {
     }
     return entryStepOf(flow.graph) ? undefined : 'Link a Step after the Source and save the Flow first.';
   });
+  /** A message goes through the whole Integration, so Run starts it first while any of its Flows is stopped or paused. */
+  readonly startsFirst = computed(() =>
+    this.flows().some(flow => {
+      const status = this.statuses().get(flow.id);
+      return status === 'inactive' || status === 'inactiveError' || status === 'paused';
+    }),
+  );
+  /** Why Run can't start the Integration first: it isn't saved, or a Flow of it is a Draft, which can't run. */
+  readonly startBlocked = computed(() => {
+    const summary = this.lifecycle();
+    if (!this.startsFirst() || !summary) {
+      return undefined;
+    }
+    const drafts = summary.status.drafts;
+    const reason = this.runBlocked()
+      ? `${this.runBlocked()}.`
+      : drafts
+        ? (summary.main.blocked ?? (drafts === 1 ? 'Finish its Draft first.' : 'Finish its Drafts first.'))
+        : undefined;
+    return reason && `Run starts the Flows of this Integration that aren't running. ${reason}`;
+  });
 
   readonly explain = explainError;
   readonly duration = shortDuration;
@@ -164,9 +189,13 @@ export class IntegrationTestPanelComponent {
     });
   }
 
-  /** Busy as the Flow's Tester is, and while the message goes. */
+  /**
+   * Busy as the Flow's Tester is, and while the message goes; when Run starts the Integration first, also as its Start
+   * button is, and until every Flow status has arrived.
+   */
   sourceBusy(flow: TestedFlow): boolean {
-    return this.flowBusy(flow.id) || !this.statuses().has(flow.id) || this.sending();
+    const startBusy = this.startsFirst() && (this.runBusy() || !this.lifecycle());
+    return this.flowBusy(flow.id) || !this.statuses().has(flow.id) || this.sending() || startBusy;
   }
 
   chooseSource(id: string): void {
@@ -174,16 +203,27 @@ export class IntegrationTestPanelComponent {
     this.sendFailure.set(null);
   }
 
-  /** Run at the Integration level: the Source Flow runs as on Run in its Tester, then the message goes into it, if still chosen. */
+  /**
+   * Run at the Integration level: the whole Integration starts first while any of its Flows isn't running, else the
+   * Source Flow runs as on Run in its Tester; then the message goes into it, if still chosen.
+   */
   runSource(): void {
     const flow = this.source();
-    if (flow && !this.sourceBlocked() && !this.sending()) {
-      this.whenRunning(flow, () => {
-        if (this.source()?.id === flow.id) {
-          this.send(flow);
-        }
-      });
+    if (!flow || this.sourceBlocked() || this.startBlocked() || this.sourceBusy(flow)) {
+      return;
     }
+    const send = (): void => {
+      if (this.source()?.id === flow.id) {
+        this.send(flow);
+      }
+    };
+    if (!this.startsFirst()) {
+      this.whenRunning(flow, send);
+      return;
+    }
+    // Every Flow runs once it started with none failed, though its status is read again only after; a Source saved
+    // while it ran was left running, so it still restarts.
+    this.runAll.emit(() => (flow.outdated ? this.flowAction.emit({ id: flow.id, action: 'restart', then: send }) : send()));
   }
 
   ran(id: number, run: FlowTestRun): void {

@@ -906,8 +906,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       });
   }
 
-  /** Runs the action on this Integration's Flows as its tile does, says what was done and reads the Flow statuses at once. */
-  runIntegration(action: IntegrationAction): void {
+  /**
+   * Runs the action on this Integration's Flows as its tile does, says what was done and reads the Flow statuses at once.
+   * `then` runs once the action is done on every Flow, none failed or skipped, such as the Tester sending its message.
+   */
+  runIntegration(action: IntegrationAction, then?: () => void): void {
     const flows = this.ownFlows();
     const integration = this.integration();
     if (!flows || !integration || this.runBlocked() || this.runBusy()) {
@@ -934,6 +937,11 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
           }));
           this.runMessage.set({ text: outcomeMessage(integration.name ?? '', action, progress.outcome), failed: !!failed.length, flows });
           this.readStatuses();
+          if (then && !failed.length && !progress.outcome.skipped.length) {
+            // Cleared before `then`: an action on a Flow it asks for, such as a restart, does nothing while this one runs.
+            this.runProgress.set(undefined);
+            then();
+          }
         }
       });
   }

@@ -2421,7 +2421,8 @@ describe('Integrations → canvas', () => {
     });
 
     it("sends a message into a Source Flow, reads the stats again at once, and shows each Flow's counts in the list, not on the cards", () => {
-      const fixture = openTest(orderFlows);
+      // Every Flow runs, so Run doesn't start the Integration first.
+      const fixture = openTest(orderFlows, { status: () => of('started') });
       const counts = (): (string | undefined)[][] =>
         all(tester(fixture), '[data-cy="tester-flow"]').map(row => [shown(row, 'tester-flow-name'), shown(row, 'tester-flow-counts')]);
       const choice = tester(fixture).querySelector<HTMLSelectElement>('[data-cy="tester-source"]')!;
@@ -2602,6 +2603,42 @@ describe('Integrations → canvas', () => {
       const href = failed[0].querySelector('a')!.getAttribute('href')!;
       expect(href).toContain('/flow/editor/2?');
       expect(decodeURIComponent(href)).toContain('returnTo=/integrations/1');
+    });
+
+    it("starts the whole Integration on the Tester's Run while a Flow is stopped, and sends the message once none failed", () => {
+      const fixture = openTest(runFlows);
+      const progress = new Subject<IntegrationRun>();
+      const run = spyOnRun().mockReturnValue(progress);
+
+      tester(fixture).querySelector<HTMLButtonElement>('[data-cy="tester-run"]')!.click();
+      fixture.detectChanges();
+      expect([run.mock.calls.map(([action]) => action), testRun.mock.calls]).toEqual([['start'], []]);
+
+      progress.next({ done: 0, total: 1 });
+      fixture.detectChanges();
+      expect(shown(tester(fixture), 'tester-progress')).toBe('Starting… 0 of 1');
+      expect(testRun).not.toHaveBeenCalled();
+
+      progress.next({ done: 1, total: 1, outcome: { done: [run.mock.calls[0][1][1]], failed: [], skipped: [] } });
+      progress.complete();
+      fixture.detectChanges();
+      expect(testRun).toHaveBeenCalledWith(1, { entryStepId: '11', body: '', headers: {} });
+      expect(calls).toEqual([]);
+    });
+
+    it("sends no message on the Tester's Run when a Flow did not start", () => {
+      const fixture = openTest(runFlows);
+      spyOnRun().mockImplementation((_action, flows: IntegrationFlowState[]) =>
+        of({ done: 1, total: 1, outcome: { done: [], failed: [{ ...flows[1], reason: 'No route to host' }], skipped: [] } }),
+      );
+
+      tester(fixture).querySelector<HTMLButtonElement>('[data-cy="tester-run"]')!.click();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-cy="integration-message-text"]').textContent).toBe(
+        'Order process: started 0 Flows. 1 did not start: Order store.',
+      );
+      expect(testRun).not.toHaveBeenCalled();
     });
 
     it('blocks a second action, and the actions on a Flow in the Tester, while one runs', () => {

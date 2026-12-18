@@ -77,6 +77,8 @@ describe('Integrations → canvas → Tester', () => {
   }
 
   const find = (cy: string): HTMLElement | null => fixture.nativeElement.querySelector(`[data-cy="${cy}"]`);
+  const shownText = (element: HTMLElement, cy: string): string | undefined =>
+    element.querySelector(`[data-cy="${cy}"]`)?.textContent!.replace(/\s+/g, ' ').trim();
   const all = (selector: string): HTMLElement[] => Array.from(fixture.nativeElement.querySelectorAll(selector));
   const pressed = (): (string | null)[] => ['test-level-integration', 'test-level-flow'].map(cy => find(cy)!.getAttribute('aria-pressed'));
   /** The Integration's own buttons beside the heading, each with whether it is disabled. */
@@ -290,16 +292,20 @@ describe('Integrations → canvas → Tester', () => {
       expect([find('tester-source-open-test'), find('tester-run')]).toEqual([expect.any(HTMLElement), null]);
     });
 
-    it('starts a stopped Source Flow on Run, then sends the message into the Step after its Source and shows the run', () => {
+    it('starts the whole Integration on Run while a Flow of it is stopped, then sends the message into the Step after its Source', () => {
+      const starts: (() => void)[] = [];
+      fixture.componentInstance.runAll.subscribe(then => starts.push(then));
       setStatuses({ 7: 'inactive', 8: 'inactive' });
       setSources([visual]);
       fixture.componentInstance.body.set('<order/>');
 
       run();
-      expect(actions.map(request => [request.id, request.action])).toEqual([[7, 'start']]);
+      expect([starts.length, actions]).toEqual([1, []]);
       http.expectNone('api/flows/7/test-runs');
 
-      actions[0].then!();
+      // Every Flow runs now, though its status is read again only after: the Source doesn't start a second time.
+      starts[0]();
+      expect(actions).toEqual([]);
       const request = http.expectOne('api/flows/7/test-runs');
       expect(request.request.body).toEqual({ entryStepId: '11', body: '<order/>', headers: {} });
       request.flush({ ...RUN, status: 'failed', durationMillis: 1400, error: 'No route to host' });
@@ -309,21 +315,102 @@ describe('Integrations → canvas → Tester', () => {
       expect(find('tester-error')!.textContent).toContain('No route to host');
     });
 
-    it('sends into a running Source Flow at once, only into the one still chosen, and says why the message could not go', () => {
+    it('starts the whole Integration while another Flow is paused, restarts a Source saved while it ran, and sends only into the one still chosen', () => {
+      const starts: (() => void)[] = [];
+      fixture.componentInstance.runAll.subscribe(then => starts.push(then));
+      setStatuses({ 7: 'active', 8: 'paused' });
+      setSources([{ ...visual, outdated: true }, store]);
+
+      run();
+      starts[0]();
+      expect(actions.map(request => [request.id, request.action])).toEqual([[7, 'restart']]);
+      http.expectNone('api/flows/7/test-runs');
+      actions[0].then!();
+      http.expectOne('api/flows/7/test-runs').flush(RUN);
+
+      run();
+      fixture.componentInstance.chooseSource('8');
+      starts[1]();
+      http.expectNone('api/flows/7/test-runs');
+      http.expectNone('api/flows/8/test-runs');
+    });
+
+    it('sends into the Source Flow at once while every Flow runs, and says why the message could not go', () => {
+      const starts: (() => void)[] = [];
+      fixture.componentInstance.runAll.subscribe(then => starts.push(then));
+      setStatuses({ 7: 'active', 8: 'active' });
       setSources([visual, store]);
 
       run();
-      expect(actions).toEqual([]);
+      expect([starts, actions]).toEqual([[], []]);
       http.expectOne('api/flows/7/test-runs').flush('The runtime is not reachable.', { status: 502, statusText: 'Bad Gateway' });
       fixture.detectChanges();
       expect([find('tester-send-failure')!.textContent!.trim(), tested]).toEqual(['The runtime is not reachable.', 0]);
+    });
 
-      setStatuses({ 7: 'paused', 8: 'inactive' });
+    it("can't start the Integration with a Draft, unsaved or while an action runs, but runs as before once every Flow runs", () => {
+      const starts: (() => void)[] = [];
+      fixture.componentInstance.runAll.subscribe(then => starts.push(then));
+      fixture.componentRef.setInput('lifecycle', {
+        ...stopped,
+        status: { ...stopped.status, drafts: 1 },
+        main: { action: 'start', blocked: 'Finish the Draft Order store first.' },
+      });
+      setSources([visual]);
+      expect([find('tester-start-blocked')!.textContent!.trim(), runDisabled()]).toEqual([
+        "Run starts the Flows of this Integration that aren't running. Finish the Draft Order store first.",
+        true,
+      ]);
+      fixture.componentInstance.runSource();
+      expect(starts).toEqual([]);
+
+      fixture.componentRef.setInput('lifecycle', stopped);
+      fixture.componentRef.setInput('runBlocked', 'Save first');
+      fixture.detectChanges();
+      expect([find('tester-start-blocked')!.textContent!.trim(), runDisabled()]).toEqual([
+        "Run starts the Flows of this Integration that aren't running. Save first.",
+        true,
+      ]);
+
+      fixture.componentRef.setInput('runBlocked', undefined);
+      fixture.componentRef.setInput('runBusy', true);
+      fixture.detectChanges();
+      expect([find('tester-start-blocked'), runDisabled()]).toEqual([null, true]);
+
+      fixture.componentRef.setInput('runBusy', false);
+      fixture.componentRef.setInput('runBlocked', 'Save first');
+      setStatuses({ 7: 'active', 8: 'active' });
+      fixture.detectChanges();
+      expect([find('tester-start-blocked'), runDisabled()]).toEqual([null, false]);
       run();
-      fixture.componentInstance.chooseSource('8');
-      actions[0].then!();
-      http.expectNone('api/flows/7/test-runs');
-      http.expectNone('api/flows/8/test-runs');
+      http.expectOne('api/flows/7/test-runs').flush(RUN);
+      expect(starts).toEqual([]);
+    });
+
+    it('shows in Out what came back from the Source Flow, and a placeholder before the first run', () => {
+      const out = (): HTMLElement => find('tester-out')!;
+      const message = (): unknown =>
+        fixture.debugElement.query(By.css('[data-cy="tester-out"] jhi-test-message')).componentInstance.message();
+      setStatuses({ 7: 'active', 8: 'active' });
+      setSources([visual]);
+
+      expect([out().querySelector('h6')!.textContent!.trim(), shownText(out(), 'test-placeholder'), message()]).toEqual([
+        'Out of Order intake',
+        'Run the test to see what comes back from Order intake.',
+        undefined,
+      ]);
+
+      run();
+      http.expectOne('api/flows/7/test-runs').flush(RUN);
+      fixture.detectChanges();
+      expect(shownText(out(), 'test-placeholder')).toBe('Nothing came back.');
+      expect(shownText(out(), 'tester-out-info')).toContain('The counts below show how far the message got through the other Flows.');
+
+      const response = { body: '<accepted/>', headers: { status: '200' }, truncated: false };
+      run();
+      http.expectOne('api/flows/7/test-runs').flush({ ...RUN, response });
+      fixture.detectChanges();
+      expect([message(), out().querySelector('[data-cy="test-placeholder"]')]).toEqual([response, null]);
     });
 
     it("can't run a Draft, nor while the Flow status is unknown or an action runs", () => {

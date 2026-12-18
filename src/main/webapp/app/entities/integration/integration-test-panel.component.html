@@ -101,6 +101,8 @@
         @if (flow.graph) {
           @if (sourceBlocked(); as reason) {
             <div class="alert alert-secondary py-2 mb-0 small" data-cy="tester-source-blocked">{{ reason }}</div>
+          } @else if (startBlocked(); as reason) {
+            <div class="alert alert-secondary py-2 mb-0 small" data-cy="tester-start-blocked">{{ reason }}</div>
           } @else if (flow.outdated) {
             <div class="alert alert-secondary py-2 mb-0 small">The running Flow is older than the saved one. Run restarts it.</div>
           }
@@ -110,7 +112,7 @@
             type="button"
             class="btn btn-fx btn-fx-primary align-self-start"
             data-cy="tester-run"
-            [disabled]="!!sourceBlocked() || busy"
+            [disabled]="!!sourceBlocked() || !!startBlocked() || busy"
             (click)="runSource()"
           >
             <fa-icon [icon]="busy ? 'sync' : 'play'" [animation]="busy ? 'spin' : undefined"></fa-icon
@@ -141,6 +143,21 @@
           @if (sendFailure(); as error) {
             <div class="alert alert-danger py-2 mb-0 small" role="alert" data-cy="tester-send-failure">{{ error }}</div>
           }
+          <!-- What came back from the Source Flow, as the Flow editor's Tester shows the Out of its Flow. -->
+          <section class="d-flex flex-column gap-2" aria-labelledby="integration-test-out" data-cy="tester-out">
+            <h6 id="integration-test-out" class="mb-0">Out of {{ flow.name }}</h6>
+            @let outRun = runs().get(flow.id);
+            <jhi-test-message
+              [message]="outRun?.response"
+              [placeholder]="outRun ? 'Nothing came back.' : 'Run the test to see what comes back from ' + flow.name + '.'"
+            />
+            @if (outRun) {
+              <p class="text-muted small mb-0" data-cy="tester-out-info">
+                What {{ flow.name }} gave back: the answer when its Channel waits for one, else the message as it left the Flow. The counts
+                below show how far the message got through the other Flows.
+              </p>
+            }
+          </section>
         } @else {
           <p class="mb-0" data-cy="tester-source-other-editor">{{ flow.name }} is tested in its own editor.</p>
           <a

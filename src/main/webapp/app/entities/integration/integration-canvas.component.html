@@ -646,6 +646,7 @@
             [sources]="testSources()"
             [counts]="testCounts()"
             (runIntegration)="runIntegration($event)"
+            (runAll)="runIntegration('start', $event)"
             (selectFlow)="select($event)"
             (flowAction)="act($event.id, $event.action, $event.then)"
             (tested)="readStats()"
