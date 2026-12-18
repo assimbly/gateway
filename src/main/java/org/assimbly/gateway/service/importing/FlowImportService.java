@@ -15,6 +15,7 @@ import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
+import org.apache.commons.lang3.StringUtils;
 import org.assimbly.gateway.config.importing.Import;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
@@ -29,6 +30,8 @@ import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.RouteRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.dto.FlowImportResultDTO;
+import org.assimbly.gateway.service.dto.ScriptDTO;
+import org.assimbly.gateway.service.script.ScriptService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -40,35 +43,12 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 /**
- * Imports a Flow from a DIL export, from Camel XML (a Route Flow) or from a script (a Script Flow), and says which Flow
- * it became. Route and Script Flows are built the way their editors save them, so they open and export like a Flow made
- * there.
+ * Imports a Flow from a DIL export or from Camel XML (a Route Flow) and says which Flow it became, or a Script from a
+ * script file. Route Flows are built the way the Route editor saves them, so they open and export like a Flow made there.
  */
 @Service
 @Transactional
 public class FlowImportService {
-
-    /** The languages the Script editor offers. */
-    public static final Set<String> SCRIPT_LANGUAGES = Set.of(
-        "groovy",
-        "javascript",
-        "simple",
-        "jslt",
-        "xslt",
-        "python",
-        "jactl",
-        "datasonnet"
-    );
-
-    private static final String ERROR_HANDLER_OPTIONS = "level=ERROR&showAll=true";
-
-    /** The Log Step after a script writes its result, body included, to the Log viewer, as the Script editor makes it. */
-    private static final String RESULT_LOG_OPTIONS = "showBody=true";
-
-    /** The Source of a Script Flow, as the Script editor makes it: one message with a body the script can greet, sent when the Flow starts. */
-    private static final String SCRIPT_SOURCE_COMPONENT = "once";
-    private static final String SCRIPT_SOURCE_URI = "hello";
-    private static final String SCRIPT_SOURCE_OPTIONS = "body=world";
 
     private final Logger log = LoggerFactory.getLogger(FlowImportService.class);
 
@@ -78,6 +58,7 @@ public class FlowImportService {
     private final StepRepository stepRepository;
     private final LinkRepository linkRepository;
     private final RouteRepository routeRepository;
+    private final ScriptService scriptService;
 
     public FlowImportService(
         Import dilImport,
@@ -85,7 +66,8 @@ public class FlowImportService {
         FlowRepository flowRepository,
         StepRepository stepRepository,
         LinkRepository linkRepository,
-        RouteRepository routeRepository
+        RouteRepository routeRepository,
+        ScriptService scriptService
     ) {
         this.dilImport = dilImport;
         this.integrationRepository = integrationRepository;
@@ -93,6 +75,7 @@ public class FlowImportService {
         this.stepRepository = stepRepository;
         this.linkRepository = linkRepository;
         this.routeRepository = routeRepository;
+        this.scriptService = scriptService;
     }
 
     /** A Flow from a DIL export; a Flow with the same name is replaced, or with {@code rename} the new one is renamed. */
@@ -163,33 +146,28 @@ public class FlowImportService {
         return result(flow, warnings);
     }
 
-    /** A Script Flow from a script: a once Source, the script, a Log Step for its result and a logging Error handler. */
-    public FlowImportResultDTO importScript(Long integrationId, String script, String language, String name) {
+    /**
+     * A Script from a script file, which a code Step in any Flow can use; no Flow is made. It is named as asked, or
+     * else after its language, with " 2", " 3", … added while another Script has that name. Unlike a DIL import, which
+     * reuses a Script with the same content, this always makes a new one: the user asked for it by name.
+     */
+    public ScriptDTO importScript(Long integrationId, String script, String language, String name) {
         Integration integration = integration(integrationId);
         requireContent(script, "The script is empty.");
 
         String lowerCaseLanguage = language == null ? "" : language.strip().toLowerCase(Locale.ROOT);
-        if (!SCRIPT_LANGUAGES.contains(lowerCaseLanguage)) {
+        if (!ScriptService.LANGUAGES.contains(lowerCaseLanguage)) {
             throw new FlowImportException(
                 "Unknown script language '" +
                     (language == null ? "" : language) +
                     "'. Choose one of: " +
-                    String.join(", ", SCRIPT_LANGUAGES.stream().sorted().toList()) +
+                    String.join(", ", ScriptService.LANGUAGES.stream().sorted().toList()) +
                     "."
             );
         }
 
-        Flow flow = newFlow("script", integration, flowName(name, null, "script-" + lowerCaseLanguage));
-
-        List<Step> steps = new ArrayList<>();
-        steps.add(stepRepository.save(newStep(flow, StepType.SOURCE, SCRIPT_SOURCE_COMPONENT, SCRIPT_SOURCE_URI, SCRIPT_SOURCE_OPTIONS)));
-        steps.add(stepRepository.save(newStep(flow, StepType.SCRIPT, lowerCaseLanguage, script, null)));
-        steps.add(stepRepository.save(newStep(flow, StepType.SINK, "log", flow.getName() + "/" + flow.getId(), RESULT_LOG_OPTIONS)));
-        steps.add(stepRepository.save(newStep(flow, StepType.ERROR, "log", flow.getName() + "/" + flow.getId(), ERROR_HANDLER_OPTIONS)));
-
-        createEditorLinks(flow, steps);
-
-        return result(flow, List.of());
+        String scriptName = scriptService.freeName(StringUtils.firstNonBlank(name, "script-" + lowerCaseLanguage));
+        return scriptService.create(new ScriptDTO(null, scriptName, null, lowerCaseLanguage, script, null, 0, integration.getId(), null));
     }
 
     private FlowImportResultDTO result(Flow flow, List<String> warnings) {

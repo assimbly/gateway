@@ -20,7 +20,9 @@ import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.RouteRepository;
+import org.assimbly.gateway.repository.ScriptRepository;
 import org.assimbly.gateway.service.dto.FlowImportResultDTO;
+import org.assimbly.gateway.service.dto.ScriptDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,8 +30,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Importing a Flow from DIL, Camel XML or a script gives a Flow of the right type, with the Steps, Routes and Links
- * its editor would have saved.
+ * Importing a Flow from DIL or Camel XML gives a Flow of the right type, with the Steps, Routes and Links its editor
+ * would have saved; importing a script file gives a Script and no Flow.
  */
 @SpringBootTest(classes = GatewayApp.class)
 @Transactional
@@ -56,6 +58,9 @@ class FlowImportServiceIntTest {
 
     @Autowired
     private RouteRepository routeRepository;
+
+    @Autowired
+    private ScriptRepository scriptRepository;
 
     private Long integrationId;
 
@@ -322,57 +327,35 @@ class FlowImportServiceIntTest {
     // ---- Script ----
 
     @Test
-    void aScriptBecomesAScriptFlowWithAOnceSourceTheScriptALogForItsResultAndAnErrorHandler() {
+    void aScriptFileBecomesAScriptWithItsNameLanguageAndContentAndNoFlow() {
         String script = "def x = 1\nlog.info(\"x=${x}\")";
+        long flows = flowRepository.count();
 
-        FlowImportResultDTO result = flowImportService.importScript(integrationId, script, "Groovy", "Nightly Job");
+        ScriptDTO result = flowImportService.importScript(integrationId, script, "Groovy", "  Nightly Job  ");
 
-        assertThat(result.editorType()).isEqualTo("script");
+        assertThat(result.id()).isNotNull();
         assertThat(result.name()).isEqualTo("Nightly Job");
-        assertThat(result.warnings()).isEmpty();
-
-        List<Step> steps = stepsOf(result);
-        assertThat(steps).extracting(Step::getStepType).containsExactly(StepType.SOURCE, StepType.SCRIPT, StepType.SINK, StepType.ERROR);
-        assertThat(steps.get(0).getComponentType()).isEqualTo("once");
-        assertThat(steps.get(0).getUri()).isEqualTo("hello");
-        assertThat(steps.get(0).getOptions()).isEqualTo("body=world");
-        assertThat(steps.get(1).getComponentType()).isEqualTo("groovy");
-        assertThat(steps.get(1).getUri()).isEqualTo(script);
-        assertThat(steps.get(2).getComponentType()).isEqualTo("log");
-        assertThat(steps.get(2).getUri()).isEqualTo("Nightly Job/" + result.flowId());
-        assertThat(steps.get(2).getOptions()).isEqualTo("showBody=true");
-        assertThat(steps.get(3).getComponentType()).isEqualTo("log");
-        assertThat(steps.get(3).getUri()).isEqualTo("Nightly Job/" + result.flowId());
-        assertThat(steps.get(3).getOptions()).isEqualTo("level=ERROR&showAll=true");
-        assertThat(steps.get(0).getLinks()).extracting(Link::getBound).containsExactly("out");
-    }
-
-    @Test
-    void theScriptReadsFromTheSourceAndTheLogFromTheScript() {
-        FlowImportResultDTO result = flowImportService.importScript(integrationId, "println 'x'", "groovy", null);
-
-        List<Step> steps = stepsOf(result);
-        String sourceLink = result.flowId() + "-" + steps.get(0).getId();
-        assertThat(steps.get(0).getLinks())
-            .extracting(Link::getBound, Link::getName)
-            .containsExactly(org.assertj.core.api.Assertions.tuple("out", sourceLink));
-        String scriptLink = result.flowId() + "-" + steps.get(1).getId();
-        assertThat(steps.get(1).getLinks())
-            .extracting(Link::getBound, Link::getName)
-            .containsExactlyInAnyOrder(
-                org.assertj.core.api.Assertions.tuple("in", sourceLink),
-                org.assertj.core.api.Assertions.tuple("out", scriptLink)
-            );
-        assertThat(steps.get(2).getLinks())
-            .extracting(Link::getBound, Link::getName)
-            .containsExactly(org.assertj.core.api.Assertions.tuple("in", scriptLink));
-        assertThat(steps.get(3).getLinks()).isEmpty();
+        assertThat(result.language()).isEqualTo("groovy");
+        assertThat(result.content()).isEqualTo(script);
+        assertThat(result.integrationId()).isEqualTo(integrationId);
+        assertThat(scriptRepository.findById(result.id()).orElseThrow().getContent()).isEqualTo(script);
+        assertThat(flowRepository.count()).isEqualTo(flows);
     }
 
     @Test
     void aScriptWithoutANameGetsOneFromItsLanguage() {
         assertThat(flowImportService.importScript(integrationId, "print('x')", "javascript", null).name()).isEqualTo("script-javascript");
-        assertThat(flowImportService.importScript(integrationId, "print('y')", "javascript", " ").name()).isEqualTo("script-javascript-2");
+        assertThat(flowImportService.importScript(integrationId, "print('y')", "javascript", " ").name()).isEqualTo("script-javascript 2");
+    }
+
+    @Test
+    void aTakenNameGetsANumberWhateverItsCaseAndTheSameContentStillMakesANewScript() {
+        ScriptDTO first = flowImportService.importScript(integrationId, "println 'hello'", "groovy", "Hello");
+
+        ScriptDTO second = flowImportService.importScript(integrationId, "println 'hello'", "groovy", "hello");
+
+        assertThat(second.name()).isEqualTo("hello 2");
+        assertThat(second.id()).isNotEqualTo(first.id());
     }
 
     @Test
@@ -391,24 +374,11 @@ class FlowImportServiceIntTest {
     }
 
     @Test
-    void aScriptFlowIsExportedAsDilAndImportedAgain() throws Exception {
-        FlowImportResultDTO imported = flowImportService.importScript(integrationId, "println 'hello'", "groovy", "hello");
-
-        String exported = dilExport.convertDBToFlowConfiguration(imported.flowId(), "application/xml", false);
-        assertThat(exported).contains("println 'hello'");
-
-        FlowImportResultDTO again = flowImportService.importDil(integrationId, "application/xml", exported, true);
-
-        assertThat(again.name()).isEqualTo("hello-2");
-        assertThat(again.editorType()).isEqualTo("script");
-    }
-
-    @Test
-    void anImportWithoutAnIntegrationGoesIntoTheFirstOne() {
-        FlowImportResultDTO result = flowImportService.importScript(null, "println 'x'", "groovy", null);
+    void aScriptImportWithoutAnIntegrationGoesIntoTheFirstOne() {
+        ScriptDTO result = flowImportService.importScript(null, "println 'x'", "groovy", null);
 
         Integration first = integrationRepository.findAll().stream().min(Comparator.comparing(Integration::getId)).orElseThrow();
-        assertThat(flowRepository.findById(result.flowId()).orElseThrow().getIntegration().getId()).isEqualTo(first.getId());
+        assertThat(result.integrationId()).isEqualTo(first.getId());
     }
 
     private List<Step> stepsOf(FlowImportResultDTO result) {

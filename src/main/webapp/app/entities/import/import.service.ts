@@ -8,6 +8,7 @@ import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.intercept
 import { AlertService } from 'app/core/util/alert.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 import { editorParam } from 'app/entities/flow/designer/flow-graph';
+import { IScript } from 'app/entities/script/script.model';
 
 import { escapeHtml, isJson } from './import-files';
 import { IFlowImportResult, ImportConflict } from './import.model';
@@ -18,7 +19,7 @@ const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 /** Warnings say what wasn't brought across, so they stay longer than the default alert. */
 const WARNING_TIMEOUT = 20000;
 
-/** Imports a Flow from DIL, Camel XML or a script, and opens the Flow it became in its editor. */
+/** Imports a Flow from DIL or Camel XML, or a Script from a script file, and opens what it became in its editor. */
 @Injectable({ providedIn: 'root' })
 export class ImportService {
   private readonly http = inject(HttpClient);
@@ -43,8 +44,8 @@ export class ImportService {
     });
   }
 
-  importScript(script: string, language: string, name?: string): Observable<IFlowImportResult> {
-    return this.http.post<IFlowImportResult>(`${this.resourceUrl}/script`, script, {
+  importScript(script: string, language: string, name?: string): Observable<IScript> {
+    return this.http.post<IScript>(`${this.resourceUrl}/script`, script, {
       headers: { 'Content-Type': 'text/plain' },
       params: nameParams(name).set('language', language),
       context: OWN_ERRORS,
@@ -65,6 +66,13 @@ export class ImportService {
     return this.router.navigate(['/flow/editor', result.flowId], {
       queryParams: { mode: 'edit', editor: editorParam(result.editorType), id: result.flowId },
     });
+  }
+
+  /** Tells the user which Script was imported and opens it in the Script editor. */
+  openScript(script: IScript): Promise<boolean> {
+    // alerts are shown as HTML
+    this.alertService.addAlert({ type: 'success', message: `Imported Script ${escapeHtml(script.name)}` });
+    return this.router.navigate(['/scripts', script.id]);
   }
 }
 

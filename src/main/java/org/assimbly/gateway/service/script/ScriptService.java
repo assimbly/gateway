@@ -217,7 +217,8 @@ public class ScriptService {
         return name;
     }
 
-    private String freeName(String value) {
+    /** The name, trimmed, with " 2", " 3", … added while another Script has it, ignoring case. */
+    public String freeName(String value) {
         String name = value.trim();
         String candidate = name;
         for (int n = 2; repository.findByNameIgnoreCase(candidate).isPresent(); n++) {

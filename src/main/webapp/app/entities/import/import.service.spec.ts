@@ -24,7 +24,14 @@ describe('Import service', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: 'flow/editor/:id', component: EditorStub }]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([
+          { path: 'flow/editor/:id', component: EditorStub },
+          { path: 'scripts/:id', component: EditorStub },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
     service = TestBed.inject(ImportService);
     http = TestBed.inject(HttpTestingController);
@@ -69,7 +76,16 @@ describe('Import service', () => {
     expect(request.request.params.get('name')).toBe('Hello');
     expect(request.request.headers.get('Content-Type')).toBe('text/plain');
     expect(request.request.body).toBe('println 1');
-    request.flush(result({ editorType: 'script' }));
+    request.flush({ id: 3, name: 'Hello', language: 'groovy', content: 'println 1' });
+  });
+
+  it('opens the imported Script in the Script editor, and says so', async () => {
+    const alerts = TestBed.inject(AlertService);
+
+    await service.openScript({ id: 3, name: 'a <b> & c', language: 'groovy', content: 'println 1' });
+
+    expect(router.parseUrl(router.url).root.children['primary'].segments.map(s => s.path)).toEqual(['scripts', '3']);
+    expect(alerts.get().map(alert => [alert.type, alert.message])).toEqual([['success', 'Imported Script a &lt;b&gt; &amp; c']]);
   });
 
   it('opens the imported Flow in its editor, and says so', async () => {

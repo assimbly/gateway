@@ -155,7 +155,7 @@ class ImportResourceIntTest {
     }
 
     @Test
-    void aScriptIsImportedAsAScriptFlow() throws Exception {
+    void aScriptIsImportedAsAScriptAndNotAFlow() throws Exception {
         mockMvc
             .perform(
                 post("/api/import/script")
@@ -166,8 +166,13 @@ class ImportResourceIntTest {
                     .content("println 'hello'")
             )
             .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").isNumber())
             .andExpect(jsonPath("$.name").value("Hello"))
-            .andExpect(jsonPath("$.editorType").value("script"));
+            .andExpect(jsonPath("$.language").value("groovy"))
+            .andExpect(jsonPath("$.content").value("println 'hello'"))
+            .andExpect(jsonPath("$.integrationId").value(integrationId.intValue()));
+
+        assertThat(flowRepository.findByName("Hello")).isEmpty();
     }
 
     @Test

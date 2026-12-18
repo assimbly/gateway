@@ -20,7 +20,7 @@ describe('Import a script', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: 'flow/editor/:id', component: EditorStub }]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([{ path: 'scripts/:id', component: EditorStub }]), provideHttpClient(), provideHttpClientTesting()],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     fixture = TestBed.createComponent(ImportScriptComponent);
@@ -40,7 +40,7 @@ describe('Import a script', () => {
     expect(page.language()).toBe('groovy');
   });
 
-  it('imports the script in its language, then opens the new Flow on the canvas', async () => {
+  it('imports the script in its language, then opens the new Script in the Script editor', async () => {
     page.text.set('print("hi")');
     page.language.set('javascript');
     page.name.set('Hello');
@@ -50,16 +50,16 @@ describe('Import a script', () => {
     expect(request.request.params.get('language')).toBe('javascript');
     expect(request.request.params.get('name')).toBe('Hello');
     expect(request.request.body).toBe('print("hi")');
-    request.flush({ flowId: 5, name: 'Hello', editorType: 'script', replaced: false, warnings: [] });
+    request.flush({ id: 5, name: 'Hello', language: 'javascript', content: 'print("hi")' });
     await fixture.whenStable();
 
     const router = TestBed.inject(Router);
     const url = router.parseUrl(router.url);
-    expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor', '5']);
-    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'flow', id: '5' });
+    expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['scripts', '5']);
+    expect(url.queryParams).toEqual({});
   });
 
-  it('takes the language and the name of the Flow from the file that is chosen', () => {
+  it('takes the language and the name of the Script from the file that is chosen', () => {
     page.onFileChosen(new File(['x'], 'nightly-cleanup.js'));
 
     expect(page.language()).toBe('javascript');
