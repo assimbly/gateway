@@ -5,7 +5,7 @@ import { Observable, catchError, concat, concatMap, defer, forkJoin, from, map, 
 import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { FlowService } from 'app/entities/flow/flow.service';
-import { RuntimeStatus, flowFailureOf, runtimeStatusOf } from 'app/entities/flow/flow-status';
+import { FlowFailure, RuntimeStatus, failureOfError, flowFailureOf, runtimeStatusOf } from 'app/entities/flow/flow-status';
 import { ComponentSchemas } from 'app/entities/flow/component-schemas.service';
 import { isDraft, loadFlowGraph, opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
 import { RouteService } from 'app/entities/route/route.service';
@@ -30,11 +30,14 @@ export interface IntegrationFlowState {
   handler?: IApiHandler;
 }
 
+/** A Flow the action failed on, with why: what the runtime answered, or else why the request failed. */
+export type FailedFlow = IntegrationFlowState & { reason: string };
+
 /** How far an action on an Integration got; the last report also says what it did. */
 export interface IntegrationRun {
   done: number;
   total: number;
-  outcome?: { done: IntegrationFlowState[]; failed: IntegrationFlowState[]; skipped: IntegrationFlowState[] };
+  outcome?: { done: IntegrationFlowState[]; failed: FailedFlow[]; skipped: IntegrationFlowState[] };
 }
 
 /**
@@ -90,16 +93,21 @@ export class IntegrationFlowsService {
     return defer(() => {
       const { steps, skipped } = actionPlan(action, flows);
       const done: IntegrationFlowState[] = [];
-      const failed: IntegrationFlowState[] = [];
+      const failed: FailedFlow[] = [];
       const total = steps.length;
       return concat(
         from(steps).pipe(
           concatMap(({ flow, call }) =>
             this.actOnFlow(call, flow.id).pipe(
-              map(response => !flowFailureOf(response.body)),
-              catchError(() => of(false)),
-              map(ok => {
-                (ok ? done : failed).push(flow);
+              map(response => flowFailureOf(response.body)),
+              // As FlowService records it: the runtime's answer, else the request's own error.
+              catchError(error => of(flowFailureOf(error?.error) ?? failureOfError(error?.message))),
+              map(failure => {
+                if (failure) {
+                  failed.push({ ...flow, reason: reasonOf(failure) });
+                } else {
+                  done.push(flow);
+                }
                 return { done: done.length + failed.length, total };
               }),
             ),
@@ -173,4 +181,9 @@ export class IntegrationFlowsService {
       map(([status, alerts]) => this.withDraft({ id: flow.id!, name: flow.name, status, draft: false, alerts, design: flow, handler })),
     );
   }
+}
+
+/** The failed Steps' messages say most; without them, the summary, which is then the runtime's message for the Flow. */
+function reasonOf(failure: FlowFailure): string {
+  return failure.steps.length ? failure.steps.map(step => step.message).join(' ') : failure.summary;
 }

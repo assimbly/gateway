@@ -21,7 +21,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Params, Router, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import {
   EFMarkerType,
@@ -445,8 +445,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   });
   /** The progress of the action that runs on the whole Integration, such as `Starting… 1 of 3`. */
   readonly runProgress = signal<string | undefined>(undefined);
-  /** What the last action on the whole Integration did; it stays until it is closed. */
-  readonly runMessage = signal<{ text: string; failed: boolean } | undefined>(undefined);
+  /**
+   * What the last action on the whole Integration did, and each Flow it failed on with why, linked to its editor; it
+   * stays until it is closed.
+   */
+  readonly runMessage = signal<
+    { text: string; failed: boolean; flows: { id: number; name?: string; reason: string; query?: Params }[] } | undefined
+  >(undefined);
   /** The runtime runs the Flows as saved, so an action waits until the canvas shows what it would run. */
   readonly runBlocked = computed(() => (this.unsaved() || this.storing() ? 'Save first' : undefined));
   /** An action on the whole Integration and one on a single Flow from the Tester don't run at the same time. */
@@ -919,8 +924,15 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         }
         // Another Integration opened meanwhile isn't what this says.
         if (this.shownId() === integration.id) {
-          const failed = !!progress.outcome.failed.length;
-          this.runMessage.set({ text: outcomeMessage(integration.name ?? '', action, progress.outcome), failed });
+          const { failed } = progress.outcome;
+          // The editor's breadcrumb leads back here, as from the Flow's panel.
+          const flows = failed.map(flow => ({
+            id: flow.id,
+            name: flow.name,
+            reason: flow.reason,
+            query: this.nodes().find(node => node.id === flow.id)?.editorQuery,
+          }));
+          this.runMessage.set({ text: outcomeMessage(integration.name ?? '', action, progress.outcome), failed: !!failed.length, flows });
           this.readStatuses();
         }
       });

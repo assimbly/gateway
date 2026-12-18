@@ -1,10 +1,11 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { Subscription, finalize, of, switchMap } from 'rxjs';
 
 import { EventManager } from 'app/core/util/event-manager.service';
+import { flowEditorQuery } from 'app/entities/flow/flow-path';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
@@ -81,8 +82,10 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   });
   /** The progress of the action that runs on an Integration, by Integration id. */
   readonly running = signal<Map<number, string>>(new Map());
-  /** What the last action did; it stays until it is closed. */
-  readonly message = signal<{ text: string; failed: boolean } | undefined>(undefined);
+  /** What the last action did, and each Flow it failed on with why, linked to its editor; it stays until it is closed. */
+  readonly message = signal<
+    { text: string; failed: boolean; flows: { id: number; name?: string; reason: string; query: Params }[] } | undefined
+  >(undefined);
   readonly menuItems = MENU_ITEMS;
   readonly defaultDeleteBlocked = "The Default Integration holds the Standalone Flows, so it can't be deleted.";
   readonly loading = signal(true);
@@ -182,6 +185,12 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
       this.message.set({
         text: outcomeMessage(integration.name ?? '', action, progress.outcome),
         failed: !!progress.outcome.failed.length,
+        flows: progress.outcome.failed.map(flow => ({
+          id: flow.id,
+          name: flow.name,
+          reason: flow.reason,
+          query: flowEditorQuery(flow.design),
+        })),
       });
       this.integrationFlows
         .states([id])

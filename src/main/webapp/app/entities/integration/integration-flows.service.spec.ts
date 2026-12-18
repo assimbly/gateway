@@ -1,4 +1,4 @@
-import { HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 
 import { Observable, Subject, defer, lastValueFrom, map, of, throwError, toArray } from 'rxjs';
@@ -105,10 +105,45 @@ describe('Running an action on an Integration', () => {
     );
 
     const outcome = reports.at(-1)!.outcome!;
-    expect(outcome.failed.map(f => f.id)).toEqual([1, 2]);
+    expect(outcome.failed.map(f => [f.id, f.reason])).toEqual([
+      [1, 'Port in use'],
+      [2, 'down'],
+    ]);
     expect(outcome.done.map(f => f.id)).toEqual([3]);
     expect(outcome.skipped).toEqual([]);
     expect(calls).toContain('start 3');
+  });
+
+  it("says why a Flow did not start: the runtime's message, or its failed Steps' messages", async () => {
+    const runner = service();
+    const decrypt = "Could not decrypt the 'password' of connection 'Gateway broker'. Enter the value again and reinstall the flow.";
+    answers['start 1'] = () =>
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 500,
+            error: JSON.stringify({ flow: { id: '1', event: 'start', message: decrypt, status: 'failed' } }),
+          }),
+      );
+    answers['start 2'] = () =>
+      of(
+        new HttpResponse({
+          body: JSON.stringify({
+            flow: {
+              status: 'failed',
+              installed: { total: 2, failed: 1 },
+              steps: [{ id: '29', status: 'error', uri: 'sjms:in', message: 'Connection refused' }],
+            },
+          }),
+        }),
+      );
+
+    const reports = await lastValueFrom(runner.run('start', [flow(1, 'inactive'), flow(2, 'inactive')]).pipe(toArray()));
+
+    expect(reports.at(-1)!.outcome!.failed.map(f => [f.id, f.reason])).toEqual([
+      [1, decrypt],
+      [2, 'Connection refused'],
+    ]);
   });
 
   it('starts no Flow of an Integration with a Draft, and names the Draft', async () => {

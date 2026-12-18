@@ -5,7 +5,16 @@
     [class.alert-danger]="note.failed"
     data-cy="integration-message"
   >
-    <span>{{ note.text }}</span>
+    <span data-cy="integration-message-text">{{ note.text }}</span>
+    @if (note.flows.length) {
+      <ul class="mb-0 mt-1 small" data-cy="integration-message-flows">
+        @for (flow of note.flows; track flow.id) {
+          <li>
+            <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flow.query" class="alert-link">{{ flow.name }}</a>: {{ flow.reason }}
+          </li>
+        }
+      </ul>
+    }
     <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
   </div>
 }

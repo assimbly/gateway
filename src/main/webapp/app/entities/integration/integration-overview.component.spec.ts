@@ -282,7 +282,8 @@ describe('Integrations → overview', () => {
     expect(test.getAttribute('href')).toBe('/integrations/2?view=test');
   });
 
-  it('shows the progress while an action runs, then says what it did and reads the Flows again', () => {
+  it('shows the progress while an action runs, then says what it did, why a Flow failed, and reads the Flows again', () => {
+    const decrypt = "Could not decrypt the 'password' of connection 'Gateway broker'. Enter the value again and reinstall the flow.";
     const fixture = open(of([orders]), new Map([[1, [flow(1, 'inactive'), flow(2, 'inactive')]]]));
     const progress = new Subject<IntegrationRun>();
     run.mockReturnValue(progress);
@@ -298,13 +299,18 @@ describe('Integrations → overview', () => {
     progress.next({
       done: 2,
       total: 2,
-      outcome: { done: [flow(1, 'inactive')], failed: [flow(2, 'inactive')], skipped: [] },
+      outcome: { done: [flow(1, 'inactive')], failed: [{ ...flow(2, 'inactive'), reason: decrypt }], skipped: [] },
     });
     fixture.detectChanges();
 
     const message: HTMLElement = fixture.nativeElement.querySelector('[data-cy="integration-message"]');
-    expect(message.textContent!.trim()).toBe('Order process: started 1 Flow. 1 did not start: Flow2.');
+    expect(message.querySelector('[data-cy="integration-message-text"]')!.textContent).toBe(
+      'Order process: started 1 Flow. 1 did not start: Flow2.',
+    );
     expect(message.classList).toContain('alert-danger');
+    const failed = Array.from(message.querySelectorAll('[data-cy="integration-message-flows"] li'));
+    expect(failed.map(item => item.textContent!.trim().replace(/\s+/g, ' '))).toEqual([`Flow2: ${decrypt}`]);
+    expect(failed[0].querySelector('a')!.getAttribute('href')).toContain('/flow/editor/2?');
     expect(states$).toHaveBeenLastCalledWith([1]);
     expect(tile(fixture, 0).querySelector('[data-cy="integration-state"]')!.textContent!.trim()).toBe('1 of 2 running, 1 Error');
   });

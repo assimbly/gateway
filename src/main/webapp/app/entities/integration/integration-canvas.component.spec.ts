@@ -2581,21 +2581,27 @@ describe('Integrations → canvas', () => {
       expect([state(fixture), buttons(fixture)]).toEqual(['Running', [['Stop', false]]]);
     });
 
-    it('shows a failed outcome as failed', () => {
+    it('shows a failed outcome as failed, with why each Flow failed and a link to its editor that leads back here', () => {
+      const decrypt = "Could not decrypt the 'password' of connection 'Gateway broker'. Enter the value again and reinstall the flow.";
       const fixture = openTest(runFlows);
       const run = spyOnRun();
       run.mockImplementation((_action, flows: IntegrationFlowState[]) =>
-        of({ done: 1, total: 1, outcome: { done: [], failed: [flows[1]], skipped: [] } }),
+        of({ done: 1, total: 1, outcome: { done: [], failed: [{ ...flows[1], reason: decrypt }], skipped: [] } }),
       );
 
       press(fixture, 'Start');
 
       const message = fixture.nativeElement.querySelector('[data-cy="integration-message"]');
-      expect([message.textContent.trim(), message.classList.contains('alert-danger'), message.getAttribute('role')]).toEqual([
-        'Order process: started 0 Flows. 1 did not start: Order store.',
-        true,
-        'alert',
-      ]);
+      expect([
+        message.querySelector('[data-cy="integration-message-text"]').textContent,
+        message.classList.contains('alert-danger'),
+        message.getAttribute('role'),
+      ]).toEqual(['Order process: started 0 Flows. 1 did not start: Order store.', true, 'alert']);
+      const failed: HTMLElement[] = all(message, '[data-cy="integration-message-flows"] li');
+      expect(failed.map(item => item.textContent!.trim().replace(/\s+/g, ' '))).toEqual([`Order store: ${decrypt}`]);
+      const href = failed[0].querySelector('a')!.getAttribute('href')!;
+      expect(href).toContain('/flow/editor/2?');
+      expect(decodeURIComponent(href)).toContain('returnTo=/integrations/1');
     });
 
     it('blocks a second action, and the actions on a Flow in the Tester, while one runs', () => {
