@@ -6027,6 +6027,7 @@ describe('Integrations → canvas', () => {
         ['Order store', 'Stopped', 'Not running'],
       ]);
       expect(fixture.nativeElement.querySelector('[data-cy="stats-loading"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('[data-cy="stats-empty"]')).toBeNull();
 
       showView(fixture, 'test');
       expect([designControls(fixture), button(fixture, 'test-view-tester').getAttribute('aria-selected')]).toEqual([
@@ -6041,6 +6042,12 @@ describe('Integrations → canvas', () => {
         'false',
       ]);
       expect(fixture.nativeElement.querySelector('[data-cy="integration-test-panel"]')).toBeNull();
+    });
+
+    it('says there are no statistics yet when the Integration has no Flows', () => {
+      const fixture = open([], statsTab);
+
+      expect([rows(fixture), shown(fixture.nativeElement, 'stats-empty')]).toEqual([[], 'No statistics available yet.']);
     });
 
     it('shows the last completed and failed time only when there is one', () => {

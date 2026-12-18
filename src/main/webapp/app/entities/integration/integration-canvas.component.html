@@ -715,6 +715,9 @@
                 <span class="text-muted small" role="status" data-cy="stats-loading">Loading…</span>
               }
             </div>
+            @if (statsRows().length === 0) {
+              <p class="text-muted mb-0" data-cy="stats-empty">No statistics available yet.</p>
+            }
             <ul class="list-unstyled mb-0">
               @for (row of statsRows(); track row.id) {
                 <li>
