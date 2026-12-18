@@ -111,6 +111,7 @@ import {
   newFlowPosition,
   routeChannels,
   routeSystemLines,
+  shiftedDownstream,
   systemSpotBeside,
 } from './integration-graph';
 import {
@@ -127,6 +128,8 @@ import {
   deleteSystemLine,
   drawChannel,
   drawSystemLine,
+  movableSenders,
+  moveChannelsInto,
   reverseSystemLine,
   systemToPlace,
   topicsInUse,
@@ -183,6 +186,19 @@ const COPIED_FOR = 2000;
 
 /** Where a + on a Flow's card adds a Flow: after one of its ways out, to receive from it, or before it, to send to it. */
 type AddedFrom = { side: 'after'; node: NodeView; wayOutId: number } | { side: 'before'; node: NodeView };
+
+/**
+ * An Action added from a + where Flows already exchange messages: it goes in front of `receiver`, and the senders hand
+ * over to it instead; after a way out, only the hand-over by `stepIds` does.
+ */
+interface AddedInsert {
+  receiver: NodeView;
+  stepIds?: number[];
+  /** What the new Flow receives: the kind of the receiver. Unset when no Channel can move, so the Flow is added as before. */
+  receiving?: ReceivingChannel;
+  /** Why Channels into the receiver stay where they are. */
+  kept?: string;
+}
 
 /** The kind change a Flow added before a receiver needs; `first` when the receiver has a kind to change before the Channel is drawn. */
 interface AddedKindChange {
@@ -1716,7 +1732,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       this.edited(tried);
       return;
     }
-    const created = await this.createFlow(id, choice, from);
+    const insert = from && this.insertFor(from, choice);
+    const created = await this.createFlow(id, choice, from, insert);
     // Once another Integration was opened, no Channel may be drawn on its canvas; the Flow is created all the same.
     if (!created || this.shownId() !== id) {
       return;
@@ -1730,7 +1747,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       try {
         this.addCreated(created, true);
         if (from) {
-          await this.joinAdded(created, from, change);
+          await this.joinAdded(created, from, change, insert);
         }
       } finally {
         this.history.end(this.canvasState());
@@ -1755,9 +1772,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
     if (from.side === 'after') {
       const after: AddFlowSetup = { ...base, roles: ['action', 'sink'], askKind: true };
-      const waits = from.node.connectors.some(connector => connector.wayOutId === from.wayOutId && connector.answersRequest === 'waits');
       const reason = `${from.node.name} waits for the answer of the new Flow before its Response, which a Channel gives over Sync or Async only.`;
-      return waits ? { ...after, kinds: ['Sync', 'Async'], kindsReason: reason } : after;
+      const asked: AddFlowSetup = this.waitsAt(from) ? { ...after, kinds: ['Sync', 'Async'], kindsReason: reason } : after;
+      const sole = this.handedOverTo(from);
+      if (!sole?.receiving) {
+        return asked;
+      }
+      // The way out's hand-over moves to the new Flow as it is, so the new Flow receives what the Flow there receives.
+      const { kind } = sole.receiving;
+      const fixed = `${from.node.name} already sends ${kind} messages to ${sole.receiver.name} from here: an Action goes in between them, and a Sink receives them as well, in the same kind.`;
+      return { ...asked, fixedKind: { kind, reason: fixed } };
     }
     const { node } = from;
     const receives = node.receives;
@@ -1791,19 +1815,80 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     return { change: { flow: node.id, kind: channel.kind, ...broker, ...topic }, first: !!current };
   }
 
+  private waitsAt(from: Extract<AddedFrom, { side: 'after' }>): boolean {
+    return from.node.connectors.some(connector => connector.wayOutId === from.wayOutId && connector.answersRequest === 'waits');
+  }
+
+  /**
+   * The Flow a way out hands over to, when it hands over to one only, with the Step that does, and what a Flow put in
+   * between receives: none when that kind can't be had there.
+   */
+  private handedOverTo(
+    from: Extract<AddedFrom, { side: 'after' }>,
+  ): { receiver: NodeView; stepIds: number[]; receiving?: ReceivingChannel } | undefined {
+    const leaving = (this.graph()?.channels ?? []).filter(channel => channel.from === from.node.id && channel.wayOutId === from.wayOutId);
+    const receiver = leaving.length === 1 ? this.nodes().find(node => node.id === leaving[0].to) : undefined;
+    if (!receiver) {
+      return undefined;
+    }
+    const receiving = this.receivingLike(receiver);
+    const fits = !this.waitsAt(from) || receiving?.kind === 'Sync' || receiving?.kind === 'Async';
+    return { receiver, stepIds: [leaving[0].fromStepId], receiving: fits ? receiving : undefined };
+  }
+
+  /** What a Flow put in front of this one receives: its kind, on its Broker for Queue. None for a Topic, whose senders can't move. */
+  private receivingLike(node: NodeView): ReceivingChannel | undefined {
+    const kind = node.receives?.kind;
+    if (kind === 'Sync' || kind === 'Async') {
+      return { kind };
+    }
+    const connectionId = sourceStepOf(this.flows().find(flow => flow.id === node.id)?.steps)?.connectionId;
+    return kind === 'Queue' && connectionId != null ? { kind, connectionId } : undefined;
+  }
+
+  /**
+   * How an Action added from a + goes in between, read before it is created: before a Flow, every sender hands over to
+   * it instead; after a way out that hands over to one Flow, that hand-over does. Undefined when nothing sends there.
+   */
+  private insertFor(from: AddedFrom, { role, editorType }: AddFlowChoice): AddedInsert | undefined {
+    if (role !== 'action' || editorType === 'api') {
+      return undefined;
+    }
+    const target: AddedInsert | undefined =
+      from.side === 'before' ? { receiver: from.node, receiving: this.receivingLike(from.node) } : this.handedOverTo(from);
+    if (!target) {
+      return undefined;
+    }
+    const move = { from: target.receiver.id, stepIds: target.stepIds };
+    const { senders, kept } = movableSenders(this.flows(), this.handlers(), move, this.routes());
+    if (!senders.length && !kept) {
+      return undefined;
+    }
+    return { ...target, receiving: senders.length ? target.receiving : undefined, kept };
+  }
+
   /**
    * Creates the Flow with the Steps of its role where it goes, or an API as the Handler Flow of its POST / Operation; a
    * refusal is shown as a Channel's is.
    */
-  private async createFlow(id: number, { name, role, editorType, channel }: AddFlowChoice, from?: AddedFrom): Promise<IFlow | undefined> {
+  private async createFlow(
+    id: number,
+    { name, role, editorType, channel }: AddFlowChoice,
+    from?: AddedFrom,
+    insert?: AddedInsert,
+  ): Promise<IFlow | undefined> {
     const shown = this.positions();
     const beside = from && { of: shown.get(from.node.id)!, side: from.side };
     const sources = this.nodes()
       .filter(node => node.role === 'source' && !node.foreign)
       .map(node => node.position);
-    const position = newFlowPosition([...shown.values()], beside, this.visibleCentre(), { role, sources });
-    // Only a Flow added after another receives from it; one added before has no sender yet, so it receives Sync.
-    const receiving = from?.side === 'after' ? channel : undefined;
+    // Put in between, it stands where the receiver stood, which makes room; a Flow of another Integration keeps its place.
+    const between = insert?.receiving && !insert.receiver.foreign ? shown.get(insert.receiver.id) : undefined;
+    const position = between ?? newFlowPosition([...shown.values()], beside, this.visibleCentre(), { role, sources });
+    // A Flow added after another receives from it, in the kind fixed when that way out sends already; one added before
+    // has no sender yet, so it receives Sync, unless it is put in between.
+    const after = from?.side === 'after' ? (channel ?? this.handedOverTo(from)?.receiving) : undefined;
+    const receiving = insert?.receiving ?? after;
     this.refusal.set(undefined);
     this.adding.set(true);
     try {
@@ -1850,19 +1935,62 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.readStatuses();
   }
 
+  /** Joins a Flow added from a +, put in between where Channels can move to it; says why any Channel stays. */
+  private async joinAdded(
+    created: IFlow,
+    from: AddedFrom,
+    change: AddedKindChange | undefined,
+    insert: AddedInsert | undefined,
+  ): Promise<void> {
+    if (insert?.receiving) {
+      await this.insertAdded(created, from, insert);
+    } else if (await this.drawAdded(created, from, change)) {
+      this.noteKept(created, from, insert?.kept);
+    }
+  }
+
+  /**
+   * Puts the new Flow in between: the receiver and the Flows after it move a column right to make room, the new Flow
+   * sends on to the receiver, and only then do the senders hand over to it instead. So a Channel to the receiver that
+   * is not drawn after all moves no sender to a Flow that passes nothing on.
+   */
+  private async insertAdded(created: IFlow, from: AddedFrom, { receiver, stepIds }: AddedInsert): Promise<void> {
+    const graph = this.graph();
+    if (!graph) {
+      return;
+    }
+    const shifted = receiver.foreign ? new Map<number, NodePosition>() : shiftedDownstream(graph, receiver.id, this.positions());
+    this.moves.update(moves => new Map([...moves, ...shifted]));
+    const wayOut = graph.nodes.find(node => node.flow.id === created.id)?.waysOut[0];
+    if (!wayOut || !(await this.drawChannelOf({ from: created.id!, wayOutId: wayOut.id, to: receiver.id }))) {
+      return;
+    }
+    const moved = moveChannelsInto(this.flows(), this.handlers(), { from: receiver.id, to: created.id!, stepIds }, this.routes());
+    if (moved.moved.length) {
+      this.edited({ outcome: 'done', flows: moved.flows });
+    }
+    this.noteKept(created, from, moved.kept);
+  }
+
+  /** Shown as a refusal is, though the Flow was added: the user expected those Channels to move to it as well. */
+  private noteKept(created: IFlow, from: AddedFrom, kept: string | undefined): void {
+    if (kept) {
+      this.refusal.set({ reason: `${nameOf(created)} was added ${from.side} ${from.node.name}. ${kept}` });
+    }
+  }
+
   /**
    * Joins a Flow added from a + by the Channel a drag would draw: after, from the way out to the new Flow; before, from
    * the new Flow to the receiver, whose kind is switched to the one chosen with the Broker and Topic given in the dialog.
-   * A receiver switched for a Channel that is not drawn after all gets its own kind back.
+   * A receiver switched for a Channel that is not drawn after all gets its own kind back. Whether it was drawn.
    */
-  private async joinAdded(created: IFlow, from: AddedFrom, change: AddedKindChange | undefined): Promise<void> {
+  private async drawAdded(created: IFlow, from: AddedFrom, change: AddedKindChange | undefined): Promise<boolean> {
     if (from.side === 'after') {
-      await this.drawChannelOf({ from: from.node.id, wayOutId: from.wayOutId, to: created.id! });
-      return;
+      return this.drawChannelOf({ from: from.node.id, wayOutId: from.wayOutId, to: created.id! });
     }
     const wayOut = this.graph()?.nodes.find(node => node.flow.id === created.id)?.waysOut[0];
     if (!wayOut) {
-      return;
+      return false;
     }
     const switchKind = (): void =>
       this.edited(changeKind(this.flows(), this.handlers(), { ...change!.change, confirmed: true }, this.brokers(), this.routes()));
@@ -1877,6 +2005,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     } else if (!drawn && this.flows() === switched) {
       this.flows.set(before);
     }
+    return drawn;
   }
 
   /** The middle of what the canvas shows, in canvas coordinates, where a card is centred. */

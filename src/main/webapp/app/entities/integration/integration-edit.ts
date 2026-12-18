@@ -990,6 +990,118 @@ function handOversInto(flow: IFlow, { receiver, source, kind }: ReceiverEnd): IS
   return kind === 'Queue' ? queuesTo(flow, receiver.id!) : callsTo(flow, receiver.id!);
 }
 
+/** Channels into one Flow that move to another Flow: every one, or only those handed over by the Steps given. */
+export interface ChannelMove {
+  /** The Flow the Channels go into now. */
+  from: number;
+  /** The Flow they go into instead, which receives the same kind; its own Channel into `from` stays. */
+  to: number;
+  /** When set, only the hand-overs by these Steps move. */
+  stepIds?: number[];
+}
+
+/** What moving Channels comes to: the Flows with each changed one replaced, the senders that moved, and why any stayed. */
+export interface ChannelMoveResult {
+  flows: IFlow[];
+  moved: IFlow[];
+  kept?: string;
+}
+
+/**
+ * The senders whose Channels into a Flow can move to another Flow, and a sentence on those that keep sending to it. No
+ * Topic Channel moves: its senders publish to the Topic, not to a Flow. A Camel route Flow is never rewritten, and a
+ * Flow the Flow designer can't edit is changed in its own editor, so those keep sending as they do.
+ */
+export function movableSenders(
+  flows: IFlow[],
+  handlers: Record<number, IApiHandler>,
+  { from, to, stepIds }: Omit<ChannelMove, 'to'> & { to?: number },
+  routes = new Map<number, string>(),
+): { senders: IFlow[]; kept?: string } {
+  const receiver = flows.find(flow => flow.id === from);
+  if (!receiver) {
+    return { senders: [] };
+  }
+  const channels = loadIntegrationGraph(receiver.integrationId!, flows, handlers, [], routes).channels.filter(
+    channel => channel.to === from && channel.from !== from && channel.from !== to && (!stepIds || stepIds.includes(channel.fromStepId)),
+  );
+  const senders = flows.filter(flow => channels.some(channel => channel.from === flow.id));
+  const name = nameOf(receiver);
+  if (channels.some(channel => channel.kind === 'Topic')) {
+    const send = senders.length > 1 ? 'send' : 'sends';
+    return { senders: [], kept: `A Topic Channel can't be moved, so ${listed(senders)} still ${send} to ${name}.` };
+  }
+  const routed = senders.filter(isRouteFlow);
+  const unedited = new Map(
+    senders
+      .filter(flow => !isRouteFlow(flow))
+      .flatMap(flow => {
+        const refusal = notEditable(flow, loadFlowGraph(flow, handlers[flow.id!]), `${nameOf(flow)} still sends to ${name}`);
+        return refusal ? [[flow, refusal] as const] : [];
+      }),
+  );
+  const kept = [...(routed.length ? [routesKeptSentence(routed, name)] : []), ...unedited.values()];
+  return {
+    senders: senders.filter(flow => !isRouteFlow(flow) && !unedited.has(flow)),
+    ...(kept.length ? { kept: kept.join(' ') } : {}),
+  };
+}
+
+function routesKeptSentence(routed: IFlow[], receiver: string): string {
+  return routed.length > 1
+    ? `${listed(routed)} are Camel route Flows, which the canvas doesn't change, so they still send to ${receiver}.`
+    : `${listed(routed)} is a Camel route Flow, which the canvas doesn't change, so it still sends to ${receiver}.`;
+}
+
+/**
+ * Moves the Channels into one Flow to another that receives the same kind, as for a Flow put in front of it: each
+ * sender's hand-over Step names the other Flow, or its queue for Queue, instead, and keeps everything else. A sender
+ * that can't be moved keeps sending as it does, which `kept` says. Nothing is saved.
+ */
+export function moveChannelsInto(
+  flows: IFlow[],
+  handlers: Record<number, IApiHandler>,
+  move: ChannelMove,
+  routes = new Map<number, string>(),
+): ChannelMoveResult {
+  const { senders, kept } = movableSenders(flows, handlers, move, routes);
+  const stayed = (why: string | undefined): ChannelMoveResult => ({ flows, moved: [], ...(why ? { kept: why } : {}) });
+  const receiver = flows.find(flow => flow.id === move.from);
+  if (!receiver || !senders.length) {
+    return stayed(kept);
+  }
+  const receiving = receivingEnd(receiver, handlers[move.from]);
+  if (typeof receiving === 'string') {
+    return stayed(receiving);
+  }
+  const end = { receiver, source: receiving.source, kind: receiving.kind };
+  const target = receiving.kind === 'Queue' ? 'targetQueueId' : 'targetFlowId';
+  const moving = (flow: IFlow): IStep[] =>
+    flow === receiver ? [] : handOversInto(flow, end).filter(step => !move.stepIds || move.stepIds.includes(step.id!));
+  const rewritten = rewriteFlows(
+    flows,
+    handlers,
+    receiver,
+    senders,
+    flow =>
+      moving(flow).map(step => (g: FlowGraph) => updateStep(g, keyOf(g, step), { options: withOption(step.options, target, move.to) })),
+    `The Channels into ${nameOf(receiver)} can't be moved`,
+  );
+  if (typeof rewritten === 'string') {
+    return stayed(rewritten);
+  }
+  const moved = senders.filter(sender => rewritten.has(sender));
+  return { flows: flows.map(flow => rewritten.get(flow) ?? flow), moved, ...(kept ? { kept } : {}) };
+}
+
+/** The options with the key set to the value in place of what it was. */
+function withOption(options: string | undefined, key: string, value: number): string {
+  return (options ?? '')
+    .split('&')
+    .map(option => (option.startsWith(`${key}=`) ? `${key}=${value}` : option))
+    .join('&');
+}
+
 /** The Flows other than the receiver that listen to the Topic on this path, Camel route Flows too. */
 function listenersOf(flows: IFlow[], receiver: IFlow, path: string, routes: Map<number, string>): IFlow[] {
   const reads = readRoutes(flows, routes);
@@ -1148,8 +1260,8 @@ function rewriteFlows(
   receiver: IFlow,
   senders: IFlow[],
   editsOf: (flow: IFlow) => Edit[],
+  what = `The Channel kind of ${nameOf(receiver)} can't be changed`,
 ): Map<IFlow, IFlow> | string {
-  const what = `The Channel kind of ${nameOf(receiver)} can't be changed`;
   const nextId = temporaryIds(flows);
   const changed = new Map<IFlow, IFlow>();
   // The receiver may also send to itself.

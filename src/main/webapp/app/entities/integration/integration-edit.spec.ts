@@ -10,6 +10,8 @@ import {
   ChannelDelete,
   ChannelDraw,
   ChannelEditResult,
+  ChannelMove,
+  ChannelMoveResult,
   KindChange,
   NO_BROKER,
   brokersOf,
@@ -19,6 +21,8 @@ import {
   deleteSystemLine,
   drawChannel,
   drawSystemLine,
+  movableSenders,
+  moveChannelsInto,
   reverseSystemLine,
   systemToPlace,
   topicsInUse,
@@ -2072,6 +2076,121 @@ describe('Switching a receiver to and from Topic', () => {
         "The Channel kind of Order store can't be changed: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
     });
+  });
+});
+
+describe('Moving the Channels into a Flow to a Flow put in front of it', () => {
+  /** Order enrich, new in front of the receiver, receives the same kind and already sends on to it. */
+  const enrich = (receiving: IStep, sink: IStep): IFlow => flow(20, 'Order enrich', chain(20, [receiving, sink]));
+  const feed = flow(13, 'Order feed', chain(13, [timer(130), callFlowSink(131, 2)]));
+  const relay = flow(14, 'Order relay', chain(14, [timer(140), callFlowSink(141, 2)]));
+
+  const moveOn = (flows: IFlow[], move: ChannelMove, routes = new Map<number, string>()): ChannelMoveResult => {
+    const before = JSON.stringify(flows);
+    const result = moveChannelsInto(flows, {}, move, routes);
+    expect(JSON.stringify(flows)).toBe(before);
+    return result;
+  };
+  /** The Flow as the designer reads it, with one Step's options changed: everything else of the Flow stays. */
+  const withOptions = (f: IFlow, id: number, options: string): IFlow => ({
+    ...f,
+    steps: f.steps!.map(s => (s.id === id ? { ...s, options } : s)),
+  });
+  const into = (flows: IFlow[], to: number): number[] =>
+    loadIntegrationGraph(1, flows, {})
+      .channels.filter(c => c.to === to)
+      .map(c => c.from);
+
+  it('makes every Sync sender hand over to the new Flow instead, keeping the rest of its Step, and leaves the new Flow sending on', () => {
+    const added = enrich(callFlowSource(200, 'transport=sync'), callFlowSink(201, 2));
+    const flows = [store, feed, relay, added];
+
+    const result = moveOn(flows, { from: 2, to: 20 });
+
+    expect(result.moved).toEqual([feed, relay]);
+    expect(result.kept).toBeUndefined();
+    expect(result.flows.map((f, i) => f === flows[i])).toEqual([true, false, false, true]);
+    expect(design(flowIn(result.flows, 13))).toEqual(
+      design(withOptions(feed, 131, 'transport=sync&targetFlowId=20&exchangePattern=InOnly')),
+    );
+    expect(design(flowIn(result.flows, 14))).toEqual(
+      design(withOptions(relay, 141, 'transport=sync&targetFlowId=20&exchangePattern=InOnly')),
+    );
+    expect([into(result.flows, 20), into(result.flows, 2)]).toEqual([[13, 14], [20]]);
+  });
+
+  it('moves Async and Queue Channels the same way, keeping the Connection of a queue Sink', () => {
+    const asyncFeed = flow(13, 'Order feed', chain(13, [timer(130), asyncSink(131, 4)]));
+    const asyncAdded = enrich(callFlowSource(200, 'transport=async', 'flowlink-async'), asyncSink(201, 4));
+    const queueFeed = flow(13, 'Order feed', chain(13, [timer(130), queueSink(131, 6)]));
+    const queueAdded = enrich(queueSource(200), queueSink(201, 6));
+
+    const asyncMoved = moveOn([audit, asyncFeed, asyncAdded], { from: 4, to: 20 });
+    const queueMoved = moveOn([orderQueue, queueFeed, queueAdded], { from: 6, to: 20 });
+
+    expect(design(flowIn(asyncMoved.flows, 13))).toEqual(
+      design(withOptions(asyncFeed, 131, 'transport=async&targetFlowId=20&exchangePattern=InOnly')),
+    );
+    expect(stepIn(flowIn(queueMoved.flows, 13), 131)).toEqual(expect.objectContaining(QUEUE_SINK(20)));
+    expect([into(asyncMoved.flows, 4), into(queueMoved.flows, 6)]).toEqual([[20], [20]]);
+  });
+
+  it('moves only the hand-overs by the Steps given', () => {
+    const forward = routing(5, 'Order forward', 'if', [
+      [callFlowSink(52, 2), { rule: 'if', language: 'simple', expression: 'x' }],
+      [callFlowSink(53, 2)],
+    ]);
+    const added = enrich(callFlowSource(200, 'transport=sync'), callFlowSink(201, 2));
+
+    const result = moveOn([store, forward, feed, added], { from: 2, to: 20, stepIds: [52] });
+
+    expect(result.moved).toEqual([forward]);
+    expect([stepIn(flowIn(result.flows, 5), 52).options, stepIn(flowIn(result.flows, 5), 53).options]).toEqual([
+      'transport=sync&targetFlowId=20&exchangePattern=InOnly',
+      'transport=sync&targetFlowId=2&exchangePattern=InOnly',
+    ]);
+    expect(flowIn(result.flows, 13)).toBe(feed);
+  });
+
+  it('moves no Topic Channel, as the senders publish to the Topic, and says so', () => {
+    const teller = flow(13, 'Order teller', chain(13, [timer(130), topicSink(131)]));
+    const added = enrich(callFlowSource(200, 'transport=sync'), topicSink(201));
+    const flows = [topicAudit, teller, added];
+
+    expect(moveOn(flows, { from: 8, to: 20 })).toEqual({
+      flows,
+      moved: [],
+      kept: "A Topic Channel can't be moved, so Order teller still sends to Topic audit.",
+    });
+    expect(movableSenders(flows.slice(0, 2), {}, { from: 8 })).toEqual({
+      senders: [],
+      kept: "A Topic Channel can't be moved, so Order teller still sends to Topic audit.",
+    });
+  });
+
+  it('leaves a Camel route Flow and a Flow the Flow designer cannot edit sending as they do, and moves the others', () => {
+    const routes = new Map([
+      [100, '<routes xmlns="http://camel.apache.org/schema/spring"><route><from uri="timer:tick"/><to uri="sync:2"/></route></routes>'],
+    ]);
+    const orderRoute = flow(12, 'Order route', [step(120, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' });
+    // Without Links, which the Flow designer can't read as a complete Flow.
+    const script = flow(15, 'Order script', [timer(150), step(151, 'SCRIPT', 'groovy'), callFlowSink(152, 2)], { editorType: 'script' });
+    const added = enrich(callFlowSource(200, 'transport=sync'), callFlowSink(201, 2));
+
+    const result = moveOn([store, orderRoute, script, feed, added], { from: 2, to: 20 }, routes);
+
+    expect(result.moved).toEqual([feed]);
+    expect(result.kept).toBe(
+      "Order route is a Camel route Flow, which the canvas doesn't change, so it still sends to Order store. " +
+        "Order script still sends to Order store: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
+    );
+    expect(flowIn(result.flows, 15)).toBe(script);
+  });
+
+  it('moves nothing when nothing sends to the Flow', () => {
+    const flows = [store, intake];
+
+    expect(moveOn(flows, { from: 2, to: 20 })).toEqual({ flows, moved: [] });
   });
 });
 

@@ -23,6 +23,7 @@ import {
   roleOf,
   routeChannels,
   routeSystemLines,
+  shiftedDownstream,
   startOrder,
   systemLineHalf,
   systemSpotBeside,
@@ -1215,6 +1216,42 @@ describe('Integration graph', () => {
         x: 800,
         y: 160,
       });
+    });
+  });
+
+  describe('Making room for a Flow put in between', () => {
+    /** Order intake sends to Order check, which sends to Order store and Order lookup of another Integration; Order store sends back to Order check. */
+    const flows = [
+      flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
+      flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'ACTION', 4), callFlow(22, 'SINK', 3)]),
+      flow(3, 'Order store', [callFlowSource(30), callFlow(31, 'SINK', 2)]),
+      flow(4, 'Order lookup', [callFlowSource(40), callFlow(41, 'SINK', 5)], { integrationId: 2 }),
+      flow(5, 'Order report', [callFlowSource(50)]),
+      flow(6, 'Order audit', [callFlowSource(60)]),
+    ];
+    const positions = new Map([
+      [1, { x: 0, y: 0 }],
+      [2, { x: 400, y: 0 }],
+      [3, { x: 800, y: 0 }],
+      [4, { x: 800, y: 160 }],
+      [5, { x: 1200, y: 160 }],
+      [6, { x: 0, y: 480 }],
+    ]);
+
+    it('moves the Flow and every Flow of this Integration it sends to, also further on and round a loop once, a column right', () => {
+      expect(shiftedDownstream(loadIntegrationGraph(1, flows, {}), 2, positions)).toEqual(
+        new Map([
+          [2, { x: 400 + LAYOUT_COLUMN_WIDTH, y: 0 }],
+          [3, { x: 800 + LAYOUT_COLUMN_WIDTH, y: 0 }],
+        ]),
+      );
+    });
+
+    it('moves only the Flow when it sends to nothing, and nothing when it is of another Integration', () => {
+      const graph = loadIntegrationGraph(1, flows, {});
+
+      expect(shiftedDownstream(graph, 6, positions)).toEqual(new Map([[6, { x: LAYOUT_COLUMN_WIDTH, y: 480 }]]));
+      expect(shiftedDownstream(graph, 4, positions)).toEqual(new Map());
     });
   });
 

@@ -1210,6 +1210,142 @@ describe('Integrations → canvas', () => {
       expect([storeReceives(), fixture.componentInstance.canUndo(), saveState(fixture)]).toEqual(['Sync', false, 'Unsaved changes']);
     });
 
+    describe('an Action put in between', () => {
+      /** Order intake sends Sync messages to Order store. */
+      const pair: IFlow[] = [
+        flow(1, 'Order intake', chain(1, [timer(10), callFlow(11, 'SINK', 2)]), { type: 'source' }),
+        flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)]), { type: 'sink' }),
+      ];
+      const enrich = { role: 'action', name: 'Order enrich', editorType: 'visual' };
+      const positionOf = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string) =>
+        fixture.componentInstance.nodes().find(node => node.name === name)?.position;
+      const intakeSink = (fixture: ComponentFixture<IntegrationCanvasComponent>): string | undefined =>
+        fixture.componentInstance['flows']()
+          .find((f: IFlow) => f.id === 1)!
+          .steps!.find((s: IStep) => s.stepType === 'SINK')?.options;
+
+      it('before a Sink: its sender hands over to the new Action, which sends on to the Sink, moved a column right; one undo takes it all back', async () => {
+        const fixture = openToAdd(pair);
+        const store = positionOf(fixture, 'Order store')!;
+        answers = [enrich];
+
+        await click(fixture, plus(fixture, 'Order store', 'before')[0]);
+
+        expect(createFlow).toHaveBeenCalledWith(
+          1,
+          roleFlow({ name: 'Order enrich', role: 'action', receiving: { kind: 'Sync' }, position: store }),
+        );
+        expect(channelsShown(fixture)).toEqual(['Order intake → Order enrich: Sync', 'Order enrich → Order store: Sync']);
+        expect(intakeSink(fixture)).toBe('transport=sync&targetFlowId=99');
+        expect([positionOf(fixture, 'Order enrich'), positionOf(fixture, 'Order store')]).toEqual([
+          store,
+          { x: store.x + 400, y: store.y },
+        ]);
+        expect([shown(fixture.nativeElement, 'canvas-refusal-reason'), saveState(fixture)]).toEqual([undefined, 'Unsaved changes']);
+
+        fixture.componentInstance.undo();
+        fixture.detectChanges();
+        expect([
+          fixture.componentInstance.nodes().map(node => node.name),
+          channelsShown(fixture),
+          intakeSink(fixture),
+          positionOf(fixture, 'Order store'),
+          fixture.componentInstance.canUndo(),
+        ]).toEqual([['Order intake', 'Order store'], ['Order intake → Order store: Sync'], 'transport=sync&targetFlowId=2', store, false]);
+      });
+
+      it('saves the moved Channel, the new one and where the Sink stands now', async () => {
+        const fixture = openToAdd(pair);
+        const store = positionOf(fixture, 'Order store')!;
+        answers = [enrich];
+        await click(fixture, plus(fixture, 'Order store', 'before')[0]);
+
+        fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
+
+        const [, places, changedFlows] = saveCanvas.mock.calls[0];
+        expect((changedFlows as ChangedFlow[]).map(({ id }) => id).sort()).toEqual([1, 99]);
+        expect(places.find(({ id }: { id: number }) => id === 2)).toEqual(expect.objectContaining({ x: store.x + 400, y: store.y }));
+      });
+
+      it('after a way out that sends to a Flow: with the kind fixed to the one that Flow receives', async () => {
+        const fixture = openToAdd(pair);
+        const store = positionOf(fixture, 'Order store')!;
+        answers = [enrich];
+
+        await click(fixture, plus(fixture, 'Order intake', 'after')[0]);
+
+        expect(asked[0].instance).toEqual(
+          expect.objectContaining({
+            roles: ['action', 'sink'],
+            fixedKind: {
+              kind: 'Sync',
+              reason:
+                'Order intake already sends Sync messages to Order store from here: an Action goes in between them, and a Sink receives them as well, in the same kind.',
+            },
+          }),
+        );
+        expect(created()).toEqual(roleFlow({ name: 'Order enrich', role: 'action', receiving: { kind: 'Sync' }, position: store }));
+        expect(channelsShown(fixture)).toEqual(['Order intake → Order enrich: Sync', 'Order enrich → Order store: Sync']);
+        expect([intakeSink(fixture), positionOf(fixture, 'Order store')]).toEqual([
+          'transport=sync&targetFlowId=99',
+          { x: store.x + 400, y: store.y },
+        ]);
+      });
+
+      it('adds a Sink after a way out that sends to a Flow beside it, in the kind fixed, as before', async () => {
+        const fixture = openToAdd(pair, inDefault);
+        const store = positionOf(fixture, 'Order store')!;
+        answers = [{ role: 'sink', name: 'Order mail', editorType: 'visual' }];
+
+        await click(fixture, plus(fixture, 'Order intake', 'after')[0]);
+
+        expect(created()).toEqual(expect.objectContaining({ type: 'sink' }));
+        expect(channelsShown(fixture).sort()).toEqual(['Order intake → Order mail: Sync', 'Order intake → Order store: Sync']);
+        expect(positionOf(fixture, 'Order store')).toEqual(store);
+      });
+
+      it('adds a Source before a Flow that has a sender beside it, moving nothing', async () => {
+        const fixture = openToAdd(pair, inDefault);
+        const store = positionOf(fixture, 'Order store')!;
+        answers = [{ role: 'source', name: 'Order webshop', editorType: 'visual' }];
+
+        await click(fixture, plus(fixture, 'Order store', 'before')[0]);
+
+        expect(channelsShown(fixture)).toEqual(['Order intake → Order store: Sync', 'Order webshop → Order store: Sync']);
+        expect([intakeSink(fixture), positionOf(fixture, 'Order store'), shown(fixture.nativeElement, 'canvas-refusal-reason')]).toEqual([
+          'transport=sync&targetFlowId=2',
+          store,
+          undefined,
+        ]);
+      });
+
+      it('before a Flow that receives from a Topic: adds it beside the sender and says why it stays', async () => {
+        const broker: IConnection = { id: 1, name: 'Gateway broker', type: 'activemq' };
+        const fixture = openToAdd(
+          [
+            flow(1, 'Order intake', chain(1, [timer(10), step(11, 'SINK', 'activemq', { uri: 'topic:orders', connectionId: 1 })]), {
+              type: 'source',
+            }),
+            flow(2, 'Order audit', chain(2, [step(20, 'SOURCE', 'activemq', { uri: 'topic:orders', connectionId: 1 }), fileSink(21)]), {
+              type: 'sink',
+            }),
+          ],
+          { connections: [broker] },
+        );
+        const audit = positionOf(fixture, 'Order audit')!;
+        answers = [enrich];
+
+        await click(fixture, plus(fixture, 'Order audit', 'before')[0]);
+
+        expect(created()).toEqual({ ...roleFlow({ name: 'Order enrich', role: 'action' }), x: audit.x - 400, y: expect.any(Number) });
+        expect(channelsShown(fixture)).toEqual(['Order intake → Order audit: Topic: orders', 'Order enrich → Order audit: Topic: orders']);
+        expect([positionOf(fixture, 'Order audit'), shown(fixture.nativeElement, 'canvas-refusal-reason')]).toEqual([
+          audit,
+          "Order enrich was added before Order audit. A Topic Channel can't be moved, so Order intake still sends to Order audit.",
+        ]);
+      });
+    });
+
     describe('undoing the add', () => {
       const pressCtrl = (fixture: ComponentFixture<IntegrationCanvasComponent>, key: string): void => {
         document.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));

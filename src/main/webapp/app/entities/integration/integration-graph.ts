@@ -705,6 +705,27 @@ export function newFlowPosition(
 }
 
 /**
+ * Where the Flows go that make room for a Flow put in front of `first`: it and every Flow of this Integration it sends
+ * to, directly or further on, one column right. A Flow of another Integration keeps its place, which belongs to its own
+ * canvas, and what it sends to is not followed; a loop is followed once.
+ */
+export function shiftedDownstream(graph: IntegrationGraph, first: number, positions: Map<number, NodePosition>): Map<number, NodePosition> {
+  const foreign = new Set(graph.nodes.filter(node => node.foreign).map(node => node.flow.id!));
+  const shifted = new Map<number, NodePosition>();
+  const next = [first];
+  while (next.length) {
+    const id = next.pop()!;
+    const at = positions.get(id);
+    if (shifted.has(id) || foreign.has(id) || !at) {
+      continue;
+    }
+    shifted.set(id, { x: at.x + LAYOUT_COLUMN_WIDTH, y: at.y });
+    next.push(...graph.channels.filter(channel => channel.from === id).map(channel => channel.to));
+  }
+  return shifted;
+}
+
+/**
  * Lays the Flows out from left to right: a Flow sits one column right of the Flows that send to it, Flows in one
  * column are stacked in node order, and Flows without a Channel go in rows below them. A Source Flow stands in the
  * first column and a Sink Flow in the last, so the picture reads from where messages come in to where they leave.
