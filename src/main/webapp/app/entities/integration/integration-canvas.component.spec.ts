@@ -2853,6 +2853,20 @@ describe('Integrations → canvas', () => {
       expect(flowQuery).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps a Flow where it was saved after a change that held every card in place', () => {
+      const fixture = open(orderFlows, inDefault);
+      nodeNamed(fixture, 'Order store').click();
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('[data-cy="panel-role-action"]').click();
+      fixture.detectChanges();
+      drop(fixture, 1, 40, 300);
+
+      save(fixture);
+
+      expect(saveState(fixture)).toBe('');
+      expect(fNode(fixture, 1).position()).toEqual({ x: 40, y: 300 });
+    });
+
     it('says so while saving, and no Flow can be dragged meanwhile', () => {
       const fixture = open(orderFlows, inDefault);
       const answer = new Subject<void>();

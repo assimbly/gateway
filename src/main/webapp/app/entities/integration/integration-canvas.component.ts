@@ -2326,6 +2326,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const flows = this.flows().map(flow => withRole(withPlace(flow, placed.get(flow.id!)), chosen.get(flow.id!)));
     this.savedFlows.set(flows);
     this.flows.set(flows);
+    // A pin may still hold where a Flow stood before it was moved, and would win over the place just saved.
+    this.pinned.update(pinned => new Map([...pinned, ...places.map(({ id, x, y }): [number, NodePosition] => [id, { x, y }])]));
     this.moves.set(new Map());
     this.chosenRoles.set(new Map());
     // What is saved can't be undone, and the read after a save gives new Steps their ids.
