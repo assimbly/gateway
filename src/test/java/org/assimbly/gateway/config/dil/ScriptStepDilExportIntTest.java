@@ -128,6 +128,20 @@ class ScriptStepDilExportIntTest {
     }
 
     @Test
+    void aJoltScriptRunsAsItsSpecification() throws Exception {
+        String spec = "[{\"operation\":\"shift\",\"spec\":{\"name\":\"customer.name\"}}]";
+        Script script = script("Customer", "jolt", spec);
+        Flow flow = flow("JoltFlow", "visual");
+        step(flow, StepType.ACTION, "jolt", script.getName(), "scriptId=" + script.getId());
+
+        Document dil = parse(export(flow));
+
+        assertThat(xPath.evaluate("//flow/steps/step[type='script']/uri", dil)).isEqualTo("jolt:" + spec);
+        assertThat(xPath.evaluate("count(/dil/core/resources/resource)", dil)).isEqualTo("0");
+        assertThat(xPath.evaluate("//flow/dependencies/dependency", dil)).isEqualTo("jolt");
+    }
+
+    @Test
     void everyStepOfAScriptGetsItsLatestCode() throws Exception {
         Script script = script("Greeting", "groovy", CODE);
         Flow flow = flow("TwiceFlow", "visual");

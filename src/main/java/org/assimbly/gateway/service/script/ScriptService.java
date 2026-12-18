@@ -31,7 +31,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScriptService {
 
     /** The languages a Script can have, as a code Step's Component names them. */
-    public static final List<String> LANGUAGES = List.of("simple", "groovy", "jactl", "javascript", "python", "xslt", "jslt", "datasonnet");
+    public static final List<String> LANGUAGES = List.of(
+        "simple",
+        "groovy",
+        "jactl",
+        "javascript",
+        "python",
+        "xslt",
+        "jslt",
+        "jolt",
+        "datasonnet"
+    );
 
     /** The languages as the UI names them, which an imported Script without a Step name is named after. */
     private static final Map<String, String> LABELS = Map.of(
@@ -49,6 +59,8 @@ public class ScriptService {
         "XSLT",
         "jslt",
         "JSLT",
+        "jolt",
+        "JOLT",
         "datasonnet",
         "DataSonnet"
     );

@@ -99,7 +99,7 @@ One answer an Operation promises in its contract: a status code with a descripti
 _Avoid_: Response (that is the Sink)
 
 **Handler Flow**:
-The Flow that handles one Operation. Its Source is that Operation, so a request to the Operation is a message entering the Flow. Calling an existing Flow or a database from an Operation is done with Steps in its Handler Flow. Only a Visual or Script Flow can be a Handler Flow, and it lives and dies with its Operation. A Script has Handler Flows too: the Flows with a Step that uses it. Those are ordinary Flows, which stay when the Script goes.
+The Flow that handles one Operation. Its Source is that Operation, so a request to the Operation is a message entering the Flow. Calling an existing Flow or a database from an Operation is done with Steps in its Handler Flow. A Handler Flow is designed on the canvas, as a Visual Flow, and it lives and dies with its Operation. A Script has Handler Flows too: the Flows with a Step that uses it. Those are ordinary Flows, which stay when the Script goes.
 _Avoid_: Operation flow, API flow
 
 **Response**:

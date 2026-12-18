@@ -7,7 +7,7 @@ export interface ScriptLanguageInfo {
   /** The Step's componentType, as the runtime knows it. */
   readonly value: string;
   readonly label: string;
-  /** A first script for a new Script. Except for JSLT and XSLT, it also runs on a plain-text body or none. */
+  /** A first script for a new Script. Except for JOLT, JSLT and XSLT, it also runs on a plain-text body or none. */
   readonly starter: string;
   readonly hint: string;
 }
@@ -26,6 +26,12 @@ export const SCRIPT_LANGUAGES: readonly ScriptLanguageInfo[] = [
   { value: 'groovy', label: 'Groovy', starter: "'Hello ' + (body ?: 'world')", hint: BODY_AND_HEADERS },
   { value: 'jactl', label: 'Jactl', starter: `"Hello \${body ?: 'world'}"`, hint: BODY_AND_HEADERS },
   { value: 'javascript', label: 'JavaScript', starter: "'Hello ' + (body || 'world')", hint: BODY_AND_HEADERS },
+  {
+    value: 'jolt',
+    label: 'JOLT',
+    starter: '[\n  {\n    "operation": "shift",\n    "spec": {\n      "name": "customer.name"\n    }\n  }\n]',
+    hint: 'Transforms the JSON body with this list of operations, such as shift and default; the resulting JSON becomes the new message body. Give the Source a JSON body, or put a script before it that makes one.',
+  },
   {
     value: 'jslt',
     label: 'JSLT',
@@ -150,12 +156,16 @@ function parseJson(text: string | null): unknown {
   }
 }
 
-/** The file extension per language; each one but Simple's is one that Import recognises as that language again. */
+/**
+ * The file extension per language; each one but Simple's and JOLT's is one that Import recognises as that language
+ * again. Any JSON file could be JOLT, so Import leaves that language to the user.
+ */
 const FILE_EXTENSIONS: Readonly<Record<string, string>> = {
   datasonnet: '.ds',
   groovy: '.groovy',
   jactl: '.jactl',
   javascript: '.js',
+  jolt: '.json',
   jslt: '.jslt',
   python: '.py',
   simple: '.txt',

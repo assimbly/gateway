@@ -13,7 +13,7 @@ on a canvas, without writing code. Powered by [Apache Camel](https://camel.apach
 ## Features
 
 - **Visual Flows**: build a Flow Step by Step on a canvas, or start from an Example Flow.
-- **Script and Route Flows**: write a script or a Camel route when that's quicker.
+- **Scripts and Route Flows**: write a script for a Step, or a Camel route, when that's quicker.
 - **Every Apache Camel component**: File, SFTP, HTTP, Kafka, databases and hundreds more, all set up the same way.
 - **APIs**: design a REST API, handle each Operation with a Flow, and get its OpenAPI document for free.
 - **Built-in broker**: run ActiveMQ inside the Gateway and manage its queues and topics.

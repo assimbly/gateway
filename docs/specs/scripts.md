@@ -1,6 +1,6 @@
 # Spec: Scripts
 
-> Status: agreed in outline; no slice is built yet. Slice 1 was this spec.
+> Status: slices 1 to 8 are built; slice 1 was this spec. Slice 7 was built as 7a (the code Step's side panel) and 7b (Move to a Script, and a Simple Script in Set body), slice 8 as 8a (Script Flows on the canvas), 8b (DIL import of script Steps), 8c (the form editor removed) and 8d (a script file imported as a Script). Slice 10 brings the tutorial and the older documents up to date. JOLT is built in the Gateway (slice 9) and in the runtime (slice R); a JOLT Script runs once the Gateway uses a runtime build that has slice R.
 > Vocabulary follows the root `CONTEXT.md`. Architectural constraints: ADR 0001, "A Flow is a tree"; ADR 0002, "Every Endpoint is edited the same way"; ADR 0008, "A Script is used by a Step".
 
 ## Problem Statement
@@ -129,7 +129,7 @@ A **Script** becomes a thing of its own at the Step level, as an API and a Mappe
 
 ### Runtime mapping (no DIL format change)
 
-- **A Step with a Script is written as DIL's `script` Step:** `<type>script</type>` with `<language>:<code>` as its uri, as a Script Flow's Scripts are today. The runtime runs it with the `<language>-script` Kamelet in any Flow.
+- **A Step with a Script is written as DIL's `script` Step:** `<type>script</type>` with `<language>:<code>` as its uri, as a Script Flow's Scripts were. The runtime runs it with the `<language>-script` Kamelet in any Flow.
 - **`scriptId` is not written.** It means nothing to the runtime or to another Gateway.
 - **Try and run agree.** The runtime's script trial imitates the same Kamelets.
 - **The runtime changes once,** for JOLT (slice R): an inline Kamelet and the trial. That is a change in the `runtime` repository with its own pull request; slices 2 to 8 don't wait for it.
@@ -142,6 +142,16 @@ A **Script** becomes a thing of its own at the Step level, as an API and a Mappe
 - **The step picker's component list** gets JavaScript, Python and DataSonnet. The list is a copy of what the runtime reports, with Assimbly's own Steps added by hand as before.
 - **The Script Flow's form editor is removed:** its Scripts list, the three tabs, the per-Script test results and the `?editor=script` filter of the Flows list. The Route editor, which shares the list code, stays.
 - **Editor type `script` stays,** as `mapper` does: it says how the Flow was started and gives it its label and icon.
+
+### Decided while building
+
+- **An old Script Flow that ends in its last script is not a Draft,** though it has no Sink, so it keeps running as before (8a).
+- **A Step of the old type `SCRIPT`** shows on the canvas as an Action named by its language, with "Script" under it. Its side panel shows the code read-only with **Move to a Script** (8a).
+- **Set body offers a Simple Script under its expression** ("Or run a Simple Script in place of the expression"). With a Script it runs as the Simple code Step (7b).
+- **Choosing a Script replaces all of a Step's options:** the Step keeps only `scriptId`, so a Set body Step that drops its Script starts again from an empty expression (7b).
+- **DIL import** reuses the Script with the same language and content. Otherwise it makes one named after the Step, or `<Flow> <Language>` when the Step has no name, with ` 2`, ` 3`, … added while the name is taken (8b).
+- **Importing a single script file makes a Script,** not a Flow around it: named as asked or after its language, numbered while the name is taken, and opened in the Script editor (8d).
+- **JOLT is a Script language** (slice 9): its code is a JOLT specification, a JSON list of operations. Import does not guess JOLT from a `.json` file; the user chooses the language. A specification is sent to the runtime as it is, so it runs and can be tried only with a runtime build that has `jolt-script` (slice R).
 
 ### Schema changes (Liquibase)
 

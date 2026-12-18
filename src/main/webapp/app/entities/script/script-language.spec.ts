@@ -19,6 +19,7 @@ describe('script-language', () => {
       'Groovy',
       'Jactl',
       'JavaScript',
+      'JOLT',
       'JSLT',
       'Python',
       'Simple',
@@ -52,6 +53,12 @@ describe('script-language', () => {
     expect(scriptEditorMode('xmlvalidator')).toBe('application/xml');
     expect(scriptEditorMode('jsonvalidator')).toBe('application/json');
     expect(scriptEditorMode('velocity')).toBe('text');
+    expect(scriptEditorMode('jolt')).toBe('application/json');
+  });
+
+  it('starts a JOLT Script with a specification: a JSON list of operations', () => {
+    const spec = JSON.parse(starterScript('jolt')) as { operation: string }[];
+    expect(spec.map(step => step.operation)).toEqual(['shift']);
   });
 
   it.each([
@@ -59,6 +66,7 @@ describe('script-language', () => {
     ['groovy', 'Orders.groovy'],
     ['jactl', 'Orders.jactl'],
     ['javascript', 'Orders.js'],
+    ['jolt', 'Orders.json'],
     ['jslt', 'Orders.jslt'],
     ['python', 'Orders.py'],
     ['simple', 'Orders.txt'],
@@ -67,10 +75,10 @@ describe('script-language', () => {
     expect(scriptFileName({ name: 'Orders', language })).toBe(fileName);
   });
 
-  it('has an extension for every language, which Import reads as that language again (but Simple)', () => {
+  it('has an extension for every language, which Import reads as that language again (but Simple and JOLT)', () => {
     for (const { value } of SCRIPT_LANGUAGES) {
       const fileName = scriptFileName({ name: 'x', language: value });
-      expect(languageOfFile(fileName)).toBe(value === 'simple' ? undefined : value);
+      expect(languageOfFile(fileName)).toBe(value === 'simple' || value === 'jolt' ? undefined : value);
     }
   });
 

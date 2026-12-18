@@ -82,7 +82,7 @@ class ScriptServiceIntTest {
 
     @Test
     void aLanguageIsRequiredAndKnown() {
-        String choose = "Choose one of: simple, groovy, jactl, javascript, python, xslt, jslt, datasonnet.";
+        String choose = "Choose one of: simple, groovy, jactl, javascript, python, xslt, jslt, jolt, datasonnet.";
 
         assertThatThrownBy(() -> scriptService.create(dto("Add a total", "cobol", "")))
             .isInstanceOf(ApiRuleException.class)

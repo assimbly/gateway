@@ -264,7 +264,7 @@ describe('Flow editor Component Step', () => {
       return fixture.nativeElement.querySelector('ngx-codemirror')?.closest('.step-field') ?? null;
     }
 
-    it.each(['groovy', 'xslt', 'jslt'])(
+    it.each(['groovy', 'xslt', 'jslt', 'jolt'])(
       'keeps the Path of a %s Action on the canvas, whose own code the Script panel shows',
       componentType => {
         render(componentType, `${componentType}:resourceUri`, []);
@@ -276,13 +276,13 @@ describe('Flow editor Component Step', () => {
       },
     );
 
-    it('names a JOLT Action’s content on the canvas and says a location works too', () => {
-      render('jolt', 'jolt:resourceUri', []);
+    it('names a JSONata Action’s content on the canvas and says a location works too', () => {
+      render('jsonata', 'jsonata:resourceUri', []);
       fixture.componentRef.setInput('onCanvas', true);
       fixture.detectChanges();
 
       expect(pathField()).toBeNull();
-      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Specification');
+      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Expression');
       expect(contentField()?.querySelector('.step-field__hint')?.textContent).toContain('file:');
     });
 

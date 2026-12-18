@@ -36,7 +36,7 @@ describe('Import a script', () => {
       o => o.value,
     );
 
-    expect(options).toEqual(['datasonnet', 'groovy', 'jactl', 'javascript', 'jslt', 'python', 'simple', 'xslt']);
+    expect(options).toEqual(['datasonnet', 'groovy', 'jactl', 'javascript', 'jolt', 'jslt', 'python', 'simple', 'xslt']);
     expect(page.language()).toBe('groovy');
   });
 

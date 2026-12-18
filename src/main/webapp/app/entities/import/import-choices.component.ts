@@ -34,7 +34,7 @@ const IMPORT_CHOICES: readonly ImportChoice[] = [
   },
   {
     title: 'Script',
-    accepts: 'Groovy, JavaScript, Python, Jactl, Simple, JSLT, XSLT, DataSonnet',
+    accepts: 'Groovy, JavaScript, Python, Jactl, Simple, JSLT, JOLT, XSLT, DataSonnet',
     description: 'A script becomes a new Script, which a code Step in any Flow can use.',
     target: 'Script editor',
     icon: 'code',

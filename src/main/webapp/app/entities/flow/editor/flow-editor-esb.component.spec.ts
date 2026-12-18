@@ -917,6 +917,17 @@ describe('Flow editor Call Flow', () => {
     expect(xslt.panelFor(0)).toBe('step');
   });
 
+  it('shows a JOLT Step with its specification in the Script panel, and one with a location in the Step panel', () => {
+    const jolt = editor(StepType.ACTION, 'jolt');
+    jolt.steps[0].uri = '[{"operation":"shift","spec":{"name":"customer.name"}}]';
+    expect(jolt.panelFor(0)).toBe('script');
+    expect(jolt.holdsOwnCodeAt(0)).toBe(true);
+    expect(jolt.scriptLanguageAt(0)).toBe('jolt');
+
+    jolt.steps[0].uri = 'file:/data/customer.json';
+    expect(jolt.panelFor(0)).toBe('step');
+  });
+
   it('shows a Set body Step in the Script panel, as Simple, only while it uses a Script', () => {
     const setBody = editor(StepType.ACTION, 'setbody');
     setBody.steps[0].options = 'language=simple&expression=hi';
@@ -988,7 +999,7 @@ describe('Flow editor Call Flow', () => {
       return component;
     }
 
-    it.each(['simple', 'groovy', 'jactl', 'javascript', 'python', 'xslt', 'jslt', 'datasonnet'])(
+    it.each(['simple', 'groovy', 'jactl', 'javascript', 'python', 'xslt', 'jslt', 'jolt', 'datasonnet'])(
       'shows a %s Step in the Script panel, with its own code to move to a Script',
       language => {
         const component = scriptStep(language);

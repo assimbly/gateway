@@ -981,6 +981,11 @@ describe('Flow graph', () => {
       it('leaves a Step that holds its own code as it is', () => {
         expect(problems(withAction({ componentType: 'groovy', uri: 'body' }))).toEqual([]);
         expect(problems(withAction({ componentType: 'jslt', uri: '{ "a": .b }' }), undefined, new Set())).toEqual([]);
+        expect(problems(withAction({ componentType: 'jolt', uri: '[]' }), undefined, new Set())).toEqual([]);
+      });
+
+      it('is a new JOLT Step, which picks a Script', () => {
+        expect(problems(withAction({ componentType: 'jolt', uri: '' }))).toEqual(noScript);
       });
 
       it('is a Set body Step with a Script, which must still exist', () => {

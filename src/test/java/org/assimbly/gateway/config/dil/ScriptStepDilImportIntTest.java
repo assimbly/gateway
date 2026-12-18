@@ -97,6 +97,7 @@ class ScriptStepDilImportIntTest {
         "python, python",
         "xslt, xslt",
         "jslt, jslt",
+        "jolt, jolt",
         "datasonnet, datasonnet",
     })
     void aCodeStepComesBackWithItsScript(String language, String componentType) throws Exception {

@@ -21,7 +21,7 @@ describe('code Step', () => {
     expect(codeStepLanguage('SINK', { componentType: language, uri: '' })).toBeUndefined();
   });
 
-  it.each(['groovy', 'xslt', 'jslt'])('leaves a %s Step that holds its own code or a location as it is', language => {
+  it.each(['groovy', 'xslt', 'jslt', 'jolt'])('leaves a %s Step that holds its own code or a location as it is', language => {
     expect(codeStepLanguage('ACTION', { componentType: language, uri: 'body' })).toBeUndefined();
     expect(codeStepLanguage('ACTION', { componentType: language, uri: 'file:/data/order.xsl' })).toBeUndefined();
   });
@@ -43,9 +43,19 @@ describe('code Step', () => {
   });
 
   describe('holding its own code', () => {
-    it.each(['groovy', 'xslt', 'jslt'])('is a %s Action with code in its path and no Script', language => {
+    it.each(['groovy', 'xslt', 'jslt', 'jolt'])('is a %s Action with code in its path and no Script', language => {
       expect(ownCodeLanguage('ACTION', { componentType: language.toUpperCase(), uri: 'body' })).toBe(language);
       expect(ownCodeLanguage('ACTION', { componentType: language, uri: 'body', options: 'other=1' })).toBe(language);
+    });
+
+    it('is a JOLT Action with a specification, not one with its location or a Script', () => {
+      const spec = '[{"operation":"shift","spec":{"name":"customer.name"}}]';
+      expect(ownCodeLanguage('ACTION', { componentType: 'jolt', uri: spec })).toBe('jolt');
+      expect(codeStepLanguage('ACTION', { componentType: 'jolt', uri: spec })).toBeUndefined();
+      expect(ownCodeLanguage('ACTION', { componentType: 'jolt', uri: 'file:/data/customer.json' })).toBeUndefined();
+      expect(codeStepLanguage('ACTION', { componentType: 'jolt', uri: 'file:/data/customer.json' })).toBeUndefined();
+      expect(ownCodeLanguage('ACTION', { componentType: 'jolt', uri: 'Customer', options: 'scriptId=3' })).toBeUndefined();
+      expect(codeStepLanguage('ACTION', { componentType: 'jolt', uri: 'Customer', options: 'scriptId=3' })).toBe('jolt');
     });
 
     it.each(['file:/data/order.xsl', ' https://host/order.xsl', 'classpath:order.xsl', 'ref:order'])(
@@ -61,7 +71,7 @@ describe('code Step', () => {
       expect(ownCodeLanguage('ACTION', { componentType: 'groovy', uri: '  ' })).toBeUndefined();
       expect(ownCodeLanguage('SINK', { componentType: 'groovy', uri: 'body' })).toBeUndefined();
       expect(ownCodeLanguage('ACTION', { componentType: 'python', uri: 'body' })).toBeUndefined();
-      expect(ownCodeLanguage('ACTION', { componentType: 'jolt', uri: '[]' })).toBeUndefined();
+      expect(ownCodeLanguage('ACTION', { componentType: 'jsonata', uri: '$.name' })).toBeUndefined();
     });
 
     it.each(['simple', ...CODE_STEP_LANGUAGES])('is a Step of the old type SCRIPT in %s, whatever its path holds', language => {
@@ -72,7 +82,7 @@ describe('code Step', () => {
     });
 
     it('is not a Step of the old type SCRIPT in a language that is no Script language', () => {
-      expect(ownCodeLanguage('SCRIPT', { componentType: 'jolt', uri: '[]' })).toBeUndefined();
+      expect(ownCodeLanguage('SCRIPT', { componentType: 'ruby', uri: "puts 'x'" })).toBeUndefined();
       expect(ownCodeLanguage('SCRIPT', {})).toBeUndefined();
     });
   });

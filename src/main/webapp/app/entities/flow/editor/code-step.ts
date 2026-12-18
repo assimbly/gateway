@@ -9,10 +9,10 @@ import { StepType } from 'app/shared/model/step.model';
 import { isContentLocation } from './script-flow';
 
 /** The Components of a code Step. */
-export const CODE_STEP_LANGUAGES: readonly string[] = ['groovy', 'jactl', 'javascript', 'python', 'xslt', 'jslt', 'datasonnet'];
+export const CODE_STEP_LANGUAGES: readonly string[] = ['groovy', 'jactl', 'javascript', 'python', 'xslt', 'jslt', 'jolt', 'datasonnet'];
 
 // Before Scripts, a Step in these languages held its code, or a location of it, in its path; such a Step keeps running that.
-const HELD_OWN_CODE: readonly string[] = ['groovy', 'xslt', 'jslt'];
+const HELD_OWN_CODE: readonly string[] = ['groovy', 'xslt', 'jslt', 'jolt'];
 
 // A Step of the old type SCRIPT, as a Script Flow had them, holds its code in its path in any of these languages.
 const SCRIPT_STEP_LANGUAGES: readonly string[] = [...CODE_STEP_LANGUAGES, 'simple'];
