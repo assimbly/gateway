@@ -1624,7 +1624,7 @@ describe('Integrations → canvas', () => {
         'Running',
       ]);
       expect(href(shownPanel, 'panel-open-editor')).toBe('/flow/editor/1?mode=edit&editor=flow&id=1&returnTo=%2Fintegrations%2F1');
-      expect(shown(shownPanel, 'panel-open-editor')).toBe('Edit flow');
+      expect(shown(shownPanel, 'panel-open-editor')).toBe('Edit Flow');
       expect([href(shownPanel, 'panel-open-api'), href(shownPanel, 'panel-open-mapper')]).toEqual([undefined, undefined]);
       expect(shownPanel.querySelector('[data-cy="panel-create-mapper"]')).toBeNull();
       expect(nodeNamed(fixture, 'Order intake').classList).toContain('integration-node-selected');
@@ -2086,7 +2086,7 @@ describe('Integrations → canvas', () => {
       ]).toEqual([undefined, undefined, 'Add notes']);
     });
 
-    it('shows the status bar first, then the name, the notes and the facts, with Edit flow and the menu last', () => {
+    it('shows the status bar first, then the name, the notes and the facts, with Edit Flow and the menu last', () => {
       const fixture = open([
         flow(1, 'Order intake', chain(1, [timer(10), fileSink(11)]), { notes: 'Takes orders.' }),
         flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)]), { type: 'sink' }),
@@ -5882,7 +5882,7 @@ describe('Integrations → canvas', () => {
       ]);
     });
 
-    it("has a Delete flow item in the panel's menu, disabled with the reason as its title when the Flow can't be deleted", () => {
+    it("has a Delete Flow item in the panel's menu, disabled with the reason as its title when the Flow can't be deleted", () => {
       const fixture = openToDelete();
       select(fixture, 'Create order');
       expect([deleteButton(fixture).disabled, deleteButton(fixture).title]).toEqual([

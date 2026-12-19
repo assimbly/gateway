@@ -42,6 +42,18 @@ describe('Flow errors in plain words', () => {
     );
   });
 
+  it('says in its own words what to do about a secret it cannot read', () => {
+    expect(
+      explainError("Could not decrypt the 'password' of connection 'Gateway broker'. Enter the value again and reinstall the flow."),
+    ).toEqual({
+      meaning: "The Gateway can't read the saved password of the Connection Gateway broker.",
+      fix: 'Open it under Flows → Connections, enter the value again and save. Then start the Flow again.',
+    });
+    expect(explainError('Could not decrypt an encrypted value of this step. Enter the value again and reinstall the flow.')?.fix).toBe(
+      'Open the Step, enter the value again and save. Then start the Flow again.',
+    );
+  });
+
   it('leaves an error it does not know alone', () => {
     expect(explainError('Something unusual happened')).toBeNull();
     expect(explainError(undefined)).toBeNull();
