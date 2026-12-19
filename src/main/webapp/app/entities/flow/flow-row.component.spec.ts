@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -33,6 +33,22 @@ class RowHost {
   readonly integrationName = signal<string | undefined>(undefined);
   readonly handler = signal<IApiHandler | undefined>(undefined);
 }
+
+/** The same Flow as a tile of the Tiles view. */
+@Component({
+  imports: [FlowRowComponent],
+  template: `<ul>
+    <li
+      jhi-flow-row
+      class="record-tile"
+      [view]="'tiles'"
+      [flow]="{ id: 7, name: 'Orders', editorType: 'script', integrationId: 3, steps: [] }"
+      [integrationName]="integrationName()"
+      [handler]="handler()"
+    ></li>
+  </ul>`,
+})
+class TileHost extends RowHost {}
 
 const ADMIN = ['ROLE_USER', 'ROLE_ADMIN'];
 
@@ -266,6 +282,68 @@ describe('Flow row', () => {
 
       expect(element.querySelector('[aria-label="Start"]')).not.toBeNull();
       expect(element.querySelector('[data-cy="flow-row-integration"] a')!.getAttribute('href')).toBe('/integrations/3');
+    });
+  });
+
+  describe('as a tile', () => {
+    const handler = { apiId: 4, apiName: 'Shop', method: 'GET', fullPath: '/orders' } as IApiHandler;
+
+    function render(host: typeof RowHost, authorities = ADMIN) {
+      configure(authorities);
+      const fixture = TestBed.createComponent(host);
+      fixture.componentInstance.integrationName.set('Order process');
+      fixture.componentInstance.handler.set(handler);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    /** What a user sees and can do with the Flow, read from a row or a tile alike. */
+    function shown(element: HTMLElement) {
+      const name = element.querySelector('h2, .table-fx-identity')!.querySelector('jhi-truncate')!;
+      return {
+        name: name.textContent!.trim(),
+        link: name.closest('a')?.getAttribute('href') ?? null,
+        integration: element.querySelector('[data-cy="flow-row-integration"] a')!.getAttribute('href'),
+        state: element.querySelector('[data-cy="flow-row-state"]')!.textContent!.trim(),
+        badges: Array.from<HTMLElement>(element.querySelectorAll('.badge')).map(badge => [badge.tagName, badge.textContent!.trim()]),
+        controls: Array.from<HTMLElement>(element.querySelectorAll('jhi-status-controls button')).map(button => button.ariaLabel),
+        items: Array.from<HTMLElement>(element.querySelectorAll('[ngbDropdownItem]')).map(item => item.textContent!.trim()),
+      };
+    }
+
+    it.each([
+      ['an Admin', ADMIN],
+      ['a user without the Admin role', ['ROLE_USER']],
+    ])('shows %s the name, link, state, badges and menu of the row, without cells', (_, authorities) => {
+      const tile = render(TileHost, authorities);
+      const element: HTMLElement = tile.nativeElement;
+      const tileShown = shown(element);
+      TestBed.resetTestingModule();
+      const rowShown = shown(render(RowHost, authorities).nativeElement);
+
+      expect(element.querySelector('td')).toBeNull();
+      expect(element.querySelector('.record-tile__header jhi-row-actions')).not.toBeNull();
+      expect(element.querySelector('.record-tile__footer')!.textContent).toContain('Completed');
+      expect(tileShown).toEqual(rowShown);
+      expect(tileShown.link).toBe(authorities.includes('ROLE_ADMIN') ? '/flow/editor/7?mode=edit&editor=flow&id=7' : null);
+      expect(tileShown.badges.map(([, text]) => text)).toEqual([expect.stringContaining('Shop'), 'Draft']);
+    });
+
+    it.each([
+      ['a row', RowHost],
+      ['a tile', TileHost],
+    ])('starts the Flow from %s with the same action', (_, host) => {
+      const fixture = render(host);
+      const row: FlowRowComponent = fixture.debugElement.query(By.directive(FlowRowComponent)).componentInstance;
+      const start = jest.spyOn(row, 'start').mockImplementation(() => undefined);
+      // A finished design, so that Start is enabled.
+      Object.assign(row, { isDraft: false });
+      fixture.debugElement.query(By.directive(FlowRowComponent)).injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+
+      fixture.nativeElement.querySelector('[aria-label="Start"]').click();
+
+      expect(start).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -1,4 +1,56 @@
-<td class="table-fx-identity">
+@if (view() === 'tiles') {
+  <div class="record-tile__header">
+    <h2 class="record-tile__name"><ng-container [ngTemplateOutlet]="flowName" /></h2>
+    <ng-container [ngTemplateOutlet]="flowActions" />
+  </div>
+  @if (handler()) {
+    <div class="record-tile__detail"><ng-container [ngTemplateOutlet]="handlerBadge" /></div>
+  }
+  <div class="d-flex gap-2 text-muted">
+    @if (integrationName() !== undefined) {
+      <span class="overflow-hidden" data-cy="flow-row-integration"><ng-container [ngTemplateOutlet]="integrationLink" /></span>
+      <span aria-hidden="true">·</span>
+    }
+    <span class="text-nowrap">{{ typeLabel }}</span>
+  </div>
+  <ng-container [ngTemplateOutlet]="flowStatus" />
+  <div class="record-tile__footer">
+    <span class="table-fx-numeric">Completed {{ count(completedCount) }}</span>
+    <span class="table-fx-numeric">Failed {{ count(failedCount) }}</span>
+    @if (state.tone === 'started') {
+      <ng-container [ngTemplateOutlet]="flowStats" />
+    }
+  </div>
+} @else {
+  <td class="table-fx-identity">
+    <ng-container [ngTemplateOutlet]="flowName" />
+    <ng-container [ngTemplateOutlet]="handlerBadge" />
+  </td>
+  @if (integrationName() !== undefined) {
+    <td class="text-muted" data-cy="flow-row-integration">
+      <ng-container [ngTemplateOutlet]="integrationLink" />
+    </td>
+  }
+  <td class="text-muted">{{ typeLabel }}</td>
+  <td>
+    <ng-container [ngTemplateOutlet]="flowStatus" />
+  </td>
+  <td class="text-end table-fx-numeric">{{ count(completedCount) }}</td>
+  <td class="text-end table-fx-numeric">{{ count(failedCount) }}</td>
+  <td>
+    @if (state.tone === 'started') {
+      <ng-container [ngTemplateOutlet]="flowStats" />
+    } @else {
+      <span class="text-muted">—</span>
+    }
+  </td>
+  <td class="text-end">
+    <ng-container [ngTemplateOutlet]="flowActions" />
+  </td>
+}
+
+<!-- A row and a tile draw a Flow from these, so that the two views can't drift. -->
+<ng-template #flowName>
   @if (isAdmin) {
     <a [routerLink]="['/flow/editor', flow().id]" [queryParams]="{ mode: 'edit', editor: editor, id: flow().id }">
       <jhi-truncate [text]="flow().name" />
@@ -6,10 +58,14 @@
   } @else {
     <jhi-truncate [text]="flow().name" />
   }
+</ng-template>
+
+<ng-template #handlerBadge>
   @if (handler(); as handler) {
     @if (isAdmin) {
       <a
-        class="badge text-bg-light border fw-normal text-decoration-none ms-2 table-fx-handler-badge"
+        class="badge text-bg-light border fw-normal text-decoration-none table-fx-handler-badge"
+        [class.ms-2]="view() === 'list'"
         [routerLink]="['/rest-apis', handler.apiId]"
         [ngbTooltip]="'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
       >
@@ -17,26 +73,27 @@
       </a>
     } @else {
       <span
-        class="badge text-bg-light border fw-normal ms-2 table-fx-handler-badge"
+        class="badge text-bg-light border fw-normal table-fx-handler-badge"
+        [class.ms-2]="view() === 'list'"
         [ngbTooltip]="'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
       >
         <fa-icon icon="plug"></fa-icon> {{ handler.apiName }} · {{ handler.method }} {{ handler.fullPath }}
       </span>
     }
   }
-</td>
-@if (integrationName() !== undefined) {
-  <td class="text-muted" data-cy="flow-row-integration">
-    @if (flow().integrationId; as integrationId) {
-      <a [routerLink]="['/integrations', integrationId]"><jhi-truncate [text]="integrationName()" /></a>
-    } @else {
-      <jhi-truncate [text]="integrationName()" />
-    }
-  </td>
-}
-<td class="text-muted">{{ typeLabel }}</td>
-<td>
-  <div class="d-flex align-items-center gap-2 text-nowrap">
+</ng-template>
+
+<ng-template #integrationLink>
+  @if (flow().integrationId; as integrationId) {
+    <a [routerLink]="['/integrations', integrationId]"><jhi-truncate [text]="integrationName()" /></a>
+  } @else {
+    <jhi-truncate [text]="integrationName()" />
+  }
+</ng-template>
+
+<ng-template #flowStatus>
+  <!-- A tile is narrower than a table can grow, so there the controls and badges may wrap. -->
+  <div class="d-flex align-items-center gap-2 text-nowrap" [class.flex-wrap]="view() === 'tiles'">
     <span class="table-fx-state" data-cy="flow-row-state">
       <span class="table-fx-state__dot" [attr.data-tone]="state.tone" aria-hidden="true"></span>{{ statusLabel }}
     </span>
@@ -72,23 +129,19 @@
     }
     <jhi-flow-row-alerts [failed]="!!failure" [numberOfAlerts]="numberOfAlerts" (alertsOpen)="openAlerts()" />
   </div>
-</td>
-<td class="text-end table-fx-numeric">{{ count(completedCount) }}</td>
-<td class="text-end table-fx-numeric">{{ count(failedCount) }}</td>
-<td>
-  @if (state.tone === 'started') {
-    <jhi-flow-row-stats
-      [loading]="flowStatsLoading"
-      [empty]="flowStatsEmpty"
-      [sections]="flowStatsSections"
-      [detailsLink]="detailsLink"
-      (load)="getFlowStatistic(flow())"
-    />
-  } @else {
-    <span class="text-muted">—</span>
-  }
-</td>
-<td class="text-end">
+</ng-template>
+
+<ng-template #flowStats>
+  <jhi-flow-row-stats
+    [loading]="flowStatsLoading"
+    [empty]="flowStatsEmpty"
+    [sections]="flowStatsSections"
+    [detailsLink]="detailsLink"
+    (load)="getFlowStatistic(flow())"
+  />
+</ng-template>
+
+<ng-template #flowActions>
   <jhi-row-actions>
     <!-- A plain user may operate a Flow, not design, send, move or delete it. The app preserves whitespace, so a node inside @if reaches its slot only through a wrapper. -->
     <ng-container ngProjectAs="[jhiOverflowAction]">
@@ -164,4 +217,4 @@
       }
     </ng-container>
   </jhi-row-actions>
-</td>
+</ng-template>
