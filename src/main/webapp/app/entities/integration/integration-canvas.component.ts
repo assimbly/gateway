@@ -56,6 +56,7 @@ import {
 
 import { createEmptyMapping, generateDataSonnet } from '@assimbly/mapper-core';
 
+import { AccountService } from 'app/core/auth';
 import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler, basePathOf } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
@@ -224,6 +225,8 @@ const TEST_TABS = [
   { id: 'stats', label: 'Stats', icon: 'chart-bar' },
 ] as const;
 type TestTab = (typeof TEST_TABS)[number]['id'];
+/** The same tabs for a user without the Admin role, whose Tester tests nothing: it lists the Flows and starts and stops them. */
+const OPERATE_TABS = [{ id: 'tester', label: 'Flows', icon: 'exchange-alt' }, TEST_TABS[1]] as const;
 
 /**
  * Integrations → one Integration: its Flows as nodes and the Channels between them. The user drags the Flows of this
@@ -274,6 +277,13 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly modalService = inject(NgbModal);
   private readonly offcanvas = inject(NgbOffcanvas);
   private readonly zone = inject(NgZone);
+  private readonly accountService = inject(AccountService);
+
+  /**
+   * A user without the Admin role may view and operate an Integration, not design or test it: they always get the
+   * read-only canvas of Test, with a Tester that only starts and stops, and nothing that opens an editor.
+   */
+  readonly isAdmin = computed(() => this.accountService.hasAnyAuthority('ROLE_ADMIN'));
 
   /** The Integration's id, from the route. */
   readonly id = input<string>();
@@ -282,10 +292,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** The `tab` query parameter in Test: `stats` shows the Stats tab, anything else the Tester. */
   readonly tab = input<string>();
   /** Test: the same canvas, read-only, with the Tester or the Stats in its sidebar. */
-  readonly testMode = computed(() => canvasView(this.view(), this.tab()).test);
+  readonly testMode = computed(() => !this.isAdmin() || canvasView(this.view(), this.tab()).test);
   /** Test's Stats tab: the stats of every Flow of this Integration, or of the selected one, in the sidebar. */
   readonly statsTab = computed(() => canvasView(this.view(), this.tab()).stats);
-  readonly testTabs = TEST_TABS;
+  readonly testTabs = computed(() => (this.isAdmin() ? TEST_TABS : OPERATE_TABS));
   /**
    * The stats of the Flows of this Integration, and of a selected Flow of another, by Flow id, read only in Test, where
    * the Stats tab and the Tester's Flows show them; a Flow is missing until read.
@@ -696,6 +706,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /** Design's panels don't stay open in Test, nor does the Tester's Flow in Design; the stats are read only in Test. */
   private viewChanged(before: { test: boolean; stats: boolean }): void {
+    // Without the Admin role the canvas was in Test before as well, whatever the address said.
+    if (!this.isAdmin()) {
+      return;
+    }
     if (before.test !== this.testMode()) {
       this.closePanel();
       if (this.testMode()) {
@@ -1090,13 +1104,16 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /**
    * A Flow opens in its editor, from Test in the editor's Test mode, but not while saving: opening the editor saves
-   * first, as the panel's Open editor does, which is disabled meanwhile. A System opens its website in a new tab, when
-   * it has one.
+   * first, as the panel's Open editor does, which is disabled meanwhile; the editors are for an Admin, so for another
+   * user it opens nothing. A System opens its website in a new tab, when it has one.
    */
   onDoubleClick(): void {
     const node = this.nodes().find(shown => shown.id === this.firstClicked);
     if (node) {
       if (this.saving()) {
+        return;
+      }
+      if (!this.isAdmin()) {
         return;
       }
       if (this.testMode()) {

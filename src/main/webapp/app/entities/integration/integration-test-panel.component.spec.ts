@@ -487,4 +487,39 @@ describe('Integrations → canvas → Tester', () => {
       ]);
     });
   });
+
+  describe('for a user without the Admin role, who may operate an Integration but not send a message into it', () => {
+    beforeEach(() => {
+      fixture.componentRef.setInput('sources', [visual]);
+      fixture.componentRef.setInput('operateOnly', true);
+      fixture.detectChanges();
+    });
+
+    it("keeps the Integration's own actions and its Flows, under the heading Flows", () => {
+      const runs: string[] = [];
+      fixture.componentInstance.runIntegration.subscribe(action => runs.push(action));
+
+      expect(fixture.nativeElement.querySelector('h5')!.textContent!.trim()).toBe('Flows');
+      expect(integrationButtons()).toEqual([['Start', false]]);
+      all('[data-cy="integration-actions"] button[aria-label="Start"]')[0].click();
+      expect(runs).toEqual(['start']);
+      expect(all('[data-cy="tester-flow-name"]').map(name => name.textContent!.trim())).toEqual(['Order intake', 'Order store']);
+      expect(all('[data-cy="tester-flow"]').map(row => row.getAttribute('title'))).toEqual(['Show Order intake', 'Show Order store']);
+    });
+
+    it('has no message to send, no Run and no Tester of a Flow, also with a Flow selected on the canvas', () => {
+      expect([find('tester-message'), find('tester-run'), find('test-level-integration'), find('test-level-flow')]).toEqual([
+        null,
+        null,
+        null,
+        null,
+      ]);
+
+      select(visual);
+
+      expect(tester()).toBeUndefined();
+      expect(fixture.nativeElement.querySelector('h5')!.textContent!.trim()).toBe('Flows');
+      expect(find('tester-open-test')).toBeNull();
+    });
+  });
 });

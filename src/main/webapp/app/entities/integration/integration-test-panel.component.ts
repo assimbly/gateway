@@ -103,6 +103,11 @@ export class IntegrationTestPanelComponent {
   readonly sources = input<TestedFlow[]>([]);
   /** The counts of each Flow that runs, by Flow id, read while Test shows. */
   readonly counts = input<Map<number, FlowCounts>>(new Map());
+  /**
+   * For a user without the Admin role, who may operate an Integration but not send a message into it: only its Start,
+   * Stop and the rest, and its Flows with their counts.
+   */
+  readonly operateOnly = input(false);
 
   readonly runIntegration = output<IntegrationAction>();
   /** Start on the whole Integration, as its Start button does; then what to do once no Flow failed, such as sending the test message. */
@@ -117,6 +122,8 @@ export class IntegrationTestPanelComponent {
     source: () => this.selected()?.id,
     computation: id => (id === undefined ? 'integration' : 'flow'),
   });
+  /** The level shown: a Flow's Tester sends a message, so `operateOnly` stays at the Integration. */
+  readonly shownLevel = computed(() => (this.operateOnly() ? 'integration' : this.level()));
   /** The last test run of each Flow, by Flow id, as the Flow editor keeps the last run of its Flow. */
   readonly runs = signal<Map<number, FlowTestRun>>(new Map());
   readonly menuItems = MENU_ITEMS;

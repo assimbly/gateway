@@ -5,7 +5,7 @@
       <!-- The hint of a missing name sits under the field. -->
       <div class="flow-editor-header__title">
         <jhi-editor-path [parts]="path" />
-        @if (integration()) {
+        @if (integration() && isAdmin()) {
           <jhi-editor-name
             [control]="nameControl"
             inputId="field_integrationName"
@@ -14,21 +14,27 @@
             [invalid]="nameInvalid()"
           />
         }
-        <!-- In Test too: the canvas can't change there, but the name can. -->
-        <button
-          type="button"
-          class="btn btn-fx btn-fx-icon flow-editor-header__save"
-          [class.btn-fx-primary]="unsaved()"
-          [class.btn-fx-secondary]="!unsaved()"
-          data-cy="canvas-save"
-          [disabled]="storing()"
-          (click)="save()"
-          aria-label="Save"
-          aria-keyshortcuts="Control+S"
-          ngbTooltip="Save (Ctrl+S)"
-        >
-          <fa-icon icon="save" />
-        </button>
+        <!-- In Test too: the canvas can't change there, but the name can. A user without the Admin role reads the name and has nothing to save. -->
+        @if (isAdmin()) {
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-icon flow-editor-header__save"
+            [class.btn-fx-primary]="unsaved()"
+            [class.btn-fx-secondary]="!unsaved()"
+            data-cy="canvas-save"
+            [disabled]="storing()"
+            (click)="save()"
+            aria-label="Save"
+            aria-keyshortcuts="Control+S"
+            ngbTooltip="Save (Ctrl+S)"
+          >
+            <fa-icon icon="save" />
+          </button>
+        } @else {
+          <h1 class="flow-editor-header__name mb-0 text-truncate" [title]="integration()?.name ?? ''" data-cy="integration-name">
+            {{ integration()?.name }}
+          </h1>
+        }
         @if (nameInvalid()) {
           <small id="field_integrationName_hint" class="flow-editor-header__hint text-danger">Name the Integration to save it.</small>
         }
@@ -137,7 +143,9 @@
     </div>
 
     <!-- Far right, as in the editors. Test is the same canvas, read-only, with the Tester or the Stats beside it. -->
-    <jhi-mode-toggle [mode]="testMode() ? 'test' : 'design'" [blocked]="storing() ? 'Saving…' : null" (modeChange)="setMode($event)" />
+    @if (isAdmin()) {
+      <jhi-mode-toggle [mode]="testMode() ? 'test' : 'design'" [blocked]="storing() ? 'Saving…' : null" (modeChange)="setMode($event)" />
+    }
   </header>
 </div>
 @if (integration()?.description; as description) {
@@ -175,8 +183,14 @@
     @if (note.flows.length) {
       <ul class="mb-0 mt-1 small" data-cy="integration-message-flows">
         @for (flow of note.flows; track flow.id) {
+          <!-- The Flow editor is for an Admin, so another user gets the name without a link to it. -->
           <li>
-            <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flow.query" class="alert-link">{{ flow.name }}</a>: {{ flow.reason }}
+            @if (isAdmin()) {
+              <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flow.query" class="alert-link">{{ flow.name }}</a>:
+              {{ flow.reason }}
+            } @else {
+              {{ flow.name }}: {{ flow.reason }}
+            }
           </li>
         }
       </ul>
@@ -631,8 +645,12 @@
     @if (testMode()) {
       <!-- Test's tabs above its sidebar, as above the Flow editor's Test. -->
       <div class="integration-test-sidebar" [class.integration-test-sidebar--tester]="!statsTab()">
-        <div class="flow-designer-tabs integration-test-tabs" role="tablist" aria-label="What Test shows">
-          @for (shownTab of testTabs; track shownTab.id) {
+        <div
+          class="flow-designer-tabs integration-test-tabs"
+          role="tablist"
+          [attr.aria-label]="isAdmin() ? 'What Test shows' : 'What the side panel shows'"
+        >
+          @for (shownTab of testTabs(); track shownTab.id) {
             <button
               type="button"
               role="tab"
@@ -660,6 +678,7 @@
             [selected]="testedFlow()"
             [sources]="testSources()"
             [counts]="testCounts()"
+            [operateOnly]="!isAdmin()"
             (runIntegration)="runIntegration($event)"
             (runAll)="runIntegration('start', $event)"
             (selectFlow)="select($event)"
@@ -709,18 +728,20 @@
                 ></a>
               }
             </div>
-            <div class="integration-flow-panel-actions">
-              <a
-                class="btn btn-fx btn-fx-primary"
-                [routerLink]="['/flow/editor', flow.id]"
-                [queryParams]="stats.testQuery"
-                [class.disabled]="saving()"
-                [attr.aria-disabled]="saving() || null"
-                data-cy="stats-open-test"
-              >
-                <fa-icon icon="flask"></fa-icon> Open in Test mode
-              </a>
-            </div>
+            @if (isAdmin()) {
+              <div class="integration-flow-panel-actions">
+                <a
+                  class="btn btn-fx btn-fx-primary"
+                  [routerLink]="['/flow/editor', flow.id]"
+                  [queryParams]="stats.testQuery"
+                  [class.disabled]="saving()"
+                  [attr.aria-disabled]="saving() || null"
+                  data-cy="stats-open-test"
+                >
+                  <fa-icon icon="flask"></fa-icon> Open in Test mode
+                </a>
+              </div>
+            }
           </aside>
         } @else {
           <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">

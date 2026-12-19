@@ -18,6 +18,7 @@ import { NEVER, Observable, Subject, defer, map, of, startWith, throwError } fro
 import { createEmptyMapping, generateDataSonnet } from '@assimbly/mapper-core';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
 import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
@@ -197,6 +198,8 @@ describe('Integrations → canvas', () => {
       stats?: (id: number) => Observable<IFlowStats | null>;
       schema?: (component: string) => Observable<unknown>;
       alerts?: (id: number) => Observable<number>;
+      /** The canvas is an Admin's, unless it is given other authorities. */
+      authorities?: string[];
     } = {},
   ): ComponentFixture<IntegrationCanvasComponent> {
     find = jest.fn(() => (options.integration ?? of(integrations[0])).pipe(map(body => new HttpResponse({ body }))));
@@ -275,6 +278,10 @@ describe('Integrations → canvas', () => {
         { provide: RouteService, useValue: { query: () => (options.routes ?? of([])).pipe(map(body => new HttpResponse({ body }))) } },
         { provide: MapperService, useValue: { query: mapperQuery, create: mapperCreate, delete: mapperDelete } },
         { provide: StepService, useValue: { updateMultiple: stepsUpdate } },
+        {
+          provide: AccountService,
+          useValue: { hasAnyAuthority: (role: string) => (options.authorities ?? ['ROLE_USER', 'ROLE_ADMIN']).includes(role) },
+        },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -6481,6 +6488,109 @@ describe('Integrations → canvas', () => {
         ['Order queue', 'Completed 12 · Failed 1 · Pending 0'],
         ['Order store', undefined],
       ]);
+    });
+  });
+  describe('for a user without the Admin role', () => {
+    const user = { authorities: ['ROLE_USER'] };
+    const find = (fixture: ComponentFixture<IntegrationCanvasComponent>, cy: string): HTMLElement | null =>
+      fixture.nativeElement.querySelector(`[data-cy="${cy}"]`);
+    const tabs = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+      all(fixture.nativeElement, '.integration-test-tabs [role="tab"]').map(tab => tab.textContent!.trim());
+    const doubleClick = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): void => {
+      const node = nodeNamed(fixture, name);
+      node.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+      node.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+      node.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
+      fixture.detectChanges();
+    };
+
+    it('shows the name to read, without a name field, Save, Add or the Design and Test toggle, where an Admin has them', () => {
+      const fixture = open(orderFlows, user);
+
+      expect(shown(fixture.nativeElement, 'integration-name')).toBe('Order process');
+      expect(fixture.nativeElement.querySelector('#field_integrationName')).toBeNull();
+      expect([find(fixture, 'canvas-save'), find(fixture, 'mode-toggle')]).toEqual([null, null]);
+      expect(find(fixture, 'canvas-add')!.closest('.d-none')).not.toBeNull();
+      expect(find(fixture, 'refresh')).not.toBeNull();
+
+      TestBed.resetTestingModule();
+      const admin = open(orderFlows);
+      expect(find(admin, 'integration-name')).toBeNull();
+      expect(admin.nativeElement.querySelector('#field_integrationName').value).toBe('Order process');
+      expect([find(admin, 'canvas-save'), find(admin, 'mode-toggle')]).not.toContain(null);
+      expect(find(admin, 'canvas-add')!.closest('.d-none')).toBeNull();
+    });
+
+    it('shows the read-only canvas whatever the address says, with Flows and Stats beside it and T switching nothing', () => {
+      const fixture = open(orderFlows, user);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const fNodes = fixture.debugElement.queryAll(By.directive(FNodeDirective)).map(element => element.injector.get(FNodeDirective));
+
+      expect(tabs(fixture)).toEqual(['Flows', 'Stats']);
+      expect(fNodes.every(node => node.fDraggingDisabled())).toBe(true);
+      expect(all(fixture.nativeElement, '[data-cy="node-add-before"], [data-cy="node-add-after"], [data-cy="node-add-system"]')).toEqual(
+        [],
+      );
+      expect(all(fixture.nativeElement, '[data-cy="way-out-connector"]').every(dot => dot.classList.contains('f-connector-disabled'))).toBe(
+        true,
+      );
+
+      pressOn(fixture, document.body, 't');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(tabs(fixture)).toEqual(['Flows', 'Stats']);
+    });
+
+    it('starts the Integration and lists its Flows, without the Tester of a Flow or a message to send', () => {
+      const fixture = open(orderFlows, user);
+      const run = jest.spyOn(TestBed.inject(IntegrationFlowsService), 'run').mockReturnValue(NEVER);
+      const panel = find(fixture, 'integration-test-panel')!;
+
+      expect(panel.querySelector('h5')!.textContent!.trim()).toBe('Flows');
+      expect([find(fixture, 'test-level-flow'), find(fixture, 'tester-message'), find(fixture, 'tester-run')]).toEqual([null, null, null]);
+      expect(all(panel, '[data-cy="tester-flow-name"]').map(name => name.textContent!.trim())).toContain('Order intake');
+
+      nodeNamed(fixture, 'Order intake').click();
+      fixture.detectChanges();
+      expect([find(fixture, 'flow-panel'), panel.querySelector('jhi-flow-test-panel')]).toEqual([null, null]);
+      expect(panel.querySelector('h5')!.textContent!.trim()).toBe('Flows');
+
+      panel
+        .querySelector<HTMLButtonElement>('[data-cy="integration-actions"] button[aria-label]:not([aria-label="More actions"])')!
+        .click();
+      expect(run).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens no editor: not on a double click, not from the stats of a Flow, and not from a Flow that failed to start', () => {
+      const fixture = open(orderFlows, { ...user, view: 'test', tab: 'stats' });
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      doubleClick(fixture, 'Order intake');
+      expect(navigate).not.toHaveBeenCalled();
+      expect(shown(fixture.nativeElement, 'stats-flow-name')).toBe('Order intake');
+      expect([find(fixture, 'stats-open-test'), find(fixture, 'stats-details')]).toEqual([null, expect.anything()]);
+
+      fixture.componentInstance.runMessage.set({
+        text: 'Not started.',
+        failed: true,
+        flows: [{ id: 2, name: 'Order check', reason: 'No broker.' }],
+      });
+      fixture.detectChanges();
+      const failed = fixture.nativeElement.querySelector('[data-cy="integration-message-flows"] li');
+      expect(failed.textContent.trim()).toBe('Order check: No broker.');
+      expect(fixture.nativeElement.querySelectorAll('a[href^="/flow/editor"], a[href^="/rest-apis"], a[href^="/mappers"]').length).toBe(0);
+    });
+
+    it('still opens the Alerts of a Flow from its card', () => {
+      const fixture = open(orderFlows, { ...user, alerts: id => of(id === 1 ? 3 : 0) });
+      const drawer = jest.spyOn(FlowAlertsDrawerComponent, 'open').mockImplementation(() => undefined);
+
+      nodeNamed(fixture, 'Order intake').querySelector<HTMLElement>('[data-cy="node-alerts"] button')!.click();
+
+      expect(drawer).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ id: 1, name: 'Order intake' }),
+        expect.any(Function),
+      );
     });
   });
 });
