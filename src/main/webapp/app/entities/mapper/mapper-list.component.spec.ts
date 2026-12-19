@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { of } from 'rxjs';
@@ -34,9 +34,12 @@ describe('MapperListComponent', () => {
     },
   ];
 
+  /** An Admin, unless a test signs in another user. */
+  const account = signal({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
   let mapperServiceMock: { query: jest.Mock; delete: jest.Mock; exportScript: jest.Mock };
 
   beforeEach(async () => {
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     mapperServiceMock = {
       query: jest.fn().mockReturnValue(of(sampleList)),
       delete: jest.fn().mockReturnValue(of(undefined)),
@@ -48,7 +51,7 @@ describe('MapperListComponent', () => {
       providers: [
         provideRouter([]),
         { provide: MapperService, useValue: mapperServiceMock },
-        { provide: AccountService, useValue: { account: signal({ authorities: ['ROLE_USER'] }), hasAnyAuthority: () => false } },
+        { provide: AccountService, useValue: { account, hasAnyAuthority: (role: string) => account().authorities.includes(role) } },
       ],
     }).compileComponents();
 
@@ -74,6 +77,8 @@ describe('MapperListComponent', () => {
     fixture.detectChanges();
 
     expect(fixture.componentInstance.showEmptyState).toBe(true);
+    expect(fixture.nativeElement.querySelector('jhi-empty-state h2').textContent.trim()).toBe('Create your first data mapping');
+    expect(fixture.nativeElement.querySelector('jhi-empty-state a').getAttribute('href')).toBe('/mappers/new');
   });
 
   it('shows Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
@@ -84,9 +89,41 @@ describe('MapperListComponent', () => {
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
 
     expect(labels('.search-toolbar-actions .btn')).toEqual(['Menu', 'Add', 'Refresh']);
-    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import']);
+    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import', 'Send']);
 
     fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
     expect(open).toHaveBeenCalledWith(ImportDialogComponent, expect.anything());
+  });
+
+  describe('for a user without the Admin role', () => {
+    const texts = (root: HTMLElement, selector: string): string[] =>
+      Array.from<HTMLElement>(root.querySelectorAll(selector)).map(element => element.textContent!.trim());
+
+    beforeEach(() => account.set({ authorities: ['ROLE_USER'] }));
+
+    it('reads the list and exports a mapping, without Add, Import, a link to the editor, Edit, Test or Delete', () => {
+      const fixture = TestBed.createComponent(MapperListComponent);
+      fixture.detectChanges();
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const root: HTMLElement = fixture.nativeElement;
+
+      expect(texts(root, '.search-toolbar-actions .btn')).toEqual(['Menu', 'Refresh']);
+      expect(texts(root, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+      expect(texts(root, 'tbody tr:first-child .table-fx-identity')).toEqual(['Order XML to JSON']);
+      expect(root.querySelectorAll('tbody a').length).toBe(0);
+      expect(texts(root, 'tbody tr:first-child .btn-fx-dropdown-item')).toEqual(['Export DataSonnet (.ds)', 'Export Mapping IR (.json)']);
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('reads that there are no data mappings yet, without Add', () => {
+      mapperServiceMock.query.mockReturnValue(of([]));
+      const fixture = TestBed.createComponent(MapperListComponent);
+      fixture.detectChanges();
+
+      expect(texts(fixture.nativeElement, 'jhi-empty-state h2')).toEqual(['No data mappings yet']);
+      expect(fixture.nativeElement.querySelectorAll('jhi-empty-state a, jhi-empty-state button').length).toBe(0);
+    });
   });
 });

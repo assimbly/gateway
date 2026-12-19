@@ -30,9 +30,12 @@ describe('ScriptListComponent', () => {
     { id: 2, name: 'Invoice stylesheet', language: 'xslt', content: '<xsl:stylesheet/>', handlerFlowCount: 0 },
   ];
 
+  /** An Admin, unless a test signs in another user. */
+  const account = signal({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
   let scriptServiceMock: { query: jest.Mock; delete: jest.Mock };
 
   beforeEach(async () => {
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     scriptServiceMock = {
       query: jest.fn().mockReturnValue(of(sampleList)),
       delete: jest.fn().mockReturnValue(of(undefined)),
@@ -43,7 +46,7 @@ describe('ScriptListComponent', () => {
       providers: [
         provideRouter([]),
         { provide: ScriptService, useValue: scriptServiceMock },
-        { provide: AccountService, useValue: { account: signal({ authorities: ['ROLE_USER'] }), hasAnyAuthority: () => false } },
+        { provide: AccountService, useValue: { account, hasAnyAuthority: (role: string) => account().authorities.includes(role) } },
       ],
     }).compileComponents();
 
@@ -92,6 +95,7 @@ describe('ScriptListComponent', () => {
     const fixture = render();
 
     expect(fixture.componentInstance.showEmptyState).toBe(true);
+    expect(texts(fixture, 'jhi-empty-state h2')).toEqual(['Add your first Script']);
     expect(texts(fixture, 'jhi-empty-state [aria-labelledby="add-script-menu"] .btn-fx-dropdown-item')).toHaveLength(
       SCRIPT_LANGUAGES.length,
     );
@@ -182,5 +186,34 @@ describe('ScriptListComponent', () => {
     await Promise.resolve();
 
     expect(scriptServiceMock.delete).not.toHaveBeenCalled();
+  });
+
+  describe('for a user without the Admin role', () => {
+    beforeEach(() => account.set({ authorities: ['ROLE_USER'] }));
+
+    it('reads the list and exports a Script, without Add, Import, a link to the editor, Edit, Test or Delete', () => {
+      const fixture = render();
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      expect(texts(fixture, '.search-toolbar-actions .btn')).toEqual(['Menu', 'Refresh']);
+      expect(texts(fixture, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+      expect(texts(fixture, 'tbody tr:first-child .table-fx-identity')).toEqual(['Invoice stylesheet']);
+      expect(fixture.nativeElement.querySelectorAll('tbody a').length).toBe(0);
+      expect(texts(fixture, 'tbody tr:first-child .btn-fx-dropdown-item')).toEqual(['Export']);
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('reads that there are no Scripts yet, without a language to start one in', () => {
+      scriptServiceMock.query.mockReturnValue(of([]));
+      const fixture = render();
+
+      expect(texts(fixture, 'jhi-empty-state h2')).toEqual(['No Scripts yet']);
+      expect(texts(fixture, 'jhi-empty-state .empty-state__lead')).toEqual([
+        'A Script is code in one language, such as Groovy, Python or XSLT, that a Step of any Flow can use.',
+      ]);
+      expect(fixture.nativeElement.querySelectorAll('jhi-empty-state a, jhi-empty-state button').length).toBe(0);
+    });
   });
 });

@@ -33,11 +33,18 @@
 
   @if (showEmptyState) {
     <jhi-empty-state
-      heading="Add your first Script"
-      description="A Script is code in one language, such as Groovy, Python or XSLT, that a Step of any Flow can use. Choose a language to start with a small working example."
+      [heading]="isAdmin() ? 'Add your first Script' : 'No Scripts yet'"
+      [description]="
+        'A Script is code in one language, such as Groovy, Python or XSLT, that a Step of any Flow can use.' +
+        (isAdmin() ? ' Choose a language to start with a small working example.' : '')
+      "
       [docs]="false"
     >
-      <ng-container ngProjectAs="[primary]" [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: false }" />
+      <ng-container
+        ngProjectAs="[primary]"
+        [ngTemplateOutlet]="isAdmin() ? addMenu : null"
+        [ngTemplateOutletContext]="{ compact: false }"
+      />
     </jhi-empty-state>
   } @else {
     <jhi-search-toolbar
@@ -48,8 +55,8 @@
       hint="A Script is code in one language that a Step of any Flow can use."
     >
       <ng-container actions>
-        <jhi-overview-menu (importClick)="openImport()" />
-        <ng-container [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: true }" />
+        <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
+        <ng-container [ngTemplateOutlet]="isAdmin() ? addMenu : null" [ngTemplateOutletContext]="{ compact: true }" />
         <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
           <fa-icon icon="sync"></fa-icon>
           <span class="d-none d-md-inline"> Refresh</span>
@@ -68,7 +75,11 @@
       @for (item of filteredScripts; track item.id) {
         <tr>
           <td class="table-fx-identity">
-            <a [routerLink]="['/scripts', item.id]"><jhi-truncate [text]="item.name" /></a>
+            @if (isAdmin()) {
+              <a [routerLink]="['/scripts', item.id]"><jhi-truncate [text]="item.name" /></a>
+            } @else {
+              <jhi-truncate [text]="item.name" />
+            }
           </td>
           <td>{{ languageLabel(item.language) }}</td>
           <td class="text-end table-fx-numeric">{{ item.handlerFlowCount ?? 0 }}</td>
@@ -81,11 +92,18 @@
           </td>
           <td class="text-end">
             <jhi-row-actions>
-              <a jhiOverflowAction ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="['/scripts', item.id]">
+              <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/scripts', item.id]"
+              >
                 <fa-icon icon="pencil-alt"></fa-icon>
                 <span>Edit</span>
               </a>
               <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 ngbDropdownItem
                 class="btn-fx-dropdown-item"
@@ -100,6 +118,7 @@
                 <span>Export</span>
               </button>
               <button
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 type="button"
                 ngbDropdownItem

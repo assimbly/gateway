@@ -1,13 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import dayjs from 'dayjs/esm';
 
+import { AccountService } from 'app/core/auth';
 import { downloadText } from 'app/entities/api/download';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { ImportDialogComponent } from 'app/entities/import/import-dialog.component';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { FormatMediumDatetimePipe } from 'app/shared/date';
 import { EmptyState } from 'app/shared/empty-state';
 import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
@@ -35,6 +37,7 @@ import { ScriptService, scriptErrorMessage } from './script.service';
     OverflowActionDirective,
     Truncate,
     FormatMediumDatetimePipe,
+    HasAnyAuthorityDirective,
   ],
   host: {
     '(document:keydown)': 'onKeydown($event)',
@@ -60,6 +63,10 @@ export class ScriptListComponent implements OnInit {
   private readonly scriptService = inject(ScriptService);
   private readonly modalService = inject(NgbModal);
   private readonly router = inject(Router);
+  private readonly accountService = inject(AccountService);
+
+  /** Adding, editing, testing and deleting is design work, which is for an Admin; another user reads the list and exports. */
+  readonly isAdmin = computed(() => this.accountService.hasAnyAuthority('ROLE_ADMIN'));
 
   get showEmptyState(): boolean {
     return !this.loading() && !this.loadFailed() && !this.scripts().length;
@@ -84,7 +91,12 @@ export class ScriptListComponent implements OnInit {
   }
 
   onKeydown(event: KeyboardEvent): void {
-    if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
+    if (
+      this.isAdmin() &&
+      (isPlainKey(event, 'n') || isPlainKey(event, 'N')) &&
+      !isTypingTarget(event.target) &&
+      !this.modalService.hasOpenModals()
+    ) {
       event.preventDefault();
       void this.router.navigate(['/scripts/new'], { queryParams: { language: DEFAULT_SCRIPT_LANGUAGE } });
     }
