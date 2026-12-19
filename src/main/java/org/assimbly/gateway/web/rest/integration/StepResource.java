@@ -2,10 +2,16 @@ package org.assimbly.gateway.web.rest.integration;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.StepService;
 import org.assimbly.gateway.service.dto.StepDTO;
+import org.assimbly.gateway.service.dto.StepUseDTO;
 import org.assimbly.gateway.service.mapper.StepMapper;
 import org.assimbly.gateway.web.rest.errors.BadRequestAlertException;
 import org.assimbly.gateway.web.rest.util.HeaderUtil;
@@ -14,12 +20,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tech.jhipster.web.util.ResponseUtil;
-
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
 
 /**
  * REST controller for managing Step.
@@ -61,8 +61,7 @@ public class StepResource {
         }
 
         StepDTO result = stepService.save(stepDTO);
-        return ResponseEntity
-            .created(new URI("/api/from-steps/" + result.getId()))
+        return ResponseEntity.created(new URI("/api/from-steps/" + result.getId()))
             .headers(HeaderUtil.createEntityCreationAlert(ENTITY_NAME, result.getId().toString()))
             .body(result);
     }
@@ -139,6 +138,19 @@ public class StepResource {
     }
 
     /**
+     * GET  /steps/uses : get the Steps that use a Component, each with its Flow and Integration.
+     *
+     * @param component the Component, such as file; without it, every Step in a Flow
+     * @return the list of uses
+     */
+    @Operation(summary = "List the Steps that use a Component, each with its Flow and Integration")
+    @GetMapping("/steps/uses")
+    public List<StepUseDTO> getStepUses(@RequestParam(value = "component", required = false) String component) {
+        log.debug("REST request to get the Steps that use Component : {}", component);
+        return stepService.findUses(component);
+    }
+
+    /**
      * GET  /steps/byflowid/:id : get the "id" step.
      *
      * @param id the id of the stepDTO to retrieve
@@ -189,7 +201,6 @@ public class StepResource {
     @Operation(summary = "Delete steps")
     @DeleteMapping("/steps")
     public ResponseEntity<Void> deleteSteps(@RequestBody List<StepDTO> stepsDTO) {
-
         log.debug("REST request to delete List<Step> : {}", stepsDTO);
         List<Step> steps = stepMapper.toEntity(stepsDTO);
 
