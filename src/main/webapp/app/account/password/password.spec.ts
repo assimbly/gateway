@@ -109,12 +109,17 @@ describe('Password', () => {
 describe('Password on first login', () => {
   const showOnFirstVisit = vi.fn();
 
-  function create(passwordChangeRequired: boolean): Password {
+  function create(passwordChangeRequired: boolean, authorities = ['ROLE_USER', 'ROLE_ADMIN']): Password {
     TestBed.configureTestingModule({
       providers: [
         {
           provide: AccountService,
-          useValue: { account: signal({ passwordChangeRequired }), identity: vi.fn(() => of(null)), isAuthenticated: vi.fn() },
+          useValue: {
+            account: signal({ passwordChangeRequired }),
+            identity: vi.fn(() => of(null)),
+            isAuthenticated: vi.fn(),
+            hasAnyAuthority: (role: string) => authorities.includes(role),
+          },
         },
         { provide: TutorialPanelState, useValue: { showOnFirstVisit } },
       ],
@@ -131,6 +136,12 @@ describe('Password on first login', () => {
     create(true).changePassword();
 
     expect(showOnFirstVisit).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the Tutorials alone for a user without the Admin role, as they walk through adding a Flow', () => {
+    create(true, ['ROLE_USER']).changePassword();
+
+    expect(showOnFirstVisit).not.toHaveBeenCalled();
   });
 
   it('leaves the Tutorials alone when the password was changed by choice', () => {

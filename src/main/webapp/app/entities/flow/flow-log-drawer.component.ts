@@ -9,6 +9,7 @@ import { NgbActiveOffcanvas, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 import { colorLog, logEntries } from 'app/admin/logviewer/log-display';
 import { LogViewerLineValidationDirective } from 'app/admin/logviewer/logviewer-line-validation.directive';
 import { LogViewerService } from 'app/admin/logviewer/logviewer.service';
+import { AccountService } from 'app/core/auth';
 import { SearchToolbar } from 'app/shared/filter';
 
 /** The Flow a drawer shows the log of. */
@@ -46,6 +47,9 @@ export class FlowLogDrawerComponent {
   /** The drawer the log is shown in; null when it is shown in a page. */
   readonly activeOffcanvas = inject(NgbActiveOffcanvas, { optional: true });
   private readonly logViewerService = inject(LogViewerService);
+  private readonly accountService = inject(AccountService);
+  /** The Log viewer and the log levels are Admin pages, so only an Admin is sent there. */
+  readonly isAdmin = computed(() => this.accountService.hasAnyAuthority('ROLE_ADMIN'));
   private readonly sanitizer = inject(DomSanitizer);
   private readonly router = inject(Router);
   private readonly logArea = viewChild<ElementRef<HTMLElement>>('logArea');

@@ -9,8 +9,14 @@
     @if (note.flows.length) {
       <ul class="mb-0 mt-1 small" data-cy="integration-message-flows">
         @for (flow of note.flows; track flow.id) {
+          <!-- The Flow editor is for an Admin, so another user gets the name without a link to it. -->
           <li>
-            <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flow.query" class="alert-link">{{ flow.name }}</a>: {{ flow.reason }}
+            @if (isAdmin()) {
+              <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flow.query" class="alert-link">{{ flow.name }}</a>:
+              {{ flow.reason }}
+            } @else {
+              {{ flow.name }}: {{ flow.reason }}
+            }
           </li>
         }
       </ul>

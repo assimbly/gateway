@@ -352,8 +352,8 @@ export class FlowComponent implements OnInit, OnDestroy {
     }
     this.totalItems = Number(headers.get('X-Total-Count'));
     this.flowsLoading = false;
-    if (!this.flows.length) {
-      // A first-time user on an empty Gateway gets the Tutorials to start with.
+    if (!this.flows.length && this.isAdmin) {
+      // A first-time Admin on an empty Gateway gets the Tutorials to start with; they walk through adding a Flow.
       this.tutorialPanel.showOnFirstVisit();
     }
     this.changeDetector.detectChanges();

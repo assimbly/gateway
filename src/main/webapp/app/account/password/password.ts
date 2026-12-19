@@ -52,8 +52,13 @@ export default class Password {
         .pipe(
           tap(() => this.success.set(true)),
           filter(() => wasRequired),
-          // Read the account again, so the Gateway opens up, and carry on where a new user starts, with the Tutorials
-          tap(() => this.tutorialPanel.showOnFirstVisit()),
+          // Read the account again, so the Gateway opens up, and carry on where a new Admin starts, with the Tutorials:
+          // they walk through adding a Flow, which a user without the Admin role can't
+          tap(() => {
+            if (this.accountService.hasAnyAuthority('ROLE_ADMIN')) {
+              this.tutorialPanel.showOnFirstVisit();
+            }
+          }),
           // identity() never errors, so the error handler below still only sees a failed save
           concatMap(() => this.accountService.identity(true)),
         )

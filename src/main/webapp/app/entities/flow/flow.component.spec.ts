@@ -161,6 +161,15 @@ describe('Flows → Manage', () => {
       expect(emptyState.querySelector('jhi-flow-type-choices')).toBeNull();
       expect(emptyState.querySelector('button')).toBeNull();
     });
+
+    it('gets no Tutorials on an empty Gateway, as they walk through adding a Flow; an Admin does', () => {
+      open([], 0, undefined, ['ROLE_USER']);
+      expect(TestBed.inject(TutorialPanelState).showOnFirstVisit).not.toHaveBeenCalled();
+
+      TestBed.resetTestingModule();
+      open([], 0);
+      expect(TestBed.inject(TutorialPanelState).showOnFirstVisit).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('links to Variables from the empty state, which has no toolbar', () => {

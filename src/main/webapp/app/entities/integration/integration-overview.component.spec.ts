@@ -468,6 +468,20 @@ describe('Integrations → overview', () => {
         .forEach(item => item.textContent!.trim() === 'Export' && item.click());
       expect(exportIntegrationConfiguration).toHaveBeenCalledWith(invoices);
     });
+
+    it('reads why a Flow did not start, without a link to the Flow editor', () => {
+      const fixture = open(of([orders]), new Map([[1, [flow(1, 'inactive')]]]), user);
+      run.mockReturnValue(
+        of({ done: 1, total: 1, outcome: { done: [], failed: [{ ...flow(1, 'inactive'), reason: 'No broker.' }], skipped: [] } }),
+      );
+
+      mainButton(fixture, 0).click();
+      fixture.detectChanges();
+
+      const failed: HTMLElement = fixture.nativeElement.querySelector('[data-cy="integration-message-flows"] li');
+      expect(failed.textContent!.trim()).toBe('Flow1: No broker.');
+      expect(failed.querySelector('a')).toBeNull();
+    });
   });
 
   describe('the Default Integration', () => {
