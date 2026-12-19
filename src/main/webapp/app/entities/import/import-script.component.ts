@@ -1,9 +1,9 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { errorMessage } from 'app/entities/api/api.service';
+import { EditorPath, EditorPathPart } from 'app/shared/editor';
 
 import { DEFAULT_SCRIPT_LANGUAGE, SCRIPT_LANGUAGES } from 'app/entities/script/script-language';
 
@@ -17,10 +17,12 @@ import { ImportSourceComponent } from './import-source.component';
   templateUrl: './import-script.component.html',
   styleUrl: './import.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [FormsModule, RouterLink, FontAwesomeModule, ImportSourceComponent],
+  imports: [FormsModule, FontAwesomeModule, ImportSourceComponent, EditorPath],
 })
 export class ImportScriptComponent {
   private readonly importService = inject(ImportService);
+
+  readonly path: EditorPathPart[] = [{ label: 'Import', link: '/import' }];
 
   readonly languages = SCRIPT_LANGUAGES;
 

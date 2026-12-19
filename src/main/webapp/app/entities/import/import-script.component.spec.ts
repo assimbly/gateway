@@ -31,6 +31,12 @@ describe('Import a script', () => {
 
   afterEach(() => http.verify());
 
+  it('leads up to Import by its path, followed by its title', () => {
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="editor-breadcrumb"] a');
+    expect([link.textContent!.trim(), link.getAttribute('href')]).toEqual(['Import', '/import']);
+    expect(fixture.nativeElement.querySelector('.page-path > h2').textContent).toBe('Import a script');
+  });
+
   it('offers the languages of the script editor alphabetically, with Groovy chosen', () => {
     const options = Array.from<HTMLOptionElement>(fixture.nativeElement.querySelectorAll('#import-script-language option')).map(
       o => o.value,

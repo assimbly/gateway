@@ -34,6 +34,12 @@ describe('Import Camel XML', () => {
 
   afterEach(() => http.verify());
 
+  it('leads up to Import by its path, followed by its title', () => {
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="editor-breadcrumb"] a');
+    expect([link.textContent!.trim(), link.getAttribute('href')]).toEqual(['Import', '/import']);
+    expect(fixture.nativeElement.querySelector('.page-path > h2').textContent).toBe('Import Camel XML');
+  });
+
   it('imports the routes, then opens the new Flow in the route editor', async () => {
     page.text.set(route);
     page.name.set('Timer');

@@ -1,8 +1,8 @@
 <div class="import-page">
-  <nav aria-label="breadcrumb" class="mb-2">
-    <a routerLink="/import"><fa-icon icon="arrow-left"></fa-icon> Import</a>
-  </nav>
-  <h2 class="import-page__title">Import a script</h2>
+  <div class="page-path">
+    <jhi-editor-path [parts]="path" />
+    <h2 class="import-page__title">Import a script</h2>
+  </div>
   <p class="import-page__lead">
     A script becomes a new Script, which a code Step in any Flow can use. It opens in the Script editor, where you can run it once on a
     sample body.

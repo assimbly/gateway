@@ -79,6 +79,29 @@ jhi-mode-toggle {
   }
 }
 
+// A page below an overview that is not an editor, such as an import page or Send: its path, then its title where an
+// editor has its name field, `Import / Import a Flow (DIL)`. A title too long for the row goes to a line of its own.
+.page-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-bottom: 0.25rem;
+
+  // Only a title shares the row, not a name field and a Save button: the path may take the whole row.
+  .flow-editor-header__breadcrumb {
+    max-width: 100%;
+  }
+
+  > h1,
+  > h2 {
+    margin-bottom: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
+}
+
 .flow-editor-header {
   display: flex;
   flex-wrap: wrap;

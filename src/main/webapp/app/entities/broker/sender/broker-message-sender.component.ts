@@ -9,6 +9,7 @@ import { IAddress } from 'app/shared/model/address.model';
 import { BrokerService } from 'app/entities/broker/broker.service';
 import { QueueService } from 'app/entities/queue/queue.service';
 import { TopicService } from 'app/entities/topic/topic.service';
+import { EditorPathPart } from 'app/shared/editor';
 
 import SendMessageEditor from 'app/shared/send/send-message-editor';
 import SendResultPanel from 'app/shared/send/send-result';
@@ -20,6 +21,12 @@ import { BodyMode, SendMessage, UploadedMessages } from 'app/shared/send/send-up
 
 /** The JMS headers that used to have their own tab. They are suggestions for the name of a header now. */
 export const JMS_HEADER_NAMES = ['JMSCorrelationID', 'JMSReplyTo', 'JMSType'];
+
+const BROKER: EditorPathPart = { label: 'Broker', link: '/broker' };
+const ENDPOINT_LISTS = new Map<string, EditorPathPart>([
+  ['queue', { label: 'Queues', link: '/queue' }],
+  ['topic', { label: 'Topics', link: '/topic' }],
+]);
 
 @Component({
   selector: 'jhi-broker-message-sender',
@@ -60,6 +67,8 @@ export class BrokerMessageSenderComponent implements OnInit, OnDestroy {
 
   // true when the page was opened from an endpoint row (query params), false when opened from the sidebar
   openedFromEndpoint = false;
+  /** Broker, then the Queues or Topics the page was opened from. */
+  readonly path = signal<EditorPathPart[]>([BROKER]);
 
   messageSenderForm!: FormGroup;
   finished = false;
@@ -96,6 +105,9 @@ export class BrokerMessageSenderComponent implements OnInit, OnDestroy {
       this.endpointName = params['endpointName'];
       this.endpointType = params['endpointType'] === 'topic' ? 'topic' : 'queue';
       this.brokerType = params['brokerType'] ?? this.brokerType;
+      // Without the type in the link the page only guesses a queue, so the path does not claim to come from Queues.
+      const from = this.openedFromEndpoint ? ENDPOINT_LISTS.get(params['endpointType']) : undefined;
+      this.path.set(from ? [BROKER, from] : [BROKER]);
 
       this.messageSenderForm.controls.destination.setValue(this.endpointName ?? '');
       this.messageSenderForm.controls.endpointType.setValue(this.endpointType);

@@ -1,16 +1,20 @@
 import { Component, input, output } from '@angular/core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
+import { EditorPath, EditorPathPart } from 'app/shared/editor';
+
 /**
- * Header of the Send pages (Flows > Send and Broker > Send): what is being sent where, and the actions
- * Back (only when the page was opened from a row), Upload and Send.
+ * Header of the Send pages (Flows > Send and Broker > Send): the path up and the title Send, what is being sent where,
+ * and the actions Back (only when the page was opened from a row), Upload and Send.
  */
 @Component({
   selector: 'jhi-send-toolbar',
-  imports: [FontAwesomeModule],
+  imports: [FontAwesomeModule, EditorPath],
   templateUrl: './send-toolbar.html',
 })
 export default class SendToolbar {
+  /** The levels above the page; without them the toolbar has no path and no title. */
+  readonly path = input<EditorPathPart[]>([]);
   readonly subtitle = input('');
   readonly showBack = input(false);
   readonly sending = input(false);

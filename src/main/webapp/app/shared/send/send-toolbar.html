@@ -1,5 +1,11 @@
 <div class="send-toolbar">
   <div class="send-toolbar__title">
+    @if (path().length) {
+    <div class="page-path">
+      <jhi-editor-path [parts]="path()" />
+      <h1>Send</h1>
+    </div>
+    }
     <div class="send-toolbar__subtitle text-muted">{{ subtitle() }}</div>
   </div>
   <div class="send-toolbar__actions">

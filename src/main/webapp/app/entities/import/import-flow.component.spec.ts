@@ -59,6 +59,12 @@ describe('Import a Flow (DIL)', () => {
 
   afterEach(() => http.verify());
 
+  it('leads up to Import by its path, followed by its title', () => {
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="editor-breadcrumb"] a');
+    expect([link.textContent!.trim(), link.getAttribute('href')]).toEqual(['Import', '/import']);
+    expect(fixture.nativeElement.querySelector('.page-path > h2').textContent).toBe('Import a Flow (DIL)');
+  });
+
   it('can not import before there is something to import', () => {
     expect(importButton().disabled).toBe(true);
 

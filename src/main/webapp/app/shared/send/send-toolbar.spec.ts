@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 
@@ -12,6 +13,7 @@ describe('SendToolbar', () => {
   let comp: SendToolbar;
 
   beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     fixture = TestBed.createComponent(SendToolbar);
     comp = fixture.componentInstance;
@@ -28,6 +30,34 @@ describe('SendToolbar', () => {
     fixture.detectChanges();
 
     expect(buttonLabels()).toEqual(['Back', 'Upload', 'Send']);
+  });
+
+  it('has no path and no title without parts, only what is sent where', () => {
+    fixture.componentRef.setInput('subtitle', 'To queue orders');
+    fixture.detectChanges();
+
+    expect(el().querySelector('[data-cy="editor-breadcrumb"]')).toBeNull();
+    expect(el().querySelector('h1')).toBeNull();
+    expect(el().querySelector('.send-toolbar__subtitle')!.textContent).toBe('To queue orders');
+  });
+
+  it('leads up by the path, followed by the title Send, above what is sent where', () => {
+    fixture.componentRef.setInput('path', [
+      { label: 'Broker', link: '/broker' },
+      { label: 'Queues', link: '/queue' },
+    ]);
+    fixture.componentRef.setInput('subtitle', 'To queue orders');
+    fixture.detectChanges();
+
+    const links = Array.from<HTMLAnchorElement>(el().querySelectorAll('[data-cy="editor-breadcrumb"] a'));
+    expect(links.map(link => [link.textContent!.trim(), link.getAttribute('href')])).toEqual([
+      ['Broker', '/broker'],
+      ['Queues', '/queue'],
+    ]);
+    const title = el().querySelector('.page-path > h1')!;
+    expect(title.textContent).toBe('Send');
+    expect(title.compareDocumentPosition(el().querySelector('.send-toolbar__subtitle')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(buttonLabels()).toEqual(['Upload', 'Send']);
   });
 
   it('emits send, and disables the button while sending', () => {

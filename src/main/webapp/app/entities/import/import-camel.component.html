@@ -1,8 +1,8 @@
 <div class="import-page">
-  <nav aria-label="breadcrumb" class="mb-2">
-    <a routerLink="/import"><fa-icon icon="arrow-left"></fa-icon> Import</a>
-  </nav>
-  <h2 class="import-page__title">Import Camel XML</h2>
+  <div class="page-path">
+    <jhi-editor-path [parts]="path" />
+    <h2 class="import-page__title">Import Camel XML</h2>
+  </div>
   <p class="import-page__lead">
     A <code>&lt;route&gt;</code>, <code>&lt;routes&gt;</code> or <code>&lt;camelContext&gt;</code> (also inside Spring
     <code>&lt;beans&gt;</code>) becomes a new Flow in the route editor. Each route becomes a Route Step; anything else in the file is left
