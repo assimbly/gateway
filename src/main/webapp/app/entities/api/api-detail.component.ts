@@ -22,7 +22,7 @@ import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-
 import { Observable, distinctUntilChanged, filter, finalize, firstValueFrom, forkJoin, map, of, switchMap, tap } from 'rxjs';
 
 import { confirmChoice, confirmOnProduction } from 'app/entities/flow/editor/confirm-dialog.component';
-import { flowParam, flowPath, flowPathReader } from 'app/entities/flow/flow-path';
+import { flowParam, flowPath, flowPathReader, pathMenus } from 'app/entities/flow/flow-path';
 import { FlowStatusView, failureOfError, flowFailureOf, flowStatusView } from 'app/entities/flow/flow-status';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
@@ -77,6 +77,7 @@ export class ApiDetailComponent implements OnInit {
   private readonly gatewayStage = inject(GatewayStageService);
   private readonly location = inject(Location);
   private readonly readPath = flowPathReader();
+  private readonly menus = pathMenus();
   private readonly header = viewChild(ApiEditorHeaderComponent);
   private readonly panel = viewChild(OperationPanelComponent);
   private readonly layoutBody = viewChild<ElementRef<HTMLElement>>('layoutBody');
@@ -94,7 +95,7 @@ export class ApiDetailComponent implements OnInit {
       map(api => api.integrationId),
       distinctUntilChanged(),
       switchMap(integrationId => this.readPath(this.fromFlow, integrationId)),
-      map(({ integration, flow }) => flowPath(integration, flow)),
+      map(({ integration, flow }) => flowPath(integration, flow, this.menus)),
     ),
     { initialValue: [] },
   );

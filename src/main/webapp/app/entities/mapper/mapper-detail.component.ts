@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { HttpContext } from '@angular/common/http';
 import {
   CUSTOM_ELEMENTS_SCHEMA,
   Component,
@@ -18,16 +19,18 @@ import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 
 import { MappingDefinition, PreviewRequest, PreviewResponse, generateDataSonnet, generateSampleFromSchema } from '@assimbly/mapper-core';
 import { MappingChangeDetail, PreviewHandler, registerAssimblyDataMapper } from '@assimbly/mapper-ui';
 
+import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 import { downloadText } from 'app/entities/api/download';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
-import { flowParam, flowPath, flowPathReader } from 'app/entities/flow/flow-path';
+import { flowParam, flowPath, flowPathReader, pathMenus } from 'app/entities/flow/flow-path';
 import { EditorMode, EditorPathPart } from 'app/shared/editor';
 import { SaveShortcutDirective } from 'app/shared/keyboard';
+import { sortRows } from 'app/shared/table';
 import { MapperEditorHeaderComponent } from './mapper-editor-header.component';
 import { IDataMapping, createStarterMapping, formatMimeBadge, parseMappingIr } from './mapper.model';
 import { MapperService, mapperErrorMessage } from './mapper.service';
@@ -36,7 +39,8 @@ type DesignTab = 'canvas' | 'settings';
 
 const CANVAS_MIN_HEIGHT = 500;
 
-const MAPPERS_PATH: EditorPathPart[] = [{ label: 'Mappers', link: '/mappers' }];
+/** A menu of the path says itself that it could not be read, instead of the page's error alert. */
+const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 
 /**
  * Thin Angular host for the framework-agnostic <assimbly-data-mapper> Web Component.
@@ -89,6 +93,27 @@ export class MapperDetailComponent implements OnInit {
   private readonly modalService = inject(NgbModal);
   private readonly injector = inject(Injector);
   private readonly readPath = flowPathReader();
+  private readonly menus = pathMenus();
+  /** Mappers /, with a menu of every Mapper as the Mappers overview first sorts them, the open one marked. */
+  private readonly mapperPath: EditorPathPart[] = [
+    {
+      label: 'Mappers',
+      link: '/mappers',
+      children: {
+        label: 'Mappers',
+        read: () =>
+          this.mapperService.query(OWN_ERRORS).pipe(
+            map(records =>
+              sortRows(records, { predicate: 'name', order: 'asc' }, { name: record => record.name }).map(record => ({
+                label: record.name,
+                link: ['/mappers', record.id],
+                current: record.id === this.mappingRecord()?.id,
+              })),
+            ),
+          ),
+      },
+    },
+  ];
   private readonly header = viewChild(MapperEditorHeaderComponent);
   /** The Flow the editor was opened from, such as the one of a Mapper Step; the path then leads back to it. */
   private fromFlow?: number;
@@ -129,10 +154,10 @@ export class MapperDetailComponent implements OnInit {
     this.fromFlow = flowParam(this.router.parseUrl(this.location.path()).queryParams);
     if (this.fromFlow) {
       this.readPath(this.fromFlow).subscribe(({ integration, flow }) =>
-        this.path.set(integration && flow ? flowPath(integration, flow) : MAPPERS_PATH),
+        this.path.set(integration && flow ? flowPath(integration, flow, this.menus) : this.mapperPath),
       );
     } else {
-      this.path.set(MAPPERS_PATH);
+      this.path.set(this.mapperPath);
     }
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');

@@ -1,4 +1,5 @@
 import { Location } from '@angular/common';
+import { HttpContext } from '@angular/common/http';
 import {
   Component,
   HostListener,
@@ -20,11 +21,13 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { map } from 'rxjs';
 
+import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 import { ThemeService } from 'app/core/theme';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
-import { flowParam, flowPath, flowPathReader } from 'app/entities/flow/flow-path';
+import { flowParam, flowPath, flowPathReader, pathMenus } from 'app/entities/flow/flow-path';
 import { EditorMode, EditorPathPart } from 'app/shared/editor';
 import { SaveShortcutDirective } from 'app/shared/keyboard';
+import { sortRows } from 'app/shared/table';
 import { ScriptEditorHeaderComponent } from './script-editor-header.component';
 import { ScriptTestPanelComponent } from './script-test-panel.component';
 import {
@@ -49,7 +52,8 @@ type DesignTab = 'script' | 'flows' | 'settings';
 
 const CODE_MIN_HEIGHT = 300;
 
-const SCRIPTS_PATH: EditorPathPart[] = [{ label: 'Scripts', link: '/scripts' }];
+/** A menu of the path says itself that it could not be read, instead of the page's error alert. */
+const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 
 function knownLanguage(language: unknown): string {
   return SCRIPT_LANGUAGES.some(info => info.value === language) ? (language as string) : DEFAULT_SCRIPT_LANGUAGE;
@@ -132,6 +136,27 @@ export class ScriptDetailComponent implements OnInit {
   private readonly modalService = inject(NgbModal);
   private readonly injector = inject(Injector);
   private readonly readPath = flowPathReader();
+  private readonly menus = pathMenus();
+  /** Scripts /, with a menu of every Script as the Scripts overview first sorts them, the open one marked. */
+  private readonly scriptPath: EditorPathPart[] = [
+    {
+      label: 'Scripts',
+      link: '/scripts',
+      children: {
+        label: 'Scripts',
+        read: () =>
+          this.scriptService.query(OWN_ERRORS).pipe(
+            map(records =>
+              sortRows(records, { predicate: 'name', order: 'asc' }, { name: record => record.name }).map(record => ({
+                label: record.name,
+                link: ['/scripts', record.id],
+                current: record.id === this.script()?.id,
+              })),
+            ),
+          ),
+      },
+    },
+  ];
   private readonly header = viewChild(ScriptEditorHeaderComponent);
   private readonly codeEditor = viewChild<CodemirrorComponent>('codeEditor');
   /** The Flow the editor was opened from, such as the one of a code Step; the path then leads back to it. */
@@ -155,10 +180,10 @@ export class ScriptDetailComponent implements OnInit {
     this.fromFlow = flowParam(queryParams);
     if (this.fromFlow) {
       this.readPath(this.fromFlow).subscribe(({ integration, flow }) =>
-        this.path.set(integration && flow ? flowPath(integration, flow) : SCRIPTS_PATH),
+        this.path.set(integration && flow ? flowPath(integration, flow, this.menus) : this.scriptPath),
       );
     } else {
-      this.path.set(SCRIPTS_PATH);
+      this.path.set(this.scriptPath);
     }
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');

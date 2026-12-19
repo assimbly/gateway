@@ -9,6 +9,8 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, of, throwError } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
+import { ApiService } from 'app/entities/api/api.service';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { IntegrationService } from 'app/entities/integration/integration.service';
 import { ScriptDetailComponent } from './script-detail.component';
@@ -35,6 +37,7 @@ const ORDERS_FLOW: IHandlerFlow = { id: 7, name: 'Orders', integrationId: 3, int
 describe('ScriptDetailComponent', () => {
   let routeId: string;
   let scriptServiceMock: {
+    query: jest.Mock;
     find: jest.Mock;
     create: jest.Mock;
     update: jest.Mock;
@@ -46,6 +49,11 @@ describe('ScriptDetailComponent', () => {
   beforeEach(async () => {
     routeId = 'new';
     scriptServiceMock = {
+      query: jest
+        .fn()
+        .mockReturnValue(
+          of([{ ...GROOVY_SCRIPT, id: 9, name: 'Split lines' }, GROOVY_SCRIPT, { ...GROOVY_SCRIPT, id: 6, name: 'archive' }]),
+        ),
       find: jest.fn().mockReturnValue(of(GROOVY_SCRIPT)),
       create: jest.fn().mockImplementation((script: IScript) => of({ ...script, id: 42, handlerFlowCount: 0 })),
       update: jest.fn().mockImplementation((_id: number, script: IScript) => of({ ...script, lastModifiedDate: '2026-12-17T09:00:00Z' })),
@@ -59,6 +67,7 @@ describe('ScriptDetailComponent', () => {
       providers: [
         provideRouter([]),
         { provide: ScriptService, useValue: scriptServiceMock },
+        { provide: ApiService, useValue: {} },
         {
           provide: FlowService,
           useValue: {
@@ -67,9 +76,24 @@ describe('ScriptDetailComponent', () => {
                 ? of(new HttpResponse({ body: { id: 7, name: 'Orders', integrationId: 3, editorType: 'flow' } }))
                 : throwError(() => new HttpErrorResponse({ status: 404 })),
             tryScript,
+            getFlowByIntegrationId: () => of(new HttpResponse({ body: [{ id: 2, name: 'Billing' }, ORDERS_FLOW] })),
           },
         },
-        { provide: IntegrationService, useValue: { find: () => of(new HttpResponse({ body: { id: 3, name: 'Order process' } })) } },
+        {
+          provide: IntegrationService,
+          useValue: {
+            find: () => of(new HttpResponse({ body: { id: 3, name: 'Order process' } })),
+            query: () =>
+              of(
+                new HttpResponse({
+                  body: [
+                    { id: 1, name: 'default' },
+                    { id: 3, name: 'Order process' },
+                  ],
+                }),
+              ),
+          },
+        },
         {
           provide: ActivatedRoute,
           useValue: {
@@ -519,6 +543,58 @@ describe('ScriptDetailComponent', () => {
         ['Order process', '/integrations/3'],
         ['Orders', '/flow/editor/7?mode=edit&editor=flow&id=7'],
       ]);
+    });
+
+    /** The name of each menu of the path, in order. */
+    const menus = (fixture: ComponentFixture<ScriptDetailComponent>): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy="path-menu"]')).map(menu =>
+        menu.getAttribute('aria-label')!,
+      );
+    /** Opens the menu with this name and gives its items as their text, where they lead and whether they are where the user is. */
+    const openMenu = (fixture: ComponentFixture<ScriptDetailComponent>, label: string): (string | null)[][] => {
+      fixture.nativeElement.querySelector(`[data-cy="path-menu"][aria-label="${label}"]`).click();
+      fixture.detectChanges();
+      return Array.from<HTMLAnchorElement>(document.querySelectorAll(`[data-cy="path-menu-items"][aria-label="${label}"] a`)).map(item => [
+        item.textContent!.trim(),
+        item.getAttribute('href'),
+        item.getAttribute('aria-current'),
+      ]);
+    };
+
+    it('lists every Script from the Scripts, by name as their overview, this one marked', () => {
+      const fixture = editor('/scripts/5');
+
+      expect(menus(fixture)).toEqual(['Scripts']);
+      expect(openMenu(fixture, 'Scripts')).toEqual([
+        ['Add total', '/scripts/5', 'page'],
+        ['archive', '/scripts/6', null],
+        ['Split lines', '/scripts/9', null],
+      ]);
+      expect(scriptServiceMock.query.mock.calls[0][0].get(HANDLES_OWN_ERRORS)).toBe(true);
+    });
+
+    it('lists every Script from a new Script, none marked', () => {
+      const fixture = editor('/scripts/new');
+
+      expect(openMenu(fixture, 'Scripts').map(([, , current]) => current)).toEqual([null, null, null]);
+    });
+
+    it('lists the Integrations and the Flows, its own marked, and the Steps of the Flow it was opened from, none marked', () => {
+      const fixture = editor('/scripts/5?flow=7');
+      const flow = jest.spyOn(TestBed.inject(FlowService), 'find');
+
+      expect(menus(fixture)).toEqual(['Integrations', 'Flows of Order process', 'Steps of Orders']);
+      expect(openMenu(fixture, 'Integrations')).toEqual([
+        ['default', '/integrations/1', null],
+        ['Order process', '/integrations/3', 'page'],
+      ]);
+      expect(openMenu(fixture, 'Flows of Order process')).toEqual([
+        ['Billing', '/flow/editor/2?mode=edit&editor=flow&id=2', null],
+        ['Orders', '/flow/editor/7?mode=edit&editor=flow&id=7', 'page'],
+      ]);
+      openMenu(fixture, 'Steps of Orders');
+      expect(flow).toHaveBeenCalledWith(7, expect.anything());
+      expect(scriptServiceMock.query).not.toHaveBeenCalled();
     });
 
     it("leads to the Scripts when the Flow it was opened from can't be read", () => {
