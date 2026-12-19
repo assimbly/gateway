@@ -1150,14 +1150,13 @@ describe('Flow editor loading', () => {
     return { component, load };
   }
 
-  it('opens a saved Flow on the tab of the Step in the URL', () => {
+  it('opens a saved Flow', () => {
     const flow = new Flow(7, 'Orders');
     const callable = Object.assign(new Flow(8, 'Invoices'), {
       steps: [Object.assign(new Step(21, StepType.SOURCE), { componentType: 'flowlink' })],
     });
     const { component, load } = editor({ flow, handler: { apiId: 1 } }, [flow, callable]);
     component.steps = [new Step(11, StepType.SOURCE), new Step(12, StepType.ACTION)];
-    component.activeStep = '12';
 
     component.load('7');
 
@@ -1167,7 +1166,7 @@ describe('Flow editor loading', () => {
     expect(component.flowIntegration?.name).toBe('default');
     expect(component.handler).toEqual({ apiId: 1 });
     expect(component.callableFlows.map(callable => callable.id)).toEqual([8]);
-    expect(component.active).toBe('1');
+    expect(component.active).toBe('0');
     expect(component.messageCreated).toBe(true);
     expect(component.connectionCreated).toBe(false);
     expect(component.finished).toBe(true);
@@ -1243,6 +1242,7 @@ describe('Flow editor Integration of a new Flow', () => {
     const create = jest.fn(() => new Subject());
     Object.assign(component, {
       route: { queryParams: params },
+      location: { onUrlChange: () => () => undefined },
       variableKeys: { keys: () => of([]) },
       destroyRef: { onDestroy: () => () => undefined },
       editorData: { load: () => of({ reference, opened, flows: [] }) },
@@ -1503,5 +1503,275 @@ describe('Flow editor Integration of a new Flow', () => {
     component.setDataFromForm();
 
     expect(component.flow).toEqual(expect.objectContaining({ id: 7, type: 'source', editorType: 'mapper' }));
+  });
+});
+
+describe('the Step editor', () => {
+  const serializer = new DefaultUrlSerializer();
+  const flowAddress = '/flow/editor/7?mode=edit&editor=flow&id=7';
+  const reference = {
+    messages: [],
+    routes: [],
+    connections: [],
+    integrations: [{ id: 3, name: 'default' }],
+    allsteps: [],
+    scripts: [],
+    mappers: [{ id: 5, name: 'Order to invoice' }],
+  };
+  const link = (name: string, bound: 'in' | 'out') => ({ name, bound, transport: 'sync' });
+
+  /** A File Source, a Mapper Step and a File Sink named Archive, with the ids 11, 12 and 13. */
+  function saved(): IStep[] {
+    return [
+      Object.assign(new Step(11, StepType.SOURCE), { componentType: 'file', uri: 'in', links: [link('a', 'out')] }),
+      Object.assign(new Step(12, StepType.ACTION), {
+        componentType: 'mapper',
+        options: 'mapperId=5',
+        links: [link('a', 'in'), link('b', 'out')],
+      }),
+      Object.assign(new Step(13, StepType.SINK), { componentType: 'file', uri: 'out', name: 'Archive', links: [link('b', 'in')] }),
+    ];
+  }
+
+  /**
+   * The visual editor of Flow 7 as the router opens it at `address`, without rendering it. The browser's history is kept
+   * in `history`; `back` goes back in it as the browser's Back does, which the router may follow with new query params.
+   */
+  function editor(address: string) {
+    const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
+    const params = new Subject<Record<string, string>>();
+    const history = [address];
+    let at = 0;
+    const listeners: (() => void)[] = [];
+    const changed = (): void => listeners.forEach(listener => listener());
+    const steps = saved();
+    const stepsWithError = [...steps, new Step(14, StepType.ERROR)];
+    const graph = loadFlowGraph({ id: 7, steps });
+    const load = jest.fn(() => of({ reference, opened: { flow: Object.assign(new Flow(7, 'Orders'), { steps }) }, flows: [] }));
+    Object.assign(component, {
+      route: { queryParams: params },
+      location: {
+        path: () => history[at],
+        go: (next: string) => {
+          history.splice(++at, history.length, next);
+          changed();
+        },
+        replaceState: (next: string) => {
+          history[at] = next;
+          changed();
+        },
+        onUrlChange: (listener: () => void) => {
+          listeners.push(listener);
+          return () => undefined;
+        },
+      },
+      router: {
+        url: address,
+        parseUrl: (path: string) => serializer.parse(path),
+        serializeUrl: (tree: UrlTree) => serializer.serialize(tree),
+        createUrlTree: (commands: unknown[], extras: { queryParams: Record<string, unknown> }) =>
+          serializer.parse(
+            `${commands.join('/')}?${Object.entries(extras.queryParams)
+              .filter(([, value]) => value !== undefined)
+              .map(([key, value]) => `${key}=${value}`)
+              .join('&')}`,
+          ),
+        navigate: jest.fn(),
+      },
+      variableKeys: { keys: () => of([]) },
+      destroyRef: { onDestroy: () => () => undefined },
+      editorData: { load },
+      cdr: { detectChanges: jest.fn(), markForCheck: jest.fn() },
+      components: { types: [{ name: 'file', title: 'File' }] },
+      modalService: { hasOpenModals: () => false },
+      offcanvas: { hasOpenOffcanvas: () => false },
+      setPopoverMessages: jest.fn(),
+      setComponents: jest.fn(),
+      registerChangeInFlows: jest.fn(),
+      loadOperationUrl: jest.fn(),
+      focusFlowNameIfEmpty: jest.fn(),
+      refreshCanvas: jest.fn(),
+      initializeForm: jest.fn(),
+      loadDesigner: jest.fn(() =>
+        Object.assign(component, {
+          designer: new FlowGraphHistory(graph),
+          canvasGraph: graph,
+          selection: { type: 'flow' },
+          stepKeys: [...graph.steps.map(step => step.key), 'error'],
+          steps: stepsWithError,
+          editFlowForm: new FormGroup({
+            name: new FormControl('Orders'),
+            stepsData: new FormArray(
+              stepsWithError.map(
+                step =>
+                  new FormGroup({
+                    id: new FormControl(step.id),
+                    componentType: new FormControl(step.componentType),
+                    uri: new FormControl(step.uri),
+                  }),
+              ),
+            ),
+          }),
+        }),
+      ),
+    });
+    component.ngOnInit();
+    params.next(serializer.parse(address).queryParams as Record<string, string>);
+    const keyOf = (id: number): string => graph.steps.find(step => step.id === id)!.key;
+    const back = (): void => {
+      at--;
+      changed();
+    };
+    return { component, params, load, history, url: () => history[at], keyOf, back };
+  }
+
+  const shows = (component: FlowEditorEsbComponent) => ({
+    canvas: component.canvasShown,
+    panel: component.tabShown,
+    layout: component.tabLayout,
+  });
+
+  it('opens the Step its address names full page', () => {
+    const { component, keyOf, url } = editor(`${flowAddress}&step=13`);
+
+    expect(component.stepPageKey).toBe(keyOf(13));
+    expect(component.selection).toEqual({ type: 'step', key: keyOf(13) });
+    expect(shows(component)).toEqual({ canvas: false, panel: true, layout: 'full' });
+    expect(component.stepPageName).toBe('Archive');
+    expect(component.flowQuery).toEqual({ mode: 'edit', editor: 'flow', id: '7' });
+    expect(url()).toBe(`${flowAddress}&step=13`);
+  });
+
+  it('opens a Step named in the address of Test in Design', () => {
+    const { component, url } = editor(`${flowAddress}&view=test&step=13`);
+
+    expect(component.viewMode).toBe('design');
+    expect(shows(component).layout).toBe('full');
+    expect(url()).toBe(`${flowAddress}&step=13`);
+  });
+
+  it("drops a Step the Flow doesn't have from the address and shows the Flow as usual", () => {
+    const { component, history, url } = editor(`${flowAddress}&step=99`);
+
+    expect(component.stepPageKey).toBeUndefined();
+    expect(shows(component)).toEqual({ canvas: true, panel: true, layout: 'panel' });
+    expect(url()).toBe(flowAddress);
+    expect(history).toHaveLength(1);
+  });
+
+  it('opens a double-clicked Step at an address of its own, which Back leaves for the canvas with every change kept', () => {
+    const { component, params, load, history, url, keyOf, back } = editor(flowAddress);
+
+    component.openStepEditor(keyOf(13));
+    expect(url()).toBe(`${flowAddress}&step=13`);
+    expect(history).toHaveLength(2);
+    expect(shows(component).layout).toBe('full');
+
+    component.stepFormAt(2).controls.uri.setValue('archive');
+    component.stepFormAt(2).markAsDirty();
+    back();
+    // The router may follow Back with the query params of the canvas: the same Flow, so it isn't loaded again.
+    params.next({ mode: 'edit', editor: 'flow', id: '7' });
+
+    expect(shows(component)).toEqual({ canvas: true, panel: true, layout: 'panel' });
+    expect(component.selection).toEqual({ type: 'step', key: keyOf(13) });
+    expect(component.stepFormAt(2).value.uri).toBe('archive');
+    expect(component.hasUnsavedChanges).toBe(true);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves for the canvas when the router takes the Step out of the address, as the Flow in the path does', () => {
+    const { component, params, load, keyOf } = editor(`${flowAddress}&step=13`);
+
+    params.next({ mode: 'edit', editor: 'flow', id: '7' });
+
+    expect(shows(component).layout).toBe('panel');
+    expect(component.selection).toEqual({ type: 'step', key: keyOf(13) });
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens with the enlarge button and leaves with the shrink button, each a step in the history', () => {
+    const { component, history, url, keyOf } = editor(flowAddress);
+    component.onSelectionChange({ type: 'step', key: keyOf(13) });
+    expect(url()).toBe(flowAddress);
+
+    component.setTabLayout('full');
+    expect(url()).toBe(`${flowAddress}&step=13`);
+
+    component.setTabLayout('panel');
+    expect(url()).toBe(flowAddress);
+    expect(history).toHaveLength(3);
+  });
+
+  it("keeps the Flow's address for anything else full page, such as the Flow's Settings", () => {
+    const { component, url } = editor(flowAddress);
+    component.showTab('settings');
+
+    component.setTabLayout('full');
+
+    expect(url()).toBe(flowAddress);
+  });
+
+  it('leaves on Escape, but not while the focus is in a field or a dropdown took the key', () => {
+    jest.useFakeTimers();
+    try {
+      const { component, url } = editor(`${flowAddress}&step=13`);
+      const typing = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      Object.defineProperty(typing, 'target', { value: document.createElement('input') });
+
+      component.onDesignerKeydown(typing);
+      jest.runAllTimers();
+      expect(shows(component).layout).toBe('full');
+
+      // An open dropdown takes the key when the event reaches the document.
+      const used = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      component.onDesignerKeydown(used);
+      used.preventDefault();
+      jest.runAllTimers();
+      expect(shows(component).layout).toBe('full');
+
+      // In the panel the key goes on to the document, which takes it once.
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+      component.onPanelEscape(escape);
+      component.onDesignerKeydown(escape);
+      jest.runAllTimers();
+      expect(shows(component).layout).toBe('panel');
+      expect(url()).toBe(flowAddress);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('still opens the Mapper editor on a double-click on a Mapper Step', () => {
+    const { component, url, keyOf } = editor(flowAddress);
+
+    component.openStepEditor(keyOf(12));
+
+    expect((component as any).router.navigate).toHaveBeenCalledWith(['/mappers', 5], { queryParams: { flow: 7 } });
+    expect(url()).toBe(flowAddress);
+  });
+
+  it('opens a Step not saved yet full page without an address, until Save gives it one', () => {
+    const { component, history, url, keyOf } = editor(flowAddress);
+    component.steps[2].id = undefined;
+
+    component.openStepEditor(keyOf(13));
+    expect(shows(component).layout).toBe('full');
+    expect(url()).toBe(flowAddress);
+
+    component.steps[2].id = 23;
+    (component as any).afterSave();
+
+    expect(url()).toBe(`${flowAddress}&step=23`);
+    expect(history).toHaveLength(1);
+  });
+
+  it('takes the Step out of the address in Test', () => {
+    const { component, url } = editor(`${flowAddress}&step=13`);
+    Object.assign(component, { canvasProblems: [] });
+
+    component.setMode('test');
+
+    expect(url()).toBe(`${flowAddress}&view=test`);
   });
 });

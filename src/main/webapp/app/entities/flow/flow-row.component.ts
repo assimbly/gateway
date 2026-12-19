@@ -543,10 +543,6 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
-  navigateToStepEditor(mode: string, editorType: string, step: Step) {
-    this.router.navigate(['../../flow/editor', this.flow().id], { queryParams: { mode: mode, editor: editorType, stepid: step.id } });
-  }
-
   exportFlow() {
     this.flowService.exportFlowConfiguration(this.flow());
   }

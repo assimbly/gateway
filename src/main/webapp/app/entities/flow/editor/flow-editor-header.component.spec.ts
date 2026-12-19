@@ -274,6 +274,41 @@ describe('Flow editor header', () => {
     expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3']);
   });
 
+  describe('in the Step editor', () => {
+    beforeEach(() => {
+      fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+      fixture.componentRef.setInput('flowId', 7);
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'flow', id: 7, returnTo: '/integrations/1' });
+    });
+
+    it("leads back to the Flow's canvas from the path, with the Step's name after it where the Flow's name stands", () => {
+      fixture.componentRef.setInput('modes', true);
+      fixture.componentRef.setInput('stepName', 'Archive');
+      fixture.detectChanges();
+
+      expect(breadcrumb()).toEqual([
+        ['Integrations', '/integrations'],
+        ['default', '/integrations/1'],
+        ['Orders', '/flow/editor/7?mode=edit&editor=flow&id=7&returnTo=%2Fintegrations%2F1'],
+      ]);
+      expect(fixture.nativeElement.querySelector('[data-cy="step-name"]').textContent.trim()).toBe('Archive');
+      expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).toBeNull();
+      // Save saves the Flow, in the same place.
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-save"]')).not.toBeNull();
+    });
+
+    it('shows the Flow and its name as before once the canvas shows again', () => {
+      fixture.componentRef.setInput('stepName', 'Archive');
+      fixture.detectChanges();
+      fixture.componentRef.setInput('stepName', undefined);
+      fixture.detectChanges();
+
+      expect(breadcrumb().map(([label]) => label)).toEqual(['Integrations', 'default']);
+      expect(fixture.nativeElement.querySelector('[data-cy="step-name"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
+    });
+  });
+
   it('offers Save & close', () => {
     fixture.detectChanges();
     const saveAndReturn = jest.fn();

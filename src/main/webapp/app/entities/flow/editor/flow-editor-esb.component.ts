@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { Location, NgClass, NgTemplateOutlet } from '@angular/common';
 import { AbstractControl, FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterModule } from '@angular/router';
+import { ActivatedRoute, Params, Router, RouterModule } from '@angular/router';
 import { NgbModal, NgbModalRef, NgbModule, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { AlertService } from 'app/core/util/alert.service';
@@ -63,6 +63,7 @@ import { FlowTestRun, StepRunMark, graphShape, runResultsByStepKey } from '../te
 import { automaticErrorHandlerPath, defaultErrorHandlerStep, errorHandlerPath, errorHandlerPathOnSave } from './error-handler';
 import { chainLinks } from './step-links';
 import { StepTarget, stepTarget } from './step-target';
+import { routerKnowsPath, sameFlowQuery, stepIdOf, stepKeyOf, stepPageKey, stepPageName, stepParam, withStep } from './step-page';
 import { Option, encodeOptionValue, newStepFor, optionForm, parseOptions, stepForm } from './step-form';
 import { isRouteConfiguration, isRouteStep, missingRouteFields, nextRouteName, routeToSave } from './route-step';
 import { CdkDrag, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
@@ -259,7 +260,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   public isCollapsed = true;
   active!: string;
   disabled = true;
-  activeStep: any;
   activeEditor!: string;
 
   private saving = false;
@@ -382,7 +382,17 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
     this.setComponents();
 
+    // Back, Forward and the Flow in the path change only the address: the Step editor opens or closes as it says.
+    this.destroyRef.onDestroy(this.location.onUrlChange(() => this.followAddress(this.router.parseUrl(this.location.path()).queryParams)));
     this.subscription = this.route.queryParams.subscribe(params => {
+      // Opening or leaving the Step editor keeps the Flow open, with its unsaved changes.
+      if (this.loadedQuery && sameFlowQuery(this.loadedQuery, params)) {
+        this.followAddress(params);
+        return;
+      }
+      this.loadedQuery = params;
+      this.addressStep = stepParam(params);
+      this.flowQuery = withStep(params, undefined);
       // A Script Flow is designed on the canvas; links from before still open it, or a new one, with editor=script.
       const scriptLink = params['editor'] === 'script';
       const nextEditor = scriptLink ? 'flow' : params['editor'];
@@ -390,7 +400,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       const editorChanged =
         !params['id'] && !!this.activeEditor && (this.activeEditor !== nextEditor || this.template?.id !== nextTemplate?.id);
 
-      this.activeStep = params['stepid'];
       this.activeEditor = nextEditor;
       // Every Flow the editor opens starts on its first tab, with its side panel open.
       this.tabLayout = 'panel';
@@ -509,20 +518,12 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.loadSteps();
     }
 
-    if (this.activeStep) {
-      const activeIndex = this.steps.findIndex(item => item.id!.toString() === this.activeStep);
-      if (activeIndex === -1) {
-        this.active = '0';
-      } else {
-        this.active = activeIndex.toString();
-      }
-    } else {
-      this.active = '0';
-    }
+    this.active = '0';
 
     if (isCloning) {
       this.clone();
     }
+    this.showAddressStep();
 
     this.finished = true;
     this.cdr.detectChanges();
@@ -2350,19 +2351,106 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.flowCanvas?.keepInView();
     }
     this.tabLayout = layout;
+    this.writeAddress(false);
     this.cdr.markForCheck();
   }
 
   /**
    * Escape hides the panel, as its hide button does and as in the API editor, unless a control in the panel used the
-   * key. An open dropdown only takes the key once the event reaches the document, so that is looked at afterwards.
+   * key. An open dropdown only takes the key once the event reaches the document, so that is looked at afterwards. The
+   * Step editor takes Escape wherever the focus is, to go back to the canvas (onDesignerKeydown).
    */
   onPanelEscape(event: Event): void {
+    if (this.stepPageKey) {
+      return;
+    }
     setTimeout(() => {
       if (!event.defaultPrevented) {
         this.setTabLayout('closed');
       }
     });
+  }
+
+  // Step editor
+  //
+  // A Step full page on the Visual flow is the Step editor, at the Flow editor's address with `step=<id>`. The address
+  // changes without the router, which would load the Flow again; Back, Forward and the path change it the other way.
+
+  /** The Step the address names, as last read or written. */
+  private addressStep?: string;
+  /** The query the Flow was opened with; one that differs only in its Step keeps the Flow. */
+  private loadedQuery?: Params;
+  /** The query of the Flow's own address, without a Step, where the path's Flow leads. */
+  flowQuery: Params = {};
+
+  get stepPageKey(): string | undefined {
+    return stepPageKey(this);
+  }
+
+  private get stepPageId(): string | undefined {
+    const key = this.stepPageKey;
+    return key ? stepIdOf(key, this.stepKeys, this.steps) : undefined;
+  }
+
+  /** The name the path shows after the Flow while a Step is open in the Step editor. */
+  get stepPageName(): string | undefined {
+    const key = this.stepPageKey;
+    return key && this.canvasGraph ? stepPageName(this.canvasGraph, key, this.components.types) : undefined;
+  }
+
+  /** Puts the saved Step open in the Step editor in the address, or takes it out. */
+  private writeAddress(replace: boolean): void {
+    const id = this.stepPageId;
+    if (id === this.addressStep) {
+      return;
+    }
+    this.addressStep = id;
+    const url = this.router.parseUrl(this.location.path());
+    url.queryParams = withStep(url.queryParams, id);
+    const address = this.router.serializeUrl(url);
+    if (replace || !routerKnowsPath(this.router.url, address)) {
+      this.location.replaceState(address);
+    } else {
+      this.location.go(address);
+    }
+  }
+
+  /** The address changed while this Flow is open: its Step opens in the Step editor, or none does. */
+  private followAddress(params: Params): void {
+    if (params['id'] === undefined || String(params['id']) !== String(this.flow?.id)) {
+      // Another Flow, or another page: the query params open it.
+      return;
+    }
+    this.flowQuery = withStep(params, undefined);
+    const step = stepParam(params);
+    if (step !== this.addressStep) {
+      this.addressStep = step;
+      this.showAddressStep();
+    }
+    this.cdr.markForCheck();
+  }
+
+  /** Shows the Step the address names in the Step editor, or the canvas; a Step the Flow doesn't have leaves the address. */
+  private showAddressStep(): void {
+    const id = this.addressStep;
+    if (id === this.stepPageId) {
+      return;
+    }
+    if (id === undefined) {
+      this.setTabLayout('panel');
+      return;
+    }
+    const key = this.useCanvas ? stepKeyOf(id, this.canvasGraph) : undefined;
+    if (!key) {
+      this.writeAddress(true);
+      return;
+    }
+    this.selection = { type: 'step', key };
+    this.designTab = 'flow';
+    this.tabLayout = 'full';
+    // Opened in Test, the Step editor is in Design.
+    this.setMode('design');
+    this.cdr.markForCheck();
   }
 
   /** Opening a tab while the panel is hidden shows it in the panel. */
@@ -2374,7 +2462,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   /**
    * A double-click on a Step opens what it uses, once chosen: the API of its Operation, the Flow it calls, or its Mapper or
-   * Script. Any other Step opens in the Editor full page; in Test it goes back to Design, with the Step in the side panel.
+   * Script. Any other Step opens in the Step editor; in Test it goes back to Design, with the Step in the side panel.
    */
   openStepEditor(key: string): void {
     const target = this.stepTargetOf(key);
@@ -2412,6 +2500,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   showDesignTab(tab: DesignTab): void {
     this.designTab = tab;
+    this.writeAddress(false);
     this.openTabLayout();
     this.scrollCodeToTop();
     this.cdr.markForCheck();
@@ -2564,6 +2653,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       return;
     }
     this.applyMode(mode);
+    // The Step editor is part of Design.
+    this.writeAddress(true);
     const url = this.router.parseUrl(this.location.path());
     url.queryParams = { ...url.queryParams };
     if (mode === 'test') {
@@ -2715,6 +2806,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       }
       this.openTabLayout();
     }
+    // Another Step selected in the Step editor, such as from the Draft list, is the one the address names.
+    this.writeAddress(true);
     this.cdr.markForCheck();
   }
 
@@ -2758,6 +2851,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.edit(deleteStep(this.designer!.current, key));
     if (!this.designer!.current.steps.some(s => s.key === key)) {
       this.selection = { type: 'flow' };
+      this.writeAddress(true);
     }
     this.cdr.markForCheck();
   }
@@ -2862,6 +2956,15 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (covered) {
       return;
     }
+    if (event.key === 'Escape' && this.stepPageKey) {
+      // Back to the canvas, unless an open dropdown took the key: it does so once the event reaches the document.
+      setTimeout(() => {
+        if (!event.defaultPrevented) {
+          this.setTabLayout('panel');
+        }
+      });
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && this.flowCanvas && !this.canvasGraph?.readOnlyReason) {
       event.preventDefault();
       this.flowCanvas.selectAllSteps();
@@ -2930,8 +3033,11 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
         id: this.flow.id,
         view: this.viewMode === 'test' ? 'test' : undefined,
         returnTo: this.returnToParam,
+        // A Step saved for the first time while it is open in the Step editor gets its address now.
+        step: this.stepPageId,
       },
     });
+    this.addressStep = this.stepPageId;
     this.location.replaceState(this.router.serializeUrl(url));
     this.header?.markSaved();
     // Switching to Test when unsaved, or Save & start / restart: go on to Test once saved.

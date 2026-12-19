@@ -3,7 +3,7 @@ import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { FormControl } from '@angular/forms';
 import { NgClass } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { Params, Router, RouterLink } from '@angular/router';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
@@ -111,13 +111,25 @@ export class FlowEditorHeaderComponent {
   readonly integrationQuery = computed(() =>
     integrationCanvasOf(this.returnTo()) === this.integration()?.id ? this.backLink().queryParams : {},
   );
-  /** Integrations / <Integration> before the Flow's name, once the Integration's name is known. */
+  /**
+   * Integrations / <Integration> before the Flow's name, once the Integration's name is known. In the Step editor the
+   * Flow is a level up too: a link back to its canvas, before the Step's name.
+   */
   readonly path = computed(() => {
     const integration = this.integration();
-    return integration?.name ? integrationPath(integration, this.integrationQuery()) : [];
+    const path = integration?.name ? integrationPath(integration, this.integrationQuery()) : [];
+    const flowId = this.flowId();
+    if (path.length && flowId && this.stepName() !== undefined) {
+      path.push({ label: this.nameControl().value, link: ['/flow/editor', flowId], queryParams: this.flowQuery() });
+    }
+    return path;
   });
   /** The saved Flow's id; a new Flow has none until it is saved. */
   readonly flowId = input<number | null | undefined>();
+  /** The name of the Step open in the Step editor, which stands where the Flow's name does; undefined on the canvas. */
+  readonly stepName = input<string | undefined>();
+  /** The query of the Flow's own address, which the Flow in the path leads to. */
+  readonly flowQuery = input<Params>({});
   /** Why the Flow is a Draft, or null when it is complete enough to run. */
   readonly draftReason = input<string | null>(null);
   /** Everything that keeps a visual Flow a Draft, listed behind the Draft badge. */

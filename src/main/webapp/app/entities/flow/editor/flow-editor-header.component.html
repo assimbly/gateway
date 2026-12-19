@@ -14,13 +14,18 @@
         </a>
       }
       <jhi-editor-path [parts]="path()" />
-      <jhi-editor-name
-        [control]="nameControl()"
-        inputId="field_flowName"
-        label="Flow name"
-        placeholder="Flow name, e.g. Orders"
-        [invalid]="nameInvalid()"
-      />
+      @if (stepName() === undefined) {
+        <jhi-editor-name
+          [control]="nameControl()"
+          inputId="field_flowName"
+          label="Flow name"
+          placeholder="Flow name, e.g. Orders"
+          [invalid]="nameInvalid()"
+        />
+      } @else {
+        <!-- The Step is renamed in its editor below, as on the canvas; the Flow's name waits until the canvas shows. -->
+        <span class="flow-editor-header__name text-truncate" data-cy="step-name" [title]="stepName()">{{ stepName() }}</span>
+      }
       @if (modes()) {
         <button
           type="button"
