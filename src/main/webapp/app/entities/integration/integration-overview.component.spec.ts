@@ -10,6 +10,7 @@ import { Observable, Subject, map, of, throwError } from 'rxjs';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { AccountService } from 'app/core/auth/account.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
+import { FlowAlertsDrawerComponent } from 'app/entities/flow/flow-alerts-drawer.component';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { IIntegration } from 'app/shared/model/integration.model';
 
@@ -347,18 +348,65 @@ describe('Integrations → overview', () => {
     expect(tile(fixture, 0).querySelector('[data-cy="integration-unread"]')).not.toBeNull();
   });
 
-  it('shows the Alerts of the Flows with their total, and no badge without Alerts', () => {
-    const fixture = open(
-      of([orders, invoices]),
-      new Map([
-        [1, [flow(1, 'active', false, 2), flow(2, 'inactive'), flow(3, 'inactive', false, 1)]],
-        [2, [flow(4, 'active')]],
-      ]),
-    );
+  describe('the Alerts', () => {
+    const alertsBadge = (fixture: ComponentFixture<IntegrationOverviewComponent>, i: number): HTMLButtonElement | null =>
+      tile(fixture, i).querySelector('[data-cy="integration-alerts"]');
+    const alertsFlows = (fixture: ComponentFixture<IntegrationOverviewComponent>, i: number): HTMLButtonElement[] =>
+      Array.from(tile(fixture, i).querySelectorAll('[data-cy="integration-alerts-flow"]'));
+    /** The drawer itself is not rendered: what matters is which Flow it opens for, and what happens after Clear. */
+    let drawer: jest.SpyInstance;
+    beforeEach(() => (drawer = jest.spyOn(FlowAlertsDrawerComponent, 'open').mockImplementation(() => undefined)));
+    afterEach(() => drawer.mockRestore());
 
-    expect(tile(fixture, 0).querySelector('[data-cy="integration-alerts"]')!.textContent!.trim()).toBe('Alerts · 3');
-    expect(fixture.componentInstance.tiles().get(1)!.alertsTitle).toBe('Flow1 · 2, Flow3 · 1');
-    expect(tile(fixture, 1).querySelector('[data-cy="integration-alerts"]')).toBeNull();
+    it("opens the drawer of the tile's only Flow with Alerts, and shows no badge without Alerts", () => {
+      const fixture = open(
+        of([orders, invoices]),
+        new Map([
+          [1, [flow(1, 'active'), { ...flow(2, 'inactive', false, 4), design: { id: 2, editorType: 'visual' } }]],
+          [2, [flow(4, 'active')]],
+        ]),
+      );
+      const badge = alertsBadge(fixture, 0)!;
+
+      expect([badge.tagName, badge.textContent!.trim(), badge.title]).toEqual(['BUTTON', 'Alerts · 4', 'Show the alerts']);
+      expect(alertsFlows(fixture, 0)).toEqual([]);
+      badge.click();
+      expect(drawer).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ id: 2, name: 'Flow2', editorType: 'visual' }),
+        expect.any(Function),
+      );
+      expect(alertsBadge(fixture, 1)).toBeNull();
+    });
+
+    it('lists each Flow with Alerts and its count when there are several, and opens the drawer of the one picked', () => {
+      const fixture = open(of([orders]), new Map([[1, [flow(1, 'active', false, 2), flow(2, 'inactive'), flow(3, 'inactive', false, 1)]]]));
+
+      expect(alertsBadge(fixture, 0)!.textContent!.trim()).toBe('Alerts · 3');
+      expect(alertsBadge(fixture, 0)!.getAttribute('aria-expanded')).toBe('false');
+      const items = alertsFlows(fixture, 0);
+      expect(items.map(item => item.textContent!.trim())).toEqual(['Flow1 · 2', 'Flow3 · 1']);
+
+      items[1].click();
+      expect(drawer).toHaveBeenCalledTimes(1);
+      expect(drawer.mock.calls[0][1]).toMatchObject({ id: 3, name: 'Flow3' });
+    });
+
+    it('reads the Flows of the Integration again once its Alerts are cleared, so the tile no longer counts them', () => {
+      const fixture = open(of([orders]), new Map([[1, [flow(1, 'inactiveError', false, 2)]]]));
+      const state = (): string => tile(fixture, 0).querySelector('[data-cy="integration-state"]')!.textContent!.trim();
+      expect(state()).toBe('Stopped, 1 Error');
+      alertsBadge(fixture, 0)!.click();
+      const onCleared: () => void = drawer.mock.calls[0][2];
+
+      states$.mockReturnValue(of(new Map([[1, [flow(1, 'inactive')]]])));
+      onCleared();
+      fixture.detectChanges();
+
+      expect(states$).toHaveBeenLastCalledWith([1]);
+      expect(alertsBadge(fixture, 0)).toBeNull();
+      expect(state()).toBe('Stopped');
+    });
   });
 
   describe('the Default Integration', () => {

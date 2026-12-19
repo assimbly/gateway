@@ -172,9 +172,41 @@
                   <span class="table-fx-state__dot" [attr.data-tone]="tile.status.tone" aria-hidden="true"></span>{{ tile.status.label }}
                 </span>
               }
-              @if (tile.alerts) {
-                <span class="badge bg-warning text-dark" tabindex="0" [ngbTooltip]="tile.alertsTitle" data-cy="integration-alerts">
+              @if (tile.alertFlows.length === 1) {
+                <button
+                  type="button"
+                  class="badge border-0 bg-warning text-dark"
+                  title="Show the alerts"
+                  data-cy="integration-alerts"
+                  (click)="openAlerts(integration, tile.alertFlows[0])"
+                >
                   <fa-icon icon="exclamation-triangle"></fa-icon> Alerts · {{ tile.alerts }}
+                </button>
+              } @else if (tile.alertFlows.length) {
+                <!-- Several Flows have Alerts, and the drawer shows those of one: pick which. -->
+                <span ngbDropdown container="body">
+                  <button
+                    type="button"
+                    ngbDropdownToggle
+                    class="badge border-0 bg-warning text-dark"
+                    title="Show the alerts of a Flow"
+                    data-cy="integration-alerts"
+                  >
+                    <fa-icon icon="exclamation-triangle"></fa-icon> Alerts · {{ tile.alerts }}
+                  </button>
+                  <span ngbDropdownMenu>
+                    @for (flow of tile.alertFlows; track flow.id) {
+                      <button
+                        type="button"
+                        ngbDropdownItem
+                        class="btn-fx-dropdown-item"
+                        data-cy="integration-alerts-flow"
+                        (click)="openAlerts(integration, flow)"
+                      >
+                        {{ flow.name }} · {{ flow.alerts }}
+                      </button>
+                    }
+                  </span>
                 </span>
               }
               @if (tile.notConnected; as notConnected) {

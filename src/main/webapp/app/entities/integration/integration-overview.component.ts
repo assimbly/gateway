@@ -1,10 +1,11 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
-import { NgbDropdownModule, NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
-import { Subscription, finalize, of, switchMap } from 'rxjs';
+import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
+import { Observable, Subscription, finalize, of, switchMap, tap } from 'rxjs';
 
 import { EventManager } from 'app/core/util/event-manager.service';
+import { AlertsFlow, FlowAlertsDrawerComponent } from 'app/entities/flow/flow-alerts-drawer.component';
 import { flowEditorQuery } from 'app/entities/flow/flow-path';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
@@ -32,7 +33,7 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
     main: mainAction(flows),
     menu: menuActions(flows),
     alerts: withAlerts.reduce((total, flow) => total + flow.alerts, 0),
-    alertsTitle: withAlerts.map(flow => `${flow.name} · ${flow.alerts}`).join(', '),
+    alertFlows: withAlerts.map(flow => ({ id: flow.id, name: flow.name, editorType: flow.design.editorType, alerts: flow.alerts })),
     notConnected: notConnectedTitle(integration, flows),
   };
 }
@@ -65,6 +66,7 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   private readonly integrationFlows = inject(IntegrationFlowsService);
   private readonly flowService = inject(FlowService);
   private readonly modalService = inject(NgbModal);
+  private readonly offcanvas = inject(NgbOffcanvas);
   private readonly eventManager = inject(EventManager);
   private changes?: Subscription;
 
@@ -192,11 +194,19 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
           query: flowEditorQuery(flow.design),
         })),
       });
-      this.integrationFlows
-        .states([id])
+      this.readFlows(id)
         .pipe(finalize(() => this.setRunning(id, undefined)))
-        .subscribe(states => this.flows.update(all => new Map(all).set(id, states.get(id) ?? null)));
+        .subscribe();
     });
+  }
+
+  /** Opens a Flow's Alerts; once they are cleared, the Integration's Flows are read again, so the tile counts them no more. */
+  openAlerts(integration: IIntegration, flow: AlertsFlow): void {
+    FlowAlertsDrawerComponent.open(this.offcanvas, flow, () => this.readFlows(integration.id!).subscribe());
+  }
+
+  private readFlows(id: number): Observable<unknown> {
+    return this.integrationFlows.states([id]).pipe(tap(states => this.flows.update(all => new Map(all).set(id, states.get(id) ?? null))));
   }
 
   private setRunning(id: number, progress: string | undefined): void {
