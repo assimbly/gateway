@@ -4,6 +4,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { Observable, Subscription, finalize, of, switchMap, tap } from 'rxjs';
 
+import { AccountService } from 'app/core/auth';
 import { EventManager } from 'app/core/util/event-manager.service';
 import { AlertsFlow, FlowAlertsDrawerComponent } from 'app/entities/flow/flow-alerts-drawer.component';
 import { flowEditorQuery } from 'app/entities/flow/flow-path';
@@ -68,8 +69,11 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   private readonly modalService = inject(NgbModal);
   private readonly offcanvas = inject(NgbOffcanvas);
   private readonly eventManager = inject(EventManager);
+  private readonly accountService = inject(AccountService);
   private changes?: Subscription;
 
+  /** A user without the Admin role may view and operate Integrations, but not add, edit, test or delete them. */
+  readonly isAdmin = computed(() => this.accountService.hasAnyAuthority('ROLE_ADMIN'));
   readonly integrations = signal<IIntegration[]>([]);
   /** The Flows of each Integration, by Integration id; null when they could not be read. */
   readonly flows = signal<Map<number, IntegrationFlowState[] | null>>(new Map());
@@ -148,9 +152,17 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
     this.modalService.open(IntegrationDialogComponent, { backdrop: 'static', ariaLabelledBy: 'integration-dialog-title' });
   }
 
-  /** N adds an Integration, as it adds a Flow on the Flows list, unless the key is typed into a field or a dialog is open. */
+  /**
+   * N adds an Integration, as it adds a Flow on the Flows list, unless the key is typed into a field or a dialog is open,
+   * or the user may not add one.
+   */
   onKeydown(event: KeyboardEvent): void {
-    if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
+    if (
+      this.isAdmin() &&
+      (isPlainKey(event, 'n') || isPlainKey(event, 'N')) &&
+      !isTypingTarget(event.target) &&
+      !this.modalService.hasOpenModals()
+    ) {
       event.preventDefault();
       this.create();
     }

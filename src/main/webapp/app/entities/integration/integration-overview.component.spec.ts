@@ -41,9 +41,10 @@ describe('Integrations → overview', () => {
   function open(
     integrations: Observable<IIntegration[]>,
     states = new Map<number, IntegrationFlowState[] | null>(),
+    authorities = ['ROLE_USER', 'ROLE_ADMIN'],
   ): ComponentFixture<IntegrationOverviewComponent> {
     localStorage.clear();
-    account.set({ authorities: ['ROLE_USER'] });
+    account.set({ authorities });
     query = jest.fn(() => integrations.pipe(map(body => new HttpResponse({ body }))));
     exportIntegrationConfiguration = jest.fn();
     states$ = jest.fn(() => of(states));
@@ -219,8 +220,20 @@ describe('Integrations → overview', () => {
     expect(dialogs).toHaveBeenCalledWith(IntegrationDialogComponent, expect.anything());
   });
 
-  it('offers Import in the Menu to administrators only', () => {
+  const pressN = (): void => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', cancelable: true }));
+  };
+
+  it('opens a new Integration with N too', () => {
     const fixture = open(of([orders]));
+    const dialogs = openedDialogs(fixture);
+
+    pressN();
+    expect(dialogs).toHaveBeenCalledWith(IntegrationDialogComponent, expect.anything());
+  });
+
+  it('offers Import in the Menu to administrators only', () => {
+    const fixture = open(of([orders]), undefined, ['ROLE_USER']);
     const importButton = (): HTMLButtonElement | undefined =>
       Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')).find(
         item => item.textContent!.trim() === 'Import',
@@ -406,6 +419,54 @@ describe('Integrations → overview', () => {
       expect(states$).toHaveBeenLastCalledWith([1]);
       expect(alertsBadge(fixture, 0)).toBeNull();
       expect(state()).toBe('Stopped');
+    });
+  });
+
+  describe('a user without the Admin role', () => {
+    const user = ['ROLE_USER'];
+
+    it('gets no Add in the toolbar, and N adds nothing', () => {
+      const fixture = open(of([orders]), undefined, user);
+      const dialogs = openedDialogs(fixture);
+      const actions: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn'));
+
+      expect(actions.map(action => action.textContent!.trim())).toEqual(['Menu', 'Refresh']);
+      pressN();
+      expect(dialogs).not.toHaveBeenCalled();
+    });
+
+    it('still gets the explanation of Integrations when there is none, but without Add an Integration', () => {
+      const fixture = open(of([]), undefined, user);
+
+      expect(text(fixture)).toContain('No Integrations yet');
+      expect(text(fixture)).toContain('An Integration is a business process');
+      expect(fixture.nativeElement.querySelector('.empty-state__primary button')).toBeNull();
+    });
+
+    it("operates and exports an Integration from its tile, but gets no Edit, Test or Delete in the tile's menu", () => {
+      const fixture = open(
+        of([orders, invoices, third]),
+        new Map([
+          [1, [flow(1, 'active'), flow(2, 'inactive')]],
+          [2, [flow(3, 'inactive')]],
+          [3, null],
+        ]),
+        user,
+      );
+      const dividers = (i: number): number => tile(fixture, i).querySelectorAll('.dropdown-divider').length;
+
+      expect([0, 1].map(i => mainButton(fixture, i).getAttribute('aria-label'))).toEqual(['Start', 'Start']);
+      expect(menu(fixture, 0)).toEqual(['Stop', 'Pause', 'Restart', 'Export']);
+      expect(dividers(0)).toBe(1);
+      expect([menu(fixture, 1), menu(fixture, 2)]).toEqual([['Export'], ['Export']]);
+      expect([dividers(1), dividers(2)]).toEqual([0, 0]);
+      expect(tile(fixture, 1).querySelector('.table-fx-overflow')!.classList).not.toContain('d-none');
+      expect(tile(fixture, 0).querySelector('[data-cy="integration-open"]')!.getAttribute('href')).toBe('/integrations/1');
+
+      tile(fixture, 1)
+        .querySelectorAll<HTMLElement>('.btn-fx-dropdown-item')
+        .forEach(item => item.textContent!.trim() === 'Export' && item.click());
+      expect(exportIntegrationConfiguration).toHaveBeenCalledWith(invoices);
     });
   });
 

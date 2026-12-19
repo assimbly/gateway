@@ -24,7 +24,7 @@
     description="An Integration is a business process, such as an order process or an invoice process: Flows joined by Channels, with the Systems at its edges. Every Flow belongs to exactly one Integration."
     [docs]="true"
   >
-    <button primary type="button" class="btn btn-fx btn-fx-primary" (click)="create()">
+    <button primary *jhiHasAnyAuthority="'ROLE_ADMIN'" type="button" class="btn btn-fx btn-fx-primary" (click)="create()">
       <fa-icon icon="plus"></fa-icon>
       <span> Add an Integration</span>
     </button>
@@ -43,6 +43,7 @@
     <ng-container actions>
       <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
       <button
+        *jhiHasAnyAuthority="'ROLE_ADMIN'"
         class="btn btn-fx btn-fx-primary"
         type="button"
         (click)="create()"
@@ -111,36 +112,45 @@
                   <div class="dropdown-divider"></div>
                 }
               </ng-container>
-              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="edit(integration)">
-                <fa-icon icon="pencil-alt"></fa-icon>
-                <span>Edit</span>
-              </button>
-              <a
-                jhiOverflowAction
-                ngbDropdownItem
-                class="btn-fx-dropdown-item"
-                [routerLink]="['/integrations', integration.id]"
-                [queryParams]="{ view: 'test' }"
-              >
-                <fa-icon icon="flask"></fa-icon>
-                <span>Test</span>
-              </a>
+              <!-- Edit, Test and Delete are for an Admin only; Export stays, so the menu of a user without the Admin role is never empty. -->
+              <ng-container ngProjectAs="[jhiOverflowAction]">
+                @if (isAdmin()) {
+                  <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="edit(integration)">
+                    <fa-icon icon="pencil-alt"></fa-icon>
+                    <span>Edit</span>
+                  </button>
+                  <a
+                    jhiOverflowAction
+                    ngbDropdownItem
+                    class="btn-fx-dropdown-item"
+                    [routerLink]="['/integrations', integration.id]"
+                    [queryParams]="{ view: 'test' }"
+                  >
+                    <fa-icon icon="flask"></fa-icon>
+                    <span>Test</span>
+                  </a>
+                }
+              </ng-container>
               <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportIntegration(integration)">
                 <fa-icon icon="file-export"></fa-icon>
                 <span>Export</span>
               </button>
-              <button
-                jhiOverflowAction
-                type="button"
-                ngbDropdownItem
-                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
-                [disabled]="!!integration.standalone"
-                [title]="integration.standalone ? defaultDeleteBlocked : ''"
-                (click)="delete(integration)"
-              >
-                <fa-icon icon="trash"></fa-icon>
-                <span>Delete</span>
-              </button>
+              <ng-container ngProjectAs="[jhiOverflowAction]">
+                @if (isAdmin()) {
+                  <button
+                    jhiOverflowAction
+                    type="button"
+                    ngbDropdownItem
+                    class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                    [disabled]="!!integration.standalone"
+                    [title]="integration.standalone ? defaultDeleteBlocked : ''"
+                    (click)="delete(integration)"
+                  >
+                    <fa-icon icon="trash"></fa-icon>
+                    <span>Delete</span>
+                  </button>
+                }
+              </ng-container>
             </jhi-row-actions>
           </div>
           @if (integration.standalone) {
