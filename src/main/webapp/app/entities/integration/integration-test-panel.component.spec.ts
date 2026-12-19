@@ -348,6 +348,22 @@ describe('Integrations → canvas → Tester', () => {
       expect([find('tester-send-failure')!.textContent!.trim(), tested]).toEqual(['The runtime is not reachable.', 0]);
     });
 
+    it('restarts a Source that runs an older version than the saved one, once, and sends the message again', () => {
+      const olderRuns = { message: "That step isn't part of this Flow." };
+      setStatuses({ 7: 'active', 8: 'active' });
+      setSources([visual, store]);
+
+      run();
+      http.expectOne('api/flows/7/test-runs').flush(olderRuns, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+      expect([actions.map(request => [request.id, request.action]), find('tester-send-failure')]).toEqual([[[7, 'restart']], null]);
+
+      actions[0].then!();
+      http.expectOne('api/flows/7/test-runs').flush(olderRuns, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+      expect([actions.length, find('tester-send-failure')!.textContent!.trim()]).toEqual([1, "That step isn't part of this Flow."]);
+    });
+
     it("can't start the Integration with a Draft, unsaved or while an action runs, but runs as before once every Flow runs", () => {
       const starts: (() => void)[] = [];
       fixture.componentInstance.runAll.subscribe(then => starts.push(then));

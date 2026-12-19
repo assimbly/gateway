@@ -53,6 +53,9 @@ export interface FlowActionRequest {
   then?: () => void;
 }
 
+/** What the Gateway answers (409) to a test run from a Step that the running Flow doesn't have. */
+const STEP_NOT_RUNNING = "That step isn't part of this Flow.";
+
 /**
  * The Tester of the Integration canvas, as the Flow editor has one: the Integration's own Start, Stop and the rest, a
  * message to send into a Source Flow and the Flows of the Integration with their counts, or the Flow selected on the
@@ -252,10 +255,14 @@ export class IntegrationTestPanelComponent {
     }
   }
 
-  /** Sends the message into the Source Flow at the Step after its Source, as the Flow editor's Tester does. */
-  private send(flow: TestedFlow): void {
+  /**
+   * Sends the message into the Source Flow at the Step after its Source, as the Flow editor's Tester does. The Step comes
+   * from the saved Flow, so a running Flow that lacks it was saved since it started, in its editor or before a reload,
+   * where this page can't have seen it: the Flow restarts, once, and the message goes again.
+   */
+  private send(flow: TestedFlow, restarted = false): void {
     const entryStepId = flow.graph && entryStepOf(flow.graph);
-    if (!entryStepId) {
+    if (!entryStepId || this.source()?.id !== flow.id) {
       return;
     }
     this.sending.set(true);
@@ -267,7 +274,12 @@ export class IntegrationTestPanelComponent {
       },
       error: error => {
         this.sending.set(false);
-        this.sendFailure.set(sendErrorText(error));
+        const failure = sendErrorText(error);
+        if (!restarted && error?.status === 409 && failure === STEP_NOT_RUNNING) {
+          this.flowAction.emit({ id: flow.id, action: 'restart', then: () => this.send(flow, true) });
+        } else {
+          this.sendFailure.set(failure);
+        }
       },
     });
   }
