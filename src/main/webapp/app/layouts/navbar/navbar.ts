@@ -32,8 +32,10 @@ interface Category {
   broker: boolean;
   /** Also on the category's other pages, such as Send, which its page opens. */
   active: () => boolean;
-  /** A line below it sets it apart from the categories that follow. */
+  /** A line below it, after its children, sets it apart from the categories that follow. */
   divided?: boolean;
+  /** Entries drawn right under it: the parts its level uses, each with a page of its own. */
+  children?: Category[];
 }
 
 @Component({
@@ -110,16 +112,26 @@ export default class Navbar implements OnInit {
         active: () => this.isFlowsActive(),
         divided: true,
       },
-      { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', broker: false, active: () => this.isApisActive() },
-      { id: 'mapper-menu', label: 'Mappers', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
       {
-        id: 'scripts-menu',
-        label: 'Scripts',
-        icon: 'file-alt',
-        route: '/scripts',
+        id: 'steps-menu',
+        label: 'Steps',
+        icon: 'cubes',
+        route: '/steps',
         broker: false,
-        active: () => this.isScriptsActive(),
+        active: () => this.isStepsActive(),
         divided: true,
+        children: [
+          { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', broker: false, active: () => this.isApisActive() },
+          { id: 'mapper-menu', label: 'Mappers', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
+          {
+            id: 'scripts-menu',
+            label: 'Scripts',
+            icon: 'file-alt',
+            route: '/scripts',
+            broker: false,
+            active: () => this.isScriptsActive(),
+          },
+        ],
       },
       { id: 'broker-menu', label: 'Broker', icon: 'envelope', route: '/broker', broker: true, active: () => this.isBrokerActive() },
     ] satisfies Category[]
@@ -160,6 +172,10 @@ export default class Navbar implements OnInit {
 
   isFlowsActive(): boolean {
     return this.isFlowsPath(this.currentUrl());
+  }
+
+  isStepsActive(): boolean {
+    return this.isStepsPath(this.currentUrl());
   }
 
   isScriptsActive(): boolean {
@@ -244,6 +260,12 @@ export default class Navbar implements OnInit {
   private isFlowsPath(url: string): boolean {
     const path = url.split('?')[0];
     return path.startsWith('/flow') || path.startsWith('/environment-variables');
+  }
+
+  /** Not the APIs, Mappers and Scripts under it: those highlight their own entry. */
+  private isStepsPath(url: string): boolean {
+    const path = url.split('?')[0];
+    return path === '/steps' || path.startsWith('/steps/');
   }
 
   private isScriptsPath(url: string): boolean {

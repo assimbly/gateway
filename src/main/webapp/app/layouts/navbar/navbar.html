@@ -40,26 +40,35 @@
   <nav class="app-sidebar__nav" aria-label="Application">
     <!-- One link per integration category, straight to the page that manages it; that page opens the category's other pages. -->
     @if (accountRef !== null) { @for (category of categories; track category.id) {
-    <a
-      class="app-sidebar__link"
-      [id]="category.id"
-      [routerLink]="category.route"
-      [class.active]="category.active()"
-      [attr.aria-label]="iconOnly ? category.label : null"
-      [ngbTooltip]="iconOnly ? category.label : ''"
-      [disableTooltip]="!iconOnly"
-      placement="end"
-      (click)="collapseNavbar()"
-    >
-      <fa-icon [icon]="category.icon" [fixedWidth]="true" />
-      @if (!iconOnly) {
-      <span class="app-sidebar__label">{{ category.label }}</span>
-      }
-    </a>
+    <ng-container [ngTemplateOutlet]="categoryLink" [ngTemplateOutletContext]="{ $implicit: category, nested: false }" />
+    <!-- Siblings, not a group: they are always shown, indented with the sidebar open and as icons of their own when it is collapsed. -->
+    @for (child of category.children ?? []; track child.id) {
+    <ng-container [ngTemplateOutlet]="categoryLink" [ngTemplateOutletContext]="{ $implicit: child, nested: !iconOnly }" />
+    }
     <!-- Not after the last one: the Administration group below draws its own line. -->
     @if (category.divided && !$last) {
     <div class="app-sidebar__divider" role="separator"></div>
     } } }
+
+    <ng-template #categoryLink let-category let-nested="nested">
+      <a
+        class="app-sidebar__link"
+        [class.app-sidebar__link--nested]="nested"
+        [id]="category.id"
+        [routerLink]="category.route"
+        [class.active]="category.active()"
+        [attr.aria-label]="iconOnly ? category.label : null"
+        [ngbTooltip]="iconOnly ? category.label : ''"
+        [disableTooltip]="!iconOnly"
+        placement="end"
+        (click)="collapseNavbar()"
+      >
+        <fa-icon [icon]="category.icon" [fixedWidth]="true" />
+        @if (!iconOnly) {
+        <span class="app-sidebar__label">{{ category.label }}</span>
+        }
+      </a>
+    </ng-template>
 
     <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
       @if (iconOnly) {

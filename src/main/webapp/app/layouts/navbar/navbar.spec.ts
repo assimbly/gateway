@@ -33,6 +33,11 @@ function stubMatchMedia(matches = true): void {
   });
 }
 
+/** The categories with the entries nested under them, as the sidebar draws them. */
+function allCategories(navbar: Navbar) {
+  return navbar.categories.flatMap(category => [category, ...(category.children ?? [])]);
+}
+
 describe('Navbar Component', () => {
   let comp: Navbar;
   let fixture: ComponentFixture<Navbar>;
@@ -150,6 +155,7 @@ describe('Navbar Component', () => {
     expect(categories).toEqual([
       ['Integrations', '/integrations'],
       ['Flows', '/flow'],
+      ['Steps', '/steps'],
       ['APIs', '/rest-apis'],
       ['Mappers', '/mappers'],
       ['Scripts', '/scripts'],
@@ -167,7 +173,9 @@ describe('Navbar Component', () => {
     const currentUrl = jest.spyOn(comp, 'currentUrl');
     const highlighted = (url: string): string[] => {
       currentUrl.mockReturnValue(url);
-      return comp.categories.filter(category => category.active()).map(category => category.label);
+      return allCategories(comp)
+        .filter(category => category.active())
+        .map(category => category.label);
     };
 
     expect(highlighted('/integrations')).toEqual(['Integrations']);
@@ -190,7 +198,9 @@ describe('Navbar Component', () => {
     const currentUrl = jest.spyOn(comp, 'currentUrl');
     const highlighted = (url: string): string[] => {
       currentUrl.mockReturnValue(url);
-      return comp.categories.filter(category => category.active()).map(category => category.label);
+      return allCategories(comp)
+        .filter(category => category.active())
+        .map(category => category.label);
     };
 
     for (const url of ['/scripts', '/scripts/4', '/scripts/new?language=python&flow=5']) {
@@ -205,6 +215,48 @@ describe('Navbar Component', () => {
     ]) {
       expect(highlighted(url)).toEqual(['Flows']);
     }
+  });
+
+  it('should highlight Steps on its own pages only, and leave APIs, Mappers and Scripts their own highlight', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+    const highlighted = (url: string): string[] => {
+      currentUrl.mockReturnValue(url);
+      return allCategories(comp)
+        .filter(category => category.active())
+        .map(category => category.label);
+    };
+
+    for (const url of ['/steps', '/steps/file', '/steps?tab=sink']) {
+      expect(highlighted(url)).toEqual(['Steps']);
+    }
+    expect(highlighted('/mappers')).toEqual(['Mappers']);
+    expect(highlighted('/mappers/1')).toEqual(['Mappers']);
+    expect(highlighted('/rest-apis')).toEqual(['APIs']);
+    expect(highlighted('/scripts/4')).toEqual(['Scripts']);
+    expect(highlighted('/stepsfoo')).toEqual([]);
+  });
+
+  it('should indent APIs, Mappers and Scripts under Steps with the sidebar open, and show them as plain icons when collapsed', () => {
+    accountService.authenticate(account);
+    fixture.detectChanges();
+
+    const steps: HTMLAnchorElement = fixture.nativeElement.querySelector('#steps-menu');
+    expect(steps.getAttribute('href')).toBe('/steps');
+    expect(steps.classList.contains('app-sidebar__link--nested')).toBe(false);
+    const nested = (): boolean[] =>
+      ['#apis-menu', '#mapper-menu', '#scripts-menu'].map(id =>
+        fixture.nativeElement.querySelector(id).classList.contains('app-sidebar__link--nested'),
+      );
+    expect(nested()).toEqual([true, true, true]);
+
+    layoutService.toggleCollapsed();
+    fixture.detectChanges();
+
+    expect(nested()).toEqual([false, false, false]);
+    const mappers: HTMLAnchorElement = fixture.nativeElement.querySelector('#mapper-menu');
+    expect(mappers.getAttribute('aria-label')).toBe('Mappers');
+    expect(mappers.getAttribute('href')).toBe('/mappers');
+    expect(fixture.nativeElement.querySelector('#steps-menu').getAttribute('aria-label')).toBe('Steps');
   });
 
   it('should name a category in a tooltip instead of a label when the sidebar shows icons only', () => {
@@ -291,11 +343,11 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(nav.children as HTMLCollectionOf<HTMLElement>).map(
       item => item.dataset['cy'] ?? item.textContent?.trim(),
     );
-    expect(items).toEqual(['Integrations', '', 'Flows', '', 'APIs', 'Mappers', 'Scripts', '', 'Broker', 'adminMenu', 'apiMenu']);
+    expect(items).toEqual(['Integrations', '', 'Flows', '', 'Steps', 'APIs', 'Mappers', 'Scripts', '', 'Broker', 'adminMenu', 'apiMenu']);
     const dividers = Array.from(nav.children)
       .map((item, index) => (item.classList.contains('app-sidebar__divider') ? index : -1))
       .filter(index => index !== -1);
-    expect(dividers).toEqual([1, 3, 7]);
+    expect(dividers).toEqual([1, 3, 8]);
     expect(nav.querySelector('[data-cy="adminMenu"]')!.classList.contains('app-sidebar__group--divided')).toBe(true);
   });
 
