@@ -106,3 +106,36 @@
   color: var(--app-danger);
   font-weight: 600;
 }
+
+.step-detail__tabs {
+  margin-bottom: 0.5rem;
+}
+
+.step-detail__count {
+  margin-left: 0.25rem;
+  opacity: 0.75;
+}
+
+.step-uses__filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+
+  .input-group {
+    width: 16rem;
+  }
+}
+
+.step-uses {
+  font-size: 0.875rem;
+
+  td {
+    overflow-wrap: anywhere;
+  }
+}
+
+.step-uses__path {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.8125rem;
+}

@@ -10,6 +10,8 @@ import { FlowService } from 'app/entities/flow/flow.service';
 import { DocsUrlService } from 'app/shared/empty-state';
 
 import { StepDetailComponent } from './step-detail.component';
+import { StepService } from './step.service';
+import { IStepUse } from './step-uses';
 
 /** A small File schema: a path part and an Option under each heading, one for a Source only and one for a Sink only. */
 const FILE_SCHEMA = {
@@ -46,12 +48,48 @@ const FILE_SCHEMA = {
   },
 };
 
+/** Three File Steps in two Flows; the third is in a Flow without an Integration and has no name. */
+const FILE_USES: IStepUse[] = [
+  {
+    id: 7,
+    name: 'Read orders',
+    stepType: 'SOURCE',
+    component: 'file',
+    uri: 'C:/in',
+    options: 'autoCreate=true&delete=true',
+    flowId: 3,
+    flowName: 'Orders',
+    integrationId: 2,
+    integrationName: 'Webshop',
+  },
+  {
+    id: 8,
+    name: 'Archive',
+    stepType: 'SINK',
+    component: 'file',
+    uri: 'C:/archive',
+    options: 'autoCreate=true2&password=hunter2',
+    flowId: 3,
+    flowName: 'Orders',
+    integrationId: 2,
+    integrationName: 'Webshop',
+  },
+  { id: 9, name: null, stepType: 'ERROR', component: 'file', uri: 'C:/errors', options: 'autoCreate=false', flowId: 4, flowName: 'Errors' },
+];
+
 describe('Steps → a Component', () => {
   let harness: RouterTestingHarness;
   let getComponentOptions: jest.Mock<Observable<unknown>, [string, string?]>;
+  let uses: jest.Mock<Observable<IStepUse[]>, [string?]>;
 
-  async function open(url: string, schema: Observable<unknown> = of(new HttpResponse({ body: FILE_SCHEMA }))): Promise<void> {
+  async function open(
+    url: string,
+    schema: Observable<unknown> = of(new HttpResponse({ body: FILE_SCHEMA })),
+    { stepUses = of(FILE_USES), admin = false }: { stepUses?: Observable<IStepUse[]>; admin?: boolean } = {},
+  ): Promise<void> {
     getComponentOptions = jest.fn((_component: string, _type?: string) => schema);
+    uses = jest.fn((_component?: string) => stepUses);
+    const authorities = admin ? ['ROLE_USER', 'ROLE_ADMIN'] : ['ROLE_USER'];
     TestBed.configureTestingModule({
       providers: [
         provideRouter(
@@ -61,8 +99,9 @@ describe('Steps → a Component', () => {
           ],
           withComponentInputBinding(),
         ),
-        { provide: AccountService, useValue: { account: signal(null), hasAnyAuthority: () => false } },
+        { provide: AccountService, useValue: { account: signal(null), hasAnyAuthority: (role: string) => authorities.includes(role) } },
         { provide: DocsUrlService, useValue: { url: signal('https://wiki'), load: jest.fn() } },
+        { provide: StepService, useValue: { uses } },
         {
           provide: FlowService,
           useValue: { getComponentOptions, getCamelDocUrl: () => of(new HttpResponse({ body: 'https://camel' })) },
@@ -197,5 +236,154 @@ describe('Steps → a Component', () => {
     expect(page().querySelector('h1')!.textContent!.trim()).toBe('File');
     expect(page().querySelector('[data-cy=step-options-error]')).not.toBeNull();
     expect(page().querySelector('[data-cy=step-options-Common]')).toBeNull();
+  });
+
+  describe('Used in', () => {
+    const router = (): Router => TestBed.inject(Router);
+    const rows = (): string[] =>
+      [...page().querySelectorAll('[data-cy=step-uses-table] tbody tr')].map(row => row.getAttribute('data-step-id')!);
+
+    async function type(selector: string, text: string): Promise<void> {
+      const field = page().querySelector<HTMLInputElement>(selector)!;
+      field.value = text;
+      field.dispatchEvent(new Event('input'));
+      await settle();
+    }
+
+    it('asks for the uses of the Component when the page opens, and counts them in the tab', async () => {
+      await open('/steps/file');
+
+      expect(uses).toHaveBeenCalledWith('file');
+      expect(page().querySelector('[data-cy=step-uses-count]')!.textContent!.trim()).toBe('3');
+      expect(page().querySelector('[data-cy=step-uses]')).toBeNull();
+    });
+
+    it('opens with ?tab=used and lists the Integration, Flow, Step, Step type and path of each Step', async () => {
+      await open('/steps/file?tab=used');
+
+      expect(rows()).toEqual(['7', '8', '9']);
+      expect(page().querySelector('[data-cy=step-options-Common]')).toBeNull();
+      expect(texts('[data-step-id="7"] td')).toEqual(['Webshop', 'Orders', 'Read orders', 'Source', 'C:/in']);
+      expect(page().querySelector('[data-step-id="7"] [data-cy=step-use-integration]')!.getAttribute('href')).toBe('/integrations/2');
+      expect(texts('[data-step-id="9"] td')).toEqual(['', 'Errors', 'Unnamed Step', 'Error', 'C:/errors']);
+      expect(page().querySelector('[data-step-id="9"] [data-cy=step-use-integration]')).toBeNull();
+    });
+
+    it('switches tabs through the address', async () => {
+      await open('/steps/file');
+
+      page().querySelector<HTMLButtonElement>('[data-cy=step-tab-used]')!.click();
+      await settle();
+      expect(router().url).toBe('/steps/file?tab=used');
+      expect(rows()).toHaveLength(3);
+
+      page().querySelector<HTMLButtonElement>('[data-cy=step-tab-options]')!.click();
+      await settle();
+      expect(router().url).toBe('/steps/file');
+      expect(optionNames('Common')).toEqual(['delete', 'fileName']);
+    });
+
+    it('narrows the Steps to an Option and its value from the address, with the value in a column of its own', async () => {
+      await open('/steps/file?tab=used&option=autoCreate&value=true');
+
+      expect(rows()).toEqual(['7']);
+      expect(page().querySelector('[data-cy=step-uses-shown]')!.textContent!.trim()).toBe('1 of 3 Steps');
+      expect(texts('[data-cy=step-use-value]')).toEqual(['true']);
+      expect(page().querySelector<HTMLInputElement>('[data-cy=step-uses-option]')!.value).toBe('autoCreate');
+      expect(page().querySelector('[data-cy=step-uses-default-note]')!.textContent).toContain(
+        'A Step that leaves it at its default is not.',
+      );
+    });
+
+    it('keeps what is typed in the address and narrows the Steps as it goes', async () => {
+      await open('/steps/file?tab=used');
+
+      await type('[data-cy=step-uses-option]', 'autoCreate');
+      expect(router().url).toBe('/steps/file?tab=used&option=autoCreate');
+      expect(rows()).toEqual(['7', '8', '9']);
+      expect(texts('[data-cy=step-use-value]')).toEqual(['true', 'true2', 'false']);
+
+      await type('[data-cy=step-uses-value]', 'false');
+      expect(router().url).toBe('/steps/file?tab=used&option=autoCreate&value=false');
+      expect(rows()).toEqual(['9']);
+
+      page().querySelector<HTMLButtonElement>('[data-cy=step-uses-option-clear]')!.click();
+      await settle();
+      expect(router().url).toBe('/steps/file?tab=used');
+      expect(rows()).toEqual(['7', '8', '9']);
+    });
+
+    it('names the default of the Option when the schema knows it', async () => {
+      await open('/steps/file?tab=used&option=delete');
+
+      expect(rows()).toEqual(['7']);
+      expect(page().querySelector('[data-cy=step-uses-default-note]')!.textContent).toContain('(default: false)');
+    });
+
+    it('suggests the keys in use, most used first, and no values for a secret Option', async () => {
+      await open('/steps/file?tab=used&option=password');
+
+      const keys = [...page().querySelectorAll<HTMLOptionElement>('#step-uses-options option')].map(option => option.value);
+      expect(keys).toEqual(['autoCreate', 'delete', 'password']);
+      expect(page().querySelectorAll('#step-uses-values option')).toHaveLength(0);
+    });
+
+    it("masks the value of an Option the schema marks secret, and of one whose name looks secret when the schema can't be read", async () => {
+      await open('/steps/file?tab=used&option=password');
+      expect(texts('[data-cy=step-use-value]')).toEqual(['••••']);
+      expect(page().textContent).not.toContain('hunter2');
+
+      TestBed.resetTestingModule();
+      await open(
+        '/steps/file?tab=used&option=password',
+        throwError(() => new Error('down')),
+      );
+      expect(texts('[data-cy=step-use-value]')).toEqual(['••••']);
+      expect(page().textContent).not.toContain('hunter2');
+    });
+
+    it('takes no value for a secret Option, so that the list never confirms a guess', async () => {
+      await open('/steps/file?tab=used&option=password&value=wrong');
+
+      expect(texts('[data-cy=step-use-value]')).toEqual(['••••']);
+      const value = page().querySelector<HTMLInputElement>('[data-cy=step-uses-value]')!;
+      expect(value.disabled).toBe(true);
+      expect(value.value).toBe('');
+    });
+
+    it('links the Flow to its editor and the Step to the Step editor for an Admin', async () => {
+      await open('/steps/file?tab=used', undefined, { admin: true });
+
+      const flow = page().querySelector('[data-step-id="7"] [data-cy=step-use-flow]')!.getAttribute('href');
+      const step = page().querySelector('[data-step-id="7"] [data-cy=step-use-step]')!.getAttribute('href');
+      expect(flow).toBe('/flow/editor/3?mode=edit&editor=flow&id=3');
+      expect(step).toBe('/flow/editor/3?mode=edit&editor=flow&id=3&step=7');
+    });
+
+    it('shows a user without the Admin role the Flow and the Step without a link', async () => {
+      await open('/steps/file?tab=used');
+
+      expect(page().querySelectorAll('[data-cy=step-use-flow], [data-cy=step-use-step]')).toHaveLength(0);
+      expect(page().querySelectorAll('[data-cy=step-uses-table] a[href^="/flow"]')).toHaveLength(0);
+      expect(texts('[data-step-id="7"] td')).toEqual(['Webshop', 'Orders', 'Read orders', 'Source', 'C:/in']);
+    });
+
+    it('says when no Step uses the Component', async () => {
+      await open('/steps/file?tab=used', undefined, { stepUses: of([]) });
+
+      expect(page().querySelector('[data-cy=step-no-uses]')!.textContent!.trim()).toBe('No Step uses File yet.');
+      expect(page().querySelector('[data-cy=step-uses-option]')).toBeNull();
+    });
+
+    it("shows an error line when the uses can't be read, and the Options tab still works", async () => {
+      await open('/steps/file?tab=used', undefined, { stepUses: throwError(() => new Error('down')) });
+
+      expect(page().querySelector('[data-cy=step-uses-error]')).not.toBeNull();
+      expect(page().querySelector('[data-cy=step-uses-count]')).toBeNull();
+
+      page().querySelector<HTMLButtonElement>('[data-cy=step-tab-options]')!.click();
+      await settle();
+      expect(optionNames('Common')).toEqual(['delete', 'fileName']);
+    });
   });
 });

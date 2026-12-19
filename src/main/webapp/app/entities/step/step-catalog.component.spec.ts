@@ -1,4 +1,5 @@
 import { signal } from '@angular/core';
+import { Observable, of, throwError } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -13,18 +14,30 @@ import { DocsUrlService } from 'app/shared/empty-state';
 
 import { StepCatalogComponent } from './step-catalog.component';
 import { CatalogStepType, catalogTiles } from './step-catalog';
+import { StepService } from './step.service';
+import { IStepUse } from './step-uses';
+
+/** Two File Steps in one Flow and a Log Step in another. */
+const USES: IStepUse[] = [
+  { id: 1, component: 'file', flowId: 10 },
+  { id: 2, component: 'file', flowId: 10 },
+  { id: 3, component: 'log', flowId: 11 },
+];
 
 describe('Steps → Catalog', () => {
   let harness: RouterTestingHarness;
   let catalog: StepCatalogComponent;
+  let uses: jest.Mock<Observable<IStepUse[]>, []>;
 
-  async function open(url = '/steps'): Promise<void> {
+  async function open(url = '/steps', stepUses: Observable<IStepUse[]> = of(USES)): Promise<void> {
     localStorage.clear();
+    uses = jest.fn(() => stepUses);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'steps', component: StepCatalogComponent }], withComponentInputBinding()),
         { provide: AccountService, useValue: { account: signal(null), hasAnyAuthority: () => false } },
         { provide: DocsUrlService, useValue: { url: signal(''), load: jest.fn() } },
+        { provide: StepService, useValue: { uses } },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -154,6 +167,86 @@ describe('Steps → Catalog', () => {
     expect(catalog.query()).toBe('');
     expect(TestBed.inject(Router).url).toBe('/steps');
     expect(shown()).toContain('kafka');
+  });
+
+  it('says how many Steps in how many Flows use a Component, as a link to its Used in tab', async () => {
+    await open();
+    search('file');
+
+    expect(uses).toHaveBeenCalledWith();
+    const line = harness.routeNativeElement!.querySelector<HTMLAnchorElement>('[data-step-name=file] [data-cy=step-tile-uses]')!;
+    expect(line.textContent!.trim()).toBe('Used by 2 Steps in 1 Flow');
+    expect(line.getAttribute('href')).toBe('/steps/file?tab=used');
+
+    search('log');
+    expect(harness.routeNativeElement!.querySelector('[data-step-name=log] [data-cy=step-tile-uses]')!.textContent!.trim()).toBe(
+      'Used by 1 Step in 1 Flow',
+    );
+    search('kafka');
+    expect(harness.routeNativeElement!.querySelector('[data-step-name=kafka] [data-cy=step-tile-uses]')).toBeNull();
+  });
+
+  it('shows only the tiles in use with the In use chip, kept in the address and combined with the tab and the search', async () => {
+    await open();
+    const router = TestBed.inject(Router);
+
+    click('.step-catalog__chip', 'In use');
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    expect(router.url).toBe('/steps?used=true');
+    expect(shown().sort()).toEqual(['file', 'log']);
+
+    search('log');
+    expect(shown()).toEqual(['log']);
+    search('');
+
+    await harness.navigateByUrl('/steps?type=source&used=true');
+    expect(shown()).toEqual(['file']);
+
+    click('.step-catalog__chip', 'In use');
+    await harness.fixture.whenStable();
+    expect(router.url).toBe('/steps?type=source');
+  });
+
+  it('turns the In use chip on from ?used=true', async () => {
+    await open('/steps?used=true');
+
+    expect(harness.routeNativeElement!.querySelector('[data-cy=step-catalog-in-use]')!.classList).toContain('active');
+    expect(shown().sort()).toEqual(['file', 'log']);
+  });
+
+  it("keeps every tile and offers no In use chip when the uses can't be read, even with ?used=true", async () => {
+    await open(
+      '/steps?used=true',
+      throwError(() => new Error('down')),
+    );
+
+    expect(shown()).toContain('kafka');
+    expect(shown().length).toBe(catalogTiles(new Components().types).length);
+    expect(harness.routeNativeElement!.querySelector('[data-cy=step-catalog-in-use]')).toBeNull();
+    expect(harness.routeNativeElement!.querySelector('[data-cy=step-tile-uses]')).toBeNull();
+  });
+
+  it('offers no In use chip when no Step uses anything', async () => {
+    await open('/steps', of([]));
+
+    expect(harness.routeNativeElement!.querySelector('[data-cy=step-catalog-in-use]')).toBeNull();
+  });
+
+  it('asks for the uses again on Refresh', async () => {
+    await open();
+    expect(uses).toHaveBeenCalledTimes(1);
+
+    uses.mockReturnValue(of([...USES, { id: 4, component: 'file', flowId: 12 }]));
+    harness.routeNativeElement!.querySelector<HTMLButtonElement>('[data-cy=step-catalog-refresh]')!.click();
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+    search('file');
+
+    expect(uses).toHaveBeenCalledTimes(2);
+    expect(harness.routeNativeElement!.querySelector('[data-step-name=file] [data-cy=step-tile-uses]')!.textContent!.trim()).toBe(
+      'Used by 3 Steps in 2 Flows',
+    );
   });
 });
 

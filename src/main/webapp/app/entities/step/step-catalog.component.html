@@ -7,6 +7,10 @@
 >
   <ng-container actions>
     <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
+    <button class="btn btn-fx btn-fx-secondary" type="button" (click)="refresh()" aria-label="Refresh" data-cy="step-catalog-refresh">
+      <fa-icon icon="sync"></fa-icon>
+      <span class="d-none d-md-inline"> Refresh</span>
+    </button>
   </ng-container>
 </jhi-search-toolbar>
 
@@ -27,6 +31,18 @@
     }
   </div>
   <div class="step-catalog__chips" aria-label="Categories">
+    @if (showInUse()) {
+      <button
+        type="button"
+        class="step-catalog__chip step-catalog__chip--in-use"
+        data-cy="step-catalog-in-use"
+        [class.active]="inUse()"
+        [attr.aria-pressed]="inUse()"
+        (click)="toggleInUse()"
+      >
+        In use
+      </button>
+    }
     @for (chip of showAllCategories() ? chips().shown.concat(chips().more) : chips().shown; track chip.label) {
       <button
         type="button"
@@ -69,6 +85,11 @@
         </div>
         @if (tile.description) {
           <p class="step-tile__description">{{ tile.description }}</p>
+        }
+        @if (counts()?.get(tile.name); as count) {
+          <a class="step-tile__uses" data-cy="step-tile-uses" [routerLink]="['/steps', tile.name]" [queryParams]="{ tab: 'used' }">{{
+            usedByText(count)
+          }}</a>
         }
         <div class="step-tile__footer">
           @for (label of labelsOf(tile); track label) {

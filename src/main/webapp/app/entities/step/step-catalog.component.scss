@@ -33,6 +33,11 @@
   border-style: dashed;
 }
 
+// Apart from the categories, as it narrows by use and not by kind.
+.step-catalog__chip--in-use {
+  margin-right: 0.5rem;
+}
+
 .step-catalog__count {
   margin-left: 0.25rem;
   opacity: 0.75;
@@ -75,6 +80,10 @@
 
 .step-tile__description {
   @include tiles.description;
+}
+
+.step-tile__uses {
+  font-size: 0.875rem;
 }
 
 .step-tile__footer {
