@@ -89,15 +89,21 @@
       <div class="add-flow-group" data-cy="add-flow-kind-fixed">
         <div class="form-label fw-bold">Channel kind</div>
         <div data-cy="add-flow-kind-fixed-kind">{{ fixed.kind }}</div>
+        <div class="form-text" data-cy="add-flow-kind-fixed-hint">{{ kindHints[fixed.kind] }}</div>
         <div class="form-text" data-cy="add-flow-kind-fixed-reason">{{ fixed.reason }}</div>
       </div>
     } @else if (askKind && !api()) {
       <fieldset class="add-flow-group">
         <legend class="add-flow-legend">Channel kind</legend>
-        <div class="add-flow-kinds">
+        <div class="add-flow-cards add-flow-cards-pairs">
           @for (kind of kinds; track kind) {
             @let reason = (kind === 'Queue' || kind === 'Topic') && !brokers.length ? noBrokerReason : undefined;
-            <label class="form-check form-check-inline" [class.text-muted]="!!reason" [attr.title]="reason ?? null">
+            <label
+              class="add-flow-card"
+              [class.add-flow-card-chosen]="chosenKind() === kind"
+              [class.add-flow-card-disabled]="!!reason"
+              [attr.title]="reason ?? null"
+            >
               <input
                 type="radio"
                 class="form-check-input"
@@ -109,7 +115,10 @@
                 [attr.data-cy]="'add-flow-kind-' + kind.toLowerCase()"
                 (change)="chosenKind.set(kind)"
               />
-              <span class="form-check-label">{{ kind }}</span>
+              <span class="add-flow-card-text">
+                <span class="add-flow-card-title">{{ kind }}</span>
+                <span class="add-flow-card-description">{{ kindHints[kind] }}</span>
+              </span>
             </label>
           }
         </div>

@@ -65,9 +65,25 @@
   }
 }
 
+// The four Channel kinds sit two by two, so the dialog, with its role and Flow type cards above, stays short.
+.add-flow-cards-pairs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .add-flow-card-chosen {
   border-color: var(--app-primary);
   box-shadow: 0 0 0 1px var(--app-primary);
+}
+
+// A Queue or Topic without a Broker; its title says why.
+.add-flow-card-disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+
+  &:hover {
+    border-color: var(--app-border);
+    background: var(--app-surface);
+  }
 }
 
 .add-flow-card-icon {

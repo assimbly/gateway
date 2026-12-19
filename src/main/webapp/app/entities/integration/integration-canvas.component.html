@@ -967,7 +967,7 @@
                     [class.active]="receives.kind === kind"
                     [attr.aria-pressed]="receives.kind === kind"
                     [disabled]="saving() || !!reason"
-                    [attr.title]="reason ?? null"
+                    [attr.title]="reason ?? kindHints[kind]"
                     [attr.aria-describedby]="reason ? 'panel-receives-broker-reason' : null"
                     [attr.data-cy]="'panel-receives-' + kind.toLowerCase()"
                     (click)="chooseKind(flow, kind)"
@@ -976,6 +976,7 @@
                   </button>
                 }
               </div>
+              <div class="integration-channel-panel-hint" data-cy="panel-receives-hint">{{ kindHints[receives.kind] }}</div>
               @if (brokerReason) {
                 <span class="visually-hidden" id="panel-receives-broker-reason">{{ brokerReason }}</span>
               }
@@ -1298,6 +1299,7 @@
           <dd data-cy="channel-to">{{ channel.toName }}</dd>
           <dt>Kind</dt>
           <dd data-cy="channel-kind-fact">{{ channel.label }}</dd>
+          <dd class="integration-channel-panel-hint" data-cy="channel-kind-meaning">{{ kindHints[channel.channel.kind] }}</dd>
           @if (channel.reply) {
             <dd data-cy="channel-waits">The sending Flow waits for the answer and carries on with it.</dd>
           }

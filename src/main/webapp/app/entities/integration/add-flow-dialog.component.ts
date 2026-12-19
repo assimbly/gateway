@@ -17,7 +17,7 @@ import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { CanvasEditorType, ReceivingChannel, newFlowName } from 'app/entities/flow/templates/role-flow';
 import { IConnection } from 'app/shared/model/connection.model';
 import { FLOW_ROLES, FlowRole } from 'app/shared/model/flow.model';
-import { NO_BROKER, SwitchableKind, TOPIC_NAME_RULE, validTopicName } from './integration-edit';
+import { CHANNEL_KIND_HINTS, NO_BROKER, SwitchableKind, TOPIC_NAME_RULE, validTopicName } from './integration-edit';
 
 /** What the user chose in the Add a Flow dialog, for a Flow made on the canvas. */
 export interface AddFlowChoice {
@@ -137,6 +137,7 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   readonly activeModal = inject(NgbActiveModal);
   private readonly injector = inject(Injector);
   readonly noBrokerReason = NO_BROKER;
+  readonly kindHints = CHANNEL_KIND_HINTS;
 
   protected roleChoices: RoleChoice[] = [];
   protected readonly role = signal<FlowRole>('source');

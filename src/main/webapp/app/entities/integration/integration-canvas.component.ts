@@ -117,6 +117,7 @@ import {
   systemSpotBeside,
 } from './integration-graph';
 import {
+  CHANNEL_KIND_HINTS,
   ChannelDraw,
   ChannelEditResult,
   KindChange,
@@ -328,6 +329,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly restartNeeded = signal<Set<number>>(new Set());
   readonly restartTitle = 'This Flow changed while it was running. Stop and start it to apply the change.';
   readonly switchableKinds: SwitchableKind[] = ['Sync', 'Async', 'Queue', 'Topic'];
+  readonly kindHints = CHANNEL_KIND_HINTS;
   readonly roles = FLOW_ROLES;
   readonly roleLabels: Record<FlowRole, string> = { source: 'Source', action: 'Action', sink: 'Sink' };
   readonly suggestedRoleTitle = 'Suggested from its Channels; pick a role to keep it';

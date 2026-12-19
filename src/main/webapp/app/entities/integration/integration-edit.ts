@@ -105,6 +105,18 @@ export type CallFlowKind = Extract<ChannelKind, 'Sync' | 'Async'>;
 /** The kinds a receiver is switched to: every Channel kind. A Topic also needs its name. */
 export type SwitchableKind = ChannelKind;
 
+/**
+ * What each kind means, in one plain sentence for whoever picks it, as CONTEXT.md describes a Channel kind. Async says the
+ * sender can go on, not that it does, as a Call Flow Action still waits for the answer; Topic says running, as a Flow that is
+ * stopped misses what is published meanwhile.
+ */
+export const CHANNEL_KIND_HINTS: Record<SwitchableKind, string> = {
+  Sync: 'The sending Flow waits until the receiving Flow has handled the message.',
+  Async: "The message waits in the Gateway's memory until the receiving Flow takes it, so the sending Flow can go on at once.",
+  Queue: 'The message waits in a queue on the Broker until the receiving Flow takes it.',
+  Topic: 'The message is published on a Topic on the Broker; every running Flow that listens to it gets a copy.',
+};
+
 /** Why Queue and Topic can't be chosen: no Connection exists that a queue or activemq Step can use. */
 export const NO_BROKER = 'Queue and Topic need a Connection to a Broker. Add one under Connections.';
 

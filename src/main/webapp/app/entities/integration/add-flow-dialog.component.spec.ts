@@ -52,6 +52,13 @@ describe('Add a Flow dialog', () => {
       const part = (selector: string): string => card.querySelector(selector)!.textContent!.trim();
       return `${part('.add-flow-card-title')}: ${part('.add-flow-card-description')}`;
     });
+  /** Each Channel kind card as its title and what it says, `Title: description`. */
+  const kindCards = (fixture: ComponentFixture<AddFlowDialogComponent>): string[] =>
+    Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('input[name="kind"]')).map(radio => {
+      const card = radio.closest('label')!;
+      const part = (selector: string): string => card.querySelector(selector)!.textContent!.trim();
+      return `${part('.add-flow-card-title')}: ${part('.add-flow-card-description')}`;
+    });
   /** The title of each Flow type card. */
   const typeCards = (fixture: ComponentFixture<AddFlowDialogComponent>): string[] =>
     Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy^="add-flow-type-"]')).map(radio =>
@@ -277,6 +284,25 @@ describe('Add a Flow dialog', () => {
       expect(activeModal.close.mock.calls.map(([choice]) => choice.channel)).toEqual([{ kind: 'Sync' }, { kind: 'Async' }]);
     });
 
+    it('offers each kind as a card that says what it means, the chosen one marked', () => {
+      const fixture = open({ askKind: true, brokers });
+
+      expect(kindCards(fixture)).toEqual([
+        'Sync: The sending Flow waits until the receiving Flow has handled the message.',
+        "Async: The message waits in the Gateway's memory until the receiving Flow takes it, so the sending Flow can go on at once.",
+        'Queue: The message waits in a queue on the Broker until the receiving Flow takes it.',
+        'Topic: The message is published on a Topic on the Broker; every running Flow that listens to it gets a copy.',
+      ]);
+      const chosen = (): string[] =>
+        Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.add-flow-card-chosen input[name="kind"]')).map(radio =>
+          radio.getAttribute('data-cy')!,
+        );
+      expect(chosen()).toEqual(['add-flow-kind-sync']);
+
+      pick(fixture, 'add-flow-kind-topic');
+      expect(chosen()).toEqual(['add-flow-kind-topic']);
+    });
+
     it('offers only the kinds given, with why, starting on the first when the kind given is not one of them', () => {
       const fixture = open({
         askKind: true,
@@ -302,12 +328,20 @@ describe('Add a Flow dialog', () => {
 
       for (const kind of ['queue', 'topic']) {
         const radio = el<HTMLInputElement>(fixture, `add-flow-kind-${kind}`);
-        expect([radio.disabled, radio.getAttribute('aria-describedby'), radio.closest('label')!.title]).toEqual([
-          true,
-          'add-flow-broker-reason',
-          'Queue and Topic need a Connection to a Broker. Add one under Connections.',
-        ]);
+        const card = radio.closest('label')!;
+        expect([
+          radio.disabled,
+          radio.getAttribute('aria-describedby'),
+          card.title,
+          card.classList.contains('add-flow-card-disabled'),
+        ]).toEqual([true, 'add-flow-broker-reason', 'Queue and Topic need a Connection to a Broker. Add one under Connections.', true]);
       }
+      // They still say what they mean; Sync and Async are offered as usual.
+      expect(kindCards(fixture).slice(2)).toEqual([
+        'Queue: The message waits in a queue on the Broker until the receiving Flow takes it.',
+        'Topic: The message is published on a Topic on the Broker; every running Flow that listens to it gets a copy.',
+      ]);
+      expect(el(fixture, 'add-flow-kind-sync').closest('label')!.classList.contains('add-flow-card-disabled')).toBe(false);
       expect(el(fixture, 'add-flow-broker-reason').textContent!.trim()).toBe(
         'Queue and Topic need a Connection to a Broker. Add one under Connections.',
       );
@@ -372,8 +406,9 @@ describe('Add a Flow dialog', () => {
       expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
       expect([
         el(fixture, 'add-flow-kind-fixed-kind').textContent!.trim(),
+        el(fixture, 'add-flow-kind-fixed-hint').textContent!.trim(),
         el(fixture, 'add-flow-kind-fixed-reason').textContent!.trim(),
-      ]).toEqual(['Queue', reason]);
+      ]).toEqual(['Queue', 'The message waits in a queue on the Broker until the receiving Flow takes it.', reason]);
       submit(fixture).click();
       expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'Source 1', editorType: 'visual' });
     });

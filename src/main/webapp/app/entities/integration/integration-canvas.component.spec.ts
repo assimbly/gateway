@@ -38,6 +38,7 @@ import { IStep } from 'app/shared/model/step.model';
 
 import { AddFlowDialogComponent } from './add-flow-dialog.component';
 import { IntegrationCanvasComponent } from './integration-canvas.component';
+import { CHANNEL_KIND_HINTS } from './integration-edit';
 import { IntegrationService } from './integration.service';
 import { IntegrationFlowState, IntegrationFlowsService, IntegrationRun } from './integration-flows.service';
 import { MoveFlowHereDialogComponent } from './move-flow-here-dialog.component';
@@ -3728,6 +3729,7 @@ describe('Integrations → canvas', () => {
           'Order store',
           'Sync',
         ]);
+        expect(shown(panel, 'channel-kind-meaning')).toBe('The sending Flow waits until the receiving Flow has handled the message.');
         expect([shown(panel, 'channel-waits'), shown(panel, 'channel-problem')]).toEqual([undefined, undefined]);
         expect(shown(panel, 'channel-kind-hint')).toBe('The kind is set on the receiving Flow: select Order store to change it.');
         expect(selectedChannels(fixture)).toEqual(['channel-31-2']);
@@ -3981,8 +3983,8 @@ describe('Integrations → canvas', () => {
 
         const noBroker = 'Queue and Topic need a Connection to a Broker. Add one under Connections.';
         expect(kindButtons(fixture)).toEqual([
-          ['Sync', false, undefined, undefined],
-          ['Async', false, undefined, undefined],
+          ['Sync', false, CHANNEL_KIND_HINTS.Sync, undefined],
+          ['Async', false, CHANNEL_KIND_HINTS.Async, undefined],
           ['Queue', true, noBroker, noBroker],
           ['Topic', true, noBroker, noBroker],
         ]);
@@ -3996,9 +3998,32 @@ describe('Integrations → canvas', () => {
         selectFlow(fixture, 'Order store');
 
         expect(kindButtons(fixture).slice(2)).toEqual([
-          ['Queue', false, undefined, undefined],
-          ['Topic', false, undefined, undefined],
+          ['Queue', false, CHANNEL_KIND_HINTS.Queue, undefined],
+          ['Topic', false, CHANNEL_KIND_HINTS.Topic, undefined],
         ]);
+      });
+
+      it('says under the buttons what the kind received means, and on each button what its kind means', async () => {
+        const fixture = openToDraw(editFlows, { connections: [broker] });
+        const hint = (name: string): string | undefined => shown(selectFlow(fixture, name), 'panel-receives-hint');
+
+        expect([hint('Order store'), hint('Order mail'), hint('Order queue'), hint('Order audit')]).toEqual([
+          'The sending Flow waits until the receiving Flow has handled the message.',
+          "The message waits in the Gateway's memory until the receiving Flow takes it, so the sending Flow can go on at once.",
+          'The message waits in a queue on the Broker until the receiving Flow takes it.',
+          'The message is published on a Topic on the Broker; every running Flow that listens to it gets a copy.',
+        ]);
+        expect(kindButtons(fixture).map(([kind, , title]) => [kind, title])).toEqual([
+          ['Sync', CHANNEL_KIND_HINTS.Sync],
+          ['Async', CHANNEL_KIND_HINTS.Async],
+          ['Queue', CHANNEL_KIND_HINTS.Queue],
+          ['Topic', CHANNEL_KIND_HINTS.Topic],
+        ]);
+
+        answers = ['change'];
+        choose(fixture, 'Order store', 'async');
+        await settle(fixture);
+        expect(hint('Order store')).toBe(CHANNEL_KIND_HINTS.Async);
       });
 
       it('asks before changing the kind while other Flows send to it, naming them, and changes nothing on Cancel', async () => {
