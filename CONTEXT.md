@@ -173,3 +173,13 @@ _Avoid_: Connector, scheme
 **Option**:
 One key–value setting on an Endpoint, such as `delay` = `5000`.
 _Avoid_: Parameter, property
+
+## Steps
+
+**Catalog**:
+The page Steps opens: a tile for every Component and Router kind a Step can be, with its Options and the Steps that use it.
+_Avoid_: Knowledge base, Steps list (it lists Components; a Step is one use of a Component in a Flow)
+
+**Step editor**:
+One Step of a Flow filling the page, with the path to its Flow. It is the Flow editor showing a single Step, so its changes are saved with the Flow.
+_Avoid_: Step page, full view

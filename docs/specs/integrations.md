@@ -154,7 +154,7 @@ An **Integrations** page at the top of the sidebar, above Flows, APIs, Mapper an
 
 ### Slice 21: The sidebar in three layers
 
-70. As a user, I want the sidebar grouped by layer, with a divider between the groups: **Integrations**; **Flows**; **APIs**, **Mappers** and **Scripts**; then **Broker**, so that the menu reads as the three levels of DIL.
+70. As a user, I want the sidebar grouped by layer, with a divider between the groups: **Integrations**; **Flows**; **APIs**, **Mappers** and **Scripts**; then **Broker**, so that the menu reads as the three levels of DIL. (Changed by `docs/specs/steps.md`: the third group is **Steps**, with APIs, Mappers and Scripts nested under it.)
 71. As a user, I want **Scripts** to open the Flows list showing only Script Flows, and only that entry highlighted there and in a Script Flow's editor. (Changed by `docs/specs/scripts.md`: Scripts opens the Scripts list.)
 
 ### Slice 22: The path in every editor
