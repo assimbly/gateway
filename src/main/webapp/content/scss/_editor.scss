@@ -13,8 +13,31 @@ jhi-mapper-editor-header,
 // The path, the name field and the mode toggle are components of their own; their boxes take part in the header's layout.
 jhi-editor-path,
 jhi-editor-name,
+jhi-path-menu,
 jhi-mode-toggle {
   display: contents;
+}
+
+// The arrow after a part of the path, or after the page's name, that opens what is under it. Smaller than an icon button,
+// so the path keeps its height and room.
+.path-menu {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.btn.btn-fx.path-menu__toggle {
+  width: 1.25rem;
+  min-width: 1.25rem;
+  height: 1.5rem;
+  min-height: 1.5rem;
+  margin-left: 0.125rem;
+}
+
+// Opens in the body, so its rules stand on their own. A long list scrolls; a long name is cut short, its full name in the tooltip.
+.path-menu__items {
+  max-width: 20rem;
+  max-height: min(24rem, 60vh);
+  overflow-y: auto;
 }
 
 // Keeps its width while the editor's name field gives way; a shrinking path would cut a short Integration name as soon
@@ -34,6 +57,7 @@ jhi-mode-toggle {
 
   .breadcrumb-item {
     display: flex;
+    align-items: center;
     min-width: 0;
 
     &:first-child {

@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -11,6 +12,8 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
 import { EnvironmentType } from 'app/shared/model/integration.model';
+import { IFlow } from 'app/shared/model/flow.model';
+import { IStep } from 'app/shared/model/step.model';
 
 import { FlowService } from '../flow.service';
 import { DraftProblem, FlowEditorHeaderComponent, integrationCanvasOf, returnPath } from './flow-editor-header.component';
@@ -272,6 +275,86 @@ describe('Flow editor header', () => {
     fixture.detectChanges();
 
     expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3']);
+  });
+
+  describe('the menus of the path', () => {
+    /** The name of each menu of the path and after the name, in order. */
+    const menus = (): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy="path-menu"]')).map(menu =>
+        menu.getAttribute('aria-label')!,
+      );
+    /** Opens the menu with this name and gives its items as their text, where they lead and whether they are where the user is. */
+    const openMenu = (label: string): (string | null)[][] => {
+      fixture.nativeElement.querySelector(`[data-cy="path-menu"][aria-label="${label}"]`).click();
+      fixture.detectChanges();
+      return Array.from<HTMLAnchorElement>(document.querySelectorAll('[data-cy="path-menu-items"] a')).map(item => [
+        item.textContent!.trim(),
+        item.getAttribute('href'),
+        item.getAttribute('aria-current'),
+      ]);
+    };
+    const steps = (id: number): IStep => ({ id, stepType: id === 10 ? 'SOURCE' : 'SINK', componentType: 'file', links: [] }) as IStep;
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+      fixture.componentRef.setInput('flowId', 7);
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'flow', id: 7 });
+      jest
+        .spyOn(TestBed.inject(FlowService), 'find')
+        .mockReturnValue(of(new HttpResponse({ body: { id: 7, name: 'Orders', steps: [steps(10), { ...steps(12), name: 'Archive' }] } })));
+    });
+
+    it("lists the Integrations, the Integration's Flows and, after the Flow's name, its Steps", () => {
+      fixture.detectChanges();
+
+      expect(menus()).toEqual(['Integrations', 'Flows of default', 'Steps of this Flow']);
+      const afterName = fixture.nativeElement.querySelector('.flow-editor-header__title > jhi-path-menu [data-cy="path-menu"]');
+      expect(afterName.getAttribute('aria-label')).toBe('Steps of this Flow');
+      expect(openMenu('Steps of this Flow')).toEqual([
+        ['File', '/flow/editor/7?mode=edit&editor=flow&id=7&step=10', null],
+        ['Archive', '/flow/editor/7?mode=edit&editor=flow&id=7&step=12', null],
+      ]);
+    });
+
+    it('has no Steps after the name of a Camel route Flow', () => {
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'route', id: 7 });
+      fixture.detectChanges();
+
+      expect(menus()).toEqual(['Integrations', 'Flows of default']);
+    });
+
+    it("lists the Integration's Flows, this one marked, leading to where it is open so it isn't opened anew", () => {
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'flow', id: 7, returnTo: '/integrations/1' });
+      jest.spyOn(TestBed.inject(FlowService), 'getFlowByIntegrationId').mockReturnValue(
+        of(
+          new HttpResponse<IFlow[]>({
+            body: [
+              { id: 9, name: 'Billing', editorType: 'route' },
+              { id: 7, name: 'Orders', editorType: 'visual' },
+            ],
+          }),
+        ),
+      );
+      fixture.detectChanges();
+
+      expect(openMenu('Flows of default')).toEqual([
+        ['Billing', '/flow/editor/9?mode=edit&editor=route&id=9', null],
+        ['Orders', '/flow/editor/7?mode=edit&editor=flow&id=7&returnTo=%2Fintegrations%2F1', 'page'],
+      ]);
+    });
+
+    it("lists the Steps on the Flow in the Step editor, the open one marked, and nothing after the Step's name", () => {
+      TestBed.inject(Location).go('/flow/editor/7?mode=edit&editor=flow&id=7&step=12');
+      fixture.componentRef.setInput('stepName', 'Archive');
+      fixture.detectChanges();
+
+      expect(menus()).toEqual(['Integrations', 'Flows of default', 'Steps of Orders']);
+      expect(fixture.nativeElement.querySelector('.flow-editor-header__title > jhi-path-menu')).toBeNull();
+      expect(openMenu('Steps of Orders')).toEqual([
+        ['File', '/flow/editor/7?mode=edit&editor=flow&id=7&step=10', null],
+        ['Archive', '/flow/editor/7?mode=edit&editor=flow&id=7&step=12', 'page'],
+      ]);
+    });
   });
 
   describe('in the Step editor', () => {

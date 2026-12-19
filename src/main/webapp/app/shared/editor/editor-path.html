@@ -4,6 +4,9 @@
     @for (part of parts(); track $index) {
     <li class="breadcrumb-item">
       <a [routerLink]="part.link" [queryParams]="part.queryParams" [title]="part.label">{{ part.label }}</a>
+      @if (part.children) {
+      <jhi-path-menu [children]="part.children" />
+      }
     </li>
     }
   </ol>

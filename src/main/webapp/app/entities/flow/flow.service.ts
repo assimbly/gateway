@@ -87,8 +87,8 @@ export class FlowService {
     return this.http.put<IFlow>(this.resourceUrl, flow, { observe: 'response' });
   }
 
-  find(flowId: number): Observable<EntityResponseType> {
-    return this.http.get<IFlow>(`${this.resourceUrl}/${flowId}`, { observe: 'response' });
+  find(flowId: number, context?: HttpContext): Observable<EntityResponseType> {
+    return this.http.get<IFlow>(`${this.resourceUrl}/${flowId}`, { observe: 'response', context });
   }
 
   /**
@@ -117,9 +117,13 @@ export class FlowService {
     return this.http.delete<any>(`${this.resourceUrl}/${flowId}`, { observe: 'response' });
   }
 
-  getFlowByIntegrationId(integrationid: Number, req?: any): Observable<EntityArrayResponseType> {
+  getFlowByIntegrationId(integrationid: Number, req?: any, context?: HttpContext): Observable<EntityArrayResponseType> {
     const options = createRequestOption(req);
-    return this.http.get<IFlow[]>(`${this.resourceUrl}/byintegrationid/${integrationid}`, { params: options, observe: 'response' });
+    return this.http.get<IFlow[]>(`${this.resourceUrl}/byintegrationid/${integrationid}`, {
+      params: options,
+      observe: 'response',
+      context,
+    });
   }
 
   getConfiguration(flowid: number): Observable<HttpResponse<string>> {

@@ -62,6 +62,7 @@ import { IApiHandler, basePathOf } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { FlowService } from 'app/entities/flow/flow.service';
+import { pathMenus } from 'app/entities/flow/flow-path';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { MapperService } from 'app/entities/mapper/mapper.service';
 import {
@@ -87,6 +88,7 @@ import { RouteService } from 'app/entities/route/route.service';
 import { StepService } from 'app/entities/step/step.service';
 import EditorName from 'app/shared/editor/editor-name';
 import EditorPath, { EditorPathPart } from 'app/shared/editor/editor-path';
+import PathMenu from 'app/shared/editor/path-menu';
 import ModeToggle, { EditorMode } from 'app/shared/editor/mode-toggle';
 import { isRunShortcut, isTypingTarget } from 'app/shared/keyboard/keyboard';
 import { SaveShortcutDirective } from 'app/shared/keyboard/save-shortcut.directive';
@@ -250,6 +252,7 @@ const OPERATE_TABS = [{ id: 'tester', label: 'Flows', icon: 'exchange-alt' }, TE
     PrimaryActionDirective,
     OverflowActionDirective,
     EditorPath,
+    PathMenu,
     EditorName,
     ModeToggle,
     SaveShortcutDirective,
@@ -278,6 +281,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly offcanvas = inject(NgbOffcanvas);
   private readonly zone = inject(NgZone);
   private readonly accountService = inject(AccountService);
+  private readonly menus = pathMenus();
 
   /**
    * A user without the Admin role may view and operate an Integration, not design or test it: they always get the
@@ -309,8 +313,15 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   );
 
   readonly integration = signal<IIntegration | undefined>(undefined);
-  /** Integrations / before the Integration's name, as the editors show their path. */
-  readonly path: EditorPathPart[] = [{ label: 'Integrations', link: '/integrations' }];
+  /** Integrations / before the Integration's name, as the editors show their path, with a menu of every Integration. */
+  readonly path = computed<EditorPathPart[]>(() => [
+    { label: 'Integrations', link: '/integrations', children: this.menus.integrations(this.integration()?.id) },
+  ]);
+  /** The Flows after the Integration's name, a level down; only for an Admin, as only an Admin opens the Flow editor. */
+  readonly flowsMenu = computed(() => {
+    const id = this.integration()?.id;
+    return id && this.isAdmin() ? this.menus.flows(id, 'this Integration') : undefined;
+  });
   /** The Integration's name, which Save stores with the canvas. Spaces alone are no name. */
   readonly nameControl = new FormControl('', {
     nonNullable: true,

@@ -4,7 +4,7 @@
     <div class="flow-editor-header__left">
       <!-- The hint of a missing name sits under the field. -->
       <div class="flow-editor-header__title">
-        <jhi-editor-path [parts]="path" />
+        <jhi-editor-path [parts]="path()" />
         @if (integration() && isAdmin()) {
           <jhi-editor-name
             [control]="nameControl"
@@ -13,6 +13,9 @@
             placeholder="Integration name, e.g. Order process"
             [invalid]="nameInvalid()"
           />
+          @if (flowsMenu(); as flows) {
+            <jhi-path-menu [children]="flows" />
+          }
         }
         <!-- In Test too: the canvas can't change there, but the name can. A user without the Admin role reads the name and has nothing to save. -->
         @if (isAdmin()) {

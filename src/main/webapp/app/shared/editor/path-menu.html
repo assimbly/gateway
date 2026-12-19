@@ -1,0 +1,33 @@
+<div ngbDropdown class="path-menu" placement="bottom-start" container="body" (openChange)="openChange($event)">
+  <button
+    type="button"
+    class="btn btn-fx btn-fx-ghost btn-fx-icon path-menu__toggle"
+    ngbDropdownToggle
+    aria-haspopup="true"
+    [attr.aria-label]="children().label"
+    [title]="children().label"
+    data-cy="path-menu"
+  >
+    <fa-icon icon="chevron-down" />
+  </button>
+  <div ngbDropdownMenu class="path-menu__items" [attr.aria-label]="children().label" data-cy="path-menu-items">
+    @if (list(); as list) { @for (item of list; track $index) {
+    <a
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      [class.active]="item.current"
+      [attr.aria-current]="item.current ? 'page' : null"
+      [routerLink]="item.link"
+      [queryParams]="item.queryParams"
+      [title]="item.label"
+      ><span class="text-truncate">{{ item.label }}</span></a
+    >
+    } @empty {
+    <span class="dropdown-item-text text-muted">Nothing here yet</span>
+    } } @else if (items() === 'loading') {
+    <span class="dropdown-item-text text-muted">Loading…</span>
+    } @else if (items() === 'failed') {
+    <span class="dropdown-item-text text-danger">Could not be read</span>
+    }
+  </div>
+</div>

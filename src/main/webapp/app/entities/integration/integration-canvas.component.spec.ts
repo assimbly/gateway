@@ -330,6 +330,32 @@ describe('Integrations → canvas', () => {
     expect(flowQuery).toHaveBeenCalledWith({ page: 0, size: 1000, sort: ['name,asc'] });
   });
 
+  /** The name of each menu of the path and after the Integration's name, in order. */
+  const pathMenus = (fixture: ComponentFixture<IntegrationCanvasComponent>): string[] =>
+    all(fixture.nativeElement, '[data-cy="path-menu"]').map(menu => menu.getAttribute('aria-label')!);
+
+  it("lists the Integrations from the path, this one marked, and this Integration's Flows after its name", () => {
+    const fixture = open(orderFlows);
+    expect(pathMenus(fixture)).toEqual(['Integrations', 'Flows of this Integration']);
+    expect(fixture.nativeElement.querySelector('jhi-editor-name + jhi-path-menu')).not.toBeNull();
+    query.mockClear();
+
+    fixture.nativeElement.querySelector('[data-cy="path-menu"][aria-label="Integrations"]').click();
+    fixture.detectChanges();
+
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(
+      all(document.body, '[data-cy="path-menu-items"] a').map(item => [
+        item.textContent!.trim(),
+        item.getAttribute('href'),
+        item.getAttribute('aria-current'),
+      ]),
+    ).toEqual([
+      ['Order process', '/integrations/1', 'page'],
+      ['Lookup process', '/integrations/2', null],
+    ]);
+  });
+
   describe('the name in the header', () => {
     const nameField = (fixture: ComponentFixture<IntegrationCanvasComponent>): HTMLInputElement =>
       fixture.nativeElement.querySelector('#field_integrationName');
@@ -6519,6 +6545,10 @@ describe('Integrations → canvas', () => {
       expect(admin.nativeElement.querySelector('#field_integrationName').value).toBe('Order process');
       expect([find(admin, 'canvas-save'), find(admin, 'mode-toggle')]).not.toContain(null);
       expect(find(admin, 'canvas-add')!.closest('.d-none')).toBeNull();
+    });
+
+    it('lists the Integrations from the path, but no Flows, as they open in the Flow editor', () => {
+      expect(pathMenus(open(orderFlows, user))).toEqual(['Integrations']);
     });
 
     it('shows the read-only canvas whatever the address says, with Flows and Stats beside it and T switching nothing', () => {

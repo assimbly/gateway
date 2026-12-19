@@ -22,6 +22,9 @@
           placeholder="Flow name, e.g. Orders"
           [invalid]="nameInvalid()"
         />
+        @if (stepsMenu(); as steps) {
+          <jhi-path-menu [children]="steps" />
+        }
       } @else {
         <!-- The Step is renamed in its editor below, as on the canvas; the Flow's name waits until the canvas shows. -->
         <span class="flow-editor-header__name text-truncate" data-cy="step-name" [title]="stepName()">{{ stepName() }}</span>
