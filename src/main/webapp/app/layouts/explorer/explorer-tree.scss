@@ -167,6 +167,14 @@ a.explorer__name:hover {
   background: var(--app-sidebar-active);
 }
 
+.explorer__problem {
+  padding-top: 0.125rem;
+  padding-bottom: 0.25rem;
+  padding-right: 0.5rem;
+  color: var(--app-danger);
+  font-size: 0.75rem;
+}
+
 .explorer__status {
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;

@@ -5,6 +5,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { Subject, of, throwError } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
@@ -12,8 +13,11 @@ import { AccountService } from 'app/core/auth';
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 import { ApiService } from 'app/entities/api/api.service';
+import { ConfirmDialogComponent } from 'app/entities/flow/editor/confirm-dialog.component';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { IntegrationService } from 'app/entities/integration/integration.service';
+import { LinkService } from 'app/entities/link/link.service';
+import { StepService } from 'app/entities/step/step.service';
 import { IFlow } from 'app/shared/model/flow.model';
 import { ILink } from 'app/shared/model/link.model';
 import { IStep } from 'app/shared/model/step.model';
@@ -47,6 +51,8 @@ describe('ExplorerTree', () => {
   let flowsOf: jest.Mock;
   let flowFind: jest.Mock;
   let flowUpdate: jest.Mock;
+  let stepsUpdate: jest.Mock;
+  let stepDelete: jest.Mock;
   const admin = signal(true);
 
   const respond = <T>(body: T) => of(new HttpResponse({ body }));
@@ -77,11 +83,15 @@ describe('ExplorerTree', () => {
     flowsOf = jest.fn((id: number) => respond(id === 3 ? [orders, routes] : []));
     flowFind = jest.fn((id: number) => respond(id === 7 ? orders : routes));
     flowUpdate = jest.fn((flow: IFlow) => respond(flow));
+    stepsUpdate = jest.fn((steps: IStep[]) => respond(steps));
+    stepDelete = jest.fn(() => respond(null));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Page }]),
         { provide: IntegrationService, useValue: { query: integrationQuery } },
         { provide: FlowService, useValue: { getFlowByIntegrationId: flowsOf, find: flowFind, update: flowUpdate } },
+        { provide: StepService, useValue: { updateMultiple: stepsUpdate, delete: stepDelete } },
+        { provide: LinkService, useValue: { deleteByStepId: () => respond(null), create: (sent: ILink) => respond(sent) } },
         { provide: ApiService, useValue: { handlerOf: jest.fn(() => of({ method: 'GET', fullPath: '/orders', declaredStatuses: [] })) } },
         { provide: AccountService, useValue: { hasAnyAuthority: () => admin() } },
       ],
@@ -268,6 +278,10 @@ describe('ExplorerTree', () => {
     TestBed.inject(EventManager).broadcast(new EventWithContent('integrationListModification', 'saved'));
     fixture.nativeElement.querySelector('[data-cy="explorer-refresh"]').click();
     expect(integrationQuery).toHaveBeenCalledTimes(4);
+
+    // The Flow editor stored a Flow: its Steps may be new, renamed or gone.
+    TestBed.inject(EventManager).broadcast(new EventWithContent('flowSaved', 7));
+    expect(integrationQuery).toHaveBeenCalledTimes(5);
   });
 
   it('shows a user without the Admin role the Integrations and the names of their Flows, without what they cannot open', () => {
@@ -437,17 +451,153 @@ describe('ExplorerTree', () => {
       ]);
     });
 
-    it("leaves a Step without a menu: the browser's own stays", () => {
-      toggle('flow', 7);
-      const step = node('step', 12);
+    describe('of a Step', () => {
+      const stepItems = [
+        ['Open', ''],
+        ['Rename', ''],
+        ['Delete', ''],
+      ];
+      /** Lets the dialog's answer, a promise, reach the edit. */
+      const settle = async (): Promise<void> => {
+        await new Promise(resolve => setTimeout(resolve));
+        fixture.detectChanges();
+      };
+      const confirmWith = (choice: string): jest.SpyInstance =>
+        jest
+          .spyOn(TestBed.inject(NgbModal), 'open')
+          .mockReturnValue({ componentInstance: {}, result: Promise.resolve(choice) } as unknown as NgbModalRef);
 
-      expect(step.querySelector('[data-cy="explorer-node-menu"]')).toBeNull();
-      expect(rightClick(step.querySelector('.explorer__label')!).defaultPrevented).toBe(false);
-      step.focus();
-      press('F10', { shiftKey: true });
-      expect(menu()).toBeNull();
-      // The right-click on the Step reached its Flow's node too, which left it alone.
-      expect(menuButton('flow', 7)!.getAttribute('aria-expanded')).toBe('false');
+      beforeEach(() => toggle('flow', 7));
+
+      it('opens Open, Rename and Delete from the … button, a right-click and the keyboard', () => {
+        menuButton('step', 12)!.click();
+        fixture.detectChanges();
+        expect(items()).toEqual(stepItems);
+        expect(menu()!.getAttribute('aria-label')).toBe('Actions for Check');
+        press('Escape');
+        expect(focused()).toBe('step:12');
+
+        const event = rightClick(node('step', 12).querySelector('.explorer__label')!);
+        expect(event.defaultPrevented).toBe(true);
+        expect(items()).toEqual(stepItems);
+        // The right-click on the Step reached its Flow's node too, which left it alone.
+        expect(menuButton('flow', 7)!.getAttribute('aria-expanded')).toBe('false');
+        press('Escape');
+
+        press('F10', { shiftKey: true });
+        expect(items()).toEqual(stepItems);
+        press('Escape');
+        press('ContextMenu');
+        expect(items()).toEqual(stepItems);
+        press('Escape');
+
+        expect(nodes().filter(item => item.getAttribute('tabindex') === '0')).toEqual([node('step', 12)]);
+      });
+
+      it("keeps the Source from being deleted, in the Flow editor's words", () => {
+        menuButton('step', 10)!.click();
+        fixture.detectChanges();
+
+        expect(items()).toEqual([
+          ['Open', ''],
+          ['Rename', ''],
+          ['Delete', "The Source can't be deleted: every Flow starts with one."],
+        ]);
+      });
+
+      it('protects the Steps of the Flow the Flow editor has open; Open still works', async () => {
+        await TestBed.inject(Router).navigateByUrl('/flow/editor/7?mode=edit&editor=flow&id=7');
+        fixture.detectChanges();
+        const reason = 'This Flow is open in the Flow editor. Do this there, or close it first.';
+
+        menuButton('step', 12)!.click();
+        fixture.detectChanges();
+        expect(items()).toEqual([
+          ['Open', ''],
+          ['Rename', reason],
+          ['Delete', reason],
+        ]);
+        press('Escape');
+
+        press('F2');
+        expect(field()).toBeNull();
+      });
+
+      it('renames with F2: its own name in the field, what it shows without one as the placeholder, stored with Enter', () => {
+        const broadcast = jest.spyOn(TestBed.inject(EventManager), 'broadcast');
+        node('step', 10).focus();
+        press('F2');
+        const input = field()!;
+        expect([input.value, input.placeholder, input.getAttribute('aria-label'), input.required]).toEqual([
+          '',
+          'File',
+          'Step name',
+          false,
+        ]);
+        press('Escape');
+        expect(focused()).toBe('step:10');
+
+        node('step', 12).focus();
+        press('F2');
+        expect([field()!.value, field()!.placeholder]).toEqual(['Check', 'Log Data']);
+        type('Validate');
+        press('Enter');
+
+        expect(flowFind).toHaveBeenCalledWith(7, expect.anything());
+        expect(stepsUpdate.mock.calls[0][0].map((sent: IStep) => [sent.id, sent.name])).toEqual([
+          [13, undefined],
+          [10, undefined],
+          [12, 'Validate'],
+        ]);
+        expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ name: 'flowListModification' }));
+        expect(field()).toBeNull();
+        expect(focused()).toBe('step:12');
+      });
+
+      it('asks before it deletes a Step, and stores nothing on Cancel', async () => {
+        const open = confirmWith('cancel');
+        menuButton('step', 12)!.click();
+        fixture.detectChanges();
+
+        choose('Delete');
+        await settle();
+
+        expect(open).toHaveBeenCalledWith(ConfirmDialogComponent, { backdrop: 'static' });
+        expect(open.mock.results[0].value.componentInstance.message).toContain('Check is deleted from the Flow Orders.');
+        expect(stepsUpdate).not.toHaveBeenCalled();
+        expect(stepDelete).not.toHaveBeenCalled();
+      });
+
+      it('says at the node why a Step was not deleted, and reads the tree again', async () => {
+        confirmWith('delete');
+        stepDelete.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+        menuButton('step', 12)!.click();
+        fixture.detectChanges();
+
+        choose('Delete');
+        await settle();
+
+        expect(stepDelete).toHaveBeenCalledWith(12);
+        expect(integrationQuery).toHaveBeenCalledTimes(2);
+        const problem = node('step', 12).querySelector('[data-cy="explorer-node-problem"]')!;
+        expect([problem.textContent!.trim(), problem.getAttribute('role')]).toEqual(['The Step could not be deleted.', 'alert']);
+      });
+
+      it("says at its Flow's node that a Step is gone once the tree no longer shows it", () => {
+        const left: IFlow = { ...orders, steps: [step(10, 'SOURCE', [link('7-13', 'out')]), step(13, 'SINK', [link('7-13', 'in')])] };
+        flowFind.mockReturnValue(respond(left));
+        flowsOf.mockReturnValue(respond([left, routes]));
+        menuButton('step', 12)!.click();
+        fixture.detectChanges();
+
+        choose('Delete');
+
+        expect(node('step', 12)).toBeNull();
+        expect(node('flow', 7).querySelector('[data-cy="explorer-node-problem"]')!.textContent!.trim()).toBe(
+          'This Step is no longer in the Flow.',
+        );
+        expect(stepDelete).not.toHaveBeenCalled();
+      });
     });
 
     it('protects the Flow the Flow editor has open', async () => {

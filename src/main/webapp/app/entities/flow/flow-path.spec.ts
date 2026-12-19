@@ -11,7 +11,7 @@ import { ILink } from 'app/shared/model/link.model';
 import { IStep } from 'app/shared/model/step.model';
 
 import { FlowService } from './flow.service';
-import { PathMenus, flowPath, integrationPath, pathMenus } from './flow-path';
+import { PathMenus, flowPath, integrationPath, pathMenus, savedStepsReader } from './flow-path';
 
 const link = (name: string, bound: 'in' | 'out'): ILink => ({ name, bound, transport: 'sync' });
 const step = (id: number, stepType: string, links: ILink[], extra: Partial<IStep> = {}): IStep =>
@@ -132,6 +132,30 @@ describe('the menus of the path', () => {
 
     // The Flow without Steps gets a Source on the canvas, which has no id.
     expect(await read(menus.steps(7, 'Orders', {}))).toEqual([]);
+  });
+
+  it('reads with each Step its own name, what it shows without one, and why the Flow editor would not let it go', async () => {
+    const read = TestBed.runInInjectionContext(() => savedStepsReader());
+
+    expect(await firstValueFrom(read(orders))).toEqual([
+      {
+        id: '10',
+        name: 'File',
+        ownName: undefined,
+        label: 'File',
+        renameBlocked: undefined,
+        deleteBlocked: "The Source can't be deleted: every Flow starts with one.",
+      },
+      { id: '12', name: 'Check', ownName: 'Check', label: 'Log Data', renameBlocked: undefined, deleteBlocked: undefined },
+      { id: '13', name: 'File', ownName: undefined, label: 'File', renameBlocked: undefined, deleteBlocked: undefined },
+    ]);
+    const readOnly = await firstValueFrom(read({ ...orders, steps: [...orders.steps!, step(30, 'ROUTE', [])] }));
+    expect(readOnly.map(each => [each.renameBlocked, each.deleteBlocked])).toEqual(
+      Array(3).fill([
+        "This Flow uses Step types the designer can't edit: ROUTE.",
+        "This Flow uses Step types the designer can't edit: ROUTE.",
+      ]),
+    );
   });
 
   describe('on the parts of a path', () => {

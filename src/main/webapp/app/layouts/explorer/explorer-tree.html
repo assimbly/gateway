@@ -42,23 +42,24 @@
       </span>
       } @else {
       <span class="explorer__toggle" aria-hidden="true"></span>
-      } @if (renaming()?.key === node.key) { @let problem = renameProblem();
+      } @if (renaming()?.key === node.key) { @let problem = renameProblem(); @let step = node.kind === 'step';
       <span class="explorer__rename">
         <!-- Enter stores and Escape cancels; the tree's own keys leave a field alone. -->
         <input
           type="text"
           class="form-control form-control-sm"
-          aria-label="Flow name"
           autocomplete="off"
-          required
           data-cy="explorer-rename-input"
+          [attr.aria-label]="step ? 'Step name' : 'Flow name'"
+          [required]="!step"
+          [placeholder]="renaming()!.placeholder ?? ''"
           [value]="renaming()!.name"
           [readonly]="storingName()"
           [class.is-invalid]="!!problem"
           [attr.aria-invalid]="!!problem"
           [attr.aria-describedby]="problem ? 'explorer-rename-problem' : null"
           (input)="onRenameInput($event)"
-          (keydown.enter)="$event.preventDefault(); renameFlow(node)"
+          (keydown.enter)="$event.preventDefault(); step ? renameStep(node) : renameFlow(node)"
           (keydown.escape)="$event.stopPropagation(); cancelRename(node)"
         />
         @if (problem) {
@@ -82,7 +83,7 @@
         <fa-icon [icon]="node.icon" [fixedWidth]="true" />
         <span class="explorer__label">{{ node.name }}</span>
       </span>
-      } @if (node.kind !== 'step') {
+      }
       <!-- Out of the tab order: the node is the one tab stop, and Shift+F10 or the ContextMenu key opens the same menu. -->
       <div ngbDropdown #actions="ngbDropdown" class="explorer__actions" container="body" (openChange)="menuChange($event, node, actions)">
         <button
@@ -125,9 +126,12 @@
           } } }
         </div>
       </div>
-      }
     </div>
-    @if (node.expanded) {
+    @if (stepProblemKey() === node.key) {
+    <div class="explorer__problem" role="alert" data-cy="explorer-node-problem" [style.padding-left.rem]="1.5 + (node.level - 1)">
+      {{ stepProblem()?.text }}
+    </div>
+    } @if (node.expanded) {
     <ul role="group" class="explorer__group">
       <ng-container
         [ngTemplateOutlet]="node.children === 'loading' || node.children === 'failed' ? status : nodes"

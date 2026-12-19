@@ -23,6 +23,7 @@ import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
 
 import { ExplorerAction, explorerActions, flowHeldOpen } from './explorer-actions';
+import { STEP_GONE, stepEdits } from './explorer-step-edits';
 
 /** What a level holds once read, or why it holds nothing yet. */
 type Reading<T> = { state: 'loading' } | { state: 'failed' } | { state: 'read'; items: T[] };
@@ -36,8 +37,8 @@ export interface TreeNode {
   level: number;
   name: string;
   icon: IconProp;
-  /** The Integration or the Flow it stands for, which its menu acts on; a Step has none. */
-  record?: IIntegration | IFlow;
+  /** The Integration, Flow or Step it stands for, which its menu acts on. */
+  record?: IIntegration | IFlow | SavedStep;
   /** Undefined where the user can't open a page. */
   link?: unknown[];
   query?: Params;
@@ -101,15 +102,30 @@ export default class ExplorerTree {
   private readonly menu = signal<{ key: string; items: ExplorerAction[] | 'loading' } | undefined>(undefined);
   private openDropdown?: NgbDropdown;
   private menuReading?: Subscription;
-  /** The Flow node whose name is a field, with what is typed. */
-  readonly renaming = signal<{ key: string; id: number; name: string } | undefined>(undefined);
+  /** The Flow or Step node whose name is a field, with what is typed; a Step's shows what it is known by without one. */
+  readonly renaming = signal<{ key: string; kind: TreeNode['kind']; id: number; name: string; placeholder?: string } | undefined>(
+    undefined,
+  );
   readonly storingName = signal(false);
   private readonly renameRefusal = signal<string | undefined>(undefined);
-  /** Why the typed name can't be the Flow's, as the canvas says it, checked against every Flow the tree read. */
+  private readonly stepEdits = stepEdits();
+  /** Why a Step edit was not stored: shown at the Step's node, or at its Flow's once the Step is gone. */
+  readonly stepProblem = signal<{ key: string; flowKey: string; text: string } | undefined>(undefined);
+  readonly stepProblemKey = computed(() => {
+    const problem = this.stepProblem();
+    return problem && (this.visible().some(node => node.key === problem.key) ? problem.key : problem.flowKey);
+  });
+  /**
+   * Why the typed name can't be the Flow's, as the canvas says it, checked against every Flow the tree read. A Step may
+   * have no name, or the name of another.
+   */
   readonly renameProblem = computed(() => {
     const renaming = this.renaming();
     if (!renaming) {
       return undefined;
+    }
+    if (renaming.kind === 'step') {
+      return this.renameRefusal();
     }
     const name = renaming.name.trim();
     if (!name) {
@@ -156,7 +172,8 @@ export default class ExplorerTree {
       .subscribe(() => this.followAddress());
     // The Flow editor writes the open Step into the address without the router.
     this.destroyRef.onDestroy(this.location.onUrlChange(() => this.followAddress()));
-    const changes = this.eventManager.subscribe(['integrationListModification', 'flowListModification'], () => this.refresh());
+    // `flowSaved`: the Flow editor stored a Flow, with Steps that may be new, renamed or gone.
+    const changes = this.eventManager.subscribe(['integrationListModification', 'flowListModification', 'flowSaved'], () => this.refresh());
     this.destroyRef.onDestroy(() => {
       changes.unsubscribe();
       this.menuReading?.unsubscribe();
@@ -207,14 +224,12 @@ export default class ExplorerTree {
       return;
     }
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
-      if (node.kind !== 'step') {
-        event.preventDefault();
-        this.openMenu(node);
-      }
+      event.preventDefault();
+      this.openMenu(node);
       return;
     }
-    // As the menu's Rename: an Admin's, and not for a Flow that an editor has open.
-    if (event.key === 'F2' && node.kind === 'flow' && this.isAdmin() && !flowHeldOpen(node.record as IFlow, this.address())) {
+    // As the menu's Rename: an Admin's, and not where the menu's Rename is off.
+    if (event.key === 'F2' && node.kind !== 'integration' && this.isAdmin() && !this.renameBlocked(node)) {
       event.preventDefault();
       this.startRename(node);
       return;
@@ -242,11 +257,11 @@ export default class ExplorerTree {
     }
   }
 
-  /** A right-click on an Integration or a Flow opens its menu; a Step and the rename field keep the browser's. */
+  /** A right-click on a node opens its menu; the rename field keeps the browser's. */
   onContextMenu(event: MouseEvent, node: TreeNode): void {
     // Each node handles its own: a right-click on a node under it only passes by.
     const own = event.target instanceof Element && event.target.closest('[role="treeitem"]') === event.currentTarget;
-    if (own && node.kind !== 'step' && !isTypingTarget(event.target)) {
+    if (own && !isTypingTarget(event.target)) {
       event.preventDefault();
       this.openMenu(node);
     }
@@ -288,8 +303,16 @@ export default class ExplorerTree {
   }
 
   startRename(node: TreeNode): void {
+    const step = node.kind === 'step' ? (node.record as SavedStep) : undefined;
     this.renameRefusal.set(undefined);
-    this.renaming.set({ key: node.key, id: Number(node.id), name: node.name });
+    this.stepProblem.set(undefined);
+    this.renaming.set({
+      key: node.key,
+      kind: node.kind,
+      id: Number(node.id),
+      name: step ? (step.ownName ?? '') : node.name,
+      placeholder: step?.label,
+    });
     afterNextRender(
       {
         write: () => {
@@ -345,6 +368,69 @@ export default class ExplorerTree {
       });
   }
 
+  /** Stores the Step's new name as the Flow editor does, on its Flow read fresh; an empty name takes it away. */
+  renameStep(node: TreeNode): void {
+    const renaming = this.renaming();
+    const step = node.record as SavedStep;
+    if (!renaming || this.storingName()) {
+      return;
+    }
+    // Checked again: the address may have changed since the field opened.
+    const blocked = this.renameBlocked(node);
+    if (blocked) {
+      this.renameRefusal.set(blocked);
+      return;
+    }
+    if (renaming.name.trim() === (step.ownName ?? '')) {
+      this.cancelRename(node);
+      return;
+    }
+    this.storingName.set(true);
+    this.stepEdits
+      .rename(Number(node.parent!.id), step.id, renaming.name)
+      .pipe(
+        finalize(() => this.storingName.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(refusal => {
+        // The field stays for another try, unless the Step is gone.
+        if (refusal !== undefined && refusal !== STEP_GONE) {
+          this.renameRefusal.set(refusal);
+          this.refresh();
+          return;
+        }
+        this.cancelRename(node);
+        if (refusal) {
+          this.stepRefused(node, refusal);
+        }
+      });
+  }
+
+  /** Deletes the Step as the Flow editor does, on its Flow read fresh, once the user confirms. */
+  deleteStep(node: TreeNode): void {
+    this.stepProblem.set(undefined);
+    this.stepEdits
+      .remove(Number(node.parent!.id), String(node.id))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(refusal => {
+        if (refusal !== undefined) {
+          this.stepRefused(node, refusal);
+        }
+      });
+  }
+
+  /** Says why at the node, and reads again, so the tree shows what is stored. */
+  private stepRefused(node: TreeNode, text: string): void {
+    this.stepProblem.set({ key: node.key, flowKey: node.parent!.key, text });
+    this.refresh();
+  }
+
+  /** Why the node's name can't be changed here: an editor has its Flow open, or the Flow editor would refuse it as well. */
+  private renameBlocked(node: TreeNode): string | undefined {
+    const flow = (node.kind === 'step' ? node.parent?.record : node.record) as IFlow;
+    return flowHeldOpen(flow, this.address()) ?? (node.kind === 'step' ? (node.record as SavedStep).renameBlocked : undefined);
+  }
+
   /** Opens the node's menu as its … button does, so that every way opens the same menu. */
   private openMenu(node: TreeNode): void {
     if (this.menu()?.key !== node.key) {
@@ -355,13 +441,20 @@ export default class ExplorerTree {
   private readMenu(node: TreeNode): void {
     this.menuReading?.unsubscribe();
     this.menu.set({ key: node.key, items: 'loading' });
+    this.stepProblem.set(undefined);
     const roots = this.roots();
-    const target = node.kind === 'integration' ? { integration: node.record as IIntegration } : { flow: node.record as IFlow };
+    const target =
+      node.kind === 'integration'
+        ? { integration: node.record as IIntegration }
+        : node.kind === 'flow'
+          ? { flow: node.record as IFlow }
+          : { step: node.record as SavedStep, flow: node.parent!.record as IFlow };
     const context = {
       integrations: roots.state === 'read' ? roots.items : [],
       open: { ...this.address(), flowIntegration: this.integrationOf.get(this.address().flow ?? 0) },
       openPage: () => this.linkOf(node)?.click(),
       rename: () => this.startRename(node),
+      deleteStep: () => this.deleteStep(node),
     };
     this.menuReading = this.actionsOf(target, context).subscribe(items => {
       this.menu.set({ key: node.key, items });
@@ -425,6 +518,7 @@ export default class ExplorerTree {
             level: 3,
             name: step.name,
             icon: 'cubes',
+            record: step,
             link: ['/flow/editor', id],
             query: withStep(query, step.id),
             current: address.flow === id && address.step === step.id,

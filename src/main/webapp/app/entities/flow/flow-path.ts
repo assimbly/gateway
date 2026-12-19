@@ -11,8 +11,9 @@ import { EditorPathPart, PathChildren } from 'app/shared/editor';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
 
-import { DesignStep, FlowGraph, editorParam, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
-import { stepPageName, withStep } from './editor/step-page';
+import { DesignStep, FlowGraph, deleteStep, editorParam, loadFlowGraph, opensOnCanvas, shownName, stepLabel } from './designer/flow-graph';
+import { storeRefusal } from './designer/flow-graph-store';
+import { withStep } from './editor/step-page';
 import { FlowService } from './flow.service';
 
 /** A menu of the path says itself that it could not be read, instead of the page's error alert. */
@@ -144,6 +145,13 @@ export function defaultFirst(integrations: IIntegration[]): IIntegration[] {
 export interface SavedStep {
   id: string;
   name: string;
+  /** The name the user gave it; without one it is known by `label`. */
+  ownName?: string;
+  /** What the canvas shows on it, such as its Component's title or a Handler Flow's Operation. */
+  label: string;
+  /** Why it can't be renamed or deleted outside the Flow editor, in the words the editor uses. */
+  renameBlocked?: string;
+  deleteBlocked?: string;
 }
 
 /**
@@ -157,9 +165,17 @@ export function savedStepsReader(): (flow: IFlow) => Observable<SavedStep[]> {
     (flow.editorType === 'api' && flow.id ? apis.handlerOf(flow.id) : of(undefined)).pipe(
       map(info => {
         const graph = loadFlowGraph(flow, info);
+        const titles = new Map(components.types.map(type => [type.name, type.title ?? type.name]));
+        const unchangeable = storeRefusal(graph);
         return inFlowOrder(graph)
           .filter(step => step.id != null)
-          .map(step => ({ id: String(step.id), name: stepPageName(graph, step.key, components.types) ?? '' }));
+          .map(step => {
+            const ownName = shownName(step);
+            const label = stepLabel(graph, step, titles);
+            const deleted = deleteStep(graph, step.key);
+            const deleteBlocked = unchangeable ?? (deleted.outcome === 'rejected' ? deleted.reason : undefined);
+            return { id: String(step.id), name: ownName ?? label, ownName, label, renameBlocked: unchangeable, deleteBlocked };
+          });
       }),
     );
 }

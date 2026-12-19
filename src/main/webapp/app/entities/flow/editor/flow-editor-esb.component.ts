@@ -87,6 +87,7 @@ import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { IScript } from 'app/entities/script/script.model';
 import { EditorReferenceData, FlowEditorDataService, OpenedFlow } from './flow-editor-data.service';
 import { FlowGraphHistory } from '../designer/flow-graph-history';
+import { storeFlowGraph } from '../designer/flow-graph-store';
 import {
   addBranch,
   appendStep,
@@ -109,7 +110,6 @@ import {
   isDraft,
   isResponse,
   LinkSettings,
-  linksToSave,
   loadFlowGraph,
   moveSteps,
   opensOnCanvas,
@@ -3046,6 +3046,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
    * Flow, and Run goes on to test it; a failed start shows as Error.
    */
   private afterSave(): void {
+    // The Explorer lists the Flow's Steps. Not `flowListModification`, on which this editor reads its own Flow again.
+    this.eventManager.broadcast(new EventWithContent('flowSaved', this.flow.id));
     this.savingFlowSuccess = true;
     this.isSaving = false;
     this.editFlowForm.markAsPristine();
@@ -3167,7 +3169,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     }
 
     this.isSaving = true;
-    let savedIds = new Map<string, number>();
     const flowSaved$ = this.flow.id ? this.flowService.update(this.flow) : this.flowService.create(this.flow);
 
     flowSaved$
@@ -3177,25 +3178,12 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
           this.flow = flow.body!;
           this.fillLogPaths();
           stepsInGraph.forEach(step => (step.flowId = this.flow.id));
-          return this.stepService.updateMultiple(stepsInGraph);
-        }),
-        switchMap(saved => {
-          const stepIds = new Map<string, number>(keys.map((key, i) => [key, saved.body[i].id]));
-          savedIds = stepIds;
-          const linkDeletes = [...saved.body, ...removedSteps].map(step => this.linkService.deleteByStepId(step.id));
-          return forkJoin(linkDeletes).pipe(map(() => stepIds));
-        }),
-        switchMap(stepIds => {
-          const stepDeletes = removedSteps.map(step => this.stepService.delete(step.id!));
-          return (stepDeletes.length ? forkJoin(stepDeletes) : of([])).pipe(map(() => stepIds));
-        }),
-        switchMap(stepIds => {
-          const links = linksToSave(graph, this.flow.id!, stepIds).map(link => this.linkService.create(link));
-          return links.length ? forkJoin(links) : of([]);
+          const services = { steps: this.stepService, links: this.linkService };
+          return storeFlowGraph(services, graph, this.flow.id!, keys, stepsInGraph, removedSteps);
         }),
       )
       .subscribe({
-        next: () => {
+        next: savedIds => {
           this.designer!.markSaved();
           this.adoptSavedIds(savedIds);
           this.afterSave();

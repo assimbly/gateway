@@ -6,6 +6,7 @@ import { AccountService } from 'app/core/auth';
 import { ApiService } from 'app/entities/api/api.service';
 import { FlowDeleteDialogComponent } from 'app/entities/flow/flow-delete-dialog.component';
 import { FlowMoveDialogComponent } from 'app/entities/flow/flow-move-dialog.component';
+import { SavedStep } from 'app/entities/flow/flow-path';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { IntegrationDeleteDialogComponent } from 'app/entities/integration/integration-delete-dialog.component';
 import { IntegrationDialogComponent } from 'app/entities/integration/integration-dialog.component';
@@ -34,9 +35,10 @@ describe('the actions of an Explorer node', () => {
     open: {},
     openPage: jest.fn(),
     rename: jest.fn(),
+    deleteStep: jest.fn(),
     ...extra,
   });
-  const itemsOf = (target: { integration: IIntegration } | { flow: IFlow }, given = context()): Promise<ExplorerAction[]> =>
+  const itemsOf = (target: Parameters<ExplorerActions>[0], given = context()): Promise<ExplorerAction[]> =>
     firstValueFrom(actions(target, given));
   /** Each item as its label, and why it is blocked. */
   const shown = (items: ExplorerAction[]): (string | undefined)[][] => items.map(item => [item.label, item.blocked]);
@@ -247,6 +249,62 @@ describe('the actions of an Explorer node', () => {
       item(items, 'Delete').run();
       expect(open).toHaveBeenLastCalledWith(FlowDeleteDialogComponent, { backdrop: 'static' });
       expect(componentInstance['flow']).toBe(orders);
+    });
+  });
+
+  describe('of a Step', () => {
+    const check: SavedStep = { id: '12', name: 'Check', ownName: 'Check', label: 'Log Data' };
+
+    it('offers Open, Rename and Delete, each run by the tree', async () => {
+      const given = context();
+      const items = await itemsOf({ step: check, flow: orders }, given);
+
+      expect(shown(items)).toEqual([
+        ['Open', undefined],
+        ['Rename', undefined],
+        ['Delete', undefined],
+      ]);
+      expect(items.map(each => [each.icon, !!each.danger])).toEqual([
+        ['folder-open', false],
+        ['edit', false],
+        ['trash', true],
+      ]);
+      item(items, 'Open').run();
+      item(items, 'Rename').run();
+      item(items, 'Delete').run();
+      expect([given.openPage, given.rename, given.deleteStep].map(run => (run as jest.Mock).mock.calls.length)).toEqual([1, 1, 1]);
+      expect(handlerOf).not.toHaveBeenCalled();
+    });
+
+    it('refuses what the Flow editor refuses, in its words', async () => {
+      const source: SavedStep = {
+        id: '10',
+        name: 'File',
+        label: 'File',
+        deleteBlocked: "The Source can't be deleted: every Flow starts with one.",
+      };
+
+      expect(shown(await itemsOf({ step: source, flow: orders }))).toEqual([
+        ['Open', undefined],
+        ['Rename', undefined],
+        ['Delete', "The Source can't be deleted: every Flow starts with one."],
+      ]);
+    });
+
+    it('leaves the Steps of a Flow that an editor has open alone', async () => {
+      const blocked = { ...check, renameBlocked: 'Read only.', deleteBlocked: 'Read only.' };
+
+      expect(shown(await itemsOf({ step: blocked, flow: orders }, context({ open: { flow: 7 } })))).toEqual([
+        ['Open', undefined],
+        ['Rename', 'This Flow is open in the Flow editor. Do this there, or close it first.'],
+        ['Delete', 'This Flow is open in the Flow editor. Do this there, or close it first.'],
+      ]);
+      expect(shown(await itemsOf({ step: blocked, flow: orders }, context({ open: { integration: 3 } }))).map(([, why]) => why)).toEqual([
+        undefined,
+        "This Flow's Integration is open on its canvas. Close the canvas first.",
+        "This Flow's Integration is open on its canvas. Close the canvas first.",
+      ]);
+      expect(shown(await itemsOf({ step: blocked, flow: orders })).map(([, why]) => why)).toEqual([undefined, 'Read only.', 'Read only.']);
     });
   });
 });

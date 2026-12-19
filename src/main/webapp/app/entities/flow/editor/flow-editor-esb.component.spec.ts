@@ -195,6 +195,7 @@ describe('Flow editor modes', () => {
     const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
     let url = '/flow/editor/7?mode=edit&editor=flow&id=7';
     Object.assign(component, {
+      eventManager: { broadcast: jest.fn() },
       viewMode: 'design',
       designTab: 'flow',
       testView: 'flow',
@@ -1122,6 +1123,23 @@ describe('Flow editor Call Flow', () => {
 });
 
 describe('Flow editor loading', () => {
+  it('tells the Explorer of a save, under a name of its own so that it does not read its own Flow again', () => {
+    const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
+    const broadcast = jest.fn();
+    Object.assign(component, {
+      eventManager: { broadcast },
+      flow: { id: 7 },
+      editFlowForm: { markAsPristine: jest.fn() },
+      afterSaveAction: 'return',
+      router: { navigateByUrl: jest.fn() },
+    });
+    Object.defineProperty(component, 'returnPath', { value: '/flow' });
+
+    (component as any).afterSave();
+
+    expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ name: 'flowSaved', content: 7 }));
+  });
+
   it('reads its Flow again when a Flow changes elsewhere, unless that would throw away unsaved work', () => {
     const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
     let changed: () => void = () => undefined;
@@ -1570,6 +1588,7 @@ describe('the Step editor', () => {
     const graph = loadFlowGraph({ id: 7, steps });
     const load = jest.fn(() => of({ reference, opened: { flow: Object.assign(new Flow(7, 'Orders'), { steps }) }, flows: [] }));
     Object.assign(component, {
+      eventManager: { broadcast: jest.fn() },
       route: { queryParams: params },
       location: {
         path: () => history[at],

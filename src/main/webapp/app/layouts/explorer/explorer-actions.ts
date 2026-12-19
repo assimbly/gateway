@@ -8,6 +8,7 @@ import { AccountService } from 'app/core/auth';
 import { ApiService } from 'app/entities/api/api.service';
 import { FlowDeleteDialogComponent } from 'app/entities/flow/flow-delete-dialog.component';
 import { FlowMoveDialogComponent } from 'app/entities/flow/flow-move-dialog.component';
+import { SavedStep } from 'app/entities/flow/flow-path';
 import { MOVE_BLOCKED, handlerDeleteBlocked } from 'app/entities/flow/flow-status';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { DEFAULT_DELETE_BLOCKED } from 'app/entities/integration/integration-actions';
@@ -34,12 +35,14 @@ export interface ActionContext {
   open: { integration?: number; flow?: number; flowIntegration?: number };
   /** Opens the node's own page, as a click on it does. */
   openPage: () => void;
-  /** Turns a Flow node's name into a field. */
+  /** Turns a Flow or Step node's name into a field. */
   rename: () => void;
+  /** Deletes a Step node's Step, once the user confirms. */
+  deleteStep: () => void;
 }
 
 export type ExplorerActions = (
-  target: { integration: IIntegration } | { flow: IFlow },
+  target: { integration: IIntegration } | { flow: IFlow } | { step: SavedStep; flow: IFlow },
   context: ActionContext,
 ) => Observable<ExplorerAction[]>;
 
@@ -129,8 +132,21 @@ export function explorerActions(): ExplorerActions {
     ];
   };
 
+  // Only an Admin sees Steps. Rename and Delete are refused as the Flow editor refuses them.
+  const stepActions = (step: SavedStep, flow: IFlow, context: ActionContext): ExplorerAction[] => {
+    const inEditor = flowHeldOpen(flow, context.open);
+    return [
+      { label: 'Open', icon: 'folder-open', run: context.openPage },
+      { label: 'Rename', icon: 'edit', blocked: inEditor ?? step.renameBlocked, run: context.rename },
+      { label: 'Delete', icon: 'trash', danger: true, blocked: inEditor ?? step.deleteBlocked, run: context.deleteStep },
+    ];
+  };
+
   return (target, context) => {
     const admin = account.hasAnyAuthority('ROLE_ADMIN');
+    if ('step' in target) {
+      return of(stepActions(target.step, target.flow, context));
+    }
     if ('integration' in target) {
       return of(integrationActions(target.integration, context, admin));
     }
