@@ -116,6 +116,57 @@ a.explorer__name:hover {
   white-space: nowrap;
 }
 
+.explorer__rename {
+  flex: 1;
+  min-width: 0;
+  padding: 0.125rem 0;
+}
+
+.explorer__rename .form-control {
+  height: 1.5rem;
+  padding: 0 0.25rem;
+  font-size: 0.8125rem;
+}
+
+.explorer__rename .invalid-feedback {
+  font-size: 0.75rem;
+}
+
+.explorer__actions {
+  flex-shrink: 0;
+}
+
+// As the refresh button; shown only on the row under the pointer, the focused row and the row whose menu is open, so the tree stays calm.
+.explorer__menu-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.15rem;
+  background: transparent;
+  color: var(--app-text-muted);
+  font-size: 0.75rem;
+  opacity: 0;
+}
+
+.explorer__row:hover .explorer__menu-toggle,
+.explorer__row:focus-within .explorer__menu-toggle,
+.explorer__item:focus > .explorer__row .explorer__menu-toggle,
+.explorer__menu-toggle.show {
+  opacity: 1;
+}
+
+.explorer__menu-toggle:hover,
+.explorer__menu-toggle:focus-visible,
+.explorer__menu-toggle.show {
+  color: var(--app-text);
+  // The row under it has the hover colour already.
+  background: var(--app-sidebar-active);
+}
+
 .explorer__status {
   padding-top: 0.25rem;
   padding-bottom: 0.25rem;

@@ -1122,6 +1122,27 @@ describe('Flow editor Call Flow', () => {
 });
 
 describe('Flow editor loading', () => {
+  it('reads its Flow again when a Flow changes elsewhere, unless that would throw away unsaved work', () => {
+    const component = Object.create(FlowEditorEsbComponent.prototype) as FlowEditorEsbComponent;
+    let changed: () => void = () => undefined;
+    const load = jest.fn();
+    const designer = { hasUnsavedChanges: false };
+    Object.assign(component, {
+      eventManager: { subscribe: (_name: string, callback: () => void) => (changed = callback) },
+      flow: { id: 7 },
+      designer,
+      load,
+    });
+    component.registerChangeInFlows();
+
+    changed();
+    expect(load).toHaveBeenCalledWith(7);
+
+    designer.hasUnsavedChanges = true;
+    changed();
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
   const reference = {
     wikiDocUrl: 'https://wiki',
     camelDocUrl: 'https://camel',

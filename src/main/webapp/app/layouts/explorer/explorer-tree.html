@@ -33,6 +33,7 @@
     [attr.aria-label]="node.name"
     [attr.tabindex]="node.key === tabStop() ? 0 : -1"
     (focus)="onFocus(node)"
+    (contextmenu)="onContextMenu($event, node)"
   >
     <div class="explorer__row" [class.active]="node.current" [style.padding-left.rem]="0.25 + (node.level - 1)">
       @if (node.expanded !== undefined) {
@@ -41,7 +42,30 @@
       </span>
       } @else {
       <span class="explorer__toggle" aria-hidden="true"></span>
-      } @if (node.link) {
+      } @if (renaming()?.key === node.key) { @let problem = renameProblem();
+      <span class="explorer__rename">
+        <!-- Enter stores and Escape cancels; the tree's own keys leave a field alone. -->
+        <input
+          type="text"
+          class="form-control form-control-sm"
+          aria-label="Flow name"
+          autocomplete="off"
+          required
+          data-cy="explorer-rename-input"
+          [value]="renaming()!.name"
+          [readonly]="storingName()"
+          [class.is-invalid]="!!problem"
+          [attr.aria-invalid]="!!problem"
+          [attr.aria-describedby]="problem ? 'explorer-rename-problem' : null"
+          (input)="onRenameInput($event)"
+          (keydown.enter)="$event.preventDefault(); renameFlow(node)"
+          (keydown.escape)="$event.stopPropagation(); cancelRename(node)"
+        />
+        @if (problem) {
+        <span class="invalid-feedback" id="explorer-rename-problem" data-cy="explorer-rename-problem">{{ problem }}</span>
+        }
+      </span>
+      } @else if (node.link) {
       <a
         class="explorer__name"
         tabindex="-1"
@@ -58,6 +82,49 @@
         <fa-icon [icon]="node.icon" [fixedWidth]="true" />
         <span class="explorer__label">{{ node.name }}</span>
       </span>
+      } @if (node.kind !== 'step') {
+      <!-- Out of the tab order: the node is the one tab stop, and Shift+F10 or the ContextMenu key opens the same menu. -->
+      <div ngbDropdown #actions="ngbDropdown" class="explorer__actions" container="body" (openChange)="menuChange($event, node, actions)">
+        <button
+          type="button"
+          class="explorer__menu-toggle"
+          tabindex="-1"
+          ngbDropdownToggle
+          aria-haspopup="menu"
+          data-cy="explorer-node-menu"
+          [attr.aria-label]="'Actions for ' + node.name"
+          [title]="'Actions for ' + node.name"
+          (keydown.escape)="$event.stopPropagation(); actions.close()"
+        >
+          <fa-icon icon="ellipsis-vertical" />
+        </button>
+        <div
+          ngbDropdownMenu
+          role="menu"
+          data-cy="explorer-node-menu-items"
+          [attr.aria-label]="'Actions for ' + node.name"
+          (keydown.escape)="$event.stopPropagation(); actions.close()"
+        >
+          @if (menuItems(node); as items) { @if (items === 'loading') {
+          <span class="dropdown-item-text text-muted">Loading…</span>
+          } @else { @for (action of items; track action.label) {
+          <button
+            type="button"
+            role="menuitem"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item"
+            data-cy="explorer-action"
+            [class.btn-fx-dropdown-danger]="action.danger"
+            [disabled]="!!action.blocked"
+            [title]="action.blocked ?? ''"
+            (click)="choose(node, action)"
+          >
+            <fa-icon [icon]="action.icon" />
+            <span>{{ action.label }}</span>
+          </button>
+          } } }
+        </div>
+      </div>
       }
     </div>
     @if (node.expanded) {

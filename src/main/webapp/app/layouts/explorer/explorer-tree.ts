@@ -1,23 +1,28 @@
 import { Location, NgTemplateOutlet } from '@angular/common';
-import { Component, DestroyRef, ElementRef, computed, inject, output, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, inject, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Params, Router, RouterLink } from '@angular/router';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
+import { NgbDropdown, NgbDropdownModule } from '@ng-bootstrap/ng-bootstrap';
 
-import { Observable, filter, map } from 'rxjs';
+import { Observable, Subscription, filter, finalize, map, switchMap } from 'rxjs';
 
 import { AccountService } from 'app/core/auth';
-import { EventManager } from 'app/core/util/event-manager.service';
+import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 import { opensOnCanvas } from 'app/entities/flow/designer/flow-graph';
 import { stepParam, withStep } from 'app/entities/flow/editor/step-page';
 import { ALL_FLOWS, OWN_ERRORS, SavedStep, defaultFirst, flowEditorQuery, savedStepsReader } from 'app/entities/flow/flow-path';
 import { flowTypeIcon } from 'app/entities/flow/flow-status';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { IntegrationService } from 'app/entities/integration/integration.service';
+import { isTypingTarget } from 'app/shared/keyboard';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
+
+import { ExplorerAction, explorerActions, flowHeldOpen } from './explorer-actions';
 
 /** What a level holds once read, or why it holds nothing yet. */
 type Reading<T> = { state: 'loading' } | { state: 'failed' } | { state: 'read'; items: T[] };
@@ -31,6 +36,8 @@ export interface TreeNode {
   level: number;
   name: string;
   icon: IconProp;
+  /** The Integration or the Flow it stands for, which its menu acts on; a Step has none. */
+  record?: IIntegration | IFlow;
   /** Undefined where the user can't open a page. */
   link?: unknown[];
   query?: Params;
@@ -60,7 +67,7 @@ const flowKey = (integrationId: number, id: number): string => `${integrationKey
  */
 @Component({
   selector: 'jhi-explorer-tree',
-  imports: [NgTemplateOutlet, RouterLink, FontAwesomeModule],
+  imports: [NgTemplateOutlet, RouterLink, FontAwesomeModule, NgbDropdownModule],
   templateUrl: './explorer-tree.html',
   styleUrl: './explorer-tree.scss',
 })
@@ -87,6 +94,31 @@ export default class ExplorerTree {
   /** The Integration of each Flow seen, so the address can open it. */
   private readonly integrationOf = new Map<number, number>();
   private readonly focusKey = signal<string | undefined>(undefined);
+  private readonly actionsOf = explorerActions();
+  private readonly injector = inject(Injector);
+  private readonly eventManager = inject(EventManager);
+  /** The node whose menu is open, and its items once known. */
+  private readonly menu = signal<{ key: string; items: ExplorerAction[] | 'loading' } | undefined>(undefined);
+  private openDropdown?: NgbDropdown;
+  private menuReading?: Subscription;
+  /** The Flow node whose name is a field, with what is typed. */
+  readonly renaming = signal<{ key: string; id: number; name: string } | undefined>(undefined);
+  readonly storingName = signal(false);
+  private readonly renameRefusal = signal<string | undefined>(undefined);
+  /** Why the typed name can't be the Flow's, as the canvas says it, checked against every Flow the tree read. */
+  readonly renameProblem = computed(() => {
+    const renaming = this.renaming();
+    if (!renaming) {
+      return undefined;
+    }
+    const name = renaming.name.trim();
+    if (!name) {
+      return 'Give the Flow a name.';
+    }
+    const known = [...this.flowsOf().values()].flatMap(read => (read.state === 'read' ? read.items : []));
+    const taken = known.some(other => other.id !== renaming.id && other.name?.trim().toLowerCase() === name.toLowerCase());
+    return taken ? `There is a Flow named ${name} already.` : this.renameRefusal();
+  });
 
   readonly tree = computed(() => {
     const roots = this.roots();
@@ -124,8 +156,11 @@ export default class ExplorerTree {
       .subscribe(() => this.followAddress());
     // The Flow editor writes the open Step into the address without the router.
     this.destroyRef.onDestroy(this.location.onUrlChange(() => this.followAddress()));
-    const changes = inject(EventManager).subscribe(['integrationListModification', 'flowListModification'], () => this.refresh());
-    this.destroyRef.onDestroy(() => changes.unsubscribe());
+    const changes = this.eventManager.subscribe(['integrationListModification', 'flowListModification'], () => this.refresh());
+    this.destroyRef.onDestroy(() => {
+      changes.unsubscribe();
+      this.menuReading?.unsubscribe();
+    });
   }
 
   /** Reads every level that is open again, showing what it held until the new reading comes. */
@@ -167,7 +202,21 @@ export default class ExplorerTree {
     const nodes = this.visible();
     const index = nodes.findIndex(node => node.key === this.tabStop());
     const node = nodes[index];
-    if (!node || event.altKey || event.ctrlKey || event.metaKey) {
+    // What is typed into the rename field, and the keys the … button handles itself, are not the tree's.
+    if (!node || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented || isTypingTarget(event.target)) {
+      return;
+    }
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      if (node.kind !== 'step') {
+        event.preventDefault();
+        this.openMenu(node);
+      }
+      return;
+    }
+    // As the menu's Rename: an Admin's, and not for a Flow that an editor has open.
+    if (event.key === 'F2' && node.kind === 'flow' && this.isAdmin() && !flowHeldOpen(node.record as IFlow, this.address())) {
+      event.preventDefault();
+      this.startRename(node);
       return;
     }
     const firstChild = node.expanded && Array.isArray(node.children) ? node.children[0] : undefined;
@@ -193,6 +242,137 @@ export default class ExplorerTree {
     }
   }
 
+  /** A right-click on an Integration or a Flow opens its menu; a Step and the rename field keep the browser's. */
+  onContextMenu(event: MouseEvent, node: TreeNode): void {
+    // Each node handles its own: a right-click on a node under it only passes by.
+    const own = event.target instanceof Element && event.target.closest('[role="treeitem"]') === event.currentTarget;
+    if (own && node.kind !== 'step' && !isTypingTarget(event.target)) {
+      event.preventDefault();
+      this.openMenu(node);
+    }
+  }
+
+  menuItems(node: TreeNode): ExplorerAction[] | 'loading' | undefined {
+    const menu = this.menu();
+    return menu?.key === node.key ? menu.items : undefined;
+  }
+
+  menuChange(open: boolean, node: TreeNode, dropdown: NgbDropdown): void {
+    if (open) {
+      // A right-click doesn't close the menu open elsewhere, as a click does.
+      if (this.openDropdown !== dropdown) {
+        this.openDropdown?.close();
+      }
+      this.openDropdown = dropdown;
+      this.focusKey.set(node.key);
+      this.readMenu(node);
+      return;
+    }
+    if (this.openDropdown === dropdown) {
+      this.openDropdown = undefined;
+      this.menuReading?.unsubscribe();
+      this.menu.set(undefined);
+    }
+    // Escape or the … button closed it: the focus goes back to the node, not to a menu that is gone.
+    const active = document.activeElement;
+    const actions = this.itemOf(node)?.querySelector(':scope > .explorer__row > .explorer__actions');
+    if (!active || active === document.body || actions?.contains(active)) {
+      this.itemOf(node)?.focus();
+    }
+  }
+
+  /** The focus goes back to the node first, so that a dialog gives it back there when it closes. */
+  choose(node: TreeNode, action: ExplorerAction): void {
+    this.itemOf(node)?.focus();
+    action.run();
+  }
+
+  startRename(node: TreeNode): void {
+    this.renameRefusal.set(undefined);
+    this.renaming.set({ key: node.key, id: Number(node.id), name: node.name });
+    afterNextRender(
+      {
+        write: () => {
+          const input = this.host.nativeElement.querySelector<HTMLInputElement>('[data-cy="explorer-rename-input"]');
+          input?.focus();
+          input?.select();
+        },
+      },
+      { injector: this.injector },
+    );
+  }
+
+  onRenameInput(event: Event): void {
+    const name = (event.target as HTMLInputElement).value;
+    this.renameRefusal.set(undefined);
+    this.renaming.update(renaming => renaming && { ...renaming, name });
+  }
+
+  cancelRename(node: TreeNode): void {
+    this.renaming.set(undefined);
+    this.itemOf(node)?.focus();
+  }
+
+  /** Stores the new name at once, as the canvas does: the Flow is read fresh and only its name changes. */
+  renameFlow(node: TreeNode): void {
+    const renaming = this.renaming();
+    if (!renaming || this.renameProblem() || this.storingName()) {
+      return;
+    }
+    const name = renaming.name.trim();
+    if (name === node.name) {
+      this.cancelRename(node);
+      return;
+    }
+    this.storingName.set(true);
+    this.flows
+      .find(renaming.id)
+      .pipe(
+        switchMap(response => this.flows.update({ ...response.body, name })),
+        finalize(() => this.storingName.set(false)),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe({
+        next: () => {
+          this.cancelRename(node);
+          // Open pages and the tree read the Flows again, so each shows the new name.
+          this.eventManager.broadcast(new EventWithContent('flowListModification', 'renamed'));
+        },
+        error: (error: HttpErrorResponse) => {
+          const detail: unknown = error.error?.detail;
+          this.renameRefusal.set(typeof detail === 'string' && detail ? detail : `The Flow could not be renamed to ${name}.`);
+        },
+      });
+  }
+
+  /** Opens the node's menu as its … button does, so that every way opens the same menu. */
+  private openMenu(node: TreeNode): void {
+    if (this.menu()?.key !== node.key) {
+      this.itemOf(node)?.querySelector<HTMLElement>(':scope > .explorer__row [data-cy="explorer-node-menu"]')?.click();
+    }
+  }
+
+  private readMenu(node: TreeNode): void {
+    this.menuReading?.unsubscribe();
+    this.menu.set({ key: node.key, items: 'loading' });
+    const roots = this.roots();
+    const target = node.kind === 'integration' ? { integration: node.record as IIntegration } : { flow: node.record as IFlow };
+    const context = {
+      integrations: roots.state === 'read' ? roots.items : [],
+      open: { ...this.address(), flowIntegration: this.integrationOf.get(this.address().flow ?? 0) },
+      openPage: () => this.linkOf(node)?.click(),
+      rename: () => this.startRename(node),
+    };
+    this.menuReading = this.actionsOf(target, context).subscribe(items => {
+      this.menu.set({ key: node.key, items });
+      // As in any menu opened from the keyboard, the first item that can be chosen takes the focus.
+      afterNextRender(
+        { write: () => document.querySelector<HTMLElement>('[data-cy="explorer-node-menu-items"] .dropdown-item:not(:disabled)')?.focus() },
+        { injector: this.injector },
+      );
+    });
+  }
+
   private integrationNode(integration: IIntegration): TreeNode {
     const id = integration.id!;
     const address = this.address();
@@ -203,6 +383,7 @@ export default class ExplorerTree {
       level: 1,
       name: integration.name ?? '',
       icon: 'diagram-project',
+      record: integration,
       link: ['/integrations', id],
       current: address.integration === id && address.flow === undefined,
       expanded: this.open().has(integrationKey(id)),
@@ -226,6 +407,7 @@ export default class ExplorerTree {
       level: 2,
       name: flow.name ?? '',
       icon: flowTypeIcon(flow.editorType),
+      record: flow,
       link: admin ? ['/flow/editor', id] : undefined,
       query,
       current: address.flow === id && address.step === undefined,

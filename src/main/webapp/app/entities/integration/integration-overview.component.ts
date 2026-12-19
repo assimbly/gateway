@@ -19,7 +19,15 @@ import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirec
 import { IntegrationService } from './integration.service';
 import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
 import { integrationStatus, notConnectedTitle } from './integration-status';
-import { IntegrationAction, MENU_ITEMS, mainAction, menuActions, outcomeMessage, progressLabel } from './integration-actions';
+import {
+  DEFAULT_DELETE_BLOCKED,
+  IntegrationAction,
+  MENU_ITEMS,
+  mainAction,
+  menuActions,
+  outcomeMessage,
+  progressLabel,
+} from './integration-actions';
 import { IntegrationDialogComponent } from './integration-dialog.component';
 import { IntegrationDeleteDialogComponent } from './integration-delete-dialog.component';
 import { IntegrationImportDialogComponent } from './integration-import-dialog.component';
@@ -97,7 +105,7 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
     { text: string; failed: boolean; flows: { id: number; name?: string; reason: string; query: Params }[] } | undefined
   >(undefined);
   readonly menuItems = MENU_ITEMS;
-  readonly defaultDeleteBlocked = "The Default Integration holds the Standalone Flows, so it can't be deleted.";
+  readonly defaultDeleteBlocked = DEFAULT_DELETE_BLOCKED;
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly view = signal<OverviewView>('tiles');

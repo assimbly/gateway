@@ -167,6 +167,14 @@ export function testMessageBlocked(
   return null;
 }
 
+/** Why Move to Integration is unavailable: the Gateway has only the Flow's own Integration. */
+export const MOVE_BLOCKED = 'Add a second Integration to move this Flow to.';
+
+/** Why a Handler Flow can't be deleted on its own: it is deleted with its Operation. */
+export function handlerDeleteBlocked(handler: { method: string; fullPath: string; apiName: string }): string {
+  return `This Flow handles ${handler.method} ${handler.fullPath} of the API ${handler.apiName}. Delete that Operation instead; its Handler Flow goes with it.`;
+}
+
 /** Why a Flow didn't start: a one-line summary and, per failed Step, its id, Endpoint and the runtime's message. */
 export interface FlowFailure {
   summary: string;

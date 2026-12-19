@@ -1,5 +1,5 @@
 import { Location } from '@angular/common';
-import { HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -46,6 +46,7 @@ describe('ExplorerTree', () => {
   let integrationQuery: jest.Mock;
   let flowsOf: jest.Mock;
   let flowFind: jest.Mock;
+  let flowUpdate: jest.Mock;
   const admin = signal(true);
 
   const respond = <T>(body: T) => of(new HttpResponse({ body }));
@@ -75,11 +76,12 @@ describe('ExplorerTree', () => {
     );
     flowsOf = jest.fn((id: number) => respond(id === 3 ? [orders, routes] : []));
     flowFind = jest.fn((id: number) => respond(id === 7 ? orders : routes));
+    flowUpdate = jest.fn((flow: IFlow) => respond(flow));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: Page }]),
         { provide: IntegrationService, useValue: { query: integrationQuery } },
-        { provide: FlowService, useValue: { getFlowByIntegrationId: flowsOf, find: flowFind } },
+        { provide: FlowService, useValue: { getFlowByIntegrationId: flowsOf, find: flowFind, update: flowUpdate } },
         { provide: ApiService, useValue: { handlerOf: jest.fn(() => of({ method: 'GET', fullPath: '/orders', declaredStatuses: [] })) } },
         { provide: AccountService, useValue: { hasAnyAuthority: () => admin() } },
       ],
@@ -280,14 +282,16 @@ describe('ExplorerTree', () => {
     expect(node('integration', 3).querySelector('a')!.getAttribute('href')).toBe('/integrations/3');
   });
 
-  describe('the keyboard', () => {
-    const press = (key: string): void => {
-      (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-      fixture.detectChanges();
-    };
-    const focused = (): string =>
-      `${(document.activeElement as HTMLElement).dataset['kind']}:${(document.activeElement as HTMLElement).dataset['nodeId']}`;
+  const press = (key: string, init: KeyboardEventInit = {}): void => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+    );
+    fixture.detectChanges();
+  };
+  const focused = (): string =>
+    `${(document.activeElement as HTMLElement).dataset['kind']}:${(document.activeElement as HTMLElement).dataset['nodeId']}`;
 
+  describe('the keyboard', () => {
     it('moves through the visible nodes, opens and closes them, and opens the page with Enter', async () => {
       create();
       document.body.appendChild(fixture.nativeElement);
@@ -326,6 +330,226 @@ describe('ExplorerTree', () => {
       expect(TestBed.inject(Router).url).toBe('/integrations/3');
       expect(opened).toHaveBeenCalledTimes(1);
       fixture.nativeElement.remove();
+    });
+  });
+
+  describe('the menu of a node', () => {
+    const menuButton = (kind: string, id: number): HTMLButtonElement | null =>
+      node(kind, id).querySelector(':scope > .explorer__row [data-cy="explorer-node-menu"]');
+    const menu = (): HTMLElement | null => document.querySelector('[data-cy="explorer-node-menu-items"].show');
+    /** The items of the open menu as their label, and why they are blocked. */
+    const items = (): string[][] =>
+      Array.from<HTMLButtonElement>(menu()?.querySelectorAll('[data-cy="explorer-action"]') ?? []).map(item => [
+        item.textContent!.trim(),
+        item.disabled ? item.title : '',
+      ]);
+    const choose = (label: string): void => {
+      Array.from<HTMLButtonElement>(menu()!.querySelectorAll('[data-cy="explorer-action"]'))
+        .find(item => item.textContent!.trim() === label)!
+        .click();
+      fixture.detectChanges();
+    };
+    const rightClick = (target: Element): MouseEvent => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 });
+      target.dispatchEvent(event);
+      fixture.detectChanges();
+      return event;
+    };
+    const field = (): HTMLInputElement | null => fixture.nativeElement.querySelector('[data-cy="explorer-rename-input"]');
+    const problem = (): string | undefined =>
+      fixture.nativeElement.querySelector('[data-cy="explorer-rename-problem"]')?.textContent.trim();
+    const type = (name: string): void => {
+      field()!.value = name;
+      field()!.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const flowItems = [
+      ['Open', ''],
+      ['Rename', ''],
+      ['Move to Integration', ''],
+      ['Export', ''],
+      ['Delete', ''],
+    ];
+
+    beforeEach(() => {
+      create();
+      document.body.appendChild(fixture.nativeElement);
+      toggle('integration', 3);
+    });
+
+    afterEach(() => {
+      press('Escape');
+      fixture.nativeElement.remove();
+    });
+
+    it('opens the same menu from the … button, a right-click and the keyboard, out of the tab order', () => {
+      const button = menuButton('flow', 7)!;
+      expect([button.getAttribute('tabindex'), button.getAttribute('aria-haspopup'), button.getAttribute('aria-label')]).toEqual([
+        '-1',
+        'menu',
+        'Actions for Orders',
+      ]);
+
+      button.click();
+      fixture.detectChanges();
+      expect(items()).toEqual(flowItems);
+      expect(menu()!.getAttribute('aria-label')).toBe('Actions for Orders');
+      // The first item takes the focus, and Escape gives it back to the node.
+      expect(document.activeElement!.textContent!.trim()).toBe('Open');
+      press('Escape');
+      expect(menu()).toBeNull();
+      expect(focused()).toBe('flow:7');
+
+      const event = rightClick(node('flow', 7).querySelector('.explorer__label')!);
+      expect(event.defaultPrevented).toBe(true);
+      expect(items()).toEqual(flowItems);
+      press('Escape');
+      expect(focused()).toBe('flow:7');
+
+      press('F10', { shiftKey: true });
+      expect(items()).toEqual(flowItems);
+      press('Escape');
+      press('ContextMenu');
+      expect(items()).toEqual(flowItems);
+      press('Escape');
+
+      expect(nodes().filter(item => item.getAttribute('tabindex') === '0')).toEqual([node('flow', 7)]);
+    });
+
+    it("gives an Integration its own menu, keeping Delete from the Default Integration with its tile's reason", () => {
+      menuButton('integration', 3)!.click();
+      fixture.detectChanges();
+      expect(items()).toEqual([
+        ['Open', ''],
+        ['Edit', ''],
+        ['Export', ''],
+        ['Delete', ''],
+      ]);
+
+      // A right-click on another node closes the first menu.
+      rightClick(node('integration', 1).querySelector('.explorer__label')!);
+      expect(document.querySelectorAll('[data-cy="explorer-node-menu-items"].show').length).toBe(1);
+      expect(items()).toEqual([
+        ['Open', ''],
+        ['Edit', ''],
+        ['Export', ''],
+        ['Delete', "The Default Integration holds the Standalone Flows, so it can't be deleted."],
+      ]);
+    });
+
+    it("leaves a Step without a menu: the browser's own stays", () => {
+      toggle('flow', 7);
+      const step = node('step', 12);
+
+      expect(step.querySelector('[data-cy="explorer-node-menu"]')).toBeNull();
+      expect(rightClick(step.querySelector('.explorer__label')!).defaultPrevented).toBe(false);
+      step.focus();
+      press('F10', { shiftKey: true });
+      expect(menu()).toBeNull();
+      // The right-click on the Step reached its Flow's node too, which left it alone.
+      expect(menuButton('flow', 7)!.getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('protects the Flow the Flow editor has open', async () => {
+      await TestBed.inject(Router).navigateByUrl('/flow/editor/7?mode=edit&editor=flow&id=7');
+      fixture.detectChanges();
+      const reason = 'This Flow is open in the Flow editor. Do this there, or close it first.';
+
+      menuButton('flow', 7)!.click();
+      fixture.detectChanges();
+      expect(items()).toEqual([
+        ['Open', ''],
+        ['Rename', reason],
+        ['Move to Integration', reason],
+        ['Export', ''],
+        ['Delete', reason],
+      ]);
+      press('Escape');
+
+      press('F2');
+      expect(field()).toBeNull();
+    });
+
+    it('renames a Flow in place: the name selected in a field, stored on the Flow read fresh with Enter, and announced', () => {
+      const broadcast = jest.spyOn(TestBed.inject(EventManager), 'broadcast');
+      menuButton('flow', 7)!.click();
+      fixture.detectChanges();
+
+      choose('Rename');
+      const input = field()!;
+      expect([input.value, document.activeElement === input, input.selectionStart, input.selectionEnd]).toEqual(['Orders', true, 0, 6]);
+      // The tree's keys leave what is typed alone.
+      press('ArrowDown');
+      press('Home');
+      expect(document.activeElement).toBe(input);
+
+      type('  Invoices ');
+      press('Enter');
+
+      expect(flowFind).toHaveBeenCalledWith(7);
+      expect(flowUpdate).toHaveBeenCalledWith({ ...orders, name: 'Invoices' });
+      expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ name: 'flowListModification' }));
+      expect(field()).toBeNull();
+      expect(focused()).toBe('flow:7');
+    });
+
+    it("refuses an empty name, a taken one and the Gateway's refusal in the canvas's words, and stores an unchanged name not at all", () => {
+      node('flow', 7).focus();
+      press('F2');
+
+      type('   ');
+      press('Enter');
+      expect([problem(), field()!.classList.contains('is-invalid')]).toEqual(['Give the Flow a name.', true]);
+      type('routes');
+      press('Enter');
+      expect(problem()).toBe('There is a Flow named routes already.');
+      expect(flowFind).not.toHaveBeenCalled();
+
+      flowUpdate.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'The name is too long.' } })));
+      type('Invoices');
+      press('Enter');
+      expect([problem(), field()!.value]).toEqual(['The name is too long.', 'Invoices']);
+
+      type('Orders ');
+      press('Enter');
+      expect(flowUpdate).toHaveBeenCalledTimes(1);
+      expect(field()).toBeNull();
+      expect(focused()).toBe('flow:7');
+    });
+
+    it('cancels a rename with Escape, back on the node, still the one tab stop', () => {
+      node('flow', 8).focus();
+      press('F2');
+      type('Something else');
+
+      press('Escape');
+
+      expect(field()).toBeNull();
+      expect(flowFind).not.toHaveBeenCalled();
+      expect(focused()).toBe('flow:8');
+      expect(nodes().filter(item => item.getAttribute('tabindex') === '0')).toEqual([node('flow', 8)]);
+    });
+
+    it('offers a user without the Admin role Open and Export on an Integration, and Export only on a Flow', () => {
+      admin.set(false);
+      fixture.detectChanges();
+
+      menuButton('integration', 3)!.click();
+      fixture.detectChanges();
+      expect(items()).toEqual([
+        ['Open', ''],
+        ['Export', ''],
+      ]);
+      press('Escape');
+
+      menuButton('flow', 7)!.click();
+      fixture.detectChanges();
+      expect(items()).toEqual([['Export', '']]);
+      press('Escape');
+
+      node('flow', 7).focus();
+      press('F2');
+      expect(field()).toBeNull();
     });
   });
 });

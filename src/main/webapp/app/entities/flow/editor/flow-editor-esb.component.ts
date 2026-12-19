@@ -3228,8 +3228,11 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   registerChangeInFlows(): void {
-    this.eventSubscriber = this.eventManager.subscribe('flowListModification', response => {
-      this.load(this.flow.id!);
+    // Another Flow changed elsewhere, such as from the Explorer: the unsaved work here is not thrown away for it.
+    this.eventSubscriber = this.eventManager.subscribe('flowListModification', () => {
+      if (!this.hasUnsavedChanges) {
+        this.load(this.flow.id!);
+      }
     });
   }
 

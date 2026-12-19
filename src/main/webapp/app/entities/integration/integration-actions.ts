@@ -35,6 +35,9 @@ function draftsBlock(drafts: FlowLike[]): string {
   return drafts.length === 1 ? `Finish the Draft ${names} first.` : `Finish the Drafts ${names} first.`;
 }
 
+/** Why the Default Integration's Delete is off. */
+export const DEFAULT_DELETE_BLOCKED = "The Default Integration holds the Standalone Flows, so it can't be deleted.";
+
 /** How the menu of a tile, or of the canvas header, shows each of its actions. */
 export const MENU_ITEMS: Record<'stop' | 'pause' | 'restart', { icon: IconProp; label: string }> = {
   stop: { icon: 'stop', label: 'Stop' },

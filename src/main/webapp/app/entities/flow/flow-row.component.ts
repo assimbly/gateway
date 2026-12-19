@@ -27,6 +27,7 @@ import {
   FlowFailure,
   FlowRuntime,
   FlowStatusView,
+  MOVE_BLOCKED,
   RuntimeStatus,
   countLabel,
   failureOfError,
@@ -35,6 +36,7 @@ import {
   flowFailureOf,
   flowStatusView,
   flowTypeLabel,
+  handlerDeleteBlocked,
   hasRun,
   polledStatus,
   sourceStepOf,
@@ -268,14 +270,12 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   /** Why Delete is refused: a Handler Flow is deleted with its Operation. */
   get deleteBlocked(): string | null {
     const handler = this.handler();
-    return handler
-      ? `This Flow handles ${handler.method} ${handler.fullPath} of the API ${handler.apiName}. Delete that Operation instead; its Handler Flow goes with it.`
-      : null;
+    return handler ? handlerDeleteBlocked(handler) : null;
   }
 
   /** Why Move to Integration is unavailable: the Gateway has only the Flow's own Integration. */
   get moveBlocked(): string | null {
-    return this.integrationName() === undefined ? 'Add a second Integration to move this Flow to.' : null;
+    return this.integrationName() === undefined ? MOVE_BLOCKED : null;
   }
 
   moveToIntegration(): void {
