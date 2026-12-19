@@ -29,7 +29,7 @@ import { FlowGraph, shownName, stepLabel, stepPath } from '../designer/flow-grap
 import { explainError } from '../flow-errors';
 import { FlowAction, RuntimeStatus, flowStatusView } from '../flow-status';
 import { FlowService } from '../flow.service';
-import { FlowTestRun, StepRun, StepRunMark, entryStepOf, headersOf, runResultsByStepKey, shortDuration } from './flow-test-run';
+import { FlowTestRun, StepRun, StepRunMark, entryStepAt, headersOf, runResultsByStepKey, shortDuration } from './flow-test-run';
 import { TestMessageComponent } from './test-message.component';
 
 /** Why a test can't run now. */
@@ -45,7 +45,7 @@ export type TestLevel = 'flow' | 'step';
  * and shows what came back. Run asks the editor to save the Flow and start or restart it first, when needed. Flow shows the In (the message to send) and Out (what came back) of the whole Flow; Step
  * shows the In and Out of the Step selected on the canvas, in the same layout. Selecting a Step switches to Step.
  * The Route editor uses it too, without a graph and so without Step. In a Route Flow the message goes into its first
- * Route, as a Route has no Steps inside.
+ * Route, as a Route has no Steps inside. In the Step editor the message goes in at its Step, unless that is the Source.
  */
 @Component({
   selector: 'jhi-flow-test-panel',
@@ -63,6 +63,8 @@ export class FlowTestPanelComponent {
   readonly entryStepId = input<string | undefined>();
   /** The key of the Step selected on the canvas, whose messages are shown. */
   readonly selectedKey = input<string | undefined>();
+  /** The key of the Step open in the Step editor: the test message goes in at it, or after it when it is the Source. */
+  readonly stepUnderTest = input<string | undefined>();
   readonly running = input(false);
   readonly status = input<RuntimeStatus>();
   readonly busy = input(false);
@@ -133,15 +135,38 @@ export class FlowTestPanelComponent {
   /** Whether the panel tests a Route Flow: the message goes into its first Route, and there are no Steps to select. */
   readonly routes = computed(() => !this.graph());
 
+  /** In the Step editor, where its Step takes the test message: in itself, or after it as the Source. */
+  readonly entersAt = computed<'step' | 'source' | undefined>(() => {
+    const key = this.stepUnderTest();
+    const step = key ? this.graph()?.steps.find(s => s.key === key) : undefined;
+    return step ? (step.kind === 'SOURCE' ? 'source' : 'step') : undefined;
+  });
+
+  /** The Step editor's line on where the run starts; the Steps after it run as they always do. */
+  readonly stepNote = computed(() => {
+    switch (this.entersAt()) {
+      case 'step':
+        return 'The test message goes in at this Step. The Steps after it run too, so a Sink may deliver.';
+      case 'source':
+        return 'A Source gives the test message; the run starts at the Step after it.';
+      default:
+        return undefined;
+    }
+  });
+
   /** What a test does, behind the info icon of the Flow. */
   readonly flowInfo = computed(() => {
-    const into = this.routes() ? 'into the first Route, past its from endpoint' : 'from the Step after the Source';
+    const into = this.routes()
+      ? 'into the first Route, past its from endpoint'
+      : this.entersAt() === 'step'
+        ? 'from this Step'
+        : 'from the Step after the Source';
     const what = this.routes() ? 'The Routes' : 'The Steps';
     return `Runs one message through the running Flow, ${into}. ${what} do what they always do: they write files, call APIs and put messages on queues.`;
   });
 
   readonly inInfo = computed(() => {
-    const where = this.routes() ? 'the first Route' : 'the Step after the Source';
+    const where = this.routes() ? 'the first Route' : this.entersAt() === 'step' ? 'this Step' : 'the Step after the Source';
     return `What goes into the Flow: the message that goes into ${where}. Type its body and, if needed, its headers, then click Run.`;
   });
 
@@ -149,7 +174,7 @@ export class FlowTestPanelComponent {
 
   readonly entryStep = computed(() => {
     const graph = this.graph();
-    return graph ? entryStepOf(graph) : this.entryStepId();
+    return graph ? entryStepAt(graph, this.stepUnderTest()) : this.entryStepId();
   });
 
   readonly effectiveStatus = computed<RuntimeStatus>(() => this.status() ?? (this.running() ? 'active' : 'inactive'));
@@ -172,7 +197,9 @@ export class FlowTestPanelComponent {
       return { text: `This Flow is a Draft: ${this.draftReason()}` };
     }
     if (!this.entryStep()) {
-      return { text: this.graph() ? 'Link a Step after the Source and save the Flow first.' : 'Save the Flow first.' };
+      // A Step of the Step editor that isn't saved yet has no place to start, wherever it is linked.
+      const link = this.graph() && this.entersAt() !== 'step';
+      return { text: link ? 'Link a Step after the Source and save the Flow first.' : 'Save the Flow first.' };
     }
     return null;
   });

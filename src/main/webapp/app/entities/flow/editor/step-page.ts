@@ -10,18 +10,27 @@ const STEP_PARAM = 'step';
 export interface StepPageView {
   viewMode: string;
   designTab: string;
+  testView: string;
   tabLayout: string;
   selection: DesignerSelection;
+  /** In Test, the Step the Step editor tests. Not the selection: a failed run selects the Step it failed in. */
+  testStepKey?: string;
 }
 
 /**
- * The key of the Step open in the Step editor: the selected Step, full page on the Visual flow in Design. Undefined
- * while the canvas shows, and for anything else full page, such as the Flow's Settings or a Branch.
+ * The key of the Step open in the Step editor: in Design the selected Step, full page on the Visual flow; in Test the
+ * Step it was opened on, with the Tester full page. Undefined while the canvas shows, and for anything else full page,
+ * such as the Flow's Settings, a Branch, or the Flow's Test.
  */
 export function stepPageKey(view: StepPageView): string | undefined {
+  if (view.tabLayout !== 'full') {
+    return undefined;
+  }
+  if (view.viewMode === 'test') {
+    return view.testView === 'flow' ? view.testStepKey : undefined;
+  }
   const selection = view.selection;
-  const open = view.viewMode === 'design' && view.designTab === 'flow' && view.tabLayout === 'full' && selection.type === 'step';
-  return open ? selection.key : undefined;
+  return view.viewMode === 'design' && view.designTab === 'flow' && selection.type === 'step' ? selection.key : undefined;
 }
 
 /** The Step the address opens in the Step editor, as written in it; undefined when it opens none. */

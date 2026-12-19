@@ -49,6 +49,18 @@ export function entryStepOf(graph: FlowGraph): string | undefined {
   return entry?.id != null ? String(entry.id) : undefined;
 }
 
+/**
+ * The saved id of the Step a test run from the Step with this key starts at: that Step itself, as the runtime can start
+ * a run at any Step, or the Flow's entry for the Source, or no Step. Undefined while the Step isn't saved.
+ */
+export function entryStepAt(graph: FlowGraph, key: string | undefined): string | undefined {
+  const step = key === undefined ? undefined : graph.steps.find(s => s.key === key);
+  if (!step || step.kind === 'SOURCE') {
+    return entryStepOf(graph);
+  }
+  return step.id != null ? String(step.id) : undefined;
+}
+
 /** What each Step did in the run, by its saved id. A Step that ran more than once, as in a split, shows a failed run if it had one, else its first. */
 export function stepRunsById(run: FlowTestRun): Map<string, StepRun> {
   const runs = new Map<string, StepRun>();

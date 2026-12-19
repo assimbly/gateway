@@ -3,21 +3,40 @@ import { routerKnowsPath, sameFlowQuery, stepIdOf, stepKeyOf, stepPageKey, stepP
 
 describe('the Step editor', () => {
   describe('is open', () => {
-    const view = { viewMode: 'design', designTab: 'flow', tabLayout: 'full', selection: { type: 'step', key: 'step-3' } } as const;
+    const view = {
+      viewMode: 'design',
+      designTab: 'flow',
+      testView: 'flow',
+      tabLayout: 'full',
+      selection: { type: 'step', key: 'step-3' },
+    } as const;
+    const test = { ...view, viewMode: 'test', selection: { type: 'flow' }, testStepKey: 'step-3' } as const;
 
     it('for the selected Step full page on the Visual flow in Design', () => {
       expect(stepPageKey(view)).toBe('step-3');
     });
 
+    it('for the Step it tests with the Tester full page in Test, whatever a failed run selected', () => {
+      expect(stepPageKey(test)).toBe('step-3');
+      expect(stepPageKey({ ...test, selection: { type: 'step', key: 'step-5' } })).toBe('step-3');
+    });
+
     it.each([
       ['beside the canvas', { tabLayout: 'panel' }],
       ['with the panel hidden', { tabLayout: 'closed' }],
-      ['in Test', { viewMode: 'test' }],
+      ["in the Flow's Test, also with a Step selected", { viewMode: 'test' }],
       ['on another tab full page', { designTab: 'settings' }],
       ['for a Branch', { selection: { type: 'link', to: 'step-3' } }],
       ['for the Flow', { selection: { type: 'flow' } }],
     ])('not %s', (_, change) => {
       expect(stepPageKey({ ...view, ...change } as typeof view)).toBeUndefined();
+    });
+
+    it.each([
+      ['beside the canvas', { tabLayout: 'panel' }],
+      ['on another tab full page', { testView: 'stats' }],
+    ])('not in Test %s', (_, change) => {
+      expect(stepPageKey({ ...test, ...change } as typeof test)).toBeUndefined();
     });
   });
 

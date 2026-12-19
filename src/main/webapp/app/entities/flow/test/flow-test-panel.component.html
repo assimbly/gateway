@@ -38,6 +38,10 @@
     </div>
   }
 
+  @if (stepNote(); as note) {
+    <p class="small text-muted mb-0" data-cy="step-test-note">{{ note }}</p>
+  }
+
   @if (graph()) {
     <div class="btn-group btn-group-sm align-self-start" role="group" aria-label="What the Tester shows">
       <button

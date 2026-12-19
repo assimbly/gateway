@@ -442,6 +442,80 @@ describe('Flow test panel', () => {
     expect(text('[role="alert"]')).toBe('Start the Flow first');
   });
 
+  describe('in the Step editor', () => {
+    /** The Step editor shows its Step as the selected one, and tests it. */
+    function underTest(key: string): void {
+      fixture.componentRef.setInput('selectedKey', key);
+      fixture.componentRef.setInput('stepUnderTest', key);
+    }
+
+    it('sends the test message in at its Step, and says the Steps after it run too', () => {
+      underTest('step-12');
+      fixture.detectChanges();
+
+      expect(text('[data-cy="step-test-note"]')).toBe(
+        'The test message goes in at this Step. The Steps after it run too, so a Sink may deliver.',
+      );
+      runButton().click();
+
+      expect(http.expectOne('api/flows/7/test-runs').request.body).toEqual({ entryStepId: '12', body: '', headers: {} });
+    });
+
+    it("shows its Step's In, Out and time after a run", () => {
+      underTest('step-11');
+      fixture.componentRef.setInput('run', FAILED_RUN);
+      fixture.detectChanges();
+
+      expect(text('[data-cy="test-step"]')).toContain('Completed');
+      expect(text('[data-cy="test-step"]')).toContain('3 ms in this Step');
+      expect(shownMessage('test-in')).toEqual(FAILED_RUN.steps[0].in);
+      expect(shownMessage('test-out')).toEqual(FAILED_RUN.steps[0].out);
+    });
+
+    it('says the message goes in at this Step behind the info icons', () => {
+      underTest('step-12');
+      fixture.detectChanges();
+      levelButton('flow').click();
+      fixture.detectChanges();
+
+      expect(infos()).toContain('from this Step');
+      expect(infos()).toContain('the message that goes into this Step');
+    });
+
+    it("starts at the Flow's entry for the Source, which gives the test message, and says so", () => {
+      underTest('step-10');
+      fixture.detectChanges();
+
+      expect(text('[data-cy="step-test-note"]')).toBe('A Source gives the test message; the run starts at the Step after it.');
+      expect(infos()).not.toContain('from this Step');
+      levelButton('flow').click();
+      fixture.detectChanges();
+      runButton().click();
+
+      expect(http.expectOne('api/flows/7/test-runs').request.body).toEqual({ entryStepId: '11', body: '', headers: {} });
+    });
+
+    it('asks to save the Flow while its Step has no id yet', () => {
+      const graph = loadFlowGraph(flow);
+      fixture.componentRef.setInput('graph', {
+        ...graph,
+        steps: graph.steps.map(s => (s.key === 'step-12' ? { ...s, id: undefined } : s)),
+      });
+      underTest('step-12');
+      fixture.detectChanges();
+
+      expect(text('[data-cy="test-blocked"]')).toBe('Save the Flow first.');
+      expect(runButton().disabled).toBe(true);
+    });
+
+    it("has no such line in the Flow's Test", () => {
+      fixture.componentRef.setInput('selectedKey', 'step-12');
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-cy="step-test-note"]')).toBeNull();
+    });
+  });
+
   describe('of a Route Flow', () => {
     beforeEach(() => {
       fixture.componentRef.setInput('graph', undefined);

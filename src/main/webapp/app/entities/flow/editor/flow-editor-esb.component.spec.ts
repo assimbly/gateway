@@ -1642,12 +1642,14 @@ describe('the Step editor', () => {
     expect(url()).toBe(`${flowAddress}&step=13`);
   });
 
-  it('opens a Step named in the address of Test in Design', () => {
-    const { component, url } = editor(`${flowAddress}&view=test&step=13`);
+  it('opens the Test of a Step named in the address of Test', () => {
+    const { component, url, keyOf } = editor(`${flowAddress}&view=test&step=13`);
 
-    expect(component.viewMode).toBe('design');
-    expect(shows(component).layout).toBe('full');
-    expect(url()).toBe(`${flowAddress}&step=13`);
+    expect(component.viewMode).toBe('test');
+    expect(component.stepPageKey).toBe(keyOf(13));
+    expect(component.stepPageName).toBe('Archive');
+    expect(shows(component)).toEqual({ canvas: false, panel: true, layout: 'full' });
+    expect(url()).toBe(`${flowAddress}&view=test&step=13`);
   });
 
   it("drops a Step the Flow doesn't have from the address and shows the Flow as usual", () => {
@@ -1688,6 +1690,21 @@ describe('the Step editor', () => {
     expect(shows(component).layout).toBe('panel');
     expect(component.selection).toEqual({ type: 'step', key: keyOf(13) });
     expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the Flow open, with its changes, when the Flow in the path leads to another mode than it was opened in', () => {
+    const { component, params, load, keyOf } = editor(`${flowAddress}&view=test`);
+    component.setMode('design');
+    component.openStepEditor(keyOf(13));
+    component.stepFormAt(2).controls.uri.setValue('archive');
+
+    // The Flow in the path: the router goes to the address the editor has now, without the Step.
+    params.next(component.flowQuery as Record<string, string>);
+
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(component.stepFormAt(2).value.uri).toBe('archive');
+    expect(component.viewMode).toBe('design');
+    expect(shows(component)).toEqual({ canvas: true, panel: true, layout: 'panel' });
   });
 
   it('opens with the enlarge button and leaves with the shrink button, each a step in the history', () => {
@@ -1766,12 +1783,102 @@ describe('the Step editor', () => {
     expect(history).toHaveLength(1);
   });
 
-  it('takes the Step out of the address in Test', () => {
-    const { component, url } = editor(`${flowAddress}&step=13`);
-    Object.assign(component, { canvasProblems: [] });
+  describe('in Test', () => {
+    /** The Step editor of the Sink in Design, ready to switch to Test. */
+    function inDesign(address = `${flowAddress}&step=13`) {
+      const opened = editor(address);
+      Object.assign(opened.component, { canvasProblems: [] });
+      return opened;
+    }
 
-    component.setMode('test');
+    it('stays on its Step in Test, which keeps the Step in the address, and shows its form again in Design', () => {
+      const { component, history, url, keyOf } = inDesign();
 
-    expect(url()).toBe(`${flowAddress}&view=test`);
+      component.setMode('test');
+      expect(component.viewMode).toBe('test');
+      expect(component.stepPageKey).toBe(keyOf(13));
+      expect(component.stepPageName).toBe('Archive');
+      expect(shows(component)).toEqual({ canvas: false, panel: true, layout: 'full' });
+      expect(url()).toBe(`${flowAddress}&step=13&view=test`);
+      expect(component.flowQuery).toEqual({ mode: 'edit', editor: 'flow', id: '7', view: 'test' });
+
+      component.setMode('design');
+      expect(component.viewMode).toBe('design');
+      expect(component.selection).toEqual({ type: 'step', key: keyOf(13) });
+      expect(shows(component).layout).toBe('full');
+      expect(url()).toBe(`${flowAddress}&step=13`);
+      expect(history).toHaveLength(1);
+    });
+
+    it('keeps its Step when a failed run selects the Step it failed in', () => {
+      const { component, url, keyOf } = inDesign(`${flowAddress}&view=test&step=12`);
+
+      component.onSelectionChange({ type: 'step', key: keyOf(13) });
+
+      expect(component.stepPageKey).toBe(keyOf(12));
+      expect(url()).toBe(`${flowAddress}&view=test&step=12`);
+      component.setMode('design');
+      expect(component.selection).toEqual({ type: 'step', key: keyOf(12) });
+    });
+
+    it("leaves for the Flow's Test on Escape, with the shrink button and with another tab", () => {
+      jest.useFakeTimers();
+      try {
+        const { component, url } = inDesign(`${flowAddress}&view=test&step=13`);
+
+        component.onDesignerKeydown(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+        jest.runAllTimers();
+        expect(component.viewMode).toBe('test');
+        expect(component.stepPageKey).toBeUndefined();
+        expect(shows(component).layout).toBe('panel');
+        expect(url()).toBe(`${flowAddress}&view=test`);
+
+        // Full page again is the Flow's Test.
+        component.setTabLayout('full');
+        expect(component.stepPageKey).toBeUndefined();
+        expect(url()).toBe(`${flowAddress}&view=test`);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("leaves for the Flow's Test on a click on a tab", () => {
+      const { component, url } = inDesign(`${flowAddress}&view=test&step=13`);
+
+      component.showTab('stats');
+      expect(component.stepPageKey).toBeUndefined();
+      expect(url()).toBe(`${flowAddress}&view=test`);
+
+      component.showTab('flow');
+      expect(component.stepPageKey).toBeUndefined();
+    });
+
+    it('goes Back to the canvas in Design where it was opened, and Forward to its Test again', () => {
+      const { component, url, keyOf, back } = inDesign(flowAddress);
+      component.openStepEditor(keyOf(13));
+      component.setMode('test');
+
+      back();
+      expect(url()).toBe(flowAddress);
+      expect(component.viewMode).toBe('design');
+      expect(shows(component).layout).toBe('panel');
+      expect(component.selection).toEqual({ type: 'step', key: keyOf(13) });
+
+      (component as any).location.go(`${flowAddress}&step=13&view=test`);
+      expect(component.viewMode).toBe('test');
+      expect(component.stepPageKey).toBe(keyOf(13));
+    });
+
+    it("leaves the Flow's Test as it was: Test full page with a Step selected is not the Step editor", () => {
+      const { component, url, keyOf } = inDesign(flowAddress);
+      component.setMode('test');
+      component.setTabLayout('full');
+
+      component.onSelectionChange({ type: 'step', key: keyOf(13) });
+
+      expect(component.stepPageKey).toBeUndefined();
+      expect(component.stepPageName).toBeUndefined();
+      expect(url()).toBe(`${flowAddress}&view=test`);
+    });
   });
 });

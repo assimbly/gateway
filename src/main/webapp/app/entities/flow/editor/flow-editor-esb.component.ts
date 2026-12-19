@@ -385,9 +385,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     // Back, Forward and the Flow in the path change only the address: the Step editor opens or closes as it says.
     this.destroyRef.onDestroy(this.location.onUrlChange(() => this.followAddress(this.router.parseUrl(this.location.path()).queryParams)));
     this.subscription = this.route.queryParams.subscribe(params => {
-      // Opening or leaving the Step editor keeps the Flow open, with its unsaved changes.
-      if (this.loadedQuery && sameFlowQuery(this.loadedQuery, params)) {
-        this.followAddress(params);
+      // Opening or leaving the Step editor keeps the Flow open, with its unsaved changes. So does the address the editor
+      // has now, which the Flow in the path leads to: it differs from the one the Flow was opened at after a switch of mode.
+      if (this.loadedQuery && (sameFlowQuery(this.loadedQuery, params) || sameFlowQuery(this.flowQuery, params))) {
+        this.followAddress(params, true);
         return;
       }
       this.loadedQuery = params;
@@ -2351,6 +2352,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       this.flowCanvas?.keepInView();
     }
     this.tabLayout = layout;
+    if (layout !== 'full') {
+      // Test full page again is the Flow's: the Step editor's Test opens only from the Step editor or its address.
+      this.testStepKey = undefined;
+    }
     this.writeAddress(false);
     this.cdr.markForCheck();
   }
@@ -2375,7 +2380,10 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   //
   // A Step full page on the Visual flow is the Step editor, at the Flow editor's address with `step=<id>`. The address
   // changes without the router, which would load the Flow again; Back, Forward and the path change it the other way.
+  // It has Design and Test: Test sends the test message in at its Step.
 
+  /** In Test, the Step open in the Step editor. */
+  testStepKey?: string;
   /** The Step the address names, as last read or written. */
   private addressStep?: string;
   /** The query the Flow was opened with; one that differs only in its Step keeps the Flow. */
@@ -2416,15 +2424,22 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   /** The address changed while this Flow is open: its Step opens in the Step editor, or none does. */
-  private followAddress(params: Params): void {
+  private followAddress(params: Params, fromRouter = false): void {
     if (params['id'] === undefined || String(params['id']) !== String(this.flow?.id)) {
       // Another Flow, or another page: the query params open it.
       return;
     }
     this.flowQuery = withStep(params, undefined);
     const step = stepParam(params);
-    if (step !== this.addressStep) {
-      this.addressStep = step;
+    const stepChanged = step !== this.addressStep;
+    this.addressStep = step;
+    // Back from the Step editor's Test can lead to where the Step editor was opened in Design, and Forward back to Test.
+    // Only then, or when the router went there: the editor's own switch of mode writes the address in two steps.
+    const mode = params['view'] === 'test' ? 'test' : 'design';
+    if ((stepChanged || fromRouter) && mode !== this.viewMode) {
+      this.applyMode(mode);
+    }
+    if (stepChanged) {
       this.showAddressStep();
     }
     this.cdr.markForCheck();
@@ -2447,9 +2462,11 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     }
     this.selection = { type: 'step', key };
     this.designTab = 'flow';
+    this.testView = 'flow';
     this.tabLayout = 'full';
-    // Opened in Test, the Step editor is in Design.
-    this.setMode('design');
+    if (this.viewMode === 'test') {
+      this.testStepKey = key;
+    }
     this.cdr.markForCheck();
   }
 
@@ -2619,6 +2636,9 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
 
   showTestView(view: TestView): void {
     this.testView = view;
+    // A click on a tab leaves the Step editor, as the Visual flow tab does in Design.
+    this.testStepKey = undefined;
+    this.writeAddress(false);
     this.openTabLayout();
     this.cdr.markForCheck();
   }
@@ -2653,7 +2673,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       return;
     }
     this.applyMode(mode);
-    // The Step editor is part of Design.
     this.writeAddress(true);
     const url = this.router.parseUrl(this.location.path());
     url.queryParams = { ...url.queryParams };
@@ -2668,6 +2687,8 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   }
 
   private applyMode(mode: EditorMode): void {
+    // The Step editor stays open on its Step in the other mode.
+    const stepPage = this.stepPageKey;
     this.viewMode = mode;
     // Both modes open on the Visual flow with its panel, the Editor in Design and the Tester in Test, still enlarged
     // when a tab was.
@@ -2676,9 +2697,13 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (this.tabLayout === 'closed') {
       this.tabLayout = 'panel';
     }
-    if (mode === 'test') {
+    this.testStepKey = mode === 'test' ? stepPage : undefined;
+    if (stepPage) {
+      this.selection = { type: 'step', key: stepPage };
+    } else if (mode === 'test') {
       this.selection = { type: 'flow' };
-    } else {
+    }
+    if (mode !== 'test') {
       this.runCounts = undefined;
     }
   }
@@ -2935,11 +2960,24 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
   @HostListener('document:keydown', ['$event'])
   onDesignerKeydown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement;
-    if (!this.designer || isTypingTarget(target) || this.viewMode !== 'design') {
+    // In Test only the Step editor takes a key: Escape.
+    if (!this.designer || isTypingTarget(target) || (this.viewMode !== 'design' && !this.stepPageKey)) {
       return;
     }
     // A dialog or drawer on top of the canvas has the keys; Ctrl+S is the form's own shortcut (jhiSaveShortcut).
     const covered = this.modalService.hasOpenModals() || this.offcanvas.hasOpenOffcanvas();
+    if (event.key === 'Escape' && this.stepPageKey && !covered) {
+      // Back to the canvas, unless an open dropdown took the key: it does so once the event reaches the document.
+      setTimeout(() => {
+        if (!event.defaultPrevented) {
+          this.setTabLayout('panel');
+        }
+      });
+      return;
+    }
+    if (this.viewMode !== 'design') {
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && ['z', 'y'].includes(event.key.toLowerCase())) {
       // Always kept from the browser: its own undo would take back text typed earlier in a field of the editor.
       event.preventDefault();
@@ -2954,15 +2992,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
       return;
     }
     if (covered) {
-      return;
-    }
-    if (event.key === 'Escape' && this.stepPageKey) {
-      // Back to the canvas, unless an open dropdown took the key: it does so once the event reaches the document.
-      setTimeout(() => {
-        if (!event.defaultPrevented) {
-          this.setTabLayout('panel');
-        }
-      });
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a' && this.flowCanvas && !this.canvasGraph?.readOnlyReason) {
