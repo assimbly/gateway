@@ -32,6 +32,10 @@
     <div class="alert alert-secondary py-2 mb-0 small flow-test__notice" data-cy="test-outdated">
       <span>The running Flow is older than the saved one. Run restarts it.</span>
     </div>
+  } @else if (runStarts(); as notice) {
+    <div class="alert alert-secondary py-2 mb-0 small flow-test__notice" data-cy="test-starts">
+      <span>{{ notice }}</span>
+    </div>
   }
 
   @if (graph()) {

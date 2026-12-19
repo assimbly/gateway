@@ -56,6 +56,9 @@ export interface FlowActionRequest {
 /** What the Gateway answers (409) to a test run from a Step that the running Flow doesn't have. */
 const STEP_NOT_RUNNING = "That step isn't part of this Flow.";
 
+/** How both notices of Run starting the Integration first begin, so the two can't drift apart. */
+const STARTS_FLOWS = "Run starts the Flows of this Integration that aren't running";
+
 /**
  * The Tester of the Integration canvas, as the Flow editor has one: the Integration's own Start, Stop and the rest, a
  * message to send into a Source Flow and the Flows of the Integration with their counts, or the Flow selected on the
@@ -158,8 +161,10 @@ export class IntegrationTestPanelComponent {
       : drafts
         ? (summary.main.blocked ?? (drafts === 1 ? 'Finish its Draft first.' : 'Finish its Drafts first.'))
         : undefined;
-    return reason && `Run starts the Flows of this Integration that aren't running. ${reason}`;
+    return reason && `${STARTS_FLOWS}. ${reason}`;
   });
+  /** Said while Run starts the Integration first, so a test doesn't leave its Flows running unnoticed. */
+  readonly startsNotice = `${STARTS_FLOWS}, and leaves them running.`;
 
   readonly explain = explainError;
   readonly duration = shortDuration;

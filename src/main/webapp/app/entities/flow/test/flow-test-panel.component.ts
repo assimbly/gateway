@@ -177,6 +177,22 @@ export class FlowTestPanelComponent {
     return null;
   });
 
+  /**
+   * What Run does with a Flow that doesn't run, which it then leaves running, so a first test doesn't leave a Flow
+   * running unnoticed. Nothing while the Flow runs or its status isn't known yet.
+   */
+  readonly runStarts = computed(() => {
+    switch (this.status()) {
+      case 'inactive':
+      case 'inactiveError':
+        return 'Run starts this Flow and leaves it running.';
+      case 'paused':
+        return 'Run resumes this Flow and leaves it running.';
+      default:
+        return null;
+    }
+  });
+
   readonly marks = computed(() => {
     const run = this.run();
     const graph = this.graph();

@@ -1,5 +1,6 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -28,6 +29,7 @@ export class IntegrationDialogComponent implements OnInit {
   readonly activeModal = inject(NgbActiveModal);
   private readonly integrationService = inject(IntegrationService);
   private readonly eventManager = inject(EventManager);
+  private readonly router = inject(Router);
 
   ngOnInit(): void {
     this.name = this.integration?.name ?? '';
@@ -47,9 +49,14 @@ export class IntegrationDialogComponent implements OnInit {
     this.saving.set(true);
     this.error.set(undefined);
     request.subscribe({
-      next: () => {
+      next: response => {
         this.eventManager.broadcast(new EventWithContent('integrationListModification', 'saved'));
         this.activeModal.close(true);
+        // A new Integration opens, so the user sees what was made and can go on with it.
+        const id = response.body?.id;
+        if (!this.integration && id) {
+          void this.router.navigate(['/integrations', id]);
+        }
       },
       error: err => {
         this.saving.set(false);

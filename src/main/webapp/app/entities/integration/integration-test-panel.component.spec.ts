@@ -403,6 +403,30 @@ describe('Integrations → canvas → Tester', () => {
       expect(starts).toEqual([]);
     });
 
+    it("tells that Run starts the Flows that aren't running and leaves them running, unless something blocks it", () => {
+      setSources([visual]);
+      expect([find('tester-starts')!.textContent!.trim(), find('tester-start-blocked')]).toEqual([
+        "Run starts the Flows of this Integration that aren't running, and leaves them running.",
+        null,
+      ]);
+
+      fixture.componentRef.setInput('runBlocked', 'Save first');
+      fixture.detectChanges();
+      expect([find('tester-starts'), find('tester-start-blocked')]).toEqual([null, expect.any(HTMLElement)]);
+
+      fixture.componentRef.setInput('runBlocked', undefined);
+      setSources([{ ...visual, draftReason: 'Choose a component for this Step.' }]);
+      expect([find('tester-starts'), find('tester-source-blocked')]).toEqual([null, expect.any(HTMLElement)]);
+
+      // A Source saved while it ran restarts: that is what the Tester says then.
+      setSources([{ ...visual, outdated: true }]);
+      expect(find('tester-starts')).toBeNull();
+
+      setStatuses({ 7: 'active', 8: 'active' });
+      setSources([visual]);
+      expect(find('tester-starts')).toBeNull();
+    });
+
     it('shows in Out what came back from the Source Flow, and a placeholder before the first run', () => {
       const out = (): HTMLElement => find('tester-out')!;
       const message = (): unknown =>

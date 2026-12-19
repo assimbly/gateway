@@ -351,6 +351,49 @@ describe('Flow test panel', () => {
     expect(runButton().disabled).toBe(false);
   });
 
+  it('tells that Run starts a stopped or failed Flow, or resumes a paused one, and leaves it running', () => {
+    fixture.componentRef.setInput('running', false);
+    for (const [status, notice] of [
+      ['inactive', 'Run starts this Flow and leaves it running.'],
+      ['inactiveError', 'Run starts this Flow and leaves it running.'],
+      ['paused', 'Run resumes this Flow and leaves it running.'],
+    ]) {
+      fixture.componentRef.setInput('status', status);
+      fixture.detectChanges();
+
+      expect(text('[data-cy="test-starts"]')).toBe(notice);
+    }
+  });
+
+  it("doesn't say Run starts a Flow that runs, or whose status isn't known yet", () => {
+    fixture.componentRef.setInput('status', 'active');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+
+    fixture.componentRef.setInput('running', false);
+    fixture.componentRef.setInput('status', undefined);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+  });
+
+  it('says only why Run is blocked, or that it restarts a paused Flow saved since it started', () => {
+    fixture.componentRef.setInput('running', false);
+    fixture.componentRef.setInput('status', 'inactive');
+    fixture.componentRef.setInput('draftReason', 'The Sink has no Component yet.');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="test-blocked"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+
+    fixture.componentRef.setInput('draftReason', null);
+    fixture.componentRef.setInput('status', 'paused');
+    fixture.componentRef.setInput('outdated', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="test-outdated"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+  });
+
   it('remembers the message last sent to the Flow, for the next time the Tester opens', () => {
     fixture.detectChanges();
     fixture.componentInstance.body.set('<order/>');

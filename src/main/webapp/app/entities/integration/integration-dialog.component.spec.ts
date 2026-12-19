@@ -1,5 +1,6 @@
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbActiveModal } from '@ng-bootstrap/ng-bootstrap';
 
@@ -15,17 +16,23 @@ import { IntegrationService } from './integration.service';
 describe('New and Edit Integration dialog', () => {
   let activeModal: { close: jest.Mock; dismiss: jest.Mock };
   let integrationService: { create: jest.Mock; update: jest.Mock };
+  let navigate: jest.SpyInstance;
 
   async function open(setup: Partial<IntegrationDialogComponent> = {}): Promise<ComponentFixture<IntegrationDialogComponent>> {
     activeModal = { close: jest.fn(), dismiss: jest.fn() };
-    integrationService = { create: jest.fn(() => of(new HttpResponse({}))), update: jest.fn(() => of(new HttpResponse({}))) };
+    integrationService = {
+      create: jest.fn(() => of(new HttpResponse<IIntegration>({ body: { id: 12, name: 'Order process' } }))),
+      update: jest.fn(() => of(new HttpResponse<IIntegration>({ body: { id: 3, name: 'Order process' } }))),
+    };
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: NgbActiveModal, useValue: activeModal },
         { provide: IntegrationService, useValue: integrationService },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const fixture = TestBed.createComponent(IntegrationDialogComponent);
     Object.assign(fixture.componentInstance, setup);
     fixture.detectChanges();
@@ -62,6 +69,27 @@ describe('New and Edit Integration dialog', () => {
     expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ name: 'integrationListModification' }));
   });
 
+  it('opens the new Integration once it is made', async () => {
+    const fixture = await open();
+    await fill(fixture, 'Order process', '');
+
+    saveButton(fixture).click();
+
+    expect(activeModal.close).toHaveBeenCalledWith(true);
+    expect(navigate).toHaveBeenCalledWith(['/integrations', 12]);
+  });
+
+  it('only closes when the Gateway answers a new Integration without its id', async () => {
+    const fixture = await open();
+    integrationService.create.mockReturnValue(of(new HttpResponse({})));
+    await fill(fixture, 'Order process', '');
+
+    saveButton(fixture).click();
+
+    expect(activeModal.close).toHaveBeenCalledWith(true);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('sends only the name and a blank description as none, also when the Gateway has no Integration yet', async () => {
     const fixture = await open();
     expect(fixture.nativeElement.querySelector('#field_id')).toBeNull();
@@ -85,6 +113,9 @@ describe('New and Edit Integration dialog', () => {
 
     expect(integrationService.update).toHaveBeenCalledWith({ ...integration, name: 'Order process', description: 'New' });
     expect(integrationService.create).not.toHaveBeenCalled();
+    // An edited Integration stays where the user edited it.
+    expect(activeModal.close).toHaveBeenCalledWith(true);
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('puts the focus on the name when it opens', async () => {

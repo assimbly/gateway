@@ -105,6 +105,8 @@
             <div class="alert alert-secondary py-2 mb-0 small" data-cy="tester-start-blocked">{{ reason }}</div>
           } @else if (flow.outdated) {
             <div class="alert alert-secondary py-2 mb-0 small">The running Flow is older than the saved one. Run restarts it.</div>
+          } @else if (startsFirst()) {
+            <div class="alert alert-secondary py-2 mb-0 small" data-cy="tester-starts">{{ startsNotice }}</div>
           }
           <jhi-send-message-editor [(body)]="body" [(headers)]="headers" [(bodyMode)]="bodyMode" [compact]="true" />
           @let busy = sourceBusy(flow);
