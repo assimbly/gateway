@@ -8,7 +8,8 @@ import { ImportDialogComponent } from 'app/entities/import/import-dialog.compone
 import { Components } from 'app/shared/camel/component-type';
 import { categoryChips, categoryTitle, labelsOf, searchCatalogue } from 'app/shared/camel/catalogue';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { DataTable, DataTableColumn } from 'app/shared/table';
 import { CatalogStepType, STEP_TYPE_LABELS, catalogTiles } from './step-catalog';
 import { StepService } from './step.service';
 import { useCounts, usedByText } from './step-uses';
@@ -21,7 +22,7 @@ const CHIPS_SHOWN = 6;
   templateUrl: './step-catalog.component.html',
   styleUrl: './step-catalog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, SearchToolbar, OverviewMenu, RouterLink, FontAwesomeModule],
+  imports: [EmptyState, SearchToolbar, OverviewMenu, ViewToggle, DataTable, RouterLink, FontAwesomeModule],
 })
 export class StepCatalogComponent {
   /** The Step type tab, from the `type` query parameter, so that Back returns to it; none is All. */
@@ -45,6 +46,15 @@ export class StepCatalogComponent {
   /** A catalogue label; null shows every tile. */
   readonly category = signal<string | null>(null);
   readonly showAllCategories = signal(false);
+  readonly view = signal<OverviewView>('tiles');
+  /** No sort: the rows keep the search's order, closest match first. */
+  readonly columns: DataTableColumn[] = [
+    { key: 'name', header: 'Name' },
+    { key: 'id', header: 'Id' },
+    { key: 'stepTypes', header: 'Step types' },
+    { key: 'supportLevel', header: 'Support level' },
+    { key: 'usedBy', header: 'Used by' },
+  ];
 
   private readonly searchToolbar = viewChild(SearchToolbar);
   private readonly router = inject(Router);

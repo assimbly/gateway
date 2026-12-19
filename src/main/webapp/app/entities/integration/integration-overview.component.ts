@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -11,10 +12,10 @@ import { flowEditorQuery } from 'app/entities/flow/flow-path';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { IIntegration } from 'app/shared/model/integration.model';
-import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
+import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
 import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
 import { integrationStatus, notConnectedTitle } from './integration-status';
@@ -39,12 +40,13 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
   };
 }
 
-/** Integrations → every Integration as a tile, with its Integration status summarised from its Flows. */
+/** Integrations → every Integration as a tile or a row, with its Integration status summarised from its Flows. */
 @Component({
   selector: 'jhi-integration-overview',
   templateUrl: './integration-overview.component.html',
   styleUrl: './integration-overview.component.scss',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     FontAwesomeModule,
     NgbDropdownModule,
@@ -53,6 +55,8 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
     EmptyState,
     SearchToolbar,
     OverviewMenu,
+    ViewToggle,
+    DataTable,
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
@@ -96,6 +100,16 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   readonly defaultDeleteBlocked = "The Default Integration holds the Standalone Flows, so it can't be deleted.";
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
+  readonly view = signal<OverviewView>('tiles');
+  /** No sort: the rows keep the order of the tiles, with the Default Integration first. */
+  readonly columns: DataTableColumn[] = [
+    { key: 'name', header: 'Name' },
+    { key: 'description', header: 'Description' },
+    { key: 'flows', header: 'Flows' },
+    { key: 'systems', header: 'Systems' },
+    { key: 'status', header: 'Status' },
+    { key: 'actions', header: 'Actions', align: 'end' },
+  ];
   searchText = '';
 
   /** With no Integration at all, the overview gives way to an explanation of Integrations. */

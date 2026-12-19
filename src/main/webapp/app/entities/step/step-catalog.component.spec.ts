@@ -248,6 +248,54 @@ describe('Steps → Catalog', () => {
       'Used by 3 Steps in 2 Flows',
     );
   });
+
+  describe('Tiles and List', () => {
+    /** The ids of the rows shown. */
+    const rows = (): string[] =>
+      [...harness.routeNativeElement!.querySelectorAll('[data-cy=step-row]')].map(row => row.getAttribute('data-step-name')!);
+
+    it('opens as Tiles', async () => {
+      await open();
+
+      expect(shown().length).toBeGreaterThan(0);
+      expect(rows()).toEqual([]);
+      expect(harness.routeNativeElement!.querySelector('[data-cy=view-tiles]')!.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('shows a row for each matching Component in the order of the tiles, with its Used by, and remembers List', async () => {
+      await open();
+      search('file');
+      const tiles = shown();
+
+      click('[data-cy=view-list]', '');
+      expect(shown()).toEqual([]);
+      expect(rows()).toEqual(tiles);
+      expect(localStorage.getItem('stepCatalogView')).toBe('list');
+
+      const row = harness.routeNativeElement!.querySelector('[data-cy=step-row][data-step-name=file]')!;
+      const name = row.querySelector<HTMLAnchorElement>('[data-cy=step-tile-open]')!;
+      expect([name.textContent!.trim(), name.getAttribute('href')]).toEqual(['File', '/steps/file']);
+      expect([...row.querySelectorAll('[data-cy=step-tile-type]')].map(badge => badge.textContent!.trim())).toEqual([
+        'Source',
+        'Action',
+        'Sink',
+      ]);
+      const used = row.querySelector<HTMLAnchorElement>('[data-cy=step-tile-uses]')!;
+      expect([used.textContent!.trim(), used.getAttribute('href')]).toEqual(['Used by 2 Steps in 1 Flow', '/steps/file?tab=used']);
+      search('kafka');
+      expect(harness.routeNativeElement!.querySelector('[data-step-name=kafka] [data-cy=step-tile-uses]')).toBeNull();
+    });
+
+    it('narrows the rows with the tab and the search', async () => {
+      await open('/steps?type=router');
+      click('[data-cy=view-list]', '');
+
+      expect([...rows()].sort()).toEqual([...ROUTER_KINDS].sort());
+      search('kafka');
+      expect(rows()).toEqual([]);
+      expect(harness.routeNativeElement!.querySelector('jhi-empty-state')!.textContent).toContain('"kafka"');
+    });
+  });
 });
 
 describe('Steps → Catalog and the step picker', () => {

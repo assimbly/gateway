@@ -1,0 +1,5 @@
+// A secondary button's own active state is too faint to tell which of the two views is on.
+.btn-group .btn.active {
+  color: var(--app-primary-accessible, var(--app-primary));
+  background-color: var(--app-hover);
+}

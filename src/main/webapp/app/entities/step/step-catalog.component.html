@@ -6,6 +6,7 @@
   hint="A Step is one use of a Component in a Flow. These are the Components and Routers a Step can be: what can start a Flow (Source), what comes between (Action, Router) and what ends it (Sink)."
 >
   <ng-container actions>
+    <jhi-view-toggle [(view)]="view" persistKey="stepCatalogView" />
     <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
     <button class="btn btn-fx btn-fx-secondary" type="button" (click)="refresh()" aria-label="Refresh" data-cy="step-catalog-refresh">
       <fa-icon icon="sync"></fa-icon>
@@ -62,7 +63,36 @@
   </div>
 </div>
 
-@if (matches().length) {
+@if (matches().length && view() === 'list') {
+  <jhi-data-table [columns]="columns" [hasRows]="true" ariaLabel="Components">
+    @for (tile of matches(); track tile.name) {
+      <tr data-cy="step-row" [attr.data-step-name]="tile.name">
+        <td class="table-fx-identity">
+          <a [routerLink]="['/steps', tile.name]" data-cy="step-tile-open">{{ tile.title ?? tile.name }}</a>
+        </td>
+        <td class="step-tile__id">{{ tile.name }}</td>
+        <td>
+          @for (stepType of tile.stepTypes; track stepType) {
+            <span class="badge text-bg-secondary" data-cy="step-tile-type">{{ stepTypeLabels[stepType] }}</span>
+          }
+        </td>
+        <td>
+          @if (tile.supportLevel) {
+            <span class="step-tile__support">{{ tile.supportLevel }}</span>
+          }
+          @if (tile.deprecated) {
+            <span class="badge bg-warning text-dark">Deprecated</span>
+          }
+        </td>
+        <td>
+          @if (counts()?.get(tile.name); as count) {
+            <a data-cy="step-tile-uses" [routerLink]="['/steps', tile.name]" [queryParams]="{ tab: 'used' }">{{ usedByText(count) }}</a>
+          }
+        </td>
+      </tr>
+    }
+  </jhi-data-table>
+} @else if (matches().length) {
   <ul class="step-tiles" aria-label="Components">
     @for (tile of matches(); track tile.name) {
       <li class="step-tile" data-cy="step-tile" [attr.data-step-name]="tile.name">

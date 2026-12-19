@@ -1,0 +1,26 @@
+<div class="btn-group" role="group" aria-label="View">
+  <button
+    type="button"
+    class="btn btn-fx btn-fx-secondary"
+    data-cy="view-tiles"
+    title="Tiles"
+    aria-label="Tiles"
+    [class.active]="view() === 'tiles'"
+    [attr.aria-pressed]="view() === 'tiles'"
+    (click)="choose('tiles')"
+  >
+    <fa-icon icon="th-large"></fa-icon>
+  </button>
+  <button
+    type="button"
+    class="btn btn-fx btn-fx-secondary"
+    data-cy="view-list"
+    title="List"
+    aria-label="List"
+    [class.active]="view() === 'list'"
+    [attr.aria-pressed]="view() === 'list'"
+    (click)="choose('list')"
+  >
+    <fa-icon icon="list"></fa-icon>
+  </button>
+</div>
