@@ -13,6 +13,7 @@ import { FlowMoveDialogComponent } from './flow-move-dialog.component';
 import { Step } from 'app/shared/model/step.model';
 import { StepService } from '../step/step.service';
 import { IntegrationService } from '../integration/integration.service';
+import { AccountService } from 'app/core/auth/account.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 
 import { OverflowActionDirective, RowActions, StatusControls, Truncate } from 'app/shared/table';
@@ -155,10 +156,19 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   private readonly components = inject(Components);
   private readonly schemas = inject(ComponentSchemas);
   private readonly offcanvas = inject(NgbOffcanvas);
+  private readonly accountService = inject(AccountService);
   private destroyed = false;
   private readonly subscriptions = new Subscription();
 
   alreadyConnectedOnce = false;
+
+  /**
+   * The Flow editor, Send and an API's page are for an Admin; a plain user may operate the Flow but gets no link or
+   * menu item that ends on access-denied.
+   */
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
 
   get state(): FlowStatusView {
     return flowStatusView(this.statusFlow, this.isDraft);

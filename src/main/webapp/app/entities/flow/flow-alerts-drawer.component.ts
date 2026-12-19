@@ -4,6 +4,8 @@ import { Router } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbActiveOffcanvas, NgbOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
+
 import { editorParam } from './designer/flow-graph';
 import { FlowAlert, parseAlert } from './flow-alerts';
 import { explainError } from './flow-errors';
@@ -24,14 +26,14 @@ export interface AlertsFlow {
 /**
  * A Flow's Alerts in a side drawer, newest first: why the Flow failed to start, stop and so on, and the messages that
  * failed. Every Alert shows its time and, for a common error, what it means; its Address when known and the error to
- * copy are under Technical details, open at once when there is no explanation. Open Flow, and Clear, which clears them
- * for everyone.
+ * copy are under Technical details, open at once when there is no explanation. Open Flow, for an Admin as it opens the
+ * Flow editor, and Clear, which clears them for everyone.
  */
 @Component({
   selector: 'jhi-flow-alerts-drawer',
   templateUrl: './flow-alerts-drawer.component.html',
   styleUrl: './flow-alerts-drawer.component.scss',
-  imports: [FontAwesomeModule],
+  imports: [FontAwesomeModule, HasAnyAuthorityDirective],
 })
 export class FlowAlertsDrawerComponent {
   readonly cleared = output<void>();

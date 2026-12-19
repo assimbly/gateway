@@ -14,6 +14,7 @@ import { AlertService } from 'app/core/util/alert.service';
 
 import { IFlow } from 'app/shared/model/flow.model';
 import { AccountService } from 'app/core/auth/account.service';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 
 import { FlowService } from './flow.service';
 import { IIntegration, GatewayType, EnvironmentType } from 'app/shared/model/integration.model';
@@ -62,6 +63,7 @@ const idOf = (value: string | null): number | undefined => (value ? Number(value
     DataTable,
     FlowRowComponent,
     FlowTypeChoicesComponent,
+    HasAnyAuthorityDirective,
   ],
   host: {
     '(document:keydown)': 'onKeydown($event)',
@@ -257,6 +259,11 @@ export class FlowComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** Adding or importing a Flow is design work, which is for an Admin, as the Flow editor is. */
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
+
   /** An empty Gateway shows how to create the first Flow instead of the list. */
   get showEmptyState(): boolean {
     return !this.flowsLoading && !this.flowsLoadFailed && !this.flows.length;
@@ -298,9 +305,14 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.modalService.open(NewFlowDialogComponent, { size: 'lg', ariaLabelledBy: 'new-flow-title' });
   }
 
-  /** N adds a Flow, unless the key is typed into a field or a dialog is open. */
+  /** N adds a Flow for an Admin, unless the key is typed into a field or a dialog is open. */
   onKeydown(event: KeyboardEvent): void {
-    if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
+    if (
+      this.isAdmin &&
+      (isPlainKey(event, 'n') || isPlainKey(event, 'N')) &&
+      !isTypingTarget(event.target) &&
+      !this.modalService.hasOpenModals()
+    ) {
       event.preventDefault();
       this.openNewFlow();
     }

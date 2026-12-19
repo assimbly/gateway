@@ -9,6 +9,8 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { of } from 'rxjs';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
+import { IApiHandler } from 'app/entities/api/api.model';
 
 import { FlowMoveDialogComponent } from './flow-move-dialog.component';
 import { FlowRowComponent } from './flow-row.component';
@@ -22,15 +24,35 @@ import { FlowRowComponent } from './flow-row.component';
         jhi-flow-row
         [flow]="{ id: 7, name: 'Orders', editorType: 'script', integrationId: 3, steps: [] }"
         [integrationName]="integrationName()"
+        [handler]="handler()"
       ></tr>
     </tbody>
   </table>`,
 })
 class RowHost {
   readonly integrationName = signal<string | undefined>(undefined);
+  readonly handler = signal<IApiHandler | undefined>(undefined);
 }
 
+const ADMIN = ['ROLE_USER', 'ROLE_ADMIN'];
+
 describe('Flow row', () => {
+  /** Rendered rows are an Admin's, unless they are given other authorities. */
+  function configure(authorities = ADMIN): void {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: AccountService,
+          useValue: { account: signal({ authorities }), hasAnyAuthority: (role: string) => authorities.includes(role) },
+        },
+      ],
+    });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+  }
+
   /** A row of a saved visual Flow, without rendering it. */
   function row(): { component: FlowRowComponent; navigate: jest.Mock } {
     const component = Object.create(FlowRowComponent.prototype) as FlowRowComponent;
@@ -136,8 +158,7 @@ describe('Flow row', () => {
   });
 
   it("has a cell with the name of the Flow's Integration only when it is given one", () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
-    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    configure();
     const fixture = TestBed.createComponent(RowHost);
     fixture.detectChanges();
     const cells = (): string[] =>
@@ -150,8 +171,7 @@ describe('Flow row', () => {
   });
 
   it("links the name of the Flow's Integration to its canvas", () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
-    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    configure();
     const fixture = TestBed.createComponent(RowHost);
     fixture.componentInstance.integrationName.set('Order process');
     fixture.detectChanges();
@@ -163,8 +183,7 @@ describe('Flow row', () => {
 
   describe('Move to Integration', () => {
     function render() {
-      TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
-      TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+      configure();
       const fixture = TestBed.createComponent(RowHost);
       fixture.detectChanges();
       const items = (): HTMLButtonElement[] => Array.from(fixture.nativeElement.querySelectorAll('[ngbDropdownItem]'));
@@ -202,6 +221,51 @@ describe('Flow row', () => {
 
       expect(open).toHaveBeenCalledWith(FlowMoveDialogComponent, { backdrop: 'static', ariaLabelledBy: 'flow-move-dialog-title' });
       expect(componentInstance.flow).toEqual(expect.objectContaining({ id: 7, name: 'Orders' }));
+    });
+  });
+
+  describe('by role', () => {
+    const handler = { apiId: 4, apiName: 'Shop', method: 'GET', fullPath: '/orders' } as IApiHandler;
+
+    function render(authorities = ADMIN) {
+      configure(authorities);
+      const fixture = TestBed.createComponent(RowHost);
+      fixture.componentInstance.integrationName.set('Order process');
+      fixture.componentInstance.handler.set(handler);
+      fixture.detectChanges();
+      const element: HTMLElement = fixture.nativeElement;
+      const items = (): string[] =>
+        Array.from<HTMLElement>(element.querySelectorAll('[ngbDropdownItem]')).map(item => item.textContent!.trim());
+      const badge = (text: string): HTMLElement =>
+        Array.from<HTMLElement>(element.querySelectorAll('.badge')).find(found => found.textContent!.includes(text))!;
+      return { element, items, badge };
+    }
+
+    it('gives an Admin the Flow name, the Handler and the Draft badge as links to the editor and the API', () => {
+      const { element, badge } = render();
+
+      expect(element.querySelector('.table-fx-identity a')!.getAttribute('href')).toContain('/flow/editor/7');
+      expect(badge('Shop').tagName).toBe('A');
+      expect(badge('Shop').getAttribute('href')).toBe('/rest-apis/4');
+      expect(badge('Draft').tagName).toBe('A');
+    });
+
+    it('gives a plain user only View log and Export in the menu, and the name and badges as plain text', () => {
+      const { element, items, badge } = render(['ROLE_USER']);
+
+      expect(items()).toEqual(['View log', 'Export']);
+      expect(element.querySelector('.table-fx-overflow')!.classList).not.toContain('d-none');
+      expect(element.querySelector('.table-fx-identity a')).toBeNull();
+      expect(element.querySelector('.table-fx-identity')!.textContent).toContain('Orders');
+      expect(badge('Shop').tagName).toBe('SPAN');
+      expect(badge('Draft').tagName).toBe('SPAN');
+    });
+
+    it('still lets a plain user operate the Flow and open its Integration', () => {
+      const { element } = render(['ROLE_USER']);
+
+      expect(element.querySelector('[aria-label="Start"]')).not.toBeNull();
+      expect(element.querySelector('[data-cy="flow-row-integration"] a')!.getAttribute('href')).toBe('/integrations/3');
     });
   });
 

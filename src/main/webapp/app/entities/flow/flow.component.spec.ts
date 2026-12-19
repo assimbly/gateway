@@ -43,8 +43,9 @@ describe('Flows → Manage', () => {
   let create: jest.Mock;
   const account = signal<{ authorities: string[] } | null>(null);
 
-  function configure(flows: IFlow[], total: number, integrations: IIntegration[]): void {
-    account.set({ authorities: ['ROLE_USER'] });
+  /** The list is an Admin's, unless it is given other authorities. */
+  function configure(flows: IFlow[], total: number, integrations: IIntegration[], authorities = ['ROLE_USER', 'ROLE_ADMIN']): void {
+    account.set({ authorities });
     query = jest.fn(() => of(new HttpResponse({ body: flows, headers: new HttpHeaders({ 'X-Total-Count': String(total) }) })));
     integrationQuery = jest.fn(() => of(new HttpResponse({ body: integrations })));
     create = jest.fn(() => of(new HttpResponse({ body: { id: 9, name: 'default' } })));
@@ -78,8 +79,9 @@ describe('Flows → Manage', () => {
     flows: IFlow[],
     total = flows.length,
     integrations: IIntegration[] = [{ id: 1, name: 'default' }],
+    authorities?: string[],
   ): ComponentFixture<FlowComponent> {
-    configure(flows, total, integrations);
+    configure(flows, total, integrations, authorities);
     return render();
   }
 
@@ -118,10 +120,47 @@ describe('Flows → Manage', () => {
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
 
     expect(labels('.search-toolbar-actions .btn')).toEqual(['Menu', 'Add', 'Refresh']);
-    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import']);
+    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import', 'Send']);
 
     fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
     expect(openImport).toHaveBeenCalled();
+  });
+
+  describe('for a user without the Admin role', () => {
+    const labels = (fixture: ComponentFixture<FlowComponent>, selector: string): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
+
+    it('shows no Add, and a Menu without Import or Send', () => {
+      const fixture = open(flows(1), 1, undefined, ['ROLE_USER']);
+
+      expect(labels(fixture, '.search-toolbar-actions .btn')).toEqual(['Menu', 'Refresh']);
+      expect(labels(fixture, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+    });
+
+    it('opens no New Flow dialog on N, where an Admin gets one', () => {
+      const user = open(flows(1), 1, undefined, ['ROLE_USER']);
+      const userModal = jest.spyOn(user.debugElement.injector.get(NgbModal), 'open');
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+      expect(userModal).not.toHaveBeenCalled();
+
+      TestBed.resetTestingModule();
+      const admin = open(flows(1));
+      const adminModal = jest.spyOn(admin.debugElement.injector.get(NgbModal), 'open').mockReturnValue({} as never);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+      expect(adminModal).toHaveBeenCalledTimes(1);
+    });
+
+    it('says there are no Flows yet on an empty Gateway, with nothing to add or import', () => {
+      const fixture = open([], 0, undefined, ['ROLE_USER']);
+      const emptyState: HTMLElement = fixture.nativeElement.querySelector('jhi-empty-state');
+
+      expect(emptyState.querySelector('h2')!.textContent!.trim()).toBe('No Flows yet');
+      expect(emptyState.querySelector('.empty-state__lead')!.textContent!.trim()).toBe(
+        'A Flow receives messages from a Source, processes them in Steps and delivers them to a Sink.',
+      );
+      expect(emptyState.querySelector('jhi-flow-type-choices')).toBeNull();
+      expect(emptyState.querySelector('button')).toBeNull();
+    });
   });
 
   it('links to Variables from the empty state, which has no toolbar', () => {
@@ -332,5 +371,6 @@ describe('Flows → Manage', () => {
     expect(query).toHaveBeenCalledTimes(1);
     expect(fixture.componentInstance.integrations).toEqual([{ id: 9, name: 'default' }]);
     expect(fixture.nativeElement.textContent).toContain('Add your first Flow');
+    expect(fixture.nativeElement.querySelector('jhi-empty-state .empty-state__lead').textContent).toContain('How do you want to build it?');
   });
 });
