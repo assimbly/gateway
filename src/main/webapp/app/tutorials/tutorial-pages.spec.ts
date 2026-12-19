@@ -31,7 +31,7 @@ describe('TutorialPages', () => {
   });
 
   it('names a route as the user knows it', () => {
-    expect(pageName('/')).toBe('Flows');
+    expect(pageName('/flow')).toBe('Flows');
     expect(pageName('/queue')).toBe('Queues');
     expect(pageName('/integrations')).toBe('Integrations');
   });
@@ -60,6 +60,8 @@ describe('TutorialPages', () => {
 
   it('has no name for a page it does not know', () => {
     expect(pageName('/certificates')).toBeUndefined();
+    // The start page, which opens the Integrations rather than the Flows
+    expect(pageName('/')).toBeUndefined();
     expect(pageName('flow:')).toBeUndefined();
     expect(pageName('broker:main')).toBeUndefined();
   });

@@ -105,7 +105,7 @@ export default class Navbar implements OnInit {
         id: 'flows-menu',
         label: 'Flows',
         icon: 'exchange-alt',
-        route: '/',
+        route: '/flow',
         broker: false,
         active: () => this.isFlowsActive(),
         divided: true,
@@ -243,7 +243,7 @@ export default class Navbar implements OnInit {
 
   private isFlowsPath(url: string): boolean {
     const path = url.split('?')[0];
-    return path === '/' || path.startsWith('/flow') || path.startsWith('/environment-variables');
+    return path.startsWith('/flow') || path.startsWith('/environment-variables');
   }
 
   private isScriptsPath(url: string): boolean {

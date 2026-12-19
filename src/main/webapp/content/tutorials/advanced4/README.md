@@ -37,7 +37,7 @@ It takes about 12 minutes.
 You create a Flow of the type **Script**.
 
 1. Go to **Flows**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /flow -->
 3. Under **Specialized**, choose **Script**. <!-- show: a.flow-type-choice[href*="template=script"] -->
 4. In _Flow name_, at the top left, type `Clock`. <!-- show: #field_flowName -->
 

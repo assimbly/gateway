@@ -69,7 +69,7 @@ const TONE_CLASS: Record<StatusControlsTone, string> = {
  * elsewhere. The Flows page when there is none.
  */
 export function returnPath(param: string | null | undefined): string {
-  return param?.startsWith('/') && !param.startsWith('//') && !param.includes('\\') ? param : '/';
+  return param?.startsWith('/') && !param.startsWith('//') && !param.includes('\\') ? param : '/flow';
 }
 
 /** The id of the Integration whose canvas `path` is, in any view, or null for any other page. */
@@ -92,7 +92,7 @@ export class FlowEditorHeaderComponent {
    * The page the editor was opened from: the Flows, an Integration's canvas or an API. Only an API gets a back arrow;
    * the breadcrumb already leads to the Integration and the sidebar to the Flows.
    */
-  readonly returnTo = input('/');
+  readonly returnTo = input('/flow');
   /** The name of the API `returnTo` is, which the Flow handles an Operation of. */
   readonly returnName = input<string | undefined>();
   /**
@@ -100,7 +100,7 @@ export class FlowEditorHeaderComponent {
    * its name is known.
    */
   readonly integration = input<IIntegration | undefined>();
-  readonly backToApi = computed(() => this.returnTo() !== '/' && integrationCanvasOf(this.returnTo()) === null);
+  readonly backToApi = computed(() => this.returnTo() !== '/flow' && integrationCanvasOf(this.returnTo()) === null);
   readonly backLabel = computed(() => {
     const name = this.returnName();
     return name ? `Back to API '${name}'` : 'Back to the API';

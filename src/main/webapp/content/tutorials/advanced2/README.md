@@ -47,7 +47,7 @@ It takes about 10 minutes.
 You create a Flow of the type **Camel route**.
 
 1. Go to **Flows**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /flow -->
 3. Choose **Camel route**. <!-- show: a.flow-type-choice[href*="editor=route"] -->
 
 The route editor opens. It has a field where you write the route. The field already holds a small example route.

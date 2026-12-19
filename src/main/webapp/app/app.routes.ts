@@ -10,7 +10,6 @@ const routes: Routes = [
   {
     path: '',
     loadComponent: () => import('./home/home'),
-    title: 'Flows',
   },
   {
     path: '',

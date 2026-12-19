@@ -20,7 +20,7 @@ const NAMED_KINDS = ['flow', 'api', 'integration'];
 /** The routes the tutorials send the user to, by the name the user knows them by. */
 const ROUTE_NAMES: Record<string, string> = {
   '/integrations': 'Integrations',
-  '/': 'Flows',
+  '/flow': 'Flows',
   '/rest-apis': 'APIs',
   '/rest-apis/new': 'new API',
   '/mappers': 'Mappers',

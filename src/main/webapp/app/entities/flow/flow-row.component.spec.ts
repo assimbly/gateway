@@ -18,7 +18,11 @@ import { FlowRowComponent } from './flow-row.component';
   imports: [FlowRowComponent],
   template: `<table>
     <tbody>
-      <tr jhi-flow-row [flow]="{ id: 7, name: 'Orders', editorType: 'script', steps: [] }" [integrationName]="integrationName()"></tr>
+      <tr
+        jhi-flow-row
+        [flow]="{ id: 7, name: 'Orders', editorType: 'script', integrationId: 3, steps: [] }"
+        [integrationName]="integrationName()"
+      ></tr>
     </tbody>
   </table>`,
 })
@@ -143,6 +147,18 @@ describe('Flow row', () => {
     fixture.componentInstance.integrationName.set('Order process');
     fixture.detectChanges();
     expect(cells().slice(0, 3)).toEqual(['Orders', 'Order process', 'Script']);
+  });
+
+  it("links the name of the Flow's Integration to its canvas", () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+    const fixture = TestBed.createComponent(RowHost);
+    fixture.componentInstance.integrationName.set('Order process');
+    fixture.detectChanges();
+
+    const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="flow-row-integration"] a');
+    expect(link.textContent!.trim()).toBe('Order process');
+    expect(link.getAttribute('href')).toBe('/integrations/3');
   });
 
   describe('Move to Integration', () => {

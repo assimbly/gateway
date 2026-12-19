@@ -13,7 +13,13 @@
   }
 </td>
 @if (integrationName() !== undefined) {
-  <td class="text-muted" data-cy="flow-row-integration"><jhi-truncate [text]="integrationName()" /></td>
+  <td class="text-muted" data-cy="flow-row-integration">
+    @if (flow().integrationId; as integrationId) {
+      <a [routerLink]="['/integrations', integrationId]"><jhi-truncate [text]="integrationName()" /></a>
+    } @else {
+      <jhi-truncate [text]="integrationName()" />
+    }
+  </td>
 }
 <td class="text-muted">{{ typeLabel }}</td>
 <td>

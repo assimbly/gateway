@@ -149,7 +149,7 @@ describe('Navbar Component', () => {
     ]);
     expect(categories).toEqual([
       ['Integrations', '/integrations'],
-      ['Flows', '/'],
+      ['Flows', '/flow'],
       ['APIs', '/rest-apis'],
       ['Mappers', '/mappers'],
       ['Scripts', '/scripts'],
@@ -171,9 +171,11 @@ describe('Navbar Component', () => {
     };
 
     expect(highlighted('/integrations')).toEqual(['Integrations']);
-    for (const url of ['/', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
+    for (const url of ['/flow', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
       expect(highlighted(url)).toEqual(['Flows']);
     }
+    // The start page sends the user on to the Integrations.
+    expect(highlighted('/')).toEqual([]);
     for (const url of ['/rest-apis', '/rest-apis/send']) {
       expect(highlighted(url)).toEqual(['APIs']);
     }
@@ -197,7 +199,7 @@ describe('Navbar Component', () => {
     for (const url of [
       '/flow',
       '/flow/editor/5?mode=edit&editor=flow',
-      '/',
+      '/flow?integration=2',
       '/flow?editor=script',
       '/flow/editor/5?mode=edit&editor=script',
     ]) {

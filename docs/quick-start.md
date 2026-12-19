@@ -28,7 +28,7 @@ It takes about 5 minutes. You do not need to write code.
 Every new Gateway has an example Flow. Its name is _ExampleFlow_.
 
 1. Go to **Flows**.
-2. Click _ExampleFlow_. <!-- show: tr[data-flow-name="ExampleFlow"] td a @ / -->
+2. Click _ExampleFlow_. <!-- show: tr[data-flow-name="ExampleFlow"] td a @ /flow -->
 3. Look at the **Source**, on the left. It makes one message when the Flow starts. <!-- show: .flow-step-source @ flow:ExampleFlow -->
 4. Look at the **Sink**, on the right. It writes that message to the log. <!-- show: .flow-step-sink @ flow:ExampleFlow -->
 

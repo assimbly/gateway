@@ -50,7 +50,7 @@ describe('Flows → Manage', () => {
     create = jest.fn(() => of(new HttpResponse({ body: { id: 9, name: 'default' } })));
     TestBed.configureTestingModule({
       providers: [
-        provideRouter([]),
+        provideRouter([{ path: 'flow', children: [] }]),
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: FlowService, useValue: { query, getIntegrationName: () => of(new HttpResponse({ body: 'default' })) } },
@@ -241,7 +241,7 @@ describe('Flows → Manage', () => {
 
     it('opens on the Integration of a link rather than the remembered one, remembers it, and drops the link once another is chosen', async () => {
       localStorage.setItem('flowIntegrationFilter', '1');
-      const fixture = await openAt('/?integration=2', mixed, [orders, invoices]);
+      const fixture = await openAt('/flow?integration=2', mixed, [orders, invoices]);
       expect(names(fixture)).toEqual(['Book invoice', 'Send invoice']);
       expect(localStorage.getItem('flowIntegrationFilter')).toBe('2');
 
@@ -250,7 +250,7 @@ describe('Flows → Manage', () => {
       choose(fixture, '1');
       expect(navigate).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { integration: null }, replaceUrl: true }));
       await navigate.mock.results[0].value;
-      expect(router.url).toBe('/');
+      expect(router.url).toBe('/flow');
       expect(names(fixture)).toEqual(['Receive order']);
     });
 
@@ -279,7 +279,7 @@ describe('Flows → Manage', () => {
     localStorage.setItem('flowIntegrationFilter', '1');
     // The second Flow carries no Integration, so a filter that still applied would hide it.
     const fixture = await openAt(
-      '/?integration=1',
+      '/flow?integration=1',
       [
         { id: 1, name: 'Receive order', integrationId: 1 },
         { id: 2, name: 'Send invoice' },

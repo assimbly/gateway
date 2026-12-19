@@ -38,7 +38,7 @@ It takes about 15 minutes.
 You create a Camel route Flow and give the Flow and its first route a name.
 
 1. Go to **Flows**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /flow -->
 3. Choose **Camel route**. <!-- show: a.flow-type-choice[href*="editor=route"] -->
 4. In _Flow name_, at the top left, type `SplitNames`. <!-- show: #field_flowName -->
 5. In **Route name**, type `InboundXML`. <!-- show: [formcontrolname="routeName"] -->
@@ -184,7 +184,7 @@ Your message is gone from _NamesIn_. _NamesOut_ has 3 new messages, one for each
 **Clean up:**
 
 1. Go to **Flows**.
-2. In the row of _SplitNames_, click **■** (Stop). <!-- show: tr[data-flow-name="SplitNames"] [aria-label="Stop"] @ / -->
+2. In the row of _SplitNames_, click **■** (Stop). <!-- show: tr[data-flow-name="SplitNames"] [aria-label="Stop"] @ /flow -->
 3. Go to **Broker → Queues & Topics**.
 4. In the row of _NamesOut_, click **⋮**.
 5. Choose **Clear**. This removes the test messages.

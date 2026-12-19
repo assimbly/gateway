@@ -28,7 +28,7 @@ It takes about 5 minutes.
 Every Flow has an id, which is a number. The API uses this id to find the Flow.
 
 1. Go to **Flows**.
-2. Click _TestFlow_. <!-- show: tr[data-flow-name="TestFlow"] td a @ / -->
+2. Click _TestFlow_. <!-- show: tr[data-flow-name="TestFlow"] td a @ /flow -->
 3. Look at the address bar of your browser. In `/flow/editor/1052?...` the id is `1052`.
 
 You now know the id of your _TestFlow_. This tutorial uses `1052` as an example. Use your own id.

@@ -23,7 +23,7 @@ describe('the page the editor returns to', () => {
   it.each([null, undefined, '', 'https://example.com', '//example.com', '/\\example.com', 'rest-apis/5'])(
     'goes to the Flows for %p',
     param => {
-      expect(returnPath(param)).toBe('/');
+      expect(returnPath(param)).toBe('/flow');
     },
   );
 
@@ -167,6 +167,14 @@ describe('Flow editor header', () => {
     expect(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')[1].title).toBe('default');
     expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
+  });
+
+  it('has no back arrow either when the editor hands it the Flows it falls back to', () => {
+    fixture.componentRef.setInput('returnTo', returnPath(undefined));
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
   });
 
   it("leads back to the Integration's canvas it was opened from by the breadcrumb only", () => {
