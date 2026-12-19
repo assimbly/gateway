@@ -55,6 +55,7 @@
       hint="A Script is code in one language that a Step of any Flow can use."
     >
       <ng-container actions>
+        <jhi-view-toggle [(view)]="view" persistKey="scriptsView" />
         <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
         <ng-container [ngTemplateOutlet]="isAdmin() ? addMenu : null" [ngTemplateOutletContext]="{ compact: true }" />
         <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
@@ -64,74 +65,113 @@
       </ng-container>
     </jhi-search-toolbar>
 
-    <jhi-data-table
-      [columns]="columns"
-      [(sortState)]="sortState"
-      [hasRows]="!!filteredScripts.length"
-      [loading]="loading()"
-      [emptyMessage]="loadFailed() ? 'The Scripts could not be loaded. Click Refresh to try again.' : 'No Scripts match this filter.'"
-      ariaLabel="Scripts"
-    >
-      @for (item of filteredScripts; track item.id) {
-        <tr>
-          <td class="table-fx-identity">
-            @if (isAdmin()) {
-              <a [routerLink]="['/scripts', item.id]"><jhi-truncate [text]="item.name" /></a>
-            } @else {
-              <jhi-truncate [text]="item.name" />
-            }
-          </td>
-          <td>{{ languageLabel(item.language) }}</td>
-          <td class="text-end table-fx-numeric">{{ item.handlerFlowCount ?? 0 }}</td>
-          <td>
-            @if (modified(item); as day) {
-              {{ day | formatMediumDatetime }}
-            } @else {
-              <span class="text-muted">—</span>
-            }
-          </td>
-          <td class="text-end">
-            <jhi-row-actions>
-              <a
-                *jhiHasAnyAuthority="'ROLE_ADMIN'"
-                jhiOverflowAction
-                ngbDropdownItem
-                class="btn-fx-dropdown-item"
-                [routerLink]="['/scripts', item.id]"
-              >
-                <fa-icon icon="pencil-alt"></fa-icon>
-                <span>Edit</span>
-              </a>
-              <a
-                *jhiHasAnyAuthority="'ROLE_ADMIN'"
-                jhiOverflowAction
-                ngbDropdownItem
-                class="btn-fx-dropdown-item"
-                [routerLink]="['/scripts', item.id]"
-                [queryParams]="{ view: 'test' }"
-              >
-                <fa-icon icon="flask"></fa-icon>
-                <span>Test</span>
-              </a>
-              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportScript(item)">
-                <fa-icon icon="file-export"></fa-icon>
-                <span>Export</span>
-              </button>
-              <button
-                *jhiHasAnyAuthority="'ROLE_ADMIN'"
-                jhiOverflowAction
-                type="button"
-                ngbDropdownItem
-                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
-                (click)="deleteScript(item)"
-              >
-                <fa-icon icon="trash"></fa-icon>
-                <span>Delete</span>
-              </button>
-            </jhi-row-actions>
-          </td>
-        </tr>
+    @let emptyMessage = loadFailed() ? 'The Scripts could not be loaded. Click Refresh to try again.' : 'No Scripts match this filter.';
+    @if (view() === 'list') {
+      <jhi-data-table
+        [columns]="columns"
+        [(sortState)]="sortState"
+        [hasRows]="!!filteredScripts.length"
+        [loading]="loading()"
+        [emptyMessage]="emptyMessage"
+        ariaLabel="Scripts"
+      >
+        @for (item of filteredScripts; track item.id) {
+          <tr>
+            <td class="table-fx-identity">
+              @if (isAdmin()) {
+                <a [routerLink]="['/scripts', item.id]"><jhi-truncate [text]="item.name" /></a>
+              } @else {
+                <jhi-truncate [text]="item.name" />
+              }
+            </td>
+            <td>{{ languageLabel(item.language) }}</td>
+            <td class="text-end table-fx-numeric">{{ item.handlerFlowCount ?? 0 }}</td>
+            <td>
+              @if (modified(item); as day) {
+                {{ day | formatMediumDatetime }}
+              } @else {
+                <span class="text-muted">—</span>
+              }
+            </td>
+            <td class="text-end">
+              <ng-container [ngTemplateOutlet]="scriptActions" [ngTemplateOutletContext]="{ $implicit: item }" />
+            </td>
+          </tr>
+        }
+      </jhi-data-table>
+    } @else if (!filteredScripts.length) {
+      @if (loading()) {
+        <p class="text-muted" role="status">Loading the Scripts…</p>
+      } @else {
+        <p class="text-muted" role="status">{{ emptyMessage }}</p>
       }
-    </jhi-data-table>
+    } @else {
+      <ul class="record-tiles" aria-label="Scripts">
+        @for (item of filteredScripts; track item.id) {
+          <li class="record-tile" data-cy="script-tile" [attr.data-script-name]="item.name">
+            <div class="record-tile__header">
+              <h2 class="record-tile__name">
+                @if (isAdmin()) {
+                  <a [routerLink]="['/scripts', item.id]">{{ item.name }}</a>
+                } @else {
+                  {{ item.name }}
+                }
+              </h2>
+              <ng-container [ngTemplateOutlet]="scriptActions" [ngTemplateOutletContext]="{ $implicit: item }" />
+            </div>
+            <span class="record-tile__detail">{{ languageLabel(item.language) }}</span>
+            <div class="record-tile__footer">
+              @let flows = item.handlerFlowCount ?? 0;
+              <span>Used by {{ flows + (flows === 1 ? ' Flow' : ' Flows') }}</span>
+              @if (modified(item); as day) {
+                <span class="text-muted">Modified {{ day | formatMediumDatetime }}</span>
+              }
+            </div>
+          </li>
+        }
+      </ul>
+    }
   }
 </div>
+
+<!-- A tile and a row draw their actions from this, so that the two views can't drift. -->
+<ng-template #scriptActions let-item>
+  <jhi-row-actions>
+    <a
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      [routerLink]="['/scripts', item.id]"
+    >
+      <fa-icon icon="pencil-alt"></fa-icon>
+      <span>Edit</span>
+    </a>
+    <a
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      [routerLink]="['/scripts', item.id]"
+      [queryParams]="{ view: 'test' }"
+    >
+      <fa-icon icon="flask"></fa-icon>
+      <span>Test</span>
+    </a>
+    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportScript(item)">
+      <fa-icon icon="file-export"></fa-icon>
+      <span>Export</span>
+    </button>
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+      (click)="deleteScript(item)"
+    >
+      <fa-icon icon="trash"></fa-icon>
+      <span>Delete</span>
+    </button>
+  </jhi-row-actions>
+</ng-template>

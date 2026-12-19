@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -9,7 +10,7 @@ import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component
 import { ImportDialogComponent } from 'app/entities/import/import-dialog.component';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, OverflowActionDirective, RowActions, Truncate, sortRows } from 'app/shared/table';
@@ -23,12 +24,14 @@ import { MapperService, mapperErrorMessage } from './mapper.service';
   styleUrl: './mapper.scss',
   encapsulation: ViewEncapsulation.None,
   imports: [
+    NgTemplateOutlet,
     RouterModule,
     FontAwesomeModule,
     NgbDropdownModule,
     EmptyState,
     SearchToolbar,
     OverviewMenu,
+    ViewToggle,
     DataTable,
     RowActions,
     OverflowActionDirective,
@@ -44,6 +47,7 @@ export class MapperListComponent implements OnInit {
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly message = signal<string | undefined>(undefined);
+  readonly view = signal<OverviewView>('tiles');
   searchText = '';
   sortState: SortState = { predicate: 'name', order: 'asc' };
 

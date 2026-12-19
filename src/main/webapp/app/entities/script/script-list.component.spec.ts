@@ -35,6 +35,8 @@ describe('ScriptListComponent', () => {
   let scriptServiceMock: { query: jest.Mock; delete: jest.Mock };
 
   beforeEach(async () => {
+    // The view and the filter text are kept in the browser; each test starts without them.
+    localStorage.clear();
     account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     scriptServiceMock = {
       query: jest.fn().mockReturnValue(of(sampleList)),
@@ -54,7 +56,11 @@ describe('ScriptListComponent', () => {
     (downloadText as jest.Mock).mockClear();
   });
 
-  function render() {
+  /** Opened as Tiles, unless it is given the view chosen before. */
+  function render(view?: string) {
+    if (view) {
+      localStorage.setItem('scriptsView', view);
+    }
     const fixture = TestBed.createComponent(ScriptListComponent);
     fixture.detectChanges();
     return fixture;
@@ -68,8 +74,15 @@ describe('ScriptListComponent', () => {
     return Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(element => element.textContent!.trim());
   }
 
+  /** The toolbar's buttons by their text, or by their name when they show only an icon. */
+  function toolbar(fixture: ReturnType<typeof render>): (string | null)[] {
+    return Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(
+      action => action.textContent!.trim() || action.getAttribute('aria-label'),
+    );
+  }
+
   it('shows each Script with its language and number of Handler Flows, sorted by name', () => {
-    const fixture = render();
+    const fixture = render('list');
 
     const rows = Array.from<HTMLTableRowElement>(fixture.nativeElement.querySelectorAll('tbody tr'));
     expect(rows.map(row => Array.from(row.cells, cell => cell.textContent!.trim()).slice(0, 3))).toEqual([
@@ -109,11 +122,11 @@ describe('ScriptListComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('The Scripts could not be loaded. Click Refresh to try again.');
   });
 
-  it('shows Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
+  it('shows Tiles | List, Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
     const fixture = render();
     const open = jest.spyOn(modalOf(fixture), 'open').mockImplementation(() => ({}) as never);
 
-    expect(texts(fixture, '.search-toolbar-actions .btn')).toEqual(['Menu', 'Add', 'Refresh']);
+    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Add', 'Refresh']);
     fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
     expect(open).toHaveBeenCalledWith(ImportDialogComponent, expect.anything());
   });
@@ -192,10 +205,10 @@ describe('ScriptListComponent', () => {
     beforeEach(() => account.set({ authorities: ['ROLE_USER'] }));
 
     it('reads the list and exports a Script, without Add, Import, a link to the editor, Edit, Test or Delete', () => {
-      const fixture = render();
+      const fixture = render('list');
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-      expect(texts(fixture, '.search-toolbar-actions .btn')).toEqual(['Menu', 'Refresh']);
+      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Refresh']);
       expect(texts(fixture, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
       expect(texts(fixture, 'tbody tr:first-child .table-fx-identity')).toEqual(['Invoice stylesheet']);
       expect(fixture.nativeElement.querySelectorAll('tbody a').length).toBe(0);
@@ -214,6 +227,89 @@ describe('ScriptListComponent', () => {
         'A Script is code in one language, such as Groovy, Python or XSLT, that a Step of any Flow can use.',
       ]);
       expect(fixture.nativeElement.querySelectorAll('jhi-empty-state a, jhi-empty-state button').length).toBe(0);
+    });
+  });
+
+  describe('Tiles and List', () => {
+    const tiles = (fixture: ReturnType<typeof render>): HTMLElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('[data-cy="script-tile"]'));
+    const rows = (fixture: ReturnType<typeof render>): HTMLTableRowElement[] =>
+      Array.from(fixture.nativeElement.querySelectorAll('tbody tr'));
+    const facts = (parent: Element): string[] => Array.from(parent.children, fact => fact.textContent!.trim());
+    /** The name of a tile or a row, where it leads, and the actions of its menu. */
+    const shown = (item: HTMLElement): (string | null | string[])[] => [
+      item.querySelector('h2, .table-fx-identity')!.textContent!.trim(),
+      item.querySelector('h2 a, .table-fx-identity a')?.getAttribute('href') ?? null,
+      Array.from<HTMLElement>(item.querySelectorAll('.btn-fx-dropdown-item')).map(action => action.textContent!.trim()),
+    ];
+
+    it('opens as Tiles in the order of the list, each with the facts of its row', () => {
+      scriptServiceMock.query.mockReturnValue(
+        of([...sampleList, { id: 3, name: 'Mail template', language: 'python', content: '', handlerFlowCount: 1 }]),
+      );
+      const fixture = render();
+
+      expect(rows(fixture)).toEqual([]);
+      expect(fixture.nativeElement.querySelector('[data-cy="view-tiles"]').getAttribute('aria-pressed')).toBe('true');
+      expect(tiles(fixture).map(tile => tile.getAttribute('data-script-name'))).toEqual([
+        'Invoice stylesheet',
+        'Mail template',
+        'Orders to JSON',
+      ]);
+      const [invoice, mail, orders] = tiles(fixture);
+      expect(invoice.querySelector('.record-tile__detail')!.textContent!.trim()).toBe('XSLT');
+      expect(facts(invoice.querySelector('.record-tile__footer')!)).toEqual(['Used by 0 Flows']);
+      expect(facts(mail.querySelector('.record-tile__footer')!)).toEqual(['Used by 1 Flow']);
+      const [used, modified] = facts(orders.querySelector('.record-tile__footer')!);
+      expect(used).toBe('Used by 2 Flows');
+      expect(modified).toMatch(/^Modified 1 Dec 2026 \d\d:30:00$/);
+    });
+
+    it('switches to List from the toolbar and remembers it', () => {
+      const fixture = render();
+
+      fixture.nativeElement.querySelector('[data-cy="view-list"]').click();
+      fixture.detectChanges();
+
+      expect(tiles(fixture)).toEqual([]);
+      expect(rows(fixture).length).toBe(2);
+      expect(localStorage.getItem('scriptsView')).toBe('list');
+    });
+
+    it.each([
+      ['an Admin', ['ROLE_USER', 'ROLE_ADMIN']],
+      ['a user without the Admin role', ['ROLE_USER']],
+    ])('shows %s a tile with the name, the link and the menu of its row', (_, authorities) => {
+      account.set({ authorities });
+      const tileShown = tiles(render()).map(shown);
+      const rowShown = rows(render('list')).map(shown);
+
+      expect(tileShown).toEqual(rowShown);
+      expect(tileShown[1][1]).toBe(authorities.includes('ROLE_ADMIN') ? '/scripts/1' : null);
+    });
+
+    it('narrows the tiles with the filter, and says so when none match', () => {
+      const fixture = render();
+      const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchScriptsId');
+
+      input.value = 'groovy';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(tiles(fixture).map(tile => tile.getAttribute('data-script-name'))).toEqual(['Orders to JSON']);
+
+      input.value = 'nothing';
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(tiles(fixture)).toEqual([]);
+      expect(texts(fixture, 'p[role="status"]')).toEqual(['No Scripts match this filter.']);
+    });
+
+    it('says in Tiles that the Scripts could not be loaded', () => {
+      scriptServiceMock.query.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      const fixture = render();
+
+      expect(fixture.nativeElement.querySelector('table')).toBeNull();
+      expect(texts(fixture, 'p[role="status"]')).toEqual(['The Scripts could not be loaded. Click Refresh to try again.']);
     });
   });
 });

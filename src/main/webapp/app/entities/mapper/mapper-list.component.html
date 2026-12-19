@@ -26,6 +26,7 @@
       hint="A mapping transforms payloads between JSON, XML, CSV, and YAML by compiling to DataSonnet (.ds)."
     >
       <ng-container actions>
+        <jhi-view-toggle [(view)]="view" persistKey="mappersView" />
         <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
         <a
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
@@ -45,83 +46,128 @@
       </ng-container>
     </jhi-search-toolbar>
 
-    <jhi-data-table
-      [columns]="columns"
-      [(sortState)]="sortState"
-      [hasRows]="!!filteredMappings.length"
-      [loading]="loading()"
-      [emptyMessage]="loadFailed() ? 'The mappings could not be loaded. Click Refresh to try again.' : 'No mappings match this filter.'"
-      ariaLabel="Data mappings"
-    >
-      @for (item of filteredMappings; track item.id) {
-        <tr>
-          <td class="table-fx-identity">
-            @if (isAdmin()) {
-              <a [routerLink]="['/mappers', item.id]"><jhi-truncate [text]="item.name" /></a>
-            } @else {
-              <jhi-truncate [text]="item.name" />
-            }
-          </td>
-          <td>
-            <span [class]="formatBadgeClass(item.sourceMimeType)">{{ formatBadge(item.sourceMimeType) }}</span>
-          </td>
-          <td>
-            <span [class]="formatBadgeClass(item.targetMimeType)">{{ formatBadge(item.targetMimeType) }}</span>
-          </td>
-          <td>
-            @if (item.mode === 'code') {
-              <span class="badge text-bg-warning">Code</span>
-            } @else {
-              <span class="badge text-bg-secondary">Visual</span>
-            }
-          </td>
-          <td class="text-end table-fx-numeric">{{ item.mappingCount ?? 0 }}</td>
-          <td class="text-end">
-            <jhi-row-actions>
-              <a
-                *jhiHasAnyAuthority="'ROLE_ADMIN'"
-                jhiOverflowAction
-                ngbDropdownItem
-                class="btn-fx-dropdown-item"
-                [routerLink]="['/mappers', item.id]"
-              >
-                <fa-icon icon="pencil-alt"></fa-icon>
-                <span>Edit</span>
-              </a>
-              <a
-                *jhiHasAnyAuthority="'ROLE_ADMIN'"
-                jhiOverflowAction
-                ngbDropdownItem
-                class="btn-fx-dropdown-item"
-                [routerLink]="['/mappers', item.id]"
-                [queryParams]="{ view: 'test' }"
-              >
-                <fa-icon icon="flask"></fa-icon>
-                <span>Test</span>
-              </a>
-              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportScript(item)">
-                <fa-icon icon="file-export"></fa-icon>
-                <span>Export DataSonnet (.ds)</span>
-              </button>
-              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportIr(item)">
-                <fa-icon icon="download"></fa-icon>
-                <span>Export Mapping IR (.json)</span>
-              </button>
-              <button
-                *jhiHasAnyAuthority="'ROLE_ADMIN'"
-                jhiOverflowAction
-                type="button"
-                ngbDropdownItem
-                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
-                (click)="deleteMapping(item)"
-              >
-                <fa-icon icon="trash"></fa-icon>
-                <span>Delete</span>
-              </button>
-            </jhi-row-actions>
-          </td>
-        </tr>
+    @let emptyMessage = loadFailed() ? 'The mappings could not be loaded. Click Refresh to try again.' : 'No mappings match this filter.';
+    @if (view() === 'list') {
+      <jhi-data-table
+        [columns]="columns"
+        [(sortState)]="sortState"
+        [hasRows]="!!filteredMappings.length"
+        [loading]="loading()"
+        [emptyMessage]="emptyMessage"
+        ariaLabel="Data mappings"
+      >
+        @for (item of filteredMappings; track item.id) {
+          <tr>
+            <td class="table-fx-identity">
+              @if (isAdmin()) {
+                <a [routerLink]="['/mappers', item.id]"><jhi-truncate [text]="item.name" /></a>
+              } @else {
+                <jhi-truncate [text]="item.name" />
+              }
+            </td>
+            <td>
+              <span [class]="formatBadgeClass(item.sourceMimeType)">{{ formatBadge(item.sourceMimeType) }}</span>
+            </td>
+            <td>
+              <span [class]="formatBadgeClass(item.targetMimeType)">{{ formatBadge(item.targetMimeType) }}</span>
+            </td>
+            <td>
+              @if (item.mode === 'code') {
+                <span class="badge text-bg-warning">Code</span>
+              } @else {
+                <span class="badge text-bg-secondary">Visual</span>
+              }
+            </td>
+            <td class="text-end table-fx-numeric">{{ item.mappingCount ?? 0 }}</td>
+            <td class="text-end">
+              <ng-container [ngTemplateOutlet]="mappingActions" [ngTemplateOutletContext]="{ $implicit: item }" />
+            </td>
+          </tr>
+        }
+      </jhi-data-table>
+    } @else if (!filteredMappings.length) {
+      @if (loading()) {
+        <p class="text-muted" role="status">Loading the mappings…</p>
+      } @else {
+        <p class="text-muted" role="status">{{ emptyMessage }}</p>
       }
-    </jhi-data-table>
+    } @else {
+      <ul class="record-tiles" aria-label="Mappers">
+        @for (item of filteredMappings; track item.id) {
+          <li class="record-tile" data-cy="mapper-tile" [attr.data-mapper-name]="item.name">
+            <div class="record-tile__header">
+              <h2 class="record-tile__name">
+                @if (isAdmin()) {
+                  <a [routerLink]="['/mappers', item.id]">{{ item.name }}</a>
+                } @else {
+                  {{ item.name }}
+                }
+              </h2>
+              <ng-container [ngTemplateOutlet]="mappingActions" [ngTemplateOutletContext]="{ $implicit: item }" />
+            </div>
+            <span class="record-tile__detail">
+              <span [class]="formatBadgeClass(item.sourceMimeType)">{{ formatBadge(item.sourceMimeType) }}</span>
+              <span aria-hidden="true">→</span><span class="visually-hidden">to</span>
+              <span [class]="formatBadgeClass(item.targetMimeType)">{{ formatBadge(item.targetMimeType) }}</span>
+            </span>
+            <div class="record-tile__footer">
+              @if (item.mode === 'code') {
+                <span class="badge text-bg-warning">Code</span>
+              } @else {
+                <span class="badge text-bg-secondary">Visual</span>
+              }
+              @let fields = item.mappingCount ?? 0;
+              <span>{{ fields + (fields === 1 ? ' Field' : ' Fields') }}</span>
+            </div>
+          </li>
+        }
+      </ul>
+    }
   }
 </div>
+
+<!-- A tile and a row draw their actions from this, so that the two views can't drift. -->
+<ng-template #mappingActions let-item>
+  <jhi-row-actions>
+    <a
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      [routerLink]="['/mappers', item.id]"
+    >
+      <fa-icon icon="pencil-alt"></fa-icon>
+      <span>Edit</span>
+    </a>
+    <a
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      [routerLink]="['/mappers', item.id]"
+      [queryParams]="{ view: 'test' }"
+    >
+      <fa-icon icon="flask"></fa-icon>
+      <span>Test</span>
+    </a>
+    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportScript(item)">
+      <fa-icon icon="file-export"></fa-icon>
+      <span>Export DataSonnet (.ds)</span>
+    </button>
+    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportIr(item)">
+      <fa-icon icon="download"></fa-icon>
+      <span>Export Mapping IR (.json)</span>
+    </button>
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+      (click)="deleteMapping(item)"
+    >
+      <fa-icon icon="trash"></fa-icon>
+      <span>Delete</span>
+    </button>
+  </jhi-row-actions>
+</ng-template>

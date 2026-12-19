@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { Router, RouterModule } from '@angular/router';
 import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
@@ -8,7 +9,7 @@ import { AccountService } from 'app/core/auth';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, RowActions, OverflowActionDirective, Truncate, sortRows } from 'app/shared/table';
@@ -21,13 +22,14 @@ import { downloadText } from './download';
 /** Running APIs first, then the ones that are partly or not running, then the ones with an error. */
 const STATUS_RANK: Record<string, number> = { started: 0, default: 1, failed: 2 };
 
-/** APIs → the list of APIs, with each API's status summarised from its Handler Flows. */
+/** APIs → the APIs as tiles or a list, with each API's status summarised from its Handler Flows. */
 @Component({
   selector: 'jhi-api-list',
   templateUrl: './api-list.component.html',
   styleUrl: './api.scss',
   encapsulation: ViewEncapsulation.None,
   imports: [
+    NgTemplateOutlet,
     RouterModule,
     FontAwesomeModule,
     NgbDropdownModule,
@@ -35,6 +37,7 @@ const STATUS_RANK: Record<string, number> = { started: 0, default: 1, failed: 2 
     EmptyState,
     SearchToolbar,
     OverviewMenu,
+    ViewToggle,
     DataTable,
     RowActions,
     OverflowActionDirective,
@@ -60,6 +63,7 @@ export class ApiListComponent implements OnInit {
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
   readonly message = signal<string | undefined>(undefined);
+  readonly view = signal<OverviewView>('tiles');
   searchText = '';
   sortState: SortState = { predicate: 'name', order: 'asc' };
 
