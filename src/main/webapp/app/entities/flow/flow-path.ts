@@ -16,10 +16,10 @@ import { stepPageName, withStep } from './editor/step-page';
 import { FlowService } from './flow.service';
 
 /** A menu of the path says itself that it could not be read, instead of the page's error alert. */
-const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
+export const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 
 /** Every Flow of an Integration at once, as the Integrations overview reads them. */
-const ALL_FLOWS = 1000;
+export const ALL_FLOWS = 1000;
 
 /** The Flow an API or a Mapper was opened from: the `flow` query parameter, which a link from a Flow or the canvas adds. */
 export function flowParam(params: Params): number | undefined {
@@ -83,22 +83,18 @@ export interface PathMenus {
 export function pathMenus(): PathMenus {
   const integrations = inject(IntegrationService);
   const flows = inject(FlowService);
-  const apis = inject(ApiService);
-  const components = inject(Components);
+  const savedSteps = savedStepsReader();
   return {
-    // The Default Integration first, as the Integrations overview lists them.
     integrations: current => ({
       label: 'Integrations',
       read: () =>
         integrations.query(undefined, OWN_ERRORS).pipe(
           map(response =>
-            [...(response.body ?? [])]
-              .sort((a, b) => Number(!!b.standalone) - Number(!!a.standalone))
-              .map(integration => ({
-                label: integration.name ?? '',
-                link: ['/integrations', integration.id],
-                current: integration.id === current,
-              })),
+            defaultFirst(response.body ?? []).map(integration => ({
+              label: integration.name ?? '',
+              link: ['/integrations', integration.id],
+              current: integration.id === current,
+            })),
           ),
         ),
     }),
@@ -119,31 +115,53 @@ export function pathMenus(): PathMenus {
           ),
         ),
     }),
-    // Named as the Step editor's path names them; a Step not saved yet has no address. The current Step is read when the
-    // menu opens, as the Flow editor writes it into the address itself.
+    // The current Step is read when the menu opens, as the Flow editor writes it into the address itself.
     steps: (flowId, name, query, current) => ({
       label: `Steps of ${name}`,
       read: () =>
         flows.find(flowId, OWN_ERRORS).pipe(
-          switchMap(({ body }) => {
-            const flow = body ?? {};
-            const handler = flow.editorType === 'api' ? apis.handlerOf(flowId) : of(undefined);
-            return handler.pipe(map(info => loadFlowGraph(flow, info)));
-          }),
-          map(graph => {
+          switchMap(({ body }) => savedSteps({ ...body, id: flowId })),
+          map(steps => {
             const open = current?.();
-            return inFlowOrder(graph)
-              .filter(step => step.id != null)
-              .map(step => ({
-                label: stepPageName(graph, step.key, components.types) ?? '',
-                link: ['/flow/editor', flowId],
-                queryParams: withStep(query, String(step.id)),
-                current: String(step.id) === open,
-              }));
+            return steps.map(step => ({
+              label: step.name,
+              link: ['/flow/editor', flowId],
+              queryParams: withStep(query, step.id),
+              current: step.id === open,
+            }));
           }),
         ),
     }),
   };
+}
+
+/** The Default Integration first, as the Integrations overview lists them. */
+export function defaultFirst(integrations: IIntegration[]): IIntegration[] {
+  return [...integrations].sort((a, b) => Number(!!b.standalone) - Number(!!a.standalone));
+}
+
+/** A saved Step of a Flow: its id as the Step editor's address names it, and its name on the Step editor's path. */
+export interface SavedStep {
+  id: string;
+  name: string;
+}
+
+/**
+ * Reads the saved Steps of a Flow drawn on the canvas, as a message passes them; a Step not saved yet has no address and
+ * is left out. A Handler Flow's Source is named after its Operation. Call it where `inject` works.
+ */
+export function savedStepsReader(): (flow: IFlow) => Observable<SavedStep[]> {
+  const apis = inject(ApiService);
+  const components = inject(Components);
+  return flow =>
+    (flow.editorType === 'api' && flow.id ? apis.handlerOf(flow.id) : of(undefined)).pipe(
+      map(info => {
+        const graph = loadFlowGraph(flow, info);
+        return inFlowOrder(graph)
+          .filter(step => step.id != null)
+          .map(step => ({ id: String(step.id), name: stepPageName(graph, step.key, components.types) ?? '' }));
+      }),
+    );
 }
 
 /** The Steps from the Source on, each Branch in turn, as a message passes them; a Step no Link reaches comes last. */

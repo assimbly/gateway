@@ -1,0 +1,125 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.explorer__bar {
+  display: flex;
+  align-items: center;
+  padding: 0 0.5rem 0.25rem 0.75rem;
+}
+
+// As the sidebar's section headings.
+.explorer__title {
+  flex: 1;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+.explorer__refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.15rem;
+  background: transparent;
+  color: var(--app-text-muted);
+  font-size: 0.75rem;
+}
+
+.explorer__refresh:hover,
+.explorer__refresh:focus-visible {
+  color: var(--app-text);
+  background: var(--app-sidebar-hover);
+}
+
+.explorer,
+.explorer__group {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+// The ring goes round the node's own row, not round the nodes under it; inside, as the nav cuts off what sticks out.
+.explorer__item:focus-visible {
+  outline: none;
+}
+
+.explorer__item:focus-visible > .explorer__row {
+  outline: 2px solid var(--app-focus);
+  outline-offset: -2px;
+}
+
+// As a sidebar link, a little lower, as a tree holds more rows.
+.explorer__row {
+  display: flex;
+  align-items: center;
+  min-height: 2rem;
+  padding-right: 0.5rem;
+  border-left: 3px solid transparent;
+  color: var(--app-text);
+  font-size: 0.875rem;
+  cursor: default;
+}
+
+.explorer__row:hover {
+  background: var(--app-sidebar-hover);
+}
+
+.explorer__row.active {
+  border-left-color: var(--app-primary);
+  background: var(--app-sidebar-active);
+  font-weight: 600;
+}
+
+.explorer__toggle {
+  flex-shrink: 0;
+  width: 1.25rem;
+  font-size: 0.75rem;
+  text-align: center;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.explorer__name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.25rem 0;
+  color: inherit;
+  // A link is bold by the app's own rule; here only the node of the address is.
+  font-weight: inherit;
+  text-decoration: none;
+}
+
+a.explorer__name {
+  cursor: pointer;
+}
+
+a.explorer__name:hover {
+  color: inherit;
+}
+
+.explorer__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer__status {
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  color: var(--app-text-muted);
+  font-size: 0.8125rem;
+  font-style: italic;
+}

@@ -100,6 +100,38 @@ describe('LayoutService', () => {
     });
   });
 
+  describe('sidebar mode', () => {
+    beforeEach(() => {
+      stubMatchMedia(true);
+      localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
+      TestBed.configureTestingModule({
+        providers: [provideRouter([])],
+      });
+    });
+
+    afterEach(() => localStorage.removeItem(LayoutService.MODE_STORAGE_KEY));
+
+    it('shows the Menu until the user chooses the Explorer, and remembers that choice', () => {
+      const service = TestBed.inject(LayoutService);
+      expect(service.sidebarMode()).toBe('menu');
+
+      service.setSidebarMode('explorer');
+
+      expect(service.sidebarMode()).toBe('explorer');
+      expect(localStorage.getItem(LayoutService.MODE_STORAGE_KEY)).toBe('explorer');
+    });
+
+    it('opens with the stored mode, and the Menu for anything else stored', () => {
+      localStorage.setItem(LayoutService.MODE_STORAGE_KEY, 'explorer');
+      expect(TestBed.inject(LayoutService).sidebarMode()).toBe('explorer');
+
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      localStorage.setItem(LayoutService.MODE_STORAGE_KEY, 'tree');
+      expect(TestBed.inject(LayoutService).sidebarMode()).toBe('menu');
+    });
+  });
+
   describe('mobile overlay', () => {
     beforeEach(() => {
       stubMatchMedia(false);

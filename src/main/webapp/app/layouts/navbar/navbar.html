@@ -37,7 +37,36 @@
     </button>
   </div>
 
+  <!-- The tree has no icon form: collapsed to icons, the sidebar shows the Menu's icons and keeps the mode for later. -->
+  @let explorer = layout.sidebarMode() === 'explorer' && !iconOnly; @if (accountRef !== null && !iconOnly) {
+  <div class="app-sidebar__mode" role="group" aria-label="Sidebar">
+    <button
+      type="button"
+      class="app-sidebar__mode-btn"
+      data-cy="sidebar-mode-menu"
+      [class.active]="!explorer"
+      [attr.aria-pressed]="!explorer"
+      (click)="layout.setSidebarMode('menu')"
+    >
+      Menu
+    </button>
+    <button
+      type="button"
+      class="app-sidebar__mode-btn"
+      data-cy="sidebar-mode-explorer"
+      [class.active]="explorer"
+      [attr.aria-pressed]="explorer"
+      (click)="layout.setSidebarMode('explorer')"
+    >
+      Explorer
+    </button>
+  </div>
+  }
+
   <nav class="app-sidebar__nav" aria-label="Application">
+    @if (explorer) {
+    <jhi-explorer-tree (opened)="collapseNavbar()" />
+    } @else {
     <!-- One link per integration category, straight to the page that manages it; that page opens the category's other pages. -->
     @if (accountRef !== null) { @for (category of categories; track category.id) {
     <ng-container [ngTemplateOutlet]="categoryLink" [ngTemplateOutletContext]="{ $implicit: category, nested: false }" />
@@ -220,6 +249,7 @@
       </ng-template>
       }
     </ng-container>
+    }
   </nav>
 
   @if (accountRef !== null) { @if (type === 'INTEGRATION' || type === 'FULL') {

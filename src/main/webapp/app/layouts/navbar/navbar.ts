@@ -16,6 +16,7 @@ import { GatewayStageService } from 'app/entities/integration/gateway-stage.serv
 import { ProfileService } from 'app/layouts/profiles/profile.service';
 import { LoginService } from 'app/login/login.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
+import ExplorerTree from 'app/layouts/explorer/explorer-tree';
 import { LayoutService } from 'app/layouts/main/layout.service';
 import { ThemeService } from 'app/core/theme';
 import { TutorialPanelState } from 'app/tutorials/tutorial-panel.state';
@@ -51,6 +52,7 @@ interface Category {
     NgbDropdownToggle,
     NgbTooltip,
     HasAnyAuthorityDirective,
+    ExplorerTree,
   ],
   host: {
     id: 'app-sidebar',

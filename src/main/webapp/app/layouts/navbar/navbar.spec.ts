@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
@@ -13,6 +14,8 @@ import { LayoutService } from 'app/layouts/main/layout.service';
 import { ProfileInfo } from 'app/layouts/profiles/profile-info.model';
 import { ProfileService } from 'app/layouts/profiles/profile.service';
 import { LoginService } from 'app/login/login.service';
+
+import ExplorerTree from 'app/layouts/explorer/explorer-tree';
 
 import Navbar from './navbar';
 
@@ -58,6 +61,7 @@ describe('Navbar Component', () => {
   beforeEach(() => {
     stubMatchMedia(true);
     localStorage.removeItem(LayoutService.STORAGE_KEY);
+    localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), LoginService],
     });
@@ -421,6 +425,80 @@ describe('Navbar Component', () => {
     const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="fluxygen"]');
     expect(link.textContent?.trim()).toBe('Upgrade to Fluxygen');
     expect(link.getAttribute('href')).toBe('/fluxygen');
+  });
+
+  describe('the Menu | Explorer switch', () => {
+    const query = (selector: string): HTMLElement | null => fixture.nativeElement.querySelector(selector);
+    const pressed = (): (string | null)[] =>
+      ['sidebar-mode-menu', 'sidebar-mode-explorer'].map(cy => query(`[data-cy="${cy}"]`)!.getAttribute('aria-pressed'));
+
+    afterEach(() => localStorage.removeItem(LayoutService.MODE_STORAGE_KEY));
+
+    it('shows a signed-in user the switch under the header, the Menu chosen', () => {
+      fixture.detectChanges();
+      expect(query('[data-cy="sidebar-mode-menu"]')).toBeNull();
+
+      accountService.authenticate(account);
+      fixture.detectChanges();
+
+      const group = query('.app-sidebar__mode')!;
+      expect(group.getAttribute('role')).toBe('group');
+      expect(group.getAttribute('aria-label')).toBe('Sidebar');
+      expect(Array.from(group.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['Menu', 'Explorer']);
+      expect(pressed()).toEqual(['true', 'false']);
+    });
+
+    it('puts the tree in place of the categories, Administration and the Gateway REST API, and keeps Tutorials and Account', () => {
+      jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
+      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+      fixture.detectChanges();
+
+      query('[data-cy="sidebar-mode-explorer"]')!.click();
+      fixture.detectChanges();
+
+      expect(pressed()).toEqual(['false', 'true']);
+      expect(layoutService.sidebarMode()).toBe('explorer');
+      expect(query('nav [data-cy="explorer-tree"]')).not.toBeNull();
+      for (const selector of ['#integrations-menu', '#flows-menu', '#scripts-menu', '[data-cy="adminMenu"]', '[data-cy="apiMenu"]']) {
+        expect(query(selector)).toBeNull();
+      }
+      expect(query('[data-cy="fluxygen"]')).not.toBeNull();
+      expect(query('[data-cy="accountMenu"]')).not.toBeNull();
+
+      query('[data-cy="sidebar-mode-menu"]')!.click();
+      fixture.detectChanges();
+      expect(query('nav [data-cy="explorer-tree"]')).toBeNull();
+      expect(query('#integrations-menu')).not.toBeNull();
+    });
+
+    it("shows the Menu's icons when collapsed to icons, whatever the mode, and the Explorer again when expanded", () => {
+      accountService.authenticate(account);
+      layoutService.setSidebarMode('explorer');
+      layoutService.toggleCollapsed();
+      fixture.detectChanges();
+
+      expect(query('[data-cy="sidebar-mode-menu"]')).toBeNull();
+      expect(query('[data-cy="explorer-tree"]')).toBeNull();
+      expect(query('#flows-menu')!.getAttribute('aria-label')).toBe('Flows');
+
+      layoutService.toggleCollapsed();
+      fixture.detectChanges();
+      expect(query('[data-cy="explorer-tree"]')).not.toBeNull();
+      expect(query('#flows-menu')).toBeNull();
+    });
+  });
+
+  it('should close the panel over the page when a page opens from the Explorer, as from a link of the Menu', () => {
+    stubMatchMedia(false);
+    accountService.authenticate(account);
+    layoutService.setSidebarMode('explorer');
+    layoutService.toggleMobile();
+    fixture.detectChanges();
+
+    fixture.debugElement.query(By.directive(ExplorerTree)).componentInstance.opened.emit();
+
+    expect(layoutService.mobileOpen()).toBe(false);
+    localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
   });
 
   it('should render the light or dark logo as the Gateway icon', () => {
