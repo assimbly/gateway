@@ -17,9 +17,14 @@ describe('APIs → Manage', () => {
   const customers: IApi = { id: 5, name: 'Customers', basePath: '/customers', operationCount: 0 };
   const account = signal<{ authorities: string[] } | null>(null);
 
-  function open(apis: Observable<IApi[]>, states = new Map<number, unknown>()): ComponentFixture<ApiListComponent> {
+  /** Opened by an Admin, unless it is given other authorities. */
+  function open(
+    apis: Observable<IApi[]>,
+    states = new Map<number, unknown>(),
+    authorities = ['ROLE_USER', 'ROLE_ADMIN'],
+  ): ComponentFixture<ApiListComponent> {
     localStorage.clear();
-    account.set({ authorities: ['ROLE_USER'] });
+    account.set({ authorities });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -69,23 +74,18 @@ describe('APIs → Manage', () => {
     expect(localStorage.getItem('searchApiText')).toBe('cust');
   });
 
-  it('opens Send from the toolbar, left of Add, for admins only as its page requires', () => {
+  it('shows Menu, Add and Refresh in the toolbar, with the API import and the API sender in the Menu', () => {
     const fixture = open(of([customers]));
-    const actions = (): string[][] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
+    const links = (selector: string): string[][] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => [
         action.textContent!.trim(),
         action.getAttribute('href') ?? '',
       ]);
 
-    expect(actions().map(([label]) => label)).toEqual(['Add', 'Import', 'Refresh']);
-
-    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
-    fixture.detectChanges();
-    expect(actions()).toEqual([
-      ['Send', '/rest-apis/send'],
-      ['Add', '/rest-apis/new'],
+    expect(links('.search-toolbar-actions .btn').map(([label]) => label)).toEqual(['Menu', 'Add', 'Refresh']);
+    expect(links('jhi-overview-menu .btn-fx-dropdown-item').slice(2)).toEqual([
       ['Import', '/rest-apis/import'],
-      ['Refresh', ''],
+      ['Send', '/rest-apis/send'],
     ]);
   });
 
@@ -98,5 +98,33 @@ describe('APIs → Manage', () => {
 
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
     expect(navigate).toHaveBeenCalledWith(['/rest-apis/new']);
+  });
+
+  describe('for a user without the Admin role', () => {
+    const user = ['ROLE_USER'];
+    const texts = (fixture: ComponentFixture<ApiListComponent>, selector: string): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(element => element.textContent!.trim());
+
+    it('reads the list and exports an API, without Add, Import, Send, a link to the editor, Edit, Test or Delete', () => {
+      const fixture = open(of([customers]), new Map(), user);
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+      expect(texts(fixture, '.search-toolbar-actions .btn')).toEqual(['Menu', 'Refresh']);
+      expect(texts(fixture, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+      expect(texts(fixture, 'tbody .table-fx-identity')).toEqual(['Customers']);
+      expect(fixture.nativeElement.querySelectorAll('tbody a').length).toBe(0);
+      expect(texts(fixture, 'tbody .btn-fx-dropdown-item')).toEqual(['Export OpenAPI (YAML)', 'Export OpenAPI (JSON)']);
+
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('reads that there are no APIs yet, without Add or the import of an OpenAPI document', () => {
+      const fixture = open(of([]), new Map(), user);
+
+      expect(texts(fixture, 'jhi-empty-state h2')).toEqual(['No APIs yet']);
+      expect(fixture.nativeElement.querySelectorAll('jhi-empty-state a[href^="/rest-apis"]').length).toBe(0);
+      expect(text(fixture)).not.toContain('import an OpenAPI document');
+    });
   });
 });

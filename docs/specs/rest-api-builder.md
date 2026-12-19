@@ -101,7 +101,7 @@ The runtime is unchanged. Each Handler Flow deploys as a normal DIL Flow with a 
 - **Parameters.** Name, in (`path`, `query`, `header`), type (`string`, `integer`, `number`, `boolean`), required, description. Path parameters are derived from the path template on every edit: they can't be added, removed or made optional by hand, only described and typed.
 - **Declared response.** Status code (a number from 100 to 599, or `default`), description (required, as OpenAPI requires), optional media type and schema. Unique per Operation by status.
 - **Handler Flow.**
-  - Its Flow type is Visual or Script, chosen when the Operation is created; it never changes.
+  - Its Flow type is Visual or Script, chosen when the Operation is created; it never changes. (A Script Flow is a Visual Flow since `docs/specs/scripts.md`: a Handler Flow runs a Script through a code Step.)
   - Its Source is the Operation. On the canvas the Source shows the method and full path, and its Endpoint can't be edited or swapped.
   - It can't be deleted on its own. Deleting its Operation deletes it after a confirmation, and deleting the API deletes all of them.
   - Cloning it gives an ordinary Flow whose Source is an empty placeholder (so the clone is a Draft).
@@ -154,7 +154,7 @@ The runtime is unchanged. Each Handler Flow deploys as a normal DIL Flow with a 
 - **Response editor** in the right-hand panel: status (a dropdown of Declared responses that also accepts any number), header rows, body (expression with language, or "keep current body").
 - **Call Flow** appears in the step picker as one entry for Actions and Sinks, with a Flow picker instead of a raw `targetFlowId` field.
 - **Flows → Manage** shows an API badge (API name, method and path) on Handler Flows; Delete is disabled with a tooltip pointing to the Operation; Clone produces a placeholder Source.
-- **Script Flows** as Handler Flows: the Script editor shows the Operation as a locked Source.
+- **Script Flows** as Handler Flows: the Script editor shows the Operation as a locked Source. (Reversed by `docs/specs/scripts.md`: the Script editor has no Source, and a Script Flow opens on the canvas.)
 
 ## Testing Decisions
 

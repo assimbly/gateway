@@ -31,7 +31,7 @@
             <th class="lastItemBorder">Integration name</th>
             <td class="lastItemBorder">
               @if (!!integration) {
-                <a [routerLink]="['/integration', flow.integrationId, 'view']">{{ integration.name }}</a>
+                <a routerLink="/integrations">{{ integration.name }}</a>
               }
             </td>
           </tr>

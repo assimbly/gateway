@@ -97,7 +97,7 @@ Small changes that work with any Camel component, no rewrite. They target the **
 
 ### Editor header
 
-- One header component is shared by the canvas editor and the Script/Route form editor. It replaces the canvas's name input row and the forms' bottom Cancel/Save buttons. Cancel becomes the breadcrumb's back link, which goes through the existing unsaved-changes guard.
+- One header component is shared by the canvas editor and the Script/Route form editor (since `docs/specs/scripts.md` the Route editor only: a Script Flow opens on the canvas). It replaces the canvas's name input row and the forms' bottom Cancel/Save buttons. Cancel becomes the breadcrumb's back link, which goes through the existing unsaved-changes guard.
 - Save stays in the editor: a new Flow gets its id in the URL, and the Flow is loaded again so every Step has its saved id. Save & start saves, then starts. If the start fails, the Flow stays saved and the status shows Error until it runs again.
 - Send test message navigates to the Test message page with the Flow's id in the query. The page reads the Flow's Source (component, path, options) and prefills its Endpoint. The button is enabled only while the Flow is Running and its Source's component isn't `consumerOnly`: a test message is sent *to* the Source's Endpoint, so its component has to accept messages (a Scheduler or Timer Source can't).
 
@@ -155,7 +155,7 @@ After using the slices in the running UI, some choices above were changed. Where
 - Per-component forms (ADR 0002).
 - Per-Step counters on canvas nodes. They need per-Step metrics from the runtime.
 - Linking an alert to the Step that failed. Alerts carry no Step reference.
-- Converting a Flow between types, and moving Script and Route Flows onto the canvas.
+- Converting a Flow between types, and moving Script and Route Flows onto the canvas. (`docs/specs/scripts.md` later moves Script Flows onto the canvas.)
 - Changing the theme system, or adding new themes.
 - Changes outside the Flows section (Broker, Administration).
 

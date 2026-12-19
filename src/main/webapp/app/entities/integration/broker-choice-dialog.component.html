@@ -1,0 +1,32 @@
+<form (submit)="$event.preventDefault()">
+  <div class="modal-header">
+    <h4 class="modal-title" id="broker-choice-title">{{ title }}</h4>
+    <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss()"></button>
+  </div>
+  <div class="modal-body">
+    <p>{{ message }}</p>
+    <div class="form-group">
+      <label class="form-control-label fw-bold" for="field_broker">Connection to a Broker</label>
+      <select class="form-control form-select" id="field_broker" name="connectionId" [(ngModel)]="connectionId" data-cy="broker-choice">
+        <option [ngValue]="undefined" disabled>Choose a Connection…</option>
+        @for (connection of connections; track connection.id) {
+          <option [ngValue]="connection.id">{{ connection.name }}</option>
+        }
+      </select>
+    </div>
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-fx btn-fx-secondary" data-cy="confirm-cancel" (click)="activeModal.dismiss()">
+      <span>Cancel</span>
+    </button>
+    <button
+      type="button"
+      class="btn btn-fx btn-fx-primary"
+      [disabled]="connectionId == null"
+      data-cy="confirm-change"
+      (click)="activeModal.close(connectionId)"
+    >
+      <span>{{ confirmLabel ?? 'Change to ' + kind }}</span>
+    </button>
+  </div>
+</form>

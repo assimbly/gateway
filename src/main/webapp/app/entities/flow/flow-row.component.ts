@@ -4,14 +4,16 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 
 import { Flow, IFlow } from 'app/shared/model/flow.model';
-import { isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
+import { editorParam, isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
 import { FlowService, IFlowStats } from './flow.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { FlowDeleteDialogComponent } from 'app/entities/flow/flow-delete-dialog.component';
+import { FlowMoveDialogComponent } from './flow-move-dialog.component';
 
 import { Step } from 'app/shared/model/step.model';
 import { StepService } from '../step/step.service';
 import { IntegrationService } from '../integration/integration.service';
+import { AccountService } from 'app/core/auth/account.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 
 import { OverflowActionDirective, RowActions, StatusControls, Truncate } from 'app/shared/table';
@@ -89,6 +91,8 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   readonly flow = input.required<Flow>();
   /** The API and Operation this Flow handles, when it is a Handler Flow. */
   readonly handler = input<IApiHandler>();
+  /** The name of the Flow's Integration; undefined when the list has no Integration column, so the row has no cell for it. */
+  readonly integrationName = input<string>();
   /** The Flow's runtime state, each time it changes. */
   readonly runtimeChange = output<FlowRuntime>();
 
@@ -152,10 +156,19 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   private readonly components = inject(Components);
   private readonly schemas = inject(ComponentSchemas);
   private readonly offcanvas = inject(NgbOffcanvas);
+  private readonly accountService = inject(AccountService);
   private destroyed = false;
   private readonly subscriptions = new Subscription();
 
   alreadyConnectedOnce = false;
+
+  /**
+   * The Flow editor, Send and an API's page are for an Admin; a plain user may operate the Flow but gets no link or
+   * menu item that ends on access-denied.
+   */
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
 
   get state(): FlowStatusView {
     return flowStatusView(this.statusFlow, this.isDraft);
@@ -195,7 +208,12 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   get typeLabel(): string {
-    return flowTypeLabel(this.flow().type);
+    return flowTypeLabel(this.flow().editorType);
+  }
+
+  /** The `editor` query parameter that opens this Flow. */
+  get editor(): string {
+    return editorParam(this.flow().editorType);
   }
 
   count(value: number | null): string {
@@ -228,7 +246,7 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
     const flow = this.flow();
     this.getStatus(flow.id!);
 
-    this.detailsLink = opensOnCanvas(flow.type) ? ['/flow', flow.id, 'stats'] : undefined;
+    this.detailsLink = opensOnCanvas(flow.editorType) ? ['/flow', flow.id, 'stats'] : undefined;
     this.steps = flow.steps!;
     this.getSteps();
     this.checkDraft();
@@ -250,9 +268,19 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
       : null;
   }
 
+  /** Why Move to Integration is unavailable: the Gateway has only the Flow's own Integration. */
+  get moveBlocked(): string | null {
+    return this.integrationName() === undefined ? 'Add a second Integration to move this Flow to.' : null;
+  }
+
+  moveToIntegration(): void {
+    const modalRef = this.modalService.open(FlowMoveDialogComponent, { backdrop: 'static', ariaLabelledBy: 'flow-move-dialog-title' });
+    modalRef.componentInstance.flow = this.flow();
+  }
+
   private checkDraft(): void {
     const flow = this.flow();
-    if (opensOnCanvas(flow.type)) {
+    if (opensOnCanvas(flow.editorType)) {
       const graph = loadFlowGraph(flow, this.handler());
       this.isDraft = isDraft(graph);
       // A Step with an empty required path part also makes a Draft, once its Component's schema is read.
@@ -312,7 +340,8 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
 
   /** Opens the Alerts drawer; once they are cleared the row's count goes to zero and an Error becomes Stopped. */
   openAlerts(): void {
-    FlowAlertsDrawerComponent.open(this.offcanvas, { id: this.flow().id!, name: this.flow().name, type: this.flow().type }, () => {
+    const flow = this.flow();
+    FlowAlertsDrawerComponent.open(this.offcanvas, { id: flow.id!, name: flow.name, editorType: flow.editorType }, () => {
       this.failure = null;
       this.setFlowNumberOfAlerts(0);
       if (this.statusFlow === Status.inactiveError) {
@@ -489,21 +518,19 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
 
   navigateToFlowEditor(mode: string) {
     const flow = this.flow();
-    if (!flow.type) {
-      flow.type = 'flow';
-    }
+    const editor = this.editor;
 
     switch (mode) {
       case 'edit':
-        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor: flow.type, id: flow.id } });
+        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor, id: flow.id } });
         break;
       case 'clone':
-        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor: flow.type, id: flow.id } });
+        this.router.navigate(['../../flow/editor', flow.id], { queryParams: { mode: mode, editor, id: flow.id } });
         break;
       case 'test':
         // The editor opens in Test, on the Visual flow with the Tester beside it.
         this.router.navigate(['../../flow/editor', flow.id], {
-          queryParams: { mode: 'edit', editor: flow.type, id: flow.id, view: 'test' },
+          queryParams: { mode: 'edit', editor, id: flow.id, view: 'test' },
         });
         break;
       case 'delete': {

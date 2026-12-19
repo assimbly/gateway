@@ -71,19 +71,22 @@ import { IMessage } from 'app/shared/model/message.model';
 import { Connection } from 'app/shared/model/connection.model';
 import { ThemeService } from 'app/core/theme';
 import { KnownVariable, VariableKeysService } from 'app/entities/environment-variables/variable-keys.service';
+import { QUEUE_COMPONENTS } from 'app/entities/integration/integration-edit';
 import { isRouteStep, missingRouteFields } from './route-step';
 import { Subscription } from 'rxjs';
 import { FlowService } from '../flow.service';
+import { ContentStepInfo, contentStep } from './script-flow';
 import {
-  ContentStepInfo,
   ScriptLanguageInfo,
   ScriptTrial,
-  contentStep,
   isStarterScript,
   scriptEditorMode,
   scriptHint,
   starterScript,
-} from './script-flow';
+} from 'app/entities/script/script-language';
+import { CODE_STEP_LANGUAGES, ScriptStepSelection } from './code-step';
+import { ScriptPickerComponent } from './script-picker.component';
+import { IScript } from 'app/entities/script/script.model';
 
 import 'codemirror/mode/javascript/javascript';
 import 'codemirror/mode/groovy/groovy';
@@ -121,6 +124,7 @@ export class StepEditorRegistry {
     CodemirrorModule,
     CdkDragHandle,
     NgTemplateOutlet,
+    ScriptPickerComponent,
   ],
 })
 export class FlowEditorStepComponent implements OnChanges, OnDestroy {
@@ -144,10 +148,10 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   readonly conditionBranch = input<string>();
   /**
    * On the canvas, whether the Flow keeps a valid shape without this Step; the canvas decides which Steps can go. In the
-   * Route and Script editors, whether the Flow has another Route or Script.
+   * Route editor, whether the Flow has another Route.
    */
   readonly deletable = input(false);
-  /** The Route and Script editors let each Route or Script be dragged to another place by its handle. */
+  /** The Route editor lets each Route be dragged to another place by its handle. */
   readonly draggable = input(false);
   readonly formSubmitted = input(false);
 
@@ -182,6 +186,12 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   readonly errorHandlerPopoverMessage = input.required<string>();
   readonly optionsPopoverMessage = input.required<string>();
   readonly customOptions = input<Array<any>>([]);
+  /** The Scripts a Set body Step with the language Simple can use in place of its expression. */
+  readonly scripts = input<IScript[]>([]);
+  /** A new Script is named after the Flow. */
+  readonly flowName = input<string | null>();
+  /** A queue Source listens on the queue named after the Flow; a new Flow has no id yet. */
+  readonly flowId = input<number>();
 
   readonly removeStep = output<{ step: IStep; index: number }>();
   readonly addStep = output<{ step: IStep; index: number; stepType?: StepType }>();
@@ -196,6 +206,9 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   readonly createOrEditConnection = output<{ step: IStep; connectionType: string; control: AbstractControl }>();
   /** Opens the Router's `conditionBranch`, where its Condition is set. */
   readonly editBranch = output<void>();
+  /** A Set body Step chose a Simple Script, which makes it a code Step. */
+  readonly scriptChange = output<ScriptStepSelection>();
+  readonly scriptCreated = output<IScript>();
 
   readonly themeService = inject(ThemeService);
   private readonly flowService = inject(FlowService);
@@ -743,19 +756,10 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     if (this.onCanvas()) {
       return this.deletable();
     }
-    return (
-      this.stepType === 'ACTION' ||
-      this.stepType === 'ROUTER' ||
-      this.stepType === 'SCRIPT' ||
-      this.stepType === 'ROUTE' ||
-      (this.stepType === 'SINK' && this.activeEditor() === 'script')
-    );
+    return this.stepType === 'ACTION' || this.stepType === 'ROUTER' || this.stepType === 'ROUTE';
   }
 
-  /**
-   * The remove button: the first Step of a form editor stays. A Route or a Script can go while the Flow has another
-   * one (`deletable`).
-   */
+  /** The remove button: the first Step of a form editor stays. A Route can go while the Flow has another one (`deletable`). */
   get showsRemove(): boolean {
     if (!this.canRemoveStep) {
       return false;
@@ -763,7 +767,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     if (this.onCanvas()) {
       return true;
     }
-    return this.stepType === 'ROUTE' || this.stepType === 'SCRIPT' ? this.deletable() : this.index() > 0;
+    return this.stepType === 'ROUTE' ? this.deletable() : this.index() > 0;
   }
 
   /** What the delete button of this card deletes, in the words of its editor. */
@@ -781,11 +785,6 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
   /** A Route, or the Error handler of a Route Flow: a name and a Camel route in XML. */
   get isRouteStep(): boolean {
     return isRouteStep(this.stepType, this.activeEditor());
-  }
-
-  /** What the drag handle moves. */
-  get dragLabel(): string {
-    return this.stepType === 'SCRIPT' ? 'Drag to move this Script' : 'Drag to move this Route';
   }
 
   get routeStepLabel(): string {
@@ -812,7 +811,7 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
       this.stepType === 'ROUTER' ||
       this.stepType === 'SOURCE' ||
       this.stepType === 'SINK' ||
-      (this.stepType === 'ERROR' && (activeEditor === 'flow' || activeEditor === 'script'))
+      (this.stepType === 'ERROR' && activeEditor === 'flow')
     );
   }
 
@@ -861,8 +860,17 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
 
   /** An Action or Sink of a Visual Flow that can hold its script, stylesheet, template or schema; it gets a code editor. */
   get contentStep(): ContentStepInfo | undefined {
-    const visual = (this.stepType === 'ACTION' || this.stepType === 'SINK') && this.activeEditor() !== 'script';
-    return visual ? contentStep(this.componentType) : undefined;
+    const visual = this.stepType === 'ACTION' || this.stepType === 'SINK';
+    // On the canvas such an Action's code is shown in the Script panel, so here its path can only be a location.
+    const codeStep = this.onCanvas() && this.stepType === 'ACTION' && CODE_STEP_LANGUAGES.includes(this.componentType?.toLowerCase() ?? '');
+    return visual && !codeStep ? contentStep(this.componentType) : undefined;
+  }
+
+  /** A Set body Step with the language Simple can run a Simple Script in place of its expression. */
+  get offersSimpleScript(): boolean {
+    return (
+      this.onCanvas() && this.stepType === 'ACTION' && this.componentType?.toLowerCase() === 'setbody' && this.optionLanguage === 'simple'
+    );
   }
 
   get contentHint(): string {
@@ -1028,6 +1036,11 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
     // A Router's kind is its whole setup, so it reads no path either.
     const noPath = this.uriPlaceholder() === '' || this.stepType === 'ROUTER';
     return noPath && !this.stepForm().get('uri')?.value && !this.autoPath();
+  }
+
+  /** Whether the Step is a queue Source: it listens on the queue named after its Flow, so it has no path to set. */
+  get queueSource(): boolean {
+    return this.stepType === 'SOURCE' && QUEUE_COMPONENTS.includes(this.componentType?.toLowerCase());
   }
 
   /** The Component's name as the component list shows it; a Router is called by its kind. */

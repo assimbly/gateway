@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <!-- An Integration is a business process, and its tile on the Integrations overview says what that process does -->
+    <changeSet id="20261209120000-1" author="gateway">
+        <addColumn tableName="integration">
+            <column name="description" type="varchar(2000)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

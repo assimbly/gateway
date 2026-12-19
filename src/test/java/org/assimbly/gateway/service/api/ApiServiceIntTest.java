@@ -1,5 +1,11 @@
 package org.assimbly.gateway.service.api;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
@@ -20,13 +26,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The rules of APIs and Operations, and how an Operation keeps its Handler Flow (docs/specs/rest-api-builder.md, seam C). */
 @SpringBootTest(classes = GatewayApp.class)
@@ -63,12 +62,15 @@ class ApiServiceIntTest {
         ApiOperationDTO operation = apiService.createOperation(api.id(), operation("GET", "/{id}"));
 
         Flow flow = flowRepository.findById(operation.handlerFlowId()).orElseThrow();
-        assertThat(flow.getType()).isEqualTo("flow");
+        assertThat(flow.getEditorType()).isEqualTo("api");
         assertThat(flow.getIntegration().getId()).isEqualTo(integrationId);
 
         Step source = step(flow, StepType.SOURCE);
         assertThat(source.getComponentType()).isEqualTo("rest");
-        assertThat(options(source)).containsEntry("method", "get").containsEntry("path", "/customers/{id}").containsEntry("exchangePattern", "InOut");
+        assertThat(options(source))
+            .containsEntry("method", "get")
+            .containsEntry("path", "/customers/{id}")
+            .containsEntry("exchangePattern", "InOut");
 
         Step response = step(flow, StepType.SINK);
         assertThat(response.getComponentType()).isEqualTo("setmessage");
@@ -81,18 +83,34 @@ class ApiServiceIntTest {
         Link in = response.getLinks().iterator().next();
         assertThat(out.getBound()).isEqualTo("out");
         assertThat(in.getBound()).isEqualTo("in");
-        assertThat(out.getName()).isEqualTo(in.getName()).isEqualTo(flow.getId() + "-" + response.getId());
+        assertThat(out.getName())
+            .isEqualTo(in.getName())
+            .isEqualTo(flow.getId() + "-" + response.getId());
     }
 
     @Test
-    void aHandlerFlowIsAlwaysAVisualFlowWhateverFlowTypeIsAsked() {
+    void aNewApiWithoutAnIntegrationGoesIntoTheDefaultIntegration() {
+        Integration younger = new Integration();
+        younger.setName("younger");
+        integrationRepository.save(younger);
+
+        ApiDTO api = apiService.createApi(new ApiDTO(null, "Customers", "/customers", "1.0", null, null, 0, null));
+
+        Long oldest = integrationRepository.findAll().stream().map(Integration::getId).min(Long::compare).orElseThrow();
+        assertThat(api.integrationId()).isEqualTo(oldest);
+    }
+
+    @Test
+    void aHandlerFlowIsAlwaysAnApiFlowWhateverFlowTypeIsAsked() {
         ApiDTO api = api("Customers", "/customers");
 
         ApiOperationDTO operation = apiService.createOperation(api.id(), withFlowType(operation("POST", "/"), "script"));
 
         Flow flow = flowRepository.findById(operation.handlerFlowId()).orElseThrow();
-        assertThat(flow.getType()).isEqualTo("flow");
-        assertThat(options(step(flow, StepType.SOURCE))).containsEntry("method", "post").containsEntry("path", "/customers");
+        assertThat(flow.getEditorType()).isEqualTo("api");
+        assertThat(options(step(flow, StepType.SOURCE)))
+            .containsEntry("method", "post")
+            .containsEntry("path", "/customers");
         assertThat(flow.getSteps()).noneMatch(s -> s.getStepType() == StepType.SCRIPT);
     }
 
@@ -128,8 +146,9 @@ class ApiServiceIntTest {
         apiService.createOperation(api.id(), operation("GET", "/{id}"));
         ApiOperationDTO other = apiService.createOperation(api.id(), operation("GET", "/"));
 
-        assertThatThrownBy(() -> apiService.updateOperation(api.id(), other.id(), withPath(other, "/{customerId}")))
-            .isInstanceOf(ApiRuleException.class);
+        assertThatThrownBy(() -> apiService.updateOperation(api.id(), other.id(), withPath(other, "/{customerId}"))).isInstanceOf(
+            ApiRuleException.class
+        );
 
         // Saving an Operation unchanged doesn't clash with itself.
         apiService.updateOperation(api.id(), other.id(), other);
@@ -138,7 +157,9 @@ class ApiServiceIntTest {
     @Test
     void aBasePathBelongsToOneApiAndMovingItIsCheckedForConflicts() {
         api("Customers", "/customers");
-        assertThatThrownBy(() -> api("Clients", "/customers/")).isInstanceOf(ApiRuleException.class).hasMessageContaining("base path");
+        assertThatThrownBy(() -> api("Clients", "/customers/"))
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessageContaining("base path");
 
         ApiDTO shop = api("Shop", "/shop");
         apiService.createOperation(shop.id(), operation("GET", "/customers"));
@@ -166,11 +187,14 @@ class ApiServiceIntTest {
     @Test
     void pathParametersFollowThePathTemplateAndKeepTheirDescription() {
         ApiDTO api = api("Customers", "/customers");
-        ApiOperationDTO typed = withParameters(operation("GET", "/{id}/orders/{orderId}"), List.of(
-            new ApiParameterDTO("id", "path", "integer", false, "The customer"),
-            new ApiParameterDTO("stale", "path", "string", true, "No longer in the path"),
-            new ApiParameterDTO("limit", "query", "integer", false, "At most this many")
-        ));
+        ApiOperationDTO typed = withParameters(
+            operation("GET", "/{id}/orders/{orderId}"),
+            List.of(
+                new ApiParameterDTO("id", "path", "integer", false, "The customer"),
+                new ApiParameterDTO("stale", "path", "string", true, "No longer in the path"),
+                new ApiParameterDTO("limit", "query", "integer", false, "At most this many")
+            )
+        );
 
         ApiOperationDTO saved = apiService.createOperation(api.id(), typed);
 
@@ -185,23 +209,46 @@ class ApiServiceIntTest {
     void declaredResponsesAreUniqueByStatusAndNeedADescription() {
         ApiDTO api = api("Customers", "/customers");
 
-        assertThatThrownBy(() -> apiService.createOperation(api.id(), withResponses(operation("GET", "/"), List.of(
-            new ApiDeclaredResponseDTO("200", "OK", null, null),
-            new ApiDeclaredResponseDTO("200", "Also OK", null, null)
-        )))).isInstanceOf(ApiRuleException.class).hasMessageContaining("200");
+        assertThatThrownBy(() ->
+            apiService.createOperation(
+                api.id(),
+                withResponses(
+                    operation("GET", "/"),
+                    List.of(new ApiDeclaredResponseDTO("200", "OK", null, null), new ApiDeclaredResponseDTO("200", "Also OK", null, null))
+                )
+            )
+        )
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessageContaining("200");
 
-        assertThatThrownBy(() -> apiService.createOperation(api.id(), withResponses(operation("GET", "/"), List.of(
-            new ApiDeclaredResponseDTO("200", " ", null, null)
-        )))).isInstanceOf(ApiRuleException.class).hasMessageContaining("description");
+        assertThatThrownBy(() ->
+            apiService.createOperation(
+                api.id(),
+                withResponses(operation("GET", "/"), List.of(new ApiDeclaredResponseDTO("200", " ", null, null)))
+            )
+        )
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessageContaining("description");
 
-        assertThatThrownBy(() -> apiService.createOperation(api.id(), withResponses(operation("GET", "/"), List.of(
-            new ApiDeclaredResponseDTO("700", "Too far", null, null)
-        )))).isInstanceOf(ApiRuleException.class).hasMessageContaining("700");
+        assertThatThrownBy(() ->
+            apiService.createOperation(
+                api.id(),
+                withResponses(operation("GET", "/"), List.of(new ApiDeclaredResponseDTO("700", "Too far", null, null)))
+            )
+        )
+            .isInstanceOf(ApiRuleException.class)
+            .hasMessageContaining("700");
 
-        ApiOperationDTO saved = apiService.createOperation(api.id(), withResponses(operation("GET", "/"), List.of(
-            new ApiDeclaredResponseDTO("200", "OK", "application/json", "{\"type\":\"object\"}"),
-            new ApiDeclaredResponseDTO("default", "Anything else", null, null)
-        )));
+        ApiOperationDTO saved = apiService.createOperation(
+            api.id(),
+            withResponses(
+                operation("GET", "/"),
+                List.of(
+                    new ApiDeclaredResponseDTO("200", "OK", "application/json", "{\"type\":\"object\"}"),
+                    new ApiDeclaredResponseDTO("default", "Anything else", null, null)
+                )
+            )
+        );
         assertThat(saved.declaredResponses()).extracting(ApiDeclaredResponseDTO::status).containsExactly("200", "default");
     }
 
@@ -213,7 +260,9 @@ class ApiServiceIntTest {
         apiService.updateOperation(api.id(), operation.id(), withMethod(withPath(operation, "/{id}/details"), "POST"));
 
         Flow flow = flowRepository.findById(operation.handlerFlowId()).orElseThrow();
-        assertThat(options(step(flow, StepType.SOURCE))).containsEntry("method", "post").containsEntry("path", "/customers/{id}/details");
+        assertThat(options(step(flow, StepType.SOURCE)))
+            .containsEntry("method", "post")
+            .containsEntry("path", "/customers/{id}/details");
     }
 
     @Test
@@ -266,10 +315,13 @@ class ApiServiceIntTest {
     @Test
     void aFlowKnowsWhenItHandlesAnOperation() {
         ApiDTO api = api("Customers", "/customers");
-        ApiOperationDTO operation = apiService.createOperation(api.id(), withResponses(operation("GET", "/{id}"), List.of(
-            new ApiDeclaredResponseDTO("200", "Found", null, null),
-            new ApiDeclaredResponseDTO("404", "Not found", null, null)
-        )));
+        ApiOperationDTO operation = apiService.createOperation(
+            api.id(),
+            withResponses(
+                operation("GET", "/{id}"),
+                List.of(new ApiDeclaredResponseDTO("200", "Found", null, null), new ApiDeclaredResponseDTO("404", "Not found", null, null))
+            )
+        );
 
         var handler = apiService.handlerOf(operation.handlerFlowId()).orElseThrow();
 
@@ -285,37 +337,150 @@ class ApiServiceIntTest {
     }
 
     private static ApiOperationDTO operation(String method, String path) {
-        return new ApiOperationDTO(null, null, method, path, null, null, null, null, null, null, null, List.of(), List.of(), null, null, null);
+        return new ApiOperationDTO(
+            null,
+            null,
+            method,
+            path,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            List.of(),
+            List.of(),
+            null,
+            null,
+            null
+        );
     }
 
     private static ApiOperationDTO withFlowType(ApiOperationDTO o, String flowType) {
-        return new ApiOperationDTO(o.id(), o.apiId(), o.method(), o.path(), o.fullPath(), o.operationId(), o.summary(), o.description(),
-            o.requestMediaType(), o.responseMediaType(), o.requestSchema(), o.parameters(), o.declaredResponses(), o.handlerFlowId(), o.handlerFlowName(), flowType);
+        return new ApiOperationDTO(
+            o.id(),
+            o.apiId(),
+            o.method(),
+            o.path(),
+            o.fullPath(),
+            o.operationId(),
+            o.summary(),
+            o.description(),
+            o.requestMediaType(),
+            o.responseMediaType(),
+            o.requestSchema(),
+            o.parameters(),
+            o.declaredResponses(),
+            o.handlerFlowId(),
+            o.handlerFlowName(),
+            flowType
+        );
     }
 
     private static ApiOperationDTO withOperationId(ApiOperationDTO o, String operationId) {
-        return new ApiOperationDTO(o.id(), o.apiId(), o.method(), o.path(), o.fullPath(), operationId, o.summary(), o.description(),
-            o.requestMediaType(), o.responseMediaType(), o.requestSchema(), o.parameters(), o.declaredResponses(), o.handlerFlowId(), o.handlerFlowName(), o.flowType());
+        return new ApiOperationDTO(
+            o.id(),
+            o.apiId(),
+            o.method(),
+            o.path(),
+            o.fullPath(),
+            operationId,
+            o.summary(),
+            o.description(),
+            o.requestMediaType(),
+            o.responseMediaType(),
+            o.requestSchema(),
+            o.parameters(),
+            o.declaredResponses(),
+            o.handlerFlowId(),
+            o.handlerFlowName(),
+            o.flowType()
+        );
     }
 
     private static ApiOperationDTO withPath(ApiOperationDTO o, String path) {
-        return new ApiOperationDTO(o.id(), o.apiId(), o.method(), path, o.fullPath(), o.operationId(), o.summary(), o.description(),
-            o.requestMediaType(), o.responseMediaType(), o.requestSchema(), o.parameters(), o.declaredResponses(), o.handlerFlowId(), o.handlerFlowName(), o.flowType());
+        return new ApiOperationDTO(
+            o.id(),
+            o.apiId(),
+            o.method(),
+            path,
+            o.fullPath(),
+            o.operationId(),
+            o.summary(),
+            o.description(),
+            o.requestMediaType(),
+            o.responseMediaType(),
+            o.requestSchema(),
+            o.parameters(),
+            o.declaredResponses(),
+            o.handlerFlowId(),
+            o.handlerFlowName(),
+            o.flowType()
+        );
     }
 
     private static ApiOperationDTO withMethod(ApiOperationDTO o, String method) {
-        return new ApiOperationDTO(o.id(), o.apiId(), method, o.path(), o.fullPath(), o.operationId(), o.summary(), o.description(),
-            o.requestMediaType(), o.responseMediaType(), o.requestSchema(), o.parameters(), o.declaredResponses(), o.handlerFlowId(), o.handlerFlowName(), o.flowType());
+        return new ApiOperationDTO(
+            o.id(),
+            o.apiId(),
+            method,
+            o.path(),
+            o.fullPath(),
+            o.operationId(),
+            o.summary(),
+            o.description(),
+            o.requestMediaType(),
+            o.responseMediaType(),
+            o.requestSchema(),
+            o.parameters(),
+            o.declaredResponses(),
+            o.handlerFlowId(),
+            o.handlerFlowName(),
+            o.flowType()
+        );
     }
 
     private static ApiOperationDTO withParameters(ApiOperationDTO o, List<ApiParameterDTO> parameters) {
-        return new ApiOperationDTO(o.id(), o.apiId(), o.method(), o.path(), o.fullPath(), o.operationId(), o.summary(), o.description(),
-            o.requestMediaType(), o.responseMediaType(), o.requestSchema(), parameters, o.declaredResponses(), o.handlerFlowId(), o.handlerFlowName(), o.flowType());
+        return new ApiOperationDTO(
+            o.id(),
+            o.apiId(),
+            o.method(),
+            o.path(),
+            o.fullPath(),
+            o.operationId(),
+            o.summary(),
+            o.description(),
+            o.requestMediaType(),
+            o.responseMediaType(),
+            o.requestSchema(),
+            parameters,
+            o.declaredResponses(),
+            o.handlerFlowId(),
+            o.handlerFlowName(),
+            o.flowType()
+        );
     }
 
     private static ApiOperationDTO withResponses(ApiOperationDTO o, List<ApiDeclaredResponseDTO> responses) {
-        return new ApiOperationDTO(o.id(), o.apiId(), o.method(), o.path(), o.fullPath(), o.operationId(), o.summary(), o.description(),
-            o.requestMediaType(), o.responseMediaType(), o.requestSchema(), o.parameters(), responses, o.handlerFlowId(), o.handlerFlowName(), o.flowType());
+        return new ApiOperationDTO(
+            o.id(),
+            o.apiId(),
+            o.method(),
+            o.path(),
+            o.fullPath(),
+            o.operationId(),
+            o.summary(),
+            o.description(),
+            o.requestMediaType(),
+            o.responseMediaType(),
+            o.requestSchema(),
+            o.parameters(),
+            responses,
+            o.handlerFlowId(),
+            o.handlerFlowName(),
+            o.flowType()
+        );
     }
 
     private static ApiDTO withBasePath(ApiDTO a, String basePath) {
@@ -323,7 +488,12 @@ class ApiServiceIntTest {
     }
 
     private static Step step(Flow flow, StepType type) {
-        return flow.getSteps().stream().filter(s -> s.getStepType() == type).findFirst().orElseThrow();
+        return flow
+            .getSteps()
+            .stream()
+            .filter(s -> s.getStepType() == type)
+            .findFirst()
+            .orElseThrow();
     }
 
     private static Map<String, String> options(Step step) {

@@ -1,14 +1,9 @@
-@if (account()) {
-  @if (TYPE === 'INTEGRATION' || TYPE === 'FULL') {
-    <jhi-flow>Loading flows...</jhi-flow>
-  }
-  @if (TYPE === 'BROKER') {
-    <jhi-broker>Loading broker...</jhi-broker>
-  }
-} @else {
-  <div class="background-parent">
-    <div style="margin-top: 1.5em;">
-      <jhi-login></jhi-login>
-    </div>
+@if (account()) { @if (TYPE === 'BROKER') {
+<jhi-broker>Loading broker...</jhi-broker>
+} } @else {
+<div class="background-parent">
+  <div style="margin-top: 1.5em">
+    <jhi-login></jhi-login>
   </div>
+</div>
 }

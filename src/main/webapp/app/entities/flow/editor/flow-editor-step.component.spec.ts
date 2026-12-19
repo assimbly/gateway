@@ -13,7 +13,7 @@ import { StepType } from 'app/shared/model/step.model';
 
 import { FlowService } from '../flow.service';
 import { FlowEditorStepComponent, StepEditorRegistry } from './flow-editor-step.component';
-import { SCRIPT_LANGUAGES, ScriptTrial } from './script-flow';
+import { SCRIPT_LANGUAGES, ScriptTrial } from 'app/entities/script/script-language';
 
 /** The step editor with the text inputs every Flow editor binds, before a test sets its own. */
 function createStep(): ComponentFixture<FlowEditorStepComponent> {
@@ -264,18 +264,25 @@ describe('Flow editor Component Step', () => {
       return fixture.nativeElement.querySelector('ngx-codemirror')?.closest('.step-field') ?? null;
     }
 
-    it('edits a Groovy Action’s script in a code editor instead of the Path', () => {
-      render('groovy', '', []);
+    it.each(['groovy', 'xslt', 'jslt', 'jolt'])(
+      'keeps the Path of a %s Action on the canvas, whose own code the Script panel shows',
+      componentType => {
+        render(componentType, `${componentType}:resourceUri`, []);
+        fixture.componentRef.setInput('onCanvas', true);
+        fixture.detectChanges();
+
+        expect(pathField()).not.toBeNull();
+        expect(contentField()).toBeNull();
+      },
+    );
+
+    it('names a JSONata Action’s content on the canvas and says a location works too', () => {
+      render('jsonata', 'jsonata:resourceUri', []);
+      fixture.componentRef.setInput('onCanvas', true);
+      fixture.detectChanges();
 
       expect(pathField()).toBeNull();
-      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Script');
-      expect(contentField()?.querySelector('.step-field__hint')?.textContent).not.toContain('file:');
-    });
-
-    it('names an XSLT Action’s content and says a location works too', () => {
-      render('xslt', 'xslt:resourceUri', []);
-
-      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Stylesheet');
+      expect(contentField()?.querySelector('.step-field__label')?.textContent?.trim()).toBe('Expression');
       expect(contentField()?.querySelector('.step-field__hint')?.textContent).toContain('file:');
     });
 
@@ -285,13 +292,53 @@ describe('Flow editor Component Step', () => {
       expect(pathField()).not.toBeNull();
       expect(contentField()).toBeNull();
     });
+  });
 
-    it('keeps the Path in a Script Flow, whose own Scripts have their editor', () => {
-      render('xslt', 'xslt:resourceUri', []);
-      fixture.componentRef.setInput('activeEditor', 'script');
+  describe('a Set body Step', () => {
+    const scriptRow = (): HTMLElement | null => fixture.nativeElement.querySelector('[data-cy="setbody-script"]');
+    const onCanvas = (): void => {
+      fixture.componentRef.setInput('onCanvas', true);
       fixture.detectChanges();
+    };
 
-      expect(pathField()).not.toBeNull();
+    it('offers the Simple Scripts in place of its expression, and uses the one chosen', () => {
+      render('setbody', '', [
+        { key: 'language', value: 'simple' },
+        { key: 'expression', value: 'Hello' },
+      ]);
+      fixture.componentRef.setInput('scripts', [
+        { id: 4, name: 'Greeting', language: 'simple', content: 'Hello ${body}' },
+        { id: 5, name: 'Shout', language: 'groovy', content: 'body' },
+      ]);
+      onCanvas();
+      const chosen: unknown[] = [];
+      fixture.componentInstance.scriptChange.subscribe(selection => chosen.push(selection));
+
+      const select: HTMLSelectElement = scriptRow()!.querySelector('select')!;
+      expect(Array.from(select.options).map(option => option.textContent!.trim())).toEqual(['Use a Script…', 'Greeting']);
+      expect(scriptRow()!.querySelector('[data-cy="new-script"]')?.textContent?.trim()).toBe('New script');
+      select.value = '4';
+      select.dispatchEvent(new Event('change'));
+
+      expect(chosen).toEqual([{ uri: 'Greeting', options: 'scriptId=4' }]);
+    });
+
+    it('offers them while it has no language yet, as it starts on Simple', () => {
+      render('setbody', '', [{ key: 'expression', value: 'Hello' }]);
+      onCanvas();
+
+      expect(scriptRow()).not.toBeNull();
+    });
+
+    it('offers none for another language, or off the canvas', () => {
+      render('setbody', '', [
+        { key: 'language', value: 'constant' },
+        { key: 'expression', value: 'Hello' },
+      ]);
+      expect(scriptRow()).toBeNull();
+
+      onCanvas();
+      expect(scriptRow()).toBeNull();
     });
   });
 
@@ -753,28 +800,6 @@ describe('Flow editor Route Step', () => {
     expect(removeConnectionButton()).toBeNull();
   });
 
-  it('leaves adding a Script to the list below the Scripts, and reveals its Connection in place', () => {
-    render(StepType.SCRIPT, 'script', false);
-
-    expect(addButton()).toBeNull();
-    expect(addConnectionLink()).not.toBeNull();
-  });
-
-  it('can remove a Script while the Flow has others, and drag it by its handle', () => {
-    render(StepType.SCRIPT, 'script');
-    const remove = () => fixture.nativeElement.querySelector('.step-card__remove');
-    const drag = () => fixture.nativeElement.querySelector('.step-card__drag');
-    expect(remove()).toBeNull();
-    expect(drag()).toBeNull();
-
-    fixture.componentRef.setInput('deletable', true);
-    fixture.componentRef.setInput('draggable', true);
-    fixture.detectChanges();
-
-    expect(remove().getAttribute('aria-label')).toBe('Delete this Script');
-    expect(drag().getAttribute('aria-label')).toBe('Drag to move this Script');
-  });
-
   it('offers every Connection to a Route', () => {
     expect(render(StepType.ROUTE, 'route').connectionChoices).toEqual([broker, database]);
   });
@@ -801,5 +826,58 @@ describe('Flow editor Route Step', () => {
     fixture.componentRef.setInput('sinkComponentsNames', ['file', 'log']);
 
     expect(sink.componentChoices.map(choice => choice.name)).toEqual(['file', 'log']);
+  });
+});
+
+describe('Flow editor queue Source', () => {
+  function render(stepType: 'SOURCE' | 'SINK', flowId?: number): HTMLElement {
+    TestBed.configureTestingModule({
+      imports: [FlowEditorStepComponent],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), StepEditorRegistry],
+    });
+    TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+
+    const fixture = createStep();
+    fixture.componentRef.setInput('step', { stepType, componentType: 'queue', options: '' });
+    fixture.componentRef.setInput('index', 0);
+    fixture.componentRef.setInput(
+      'stepForm',
+      new FormGroup({
+        id: new FormControl(null),
+        stepType: new FormControl(stepType),
+        message: new FormControl(null),
+        connection: new FormControl(1301),
+        componentType: new FormControl('queue'),
+        uri: new FormControl(''),
+        options: new FormArray([]),
+      }),
+    );
+    fixture.componentRef.setInput('uriPlaceholder', '');
+    fixture.componentRef.setInput('flowId', flowId);
+    fixture.detectChanges();
+    return fixture.nativeElement;
+  }
+
+  it('shows the queue it listens on, named after its Flow, with a link to its messages on the Broker page', () => {
+    const element = render('SOURCE', 1056);
+    const link = element.querySelector<HTMLAnchorElement>('.step-field__queue a')!;
+
+    expect(element.querySelector('#field_uri_0')).toBeNull();
+    expect(element.querySelector('.step-field__queue')!.textContent).toContain('Listens on queue 1056, named after this Flow.');
+    expect(link.getAttribute('href')).toBe('/broker/browser/message-browser?endpointName=1056&endpointType=queue');
+  });
+
+  it('says a new Flow names its queue once it is saved', () => {
+    const element = render('SOURCE');
+
+    expect(element.querySelector('.step-field__queue')!.textContent).toContain('once the Flow is saved');
+    expect(element.querySelector('.step-field__queue a')).toBeNull();
+  });
+
+  it('leaves a queue Sink as it was: it names the queue to send to in its Options', () => {
+    const element = render('SINK', 1056);
+
+    expect(element.querySelector('.step-field__queue')).toBeNull();
+    expect(element.querySelector('#field_uri_0')).not.toBeNull();
   });
 });

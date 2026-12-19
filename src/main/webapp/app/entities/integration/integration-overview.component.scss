@@ -1,0 +1,66 @@
+.integration-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.integration-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 1rem 1.125rem;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text);
+}
+
+// The name, then the tile's actions at its right.
+.integration-tile__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.integration-tile__name {
+  margin: 0;
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+// As wide as its text, not the tile.
+.integration-tile__standalone {
+  align-self: flex-start;
+}
+
+// A long description stays a few lines, so the tiles of one row stay about the same height.
+.integration-tile__description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--app-text-muted);
+  font-size: 0.875rem;
+}
+
+// "5 Flows · 2 Systems" stays together; the footer's own gap is wider.
+.integration-tile__counts {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.integration-tile__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: auto;
+  font-size: 0.875rem;
+}

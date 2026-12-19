@@ -351,6 +351,49 @@ describe('Flow test panel', () => {
     expect(runButton().disabled).toBe(false);
   });
 
+  it('tells that Run starts a stopped or failed Flow, or resumes a paused one, and leaves it running', () => {
+    fixture.componentRef.setInput('running', false);
+    for (const [status, notice] of [
+      ['inactive', 'Run starts this Flow and leaves it running.'],
+      ['inactiveError', 'Run starts this Flow and leaves it running.'],
+      ['paused', 'Run resumes this Flow and leaves it running.'],
+    ]) {
+      fixture.componentRef.setInput('status', status);
+      fixture.detectChanges();
+
+      expect(text('[data-cy="test-starts"]')).toBe(notice);
+    }
+  });
+
+  it("doesn't say Run starts a Flow that runs, or whose status isn't known yet", () => {
+    fixture.componentRef.setInput('status', 'active');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+
+    fixture.componentRef.setInput('running', false);
+    fixture.componentRef.setInput('status', undefined);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+  });
+
+  it('says only why Run is blocked, or that it restarts a paused Flow saved since it started', () => {
+    fixture.componentRef.setInput('running', false);
+    fixture.componentRef.setInput('status', 'inactive');
+    fixture.componentRef.setInput('draftReason', 'The Sink has no Component yet.');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="test-blocked"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+
+    fixture.componentRef.setInput('draftReason', null);
+    fixture.componentRef.setInput('status', 'paused');
+    fixture.componentRef.setInput('outdated', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="test-outdated"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+  });
+
   it('remembers the message last sent to the Flow, for the next time the Tester opens', () => {
     fixture.detectChanges();
     fixture.componentInstance.body.set('<order/>');
@@ -426,42 +469,6 @@ describe('Flow test panel', () => {
     });
 
     it('asks to save a Route that has no id yet', () => {
-      fixture.componentRef.setInput('entryStepId', undefined);
-      fixture.detectChanges();
-
-      expect(text('[data-cy="test-blocked"]')).toBe('Save the Flow first.');
-    });
-  });
-
-  describe('of a Script Flow', () => {
-    beforeEach(() => {
-      fixture.componentRef.setInput('graph', undefined);
-      fixture.componentRef.setInput('entryStepId', '31');
-      fixture.componentRef.setInput('entryKind', 'script');
-    });
-
-    it('runs the message into the first Script', () => {
-      fixture.detectChanges();
-
-      runButton().click();
-
-      expect(http.expectOne('api/flows/7/test-runs').request.body).toEqual({ entryStepId: '31', body: '', headers: {} });
-    });
-
-    it('shows the response and counts the Step runs, leaving each Script to the editor', () => {
-      fixture.componentRef.setInput('run', FAILED_RUN);
-      fixture.detectChanges();
-
-      const content = fixture.nativeElement.textContent;
-      expect(infos()).toContain('into the first Script');
-      expect(text('[data-cy="test-summary"]')).toContain('Step runs completed');
-      expect(content).toContain('Each Script shows its Out on the Scripts tab.');
-      expect(content).not.toContain('Click a Step on the Visual flow');
-      expect(fixture.nativeElement.querySelector('[data-cy="test-level-step"]')).toBeNull();
-      expect(content).toContain("Send to the Source's endpoint instead");
-    });
-
-    it('asks to save a Script that has no id yet', () => {
       fixture.componentRef.setInput('entryStepId', undefined);
       fixture.detectChanges();
 

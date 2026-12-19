@@ -10,7 +10,8 @@ export const errorRoute: Routes = [
     path: 'accessdenied',
     loadComponent: () => import('./error'),
     data: {
-      errorMessage: 'You are not authorized to access this page.',
+      heading: "You don't have access to this page",
+      errorMessage: 'This page is for administrators. Ask an administrator for the Admin role if you need it.',
     },
     title: 'Access denied',
   },

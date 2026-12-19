@@ -1,19 +1,20 @@
-# Tutorial 5: Mapping data
+# Tutorial 5: Deliver the invoice through a queue
 
-<!-- tutorial: {"id":"tutorial5","wiki":"tutorial6-mapping-data","title":"Tutorial 5: Mapping data","minutes":10,"track":"Connect systems","fixtures":{"TestFlow":"TestFlow.xml"}} -->
+<!-- tutorial: {"id":"tutorial5","wiki":"tutorial6-deliver-through-a-queue","title":"Tutorial 5: Deliver the invoice through a queue","minutes":15,"track":"Integrate systems"} -->
 
 **What you'll learn**
 
-- Map the fields of an XML message to JSON with the **Mapper**
-- Test the mapping with a sample message
-- Use the mapping in a Flow
+- Add a Sink Flow that calls a REST API
+- Join two Flows with a Queue Channel
+- Run the whole Integration, and see an invoice wait on the queue
 
 **What you build**
 
-- The mapping _OrderToJson_. It turns an order in XML into JSON.
-- The Flow _OrderFlow_. It reads XML orders from files, maps them to JSON and writes the result to files: **File (Source)** → **Mapper (Action)** → **File (Sink)**
+The Sink Flow _SendInvoice_. It takes the mapped invoices off a queue and sends them to a REST API. With it, _Invoice_ is one Integration that you can call:
 
-It takes about 10 minutes.
+**Invoices (API)** → **MapInvoice (Mapper)** → _queue_ → **SendInvoice (REST call)**
+
+It takes about 15 minutes.
 
 <!-- web-only -->
 
@@ -21,126 +22,143 @@ It takes about 10 minutes.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial5/TestFlow.xml) on the **Flows** page.
+- The Integration _Invoice_ from [Tutorial 4](https://github.com/assimbly/gateway/wiki/tutorial6-map-the-invoice).
+- Internet access. _SendInvoice_ sends the invoices to [httpbin.org](https://httpbin.org/), a free service that answers with what it got. You do not need an account.
+- A running broker, such as the broker _default_. [Advanced tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker) shows how to check it.
 
-## Step 1: Create a mapping
+## Step 1: Add the Sink Flow
 
-<!-- step: {"check":"mappingExists:OrderToJson"} -->
+<!-- step: {"check":"flowStep:MapInvoice:queue"} -->
 
-A new mapping starts with an example: an order in XML, mapped to JSON. You use this example as it is.
+You add the last Flow of the Integration. A queue joins it to _MapInvoice_.
 
-1. Go to **Mapper**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ /mappers -->
-3. In _Mapping name_, at the top left, type `OrderToJson`. <!-- show: #mapper-name -->
-4. Click **Save** (the disk) next to the name. <!-- show: [data-cy="mapper-save"] -->
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+2. Click **+** at the right of the card _MapInvoice_. <!-- show: [aria-label="Add a Flow that receives from MapInvoice"] @ integration:Invoice -->
+3. In **Name**, type `SendInvoice`. <!-- show: #add-flow-name -->
+4. Under **Role**, choose **Sink**. <!-- show: [data-cy="add-flow-role-sink"] -->
+5. Under **Flow type**, leave **Visual Flow**.
+6. Under **Channel kind**, choose **Queue**. <!-- show: [data-cy="add-flow-kind-queue"] -->
+7. Check that **Connection to a Broker** says _Gateway broker_.
+8. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
+9. Click **Save** at the top of the canvas. <!-- show: [data-cy="canvas-save"] @ integration:Invoice -->
 
-The mapping _OrderToJson_ is saved.
+The card _SendInvoice_ is on the canvas, with a **Queue** line from _MapInvoice_ to it. _MapInvoice_ is no longer a Draft: it now sends every invoice to the queue.
 
-> **What is a mapping?** A mapping says which field of a message goes to which field of a new message. The Gateway turns it into a [DataSonnet](https://datasonnet.github.io/datasonnet-mapper/) script. A mapping works with JSON, XML, CSV and YAML.
+> **Why a queue?** _MapInvoice_ puts each invoice on a queue on the broker, and _SendInvoice_ takes it off. When _SendInvoice_ is stopped, or the other system is down, the invoices wait on the queue. They are not lost.
 
-## Step 2: Look at the mapping
+> **What is the Connection for?** It tells the Flows which broker to use. The Gateway comes with a Connection to its built-in broker, with the name _Gateway broker_.
 
-The canvas shows the XML order under **Source** on the left, and the JSON under **Target** on the right.
+## Step 2: Send the invoice to the REST API
 
-1. Look at the lines on the canvas. <!-- show: [data-cy="mapper-canvas-host"] -->
+<!-- step: {"check":"flowStep:SendInvoice:httpbin.org"} -->
 
-Each line takes a field of the XML order to a field of the JSON:
+A new Visual Flow writes to the log. You change its Sink so it sends the invoice to the REST API.
 
-| Source (XML)          | Target (JSON)  |
-| --------------------- | -------------- |
-| `Order/@id`           | `orderId`      |
-| `Order/Total`         | `total`        |
-| `Order/Customer/Name` | `customerName` |
+1. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice -->
+2. Click **Edit flow** in the panel on the right. <!-- show: aside[aria-label="Flow SendInvoice"] [data-cy="panel-open-editor"] @ integration:Invoice -->
+3. Click the **Sink** on the canvas. <!-- show: .flow-step-sink @ flow:SendInvoice -->
+4. In **Component**, type `http` and choose **HTTP**. <!-- show: [formcontrolname="componentType"] -->
+5. In **Http Uri**, type `https://httpbin.org/post`. <!-- show: [formcontrolname="uri"] -->
+6. Click **Save** next to the name of the Flow. <!-- show: [data-tour="flow-save"] @ flow:SendInvoice -->
 
-> **How do I add a line?** Drag a field on the left to a field on the right. In this tutorial you keep the three lines of the example.
+The Sink of _SendInvoice_ now sends each invoice to `https://httpbin.org/post`.
 
-## Step 3: Test the mapping
+> **Is it a GET or a POST?** A POST. The message has a body, the invoice, so the HTTP component sends it with a POST.
 
-You run the mapping on the sample order.
+## Step 3: Start the Integration
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-2. Click **Run Transform**.
+<!-- step: {"check":"flowStatus:SendInvoice:started"} -->
 
-**Input Payload** shows the sample order. **Transformed Output** shows the same order as JSON:
+You start all three Flows with one click.
 
+1. Go to **Integrations**.
+2. On the tile _Invoice_, click **▶** (Start). <!-- show: li[data-integration-name="Invoice"] [aria-label="Start"] @ /integrations -->
+
+The tile says **Running**: all three Flows run.
+
+> **Did the tile say 1 of 3 running before you clicked?** Then _Invoices_ was still running from Tutorial 3, with the design it had before it got its Channel, so it doesn't send the invoices on. Open the canvas of _Invoice_, click **Test**, click the card _Invoices_, and click **■** (Stop) and then **▶** (Start) in the Tester.
+
+## Step 4: Call the Integration
+
+<!-- step: {"check":"flowCompleted:SendInvoice"} -->
+
+You send an invoice to the API. It goes through all three Flows.
+
+1. Go to **APIs** and click **Invoices**.
+2. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Invoices -->
+3. In **Body**, type the invoice of Tutorial 3. <!-- show: #try-body @ api:Invoices:test -->
+4. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Invoices:test -->
+5. Go to **Integrations**, click **Invoice** and click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
+6. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ integration:Invoice:test -->
+
+The answer of the API is the invoice as JSON:
+
+```json
+{ "invoiceNumber": "INV-1001", "customer": "Acme Corp", "amount": 250 }
 ```
-{"orderId":"123","total":50,"customerName":"Acme Corp"}
-```
 
-> **Can I test another order?** Yes. Change the XML under **Input Payload** and click **Run Transform** again.
+On **Stats**, each of the three Flows has completed messages and no failed ones. _SendInvoice_ sent the invoice to httpbin.org.
 
-## Step 4: Clone TestFlow
+> **Why does the API answer before SendInvoice is done?** _Invoices_ waits for _MapInvoice_ (Sync), but _MapInvoice_ doesn't wait for _SendInvoice_: it puts the invoice on the queue and is done.
 
-<!-- step: {"check":"route:mode=clone"} -->
+## Step 5: Let an invoice wait on the queue
 
-You make a copy of _TestFlow_ and give it the name _OrderFlow_.
+<!-- step: {"check":"flowQueueMessages:SendInvoice"} -->
 
-1. Go to **Flows**.
-2. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
-3. Choose **Clone**.
-4. In _Flow name_, at the top left, type `OrderFlow`. <!-- show: #field_flowName -->
-5. Click the **Source** on the canvas. <!-- show: .flow-step-source -->
-6. Change **Directory Name** to `@{messages}/xml`. <!-- show: [formcontrolname="uri"] -->
+You stop _SendInvoice_, the way a system can go down, and send another invoice.
 
-The Source of _OrderFlow_ now reads files from the `xml` folder.
-
-> **Why another folder?** _TestFlow_ reads from the `in` folder. Two Flows cannot read from the same folder.
-
-## Step 5: Add the Mapper to the Flow
-
-You add a Step between the Source and the Sink. This Step runs the mapping.
-
-1. Click the **+** on the line between the Source and the Sink. <!-- show: [aria-label="Insert a Step here"] -->
-2. In the search box, type `mapper`.
-3. Choose **Mapper**.
-4. In **Mapping**, choose **OrderToJson (XML → JSON)**. <!-- show: [data-cy="mapper-step-select"] -->
-
-The new Step is on the canvas, between the Source and the Sink. It shows the name of the mapping.
-
-## Step 6: Map an order in the Flow
-
-<!-- step: {"check":"flowCompleted:OrderFlow"} -->
-
-You send another order through _OrderFlow_.
-
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
-2. Under **In**, in **Body**, type this order: <!-- show: [data-cy="test-in"] @ flow:OrderFlow:test -->
+1. Click the **Tester** tab. <!-- show: [data-cy="test-view-tester"] @ integration:Invoice:test -->
+2. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice:test -->
+3. Click **■** (Stop) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
+4. Go to **APIs**, click **Invoices** and click **Test**. <!-- show: [data-cy="mode-toggle"] @ api:Invoices -->
+5. In **Body**, type this invoice: <!-- show: #try-body @ api:Invoices:test -->
 
    ```xml
-   <Order id="456">
-     <Total>75.50</Total>
+   <Invoice number="INV-1002">
      <Customer>
        <Name>Jane Doe</Name>
      </Customer>
-   </Order>
+     <Total>99.50</Total>
+   </Invoice>
    ```
 
-3. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:OrderFlow:test -->
+6. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Invoices:test -->
+7. Go to **Broker → Queues & Topics**.
 
-The Tester shows **Passed**. Under **Out** you see the order as JSON:
+The API still answers, with _INV-1002_ as JSON. On **Queues & Topics**, one queue has 1 message and 0 consumers. Its name is a number: the id of _SendInvoice_.
 
-```
-{"orderId":"456","total":75.5,"customerName":"Jane Doe"}
-```
+> **Why is the queue named with a number?** The Gateway names the queue of a Queue Channel after the Flow that receives from it, so two Integrations never share a queue by accident.
 
-The Sink also saved this JSON as a new file in the folder `@{messages}/out`.
+## Step 6: Deliver the waiting invoice
 
-> **Can I map an order from a file?** Yes. While _OrderFlow_ runs, put an XML file with an order in the folder `@{messages}/xml`. The JSON appears in the `out` folder.
+<!-- step: {"check":"flowStatus:SendInvoice:started"} -->
+
+You start _SendInvoice_ again. It takes the waiting invoice off the queue.
+
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
+3. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice:test -->
+4. Click **▶** (Start) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
+5. Go to **Broker → Queues & Topics**.
+
+The queue of _SendInvoice_ has 0 messages and 1 consumer: _SendInvoice_. It sent _INV-1002_ to httpbin.org.
 
 ## Summary
 
-**Done!** You mapped an XML order to JSON, and used the mapping in a Flow.
+**Done!** _Invoice_ is one Integration: it takes invoices in, maps them and delivers them through a queue.
 
-| What                  | Where                     | What it does                                                                  |
-| --------------------- | ------------------------- | ----------------------------------------------------------------------------- |
-| Mapping _OrderToJson_ | **Mapper**                | Says which field of the XML order goes to which field of the JSON.            |
-| **Test**              | At the top of the Mapper  | Runs the mapping on a sample message.                                         |
-| **Mapper** Step       | _OrderFlow_, as an Action | Runs the mapping on every message of the Flow. The result is the new message. |
+| What                    | Where                                       | What it does                                                     |
+| ----------------------- | ------------------------------------------- | ---------------------------------------------------------------- |
+| Sink Flow _SendInvoice_ | **+** at the right of a card, role **Sink** | Sends every invoice to the REST API with its **HTTP** Sink.      |
+| Channel **Queue**       | The line between two cards                  | Keeps the invoices on the broker until _SendInvoice_ takes them. |
+| Start and Stop          | The tile on **Integrations**, or the Tester | Starts or stops all Flows of the Integration, or one Flow.       |
+| **Stats**               | A tab of the canvas in **Test**             | Shows the completed and failed messages of each Flow.            |
 
 **Clean up:**
 
-1. Click **■** (Stop) in the **Test** panel of _OrderFlow_. <!-- show: [data-tour="flow-status-controls"] @ flow:OrderFlow:test -->
+1. Go to **Integrations**.
+2. On the tile _Invoice_, click **■** (Stop). <!-- show: li[data-integration-name="Invoice"] [aria-label="Stop"] @ /integrations -->
 
-You can keep the mapping _OrderToJson_. To remove it, go to **Mapper**, click **⋮** in its row and choose **Delete**.
+If you do not stop the Integration, the API keeps taking invoices in.
 
-**Next:** [Tutorial 6: Manage the broker](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker)
+**Next:** The Advanced tutorials, starting with [Advanced tutorial 1: Manage the broker](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker). Advanced tutorials 2 to 4 are for readers who know Apache Camel, or who want to learn it.

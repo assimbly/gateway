@@ -25,6 +25,7 @@
       hint="A Variable is a named value, such as a host name or a folder. A Flow refers to it as @{key} in a Path or Option."
     >
       <ng-container actions>
+        <jhi-overview-menu [withImport]="false" />
         <a
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
           id="jh-create-entity"

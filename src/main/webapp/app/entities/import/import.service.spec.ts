@@ -7,14 +7,14 @@ import { Router, provideRouter } from '@angular/router';
 import { AlertService } from 'app/core/util/alert.service';
 import { EventManager } from 'app/core/util/event-manager.service';
 
-import { IFlowImportResult, editorOf } from './import.model';
+import { IFlowImportResult } from './import.model';
 import { ImportService } from './import.service';
 
 @Component({ template: '' })
 class EditorStub {}
 
 function result(overrides: Partial<IFlowImportResult> = {}): IFlowImportResult {
-  return { flowId: 42, name: 'Orders', type: 'flow', replaced: false, warnings: [], ...overrides };
+  return { flowId: 42, name: 'Orders', editorType: 'visual', replaced: false, warnings: [], ...overrides };
 }
 
 describe('Import service', () => {
@@ -24,7 +24,14 @@ describe('Import service', () => {
 
   beforeEach(() => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: 'flow/editor/:id', component: EditorStub }]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([
+          { path: 'flow/editor/:id', component: EditorStub },
+          { path: 'scripts/:id', component: EditorStub },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
     service = TestBed.inject(ImportService);
     http = TestBed.inject(HttpTestingController);
@@ -50,7 +57,7 @@ describe('Import service', () => {
     const request = http.expectOne(req => req.url === 'api/import/camel');
     expect(request.request.params.get('name')).toBe('Timer');
     expect(request.request.headers.get('Content-Type')).toBe('application/xml');
-    request.flush(result({ type: 'route' }));
+    request.flush(result({ editorType: 'route' }));
   });
 
   it('leaves the name out when it is blank', () => {
@@ -58,7 +65,7 @@ describe('Import service', () => {
 
     const request = http.expectOne(req => req.url === 'api/import/camel');
     expect(request.request.params.has('name')).toBe(false);
-    request.flush(result({ type: 'route' }));
+    request.flush(result({ editorType: 'route' }));
   });
 
   it('posts a script as plain text with its language', () => {
@@ -69,31 +76,35 @@ describe('Import service', () => {
     expect(request.request.params.get('name')).toBe('Hello');
     expect(request.request.headers.get('Content-Type')).toBe('text/plain');
     expect(request.request.body).toBe('println 1');
-    request.flush(result({ type: 'script' }));
+    request.flush({ id: 3, name: 'Hello', language: 'groovy', content: 'println 1' });
   });
 
-  it.each([
-    ['script', 'script'],
-    ['route', 'route'],
-    ['flow', 'flow'],
-    ['esb', 'flow'],
-    ['connector', 'flow'],
-    [undefined, 'flow'],
-  ])('opens a Flow of type %s in the %s editor', (type, editor) => {
-    expect(editorOf(type)).toBe(editor);
+  it('opens the imported Script in the Script editor, and says so', async () => {
+    const alerts = TestBed.inject(AlertService);
+
+    await service.openScript({ id: 3, name: 'a <b> & c', language: 'groovy', content: 'println 1' });
+
+    expect(router.parseUrl(router.url).root.children['primary'].segments.map(s => s.path)).toEqual(['scripts', '3']);
+    expect(alerts.get().map(alert => [alert.type, alert.message])).toEqual([['success', 'Imported Script a &lt;b&gt; &amp; c']]);
   });
 
   it('opens the imported Flow in its editor, and says so', async () => {
     const alerts = TestBed.inject(AlertService);
     const broadcast = jest.spyOn(TestBed.inject(EventManager), 'broadcast');
 
-    await service.open(result({ flowId: 7, name: 'Nightly', type: 'script' }));
+    await service.open(result({ flowId: 7, name: 'Nightly', editorType: 'script' }));
 
     const url = router.parseUrl(router.url);
     expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor', '7']);
-    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'script', id: '7' });
+    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'flow', id: '7' });
     expect(alerts.get().map(alert => alert.message)).toEqual(['Imported Flow Nightly']);
     expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ name: 'flowListModification' }));
+  });
+
+  it('opens an imported Mapper Flow in the visual editor', async () => {
+    await service.open(result({ flowId: 8, editorType: 'mapper' }));
+
+    expect(router.parseUrl(router.url).queryParams).toEqual({ mode: 'edit', editor: 'flow', id: '8' });
   });
 
   it('says a Flow was replaced, and shows the warnings', async () => {

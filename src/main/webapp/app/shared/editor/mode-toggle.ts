@@ -11,7 +11,8 @@ export type EditorMode = 'design' | 'test';
 
 /**
  * The Design / Test toggle in the centre of an editor's header. T switches too, but not while typing, and not while a
- * dialog or drawer on top of the editor has the keys.
+ * dialog or drawer on top of the editor has the keys. A click closes its hint, which would otherwise stay over the
+ * tabs of the mode just opened for as long as the pointer rests on the toggle.
  */
 @Component({
   selector: 'jhi-mode-toggle',

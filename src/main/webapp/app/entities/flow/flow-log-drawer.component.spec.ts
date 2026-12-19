@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 
@@ -7,6 +8,7 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbActiveOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth';
 
 import { FlowLogDrawerComponent } from './flow-log-drawer.component';
 
@@ -17,6 +19,12 @@ const LOG = [
   ']',
 ].join('\n');
 
+const account = signal<{ authorities: string[] } | null>(null);
+const accountService = {
+  provide: AccountService,
+  useValue: { hasAnyAuthority: (role: string) => !!account()?.authorities.includes(role) },
+};
+
 describe('Flow log drawer', () => {
   let fixture: ComponentFixture<FlowLogDrawerComponent>;
   let http: HttpTestingController;
@@ -24,9 +32,16 @@ describe('Flow log drawer', () => {
 
   beforeEach(() => {
     activeOffcanvas = { dismiss: jest.fn() };
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     TestBed.configureTestingModule({
       imports: [FlowLogDrawerComponent],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: NgbActiveOffcanvas, useValue: activeOffcanvas }],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: NgbActiveOffcanvas, useValue: activeOffcanvas },
+        accountService,
+      ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     http = TestBed.inject(HttpTestingController);
@@ -80,13 +95,28 @@ describe('Flow log drawer', () => {
     expect(activeOffcanvas.dismiss).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/admin/logviewer'], { queryParams: { flowId: 1853, name: 'MyScript' } });
   });
+
+  it('sends only an Admin to the Log viewer and to Logs, which are Admin pages', () => {
+    const logViewer = (): HTMLElement | null => fixture.nativeElement.querySelector('[aria-label="Open in Log viewer"]');
+    respond('');
+    expect(logViewer()).not.toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('under Logs');
+
+    account.set({ authorities: ['ROLE_USER'] });
+    fixture.detectChanges();
+
+    expect(logViewer()).toBeNull();
+    expect(fixture.nativeElement.textContent).toContain('No log entries for this Flow yet.');
+    expect(fixture.nativeElement.textContent).not.toContain('under Logs');
+    expect(fixture.nativeElement.querySelector('[aria-label="Refresh"]')).not.toBeNull();
+  });
 });
 
 describe('Flow log in a page', () => {
   it('loads the log of the Flow it is given, without a drawer to close', () => {
     TestBed.configureTestingModule({
       imports: [FlowLogDrawerComponent],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), accountService],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     const http = TestBed.inject(HttpTestingController);

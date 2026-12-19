@@ -85,7 +85,7 @@ class MapperStepDilExportIntTest {
 
         Flow flow = new Flow();
         flow.setName("OrdersWithMapper");
-        flow.setType("connector");
+        flow.setEditorType("visual");
         flow.setVersion(1);
         flow.setCreated(Instant.now());
         flow.setLastModified(Instant.now());

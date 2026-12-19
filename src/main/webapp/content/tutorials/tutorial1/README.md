@@ -27,7 +27,7 @@ It takes about 5 minutes.
 You create a new Flow and give it a name.
 
 1. Go to **Flows**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /flow -->
 3. Choose **Visual**. <!-- show: a.flow-type-choice -->
 4. In _Flow name_, at the top left, type `TestFlow`. <!-- show: #field_flowName -->
 

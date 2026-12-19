@@ -1,0 +1,42 @@
+<form name="integrationForm" (ngSubmit)="save()">
+  <div class="modal-header">
+    <h4 class="modal-title" id="integration-dialog-title">{{ integration ? 'Edit Integration' : 'New Integration' }}</h4>
+    <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss('cancel')"></button>
+  </div>
+  <div class="modal-body">
+    @if (integration) {
+      <div class="form-group mb-3">
+        <label class="form-control-label fw-bold" for="field_id">ID</label>
+        <input type="text" class="form-control" id="field_id" [value]="integration.id" readonly />
+      </div>
+    }
+    <div class="form-group mb-3">
+      <label class="form-control-label fw-bold" for="field_name">Name</label>
+      <input type="text" class="form-control" id="field_name" name="name" [(ngModel)]="name" required maxlength="255" ngbAutofocus />
+    </div>
+    <div class="form-group">
+      <label class="form-control-label fw-bold" for="field_description">Description</label>
+      <textarea
+        class="form-control"
+        id="field_description"
+        name="description"
+        rows="4"
+        [(ngModel)]="description"
+        maxlength="2000"
+      ></textarea>
+    </div>
+    @if (error(); as message) {
+      <div class="alert alert-danger mt-3 mb-0" role="alert">{{ message }}</div>
+    }
+  </div>
+  <div class="modal-footer">
+    <button type="button" class="btn btn-fx btn-fx-secondary" (click)="activeModal.dismiss('cancel')">
+      <fa-icon icon="ban"></fa-icon>
+      <span> Cancel</span>
+    </button>
+    <button type="submit" class="btn btn-fx btn-fx-primary" [disabled]="!name.trim() || saving()">
+      <fa-icon icon="save"></fa-icon>
+      <span> Save</span>
+    </button>
+  </div>
+</form>

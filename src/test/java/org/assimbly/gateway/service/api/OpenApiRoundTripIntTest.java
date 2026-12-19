@@ -103,7 +103,7 @@ class OpenApiRoundTripIntTest {
             .containsExactlyInAnyOrder("listCustomers", "createCustomer", "getCustomer", "delete-customers-id");
 
         Flow flow = flowRepository.findById(operation(api, "GET", "/{id}").handlerFlowId()).orElseThrow();
-        assertThat(flow.getType()).isEqualTo("flow");
+        assertThat(flow.getEditorType()).isEqualTo("api");
         // Only the Operation Source (an open end) and the Error Step: the Flow is a Draft until it answers.
         assertThat(flow.getSteps())
             .extracting(s -> s.getStepType())

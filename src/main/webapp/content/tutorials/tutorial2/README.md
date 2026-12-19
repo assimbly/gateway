@@ -29,8 +29,8 @@ It takes about 8 minutes.
 You clone _TestFlow_. To clone a Flow means to make a copy of it.
 
 1. Go to **Flows**.
-2. Check that _TestFlow_ is running. If it is stopped, click **▶** (Start) in its row. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Start"] @ / -->
-3. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+2. Check that _TestFlow_ is running. If it is stopped, click **▶** (Start) in its row. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Start"] @ /flow -->
+3. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ /flow -->
 4. Choose **Clone**.
 
 The editor opens with a copy of _TestFlow_. The copy has no name yet.
@@ -80,8 +80,8 @@ _DebugFlow_ does not start. The _Alerts_ panel shows the alert **Failed to start
 _DebugFlow_ cannot start while _TestFlow_ reads from the same folder. You stop _TestFlow_ and open _DebugFlow_ again.
 
 1. Go to **Flows**.
-2. In the row of _TestFlow_, click **■** (Stop). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Stop"] @ / -->
-3. Click _DebugFlow_ to open it. <!-- show: tr[data-flow-name="DebugFlow"] td a @ / -->
+2. In the row of _TestFlow_, click **■** (Stop). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Stop"] @ /flow -->
+3. Click _DebugFlow_ to open it. <!-- show: tr[data-flow-name="DebugFlow"] td a @ /flow -->
 
 _TestFlow_ is stopped. The editor shows _DebugFlow_.
 
@@ -122,4 +122,4 @@ This time _DebugFlow_ starts. The Tester shows **Failed**, with the error under 
 
 1. Click **■** (Stop) in the **Test** panel of _DebugFlow_. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
 
-**Next:** [Tutorial 3: Calling a REST API](https://github.com/assimbly/gateway/wiki/tutorial6-calling-a-rest-api)
+**Next:** [Tutorial 3: Your first Integration](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-integration)

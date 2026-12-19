@@ -42,13 +42,19 @@ describe('Import Camel XML', () => {
     const request = http.expectOne(req => req.url === 'api/import/camel');
     expect(request.request.params.get('name')).toBe('Timer');
     expect(request.request.body).toBe(route);
-    request.flush({ flowId: 9, name: 'Timer', type: 'route', replaced: false, warnings: [] });
+    request.flush({ flowId: 9, name: 'Timer', editorType: 'route', replaced: false, warnings: [] });
     await fixture.whenStable();
 
     const router = TestBed.inject(Router);
     const url = router.parseUrl(router.url);
     expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor', '9']);
     expect(url.queryParams).toEqual({ mode: 'edit', editor: 'route', id: '9' });
+  });
+
+  it('says the new Flow lands in the Default Integration, as a Camel route Flow is a Standalone Flow', () => {
+    expect(fixture.nativeElement.querySelector('[data-cy="import-camel-integration"]').textContent.trim()).toBe(
+      'A Camel route Flow is a Standalone Flow, so the new Flow lands in the Default Integration.',
+    );
   });
 
   it('names the Flow after the file that is chosen, unless it has a name already', () => {

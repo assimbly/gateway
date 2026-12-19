@@ -32,6 +32,8 @@ interface Category {
   broker: boolean;
   /** Also on the category's other pages, such as Send, which its page opens. */
   active: () => boolean;
+  /** A line below it sets it apart from the categories that follow. */
+  divided?: boolean;
 }
 
 @Component({
@@ -90,9 +92,35 @@ export default class Navbar implements OnInit {
   );
   readonly categories = (
     [
-      { id: 'flows-menu', label: 'Flows', icon: 'exchange-alt', route: '/', broker: false, active: () => this.isFlowsActive() },
+      {
+        id: 'integrations-menu',
+        label: 'Integrations',
+        icon: 'diagram-project',
+        route: '/integrations',
+        broker: false,
+        active: () => this.isIntegrationsActive(),
+        divided: true,
+      },
+      {
+        id: 'flows-menu',
+        label: 'Flows',
+        icon: 'exchange-alt',
+        route: '/flow',
+        broker: false,
+        active: () => this.isFlowsActive(),
+        divided: true,
+      },
       { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', broker: false, active: () => this.isApisActive() },
-      { id: 'mapper-menu', label: 'Mapper', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
+      { id: 'mapper-menu', label: 'Mappers', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
+      {
+        id: 'scripts-menu',
+        label: 'Scripts',
+        icon: 'file-alt',
+        route: '/scripts',
+        broker: false,
+        active: () => this.isScriptsActive(),
+        divided: true,
+      },
       { id: 'broker-menu', label: 'Broker', icon: 'envelope', route: '/broker', broker: true, active: () => this.isBrokerActive() },
     ] satisfies Category[]
   ).filter(category => this.type === 'FULL' || this.type === (category.broker ? 'BROKER' : 'INTEGRATION'));
@@ -126,8 +154,16 @@ export default class Navbar implements OnInit {
     });
   }
 
+  isIntegrationsActive(): boolean {
+    return this.isIntegrationsPath(this.currentUrl());
+  }
+
   isFlowsActive(): boolean {
     return this.isFlowsPath(this.currentUrl());
+  }
+
+  isScriptsActive(): boolean {
+    return this.isScriptsPath(this.currentUrl());
   }
 
   isApisActive(): boolean {
@@ -200,9 +236,19 @@ export default class Navbar implements OnInit {
     return this.currentUrl().split('?')[0];
   }
 
+  private isIntegrationsPath(url: string): boolean {
+    const path = url.split('?')[0];
+    return path === '/integrations' || path.startsWith('/integrations/');
+  }
+
   private isFlowsPath(url: string): boolean {
     const path = url.split('?')[0];
-    return path === '/' || path.startsWith('/flow') || path.startsWith('/environment-variables');
+    return path.startsWith('/flow') || path.startsWith('/environment-variables');
+  }
+
+  private isScriptsPath(url: string): boolean {
+    const path = url.split('?')[0];
+    return path === '/scripts' || path.startsWith('/scripts/');
   }
 
   private isApisPath(url: string): boolean {
@@ -226,9 +272,8 @@ export default class Navbar implements OnInit {
   }
 
   private isAdminPath(url: string): boolean {
-    return (
-      url.startsWith('/admin') || url.startsWith('/user-management') || url.startsWith('/integration') || url.startsWith('/certificate')
-    );
+    const path = url.split('?')[0];
+    return url.startsWith('/admin') || url.startsWith('/user-management') || path === '/gateway-settings' || url.startsWith('/certificate');
   }
 
   private isAccountPath(url: string): boolean {

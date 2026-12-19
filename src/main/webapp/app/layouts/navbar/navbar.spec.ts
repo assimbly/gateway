@@ -148,9 +148,11 @@ describe('Navbar Component', () => {
       link.getAttribute('href'),
     ]);
     expect(categories).toEqual([
-      ['Flows', '/'],
+      ['Integrations', '/integrations'],
+      ['Flows', '/flow'],
       ['APIs', '/rest-apis'],
-      ['Mapper', '/mappers'],
+      ['Mappers', '/mappers'],
+      ['Scripts', '/scripts'],
       ['Broker', '/broker'],
     ]);
     const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
@@ -168,17 +170,41 @@ describe('Navbar Component', () => {
       return comp.categories.filter(category => category.active()).map(category => category.label);
     };
 
-    for (const url of ['/', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
+    expect(highlighted('/integrations')).toEqual(['Integrations']);
+    for (const url of ['/flow', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
       expect(highlighted(url)).toEqual(['Flows']);
     }
+    // The start page sends the user on to the Integrations.
+    expect(highlighted('/')).toEqual([]);
     for (const url of ['/rest-apis', '/rest-apis/send']) {
       expect(highlighted(url)).toEqual(['APIs']);
     }
-    expect(highlighted('/mappers/3/edit')).toEqual(['Mapper']);
+    expect(highlighted('/mappers/3/edit')).toEqual(['Mappers']);
     for (const url of ['/broker', '/broker/sender/message-sender', '/queue', '/topic/new', '/broker/browser/message-browser']) {
       expect(highlighted(url)).toEqual(['Broker']);
     }
     expect(highlighted('/admin/metrics')).toEqual([]);
+  });
+
+  it('should highlight Scripts on the Scripts and the Script editor, and Flows for every Flow, a Script Flow too', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+    const highlighted = (url: string): string[] => {
+      currentUrl.mockReturnValue(url);
+      return comp.categories.filter(category => category.active()).map(category => category.label);
+    };
+
+    for (const url of ['/scripts', '/scripts/4', '/scripts/new?language=python&flow=5']) {
+      expect(highlighted(url)).toEqual(['Scripts']);
+    }
+    for (const url of [
+      '/flow',
+      '/flow/editor/5?mode=edit&editor=flow',
+      '/flow?integration=2',
+      '/flow?editor=script',
+      '/flow/editor/5?mode=edit&editor=script',
+    ]) {
+      expect(highlighted(url)).toEqual(['Flows']);
+    }
   });
 
   it('should name a category in a tooltip instead of a label when the sidebar shows icons only', () => {
@@ -189,6 +215,9 @@ describe('Navbar Component', () => {
     const flows: HTMLAnchorElement = fixture.nativeElement.querySelector('#flows-menu');
     expect(flows.getAttribute('aria-label')).toBe('Flows');
     expect(flows.querySelector('.app-sidebar__label')).toBeNull();
+    const scripts: HTMLAnchorElement = fixture.nativeElement.querySelector('#scripts-menu');
+    expect(scripts.getAttribute('aria-label')).toBe('Scripts');
+    expect(scripts.getAttribute('href')).toBe('/scripts');
   });
 
   it('should keep the manually opened menu open when the navbar is recreated', () => {
@@ -220,7 +249,10 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#admin-menu-items > *')).map(item =>
       item.textContent?.trim(),
     );
-    expect(items.slice(0, 5)).toEqual(['System', 'Gateways', 'Certificates', 'Users', 'Configuration']);
+    expect(items.slice(0, 5)).toEqual(['System', 'Gateway settings', 'Certificates', 'Users', 'Configuration']);
+    expect(fixture.nativeElement.querySelector('#admin-menu-items a[href="/gateway-settings"]')?.textContent?.trim()).toBe(
+      'Gateway settings',
+    );
     const diagnostics = items.indexOf('Diagnostics');
     expect(diagnostics).toBeGreaterThan(4);
     const database = items.indexOf('Database');
@@ -259,7 +291,11 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(nav.children as HTMLCollectionOf<HTMLElement>).map(
       item => item.dataset['cy'] ?? item.textContent?.trim(),
     );
-    expect(items).toEqual(['Flows', 'APIs', 'Mapper', 'Broker', 'adminMenu', 'apiMenu']);
+    expect(items).toEqual(['Integrations', '', 'Flows', '', 'APIs', 'Mappers', 'Scripts', '', 'Broker', 'adminMenu', 'apiMenu']);
+    const dividers = Array.from(nav.children)
+      .map((item, index) => (item.classList.contains('app-sidebar__divider') ? index : -1))
+      .filter(index => index !== -1);
+    expect(dividers).toEqual([1, 3, 7]);
     expect(nav.querySelector('[data-cy="adminMenu"]')!.classList.contains('app-sidebar__group--divided')).toBe(true);
   });
 
@@ -286,6 +322,17 @@ describe('Navbar Component', () => {
 
     currentUrl.mockReturnValue('/admin/metrics');
     expect(comp.isApiActive()).toBe(false);
+  });
+
+  it('should count Gateway settings as Administration, but not Integrations', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+
+    currentUrl.mockReturnValue('/gateway-settings');
+    expect(comp.isAdminActive()).toBe(true);
+    expect(comp.isIntegrationsActive()).toBe(false);
+    currentUrl.mockReturnValue('/integrations');
+    expect(comp.isAdminActive()).toBe(false);
+    expect(comp.isIntegrationsActive()).toBe(true);
   });
 
   it('should collapse the other submenus when API Explorer opens', () => {

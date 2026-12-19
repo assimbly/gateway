@@ -38,6 +38,19 @@ describe('Mode toggle', () => {
     expect(modeChange).toHaveBeenLastCalledWith('design');
   });
 
+  it('closes its hint on a click, so it does not stay over the tabs of the mode it opened', () => {
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement.querySelector('.flow-editor-header__mode');
+    host.dispatchEvent(new Event('mouseenter'));
+    fixture.detectChanges();
+    expect(document.querySelector('ngb-tooltip-window.show')?.textContent).toBe('Switch between Design and Test (T)');
+
+    toggle().click();
+    fixture.detectChanges();
+
+    expect(document.querySelector('ngb-tooltip-window.show')).toBeNull();
+  });
+
   it('names the editing mode as the editor calls it', () => {
     fixture.componentRef.setInput('designLabel', 'Code');
     fixture.componentRef.setInput('designIcon', 'code');

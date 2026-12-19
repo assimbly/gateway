@@ -71,6 +71,10 @@
   font-size: 0.875em;
 }
 
+.step-field__queue {
+  margin: 0;
+}
+
 // The Path of a Component that doesn't read one: kept in place so every Step has the same fields.
 .step-field__unused {
   border-style: dashed;

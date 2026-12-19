@@ -5,13 +5,11 @@
       class="app-sidebar__brand"
       routerLink="/"
       (click)="collapseNavbar()"
-      [attr.aria-label]="iconOnly ? brandName() : null"
-      [ngbTooltip]="iconOnly ? brandName() : ''"
-      [disableTooltip]="!iconOnly"
+      [attr.aria-label]="brandName()"
+      [ngbTooltip]="brandName()"
       placement="end"
     >
       <img class="app-sidebar__brand-icon" [src]="brandIcon()" alt="" aria-hidden="true" />
-      <span class="app-sidebar__brand-full navbar-title">Gateway</span>
       @if (stage.label(); as stageLabel) {
       <span class="badge app-sidebar__stage" [class]="stage.tone()" data-cy="gateway-stage">{{ stageLabel }}</span>
       }
@@ -58,7 +56,10 @@
       <span class="app-sidebar__label">{{ category.label }}</span>
       }
     </a>
-    } }
+    <!-- Not after the last one: the Administration group below draws its own line. -->
+    @if (category.divided && !$last) {
+    <div class="app-sidebar__divider" role="separator"></div>
+    } } }
 
     <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
       @if (iconOnly) {
@@ -106,9 +107,9 @@
 
       <ng-template #adminLinks let-itemClass="itemClass" let-sectionClass="sectionClass">
         <div [class]="sectionClass" id="admin-system-heading">System</div>
-        <a [class]="itemClass" routerLink="/integration" [class.active]="isActivePath('/integration')" (click)="collapseNavbar()">
+        <a [class]="itemClass" routerLink="/gateway-settings" [class.active]="isActivePath('/gateway-settings')" (click)="collapseNavbar()">
           <fa-icon icon="tasks" [fixedWidth]="true" />
-          <span>Gateways</span>
+          <span>Gateway settings</span>
         </a>
         <a [class]="itemClass" routerLink="/certificate" [class.active]="isActivePath('/certificate')" (click)="collapseNavbar()">
           <fa-icon icon="certificate" [fixedWidth]="true" />

@@ -1,0 +1,60 @@
+<form (submit)="$event.preventDefault()">
+  <div class="modal-header">
+    <h4 class="modal-title" id="move-flow-here-title">Move a Flow here</h4>
+    <button type="button" class="btn-close" aria-label="Close" (click)="clear()"></button>
+  </div>
+  <div class="modal-body">
+    <jhi-alert-error></jhi-alert-error>
+    @if (loadFailed()) {
+      <p>The Flows could not be loaded.</p>
+    } @else if (candidates(); as candidates) {
+      @if (candidates.length) {
+        <p>Move a Flow of another Integration into Integration '{{ integration?.name }}'.</p>
+        <div class="form-group">
+          <label class="form-control-label fw-bold" for="field_flow">Flow</label>
+          <select
+            class="form-control form-select"
+            id="field_flow"
+            name="flowId"
+            [ngModel]="flowId()"
+            (ngModelChange)="flowId.set($event)"
+            [disabled]="moving()"
+            #flowSelect
+          >
+            <option [ngValue]="undefined" disabled>Choose a Flow…</option>
+            @for (candidate of candidates; track candidate.flow.id) {
+              <option [ngValue]="candidate.flow.id" [disabled]="candidate.refused">
+                {{ candidate.flow.name }} · in {{ candidate.integrationName }}
+              </option>
+            }
+          </select>
+          @if (refusesRoutes()) {
+            <div class="form-text" data-cy="move-flow-here-route-reason">{{ noRouteReason }}</div>
+          }
+        </div>
+      } @else {
+        <p>There is no Flow in another Integration to move into Integration '{{ integration?.name }}'.</p>
+      }
+    } @else {
+      <p class="text-muted">Loading Flows…</p>
+    }
+  </div>
+  <div class="modal-footer">
+    @if (loadFailed() || candidates()?.length === 0) {
+      <button type="button" class="btn btn-fx btn-fx-secondary" (click)="clear()">
+        <span>Close</span>
+      </button>
+    } @else {
+      <button type="button" class="btn btn-fx btn-fx-secondary" (click)="clear()"><fa-icon icon="ban"></fa-icon><span>Cancel</span></button>
+      <button
+        id="jhi-confirm-move-flow-here"
+        type="button"
+        class="btn btn-fx btn-fx-primary"
+        [disabled]="!candidates()?.length || flowId() == null || moving()"
+        (click)="move()"
+      >
+        <fa-icon icon="exchange-alt"></fa-icon><span>Move</span>
+      </button>
+    }
+  </div>
+</form>

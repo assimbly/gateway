@@ -32,7 +32,7 @@ const flowExport = `<?xml version="1.0" encoding="UTF-8"?>
   <core/>
 </dil>`;
 
-const imported: IFlowImportResult = { flowId: 31, name: 'Orders to SFTP', type: 'flow', replaced: false, warnings: [] };
+const imported: IFlowImportResult = { flowId: 31, name: 'Orders to SFTP', editorType: 'visual', replaced: false, warnings: [] };
 
 describe('Import a Flow (DIL)', () => {
   let fixture: ComponentFixture<ImportFlowComponent>;

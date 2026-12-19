@@ -2,7 +2,7 @@
   <!-- Left: which Flow this is and how it stands. -->
   <div class="flow-editor-header__left">
     <div class="flow-editor-header__title">
-      @if (returnTo() !== '/') {
+      @if (backToApi()) {
         <a
           class="btn btn-fx btn-fx-ghost btn-fx-icon"
           [routerLink]="backLink()"
@@ -13,6 +13,7 @@
           <fa-icon icon="arrow-left" />
         </a>
       }
+      <jhi-editor-path [parts]="path()" />
       <jhi-editor-name
         [control]="nameControl()"
         inputId="field_flowName"
@@ -54,6 +55,8 @@
           Saving…
         } @else if (unsaved()) {
           <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+        } @else if (justSaved()) {
+          <fa-icon icon="check" aria-hidden="true" />Saved
         }
       </span>
       @if (state().draft) {
@@ -118,18 +121,7 @@
     </div>
   </div>
 
-  <!-- Centre: where the user is, always in the same place. -->
-  @if (modes()) {
-    <jhi-mode-toggle
-      [mode]="mode()"
-      [designLabel]="designLabel()"
-      [designIcon]="designIcon()"
-      [blocked]="toggleBlocked()"
-      (modeChange)="modeChange.emit($event)"
-    />
-  }
-
-  <!-- Right: what the current mode does. -->
+  <!-- Right: the Flow's actions, without modes only; with modes they are with what they act on. -->
   <div class="flow-editor-header__actions">
     @if (!modes()) {
       @if (flowId()) {
@@ -238,4 +230,15 @@
       </div>
     }
   </div>
+
+  <!-- Far right: where the user is, in the same place in every editor. -->
+  @if (modes()) {
+    <jhi-mode-toggle
+      [mode]="mode()"
+      [designLabel]="designLabel()"
+      [designIcon]="designIcon()"
+      [blocked]="toggleBlocked()"
+      (modeChange)="modeChange.emit($event)"
+    />
+  }
 </header>

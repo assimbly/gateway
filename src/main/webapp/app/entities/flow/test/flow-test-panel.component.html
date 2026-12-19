@@ -32,6 +32,10 @@
     <div class="alert alert-secondary py-2 mb-0 small flow-test__notice" data-cy="test-outdated">
       <span>The running Flow is older than the saved one. Run restarts it.</span>
     </div>
+  } @else if (runStarts(); as notice) {
+    <div class="alert alert-secondary py-2 mb-0 small flow-test__notice" data-cy="test-starts">
+      <span>{{ notice }}</span>
+    </div>
   }
 
   @if (graph()) {
@@ -104,9 +108,7 @@
           [placeholder]="run() ? 'Nothing came back.' : 'Run the test to see what goes out of the Flow.'"
         />
         @if (run()) {
-          @if (scripts()) {
-            <p class="text-muted small mb-0">Each Script shows its Out on the Scripts tab.</p>
-          } @else if (!routes()) {
+          @if (!routes()) {
             <p class="text-muted small mb-0"><ng-container *ngTemplateOutlet="selectStep"></ng-container></p>
           }
         }

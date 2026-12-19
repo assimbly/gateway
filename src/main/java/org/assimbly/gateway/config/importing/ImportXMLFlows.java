@@ -16,7 +16,10 @@ import org.assimbly.gateway.domain.*;
 import org.assimbly.gateway.domain.enumeration.LogLevelType;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.*;
+import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.api.ResponseSettings;
+import org.assimbly.gateway.service.dto.ScriptDTO;
+import org.assimbly.gateway.service.script.ScriptService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,26 +48,61 @@ public class ImportXMLFlows {
     private ConnectionRepository connectionRepository;
 
     @Autowired
-    private LinkRepository linkRepository;
+    private StepRepository stepRepository;
 
     @Autowired
-    private StepRepository stepRepository;
+    private ExternalSystemService externalSystemService;
+
+    @Autowired
+    private ImportXMLChannels importXMLChannels;
 
     @Autowired(required = false)
     private DataMappingRepository dataMappingRepository;
 
+    @Autowired
+    private ScriptService scriptService;
+
     private Set<Step> steps;
 
-    public void setFlowsFromXML(Document doc, Long integrationId) throws Exception {
+    /**
+     * Imports every Flow of the Integration in the file, each with its position on the Integration's canvas and its
+     * Channels to the others.
+     *
+     * @return the saved Flows by their id in the file, which is not their id in the database
+     */
+    public Map<String, Flow> setFlowsFromXML(Document doc, Long integrationId) throws Exception {
         log.info("Importing flows");
 
         List<String> flowIds = ImportXMLUtil.getList(doc, "/dil/integrations/integration/flows/flow/id/text()");
 
+        Map<String, Flow> flows = new HashMap<>();
         for (String flowId : flowIds) {
-            setFlowFromXML(doc, integrationId, flowId);
+            Flow flow = flowFromXML(doc, integrationId, flowId);
+            if (flow != null) {
+                setPositionFromXML(doc, flowId, flow);
+                flows.put(flowId, flow);
+            }
         }
+        importXMLChannels.setTargets(flows);
 
         log.info("Importing flows finished");
+        return flows;
+    }
+
+    /**
+     * The position is on the canvas of the Integration the file comes from, so only a whole Integration's import
+     * restores it, and a Flow without one in the file keeps the position it has.
+     */
+    private void setPositionFromXML(Document doc, String flowId, Flow flow) throws XPathExpressionException {
+        XPath xPath = XPathFactory.newInstance().newXPath();
+        String coordinatesXPath = "//flows/flow[id='" + flowId + "']/coordinates/";
+        Double x = ImportXMLUtil.parseCoordinate(xPath.evaluate(coordinatesXPath + "x", doc));
+        Double y = ImportXMLUtil.parseCoordinate(xPath.evaluate(coordinatesXPath + "y", doc));
+        if (x != null && y != null) {
+            flow.setCoordinateX(x);
+            flow.setCoordinateY(y);
+            flowRepository.save(flow);
+        }
     }
 
     /** The Flow's own Variables by key, from {@code <variables><variable><key/><value/></variable></variables>}. */
@@ -80,8 +118,53 @@ public class ImportXMLFlows {
         return result;
     }
 
+    /**
+     * Sets the Flow's role ({@code <type>}: source, action or sink) and editor type ({@code <options><editorType>}).
+     * Older exports have no editor type and hold it in {@code <type>} instead (flow, esb, connector, script or route):
+     * script and route stay as they are, anything else is a Mapper or Visual Flow, depending on its Steps, and such a
+     * Flow has no role yet.
+     */
+    private static void setTypes(Flow flow, String type, String editorType, Set<Step> steps) {
+        String typeValue = StringUtils.lowerCase(StringUtils.trimToEmpty(type));
+        String role = Flow.ROLES.contains(typeValue) ? typeValue : null;
+        flow.setType(role);
+        if (StringUtils.isNotBlank(editorType)) {
+            flow.setEditorType(editorType.trim());
+        } else if ("script".equals(typeValue) || "route".equals(typeValue)) {
+            flow.setEditorType(typeValue);
+        } else {
+            flow.setEditorType(isMapperFlow(steps) ? "mapper" : "visual");
+        }
+    }
+
+    /**
+     * Whether the Steps are one Source, one Mapper Step and one Sink, the same rule as in the database migration.
+     * The Flow editor saves an error handler Step with every Flow, so that one doesn't count.
+     */
+    private static boolean isMapperFlow(Set<Step> steps) {
+        List<Step> counted = steps
+            .stream()
+            .filter(step -> step.getStepType() != StepType.ERROR)
+            .toList();
+        return (
+            counted.size() == 3 &&
+            counted.stream().anyMatch(step -> step.getStepType() == StepType.SOURCE) &&
+            counted.stream().anyMatch(step -> step.getStepType() == StepType.SINK) &&
+            counted.stream().anyMatch(step -> step.getStepType() == StepType.ACTION && "mapper".equals(step.getComponentType()))
+        );
+    }
+
     /** Imports the Flow with this DIL id; returns the saved Flow, or null when the Flow or the Integration isn't found. */
     public Flow setFlowFromXML(Document doc, Long integrationId, String flowId) throws Exception {
+        Flow flow = flowFromXML(doc, integrationId, flowId);
+        if (flow != null) {
+            // A Camel route receives under its own Flow's id
+            importXMLChannels.setTargets(Map.of(flowId, flow));
+        }
+        return flow;
+    }
+
+    private Flow flowFromXML(Document doc, Long integrationId, String flowId) throws Exception {
         log.info("Importing flow: {}", flowId);
 
         XPath xPath = XPathFactory.newInstance().newXPath();
@@ -96,33 +179,30 @@ public class ImportXMLFlows {
         String flowMaximumRedeliveries = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/maximumRedeliveries", doc);
         String flowRedeliveryDelay = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/redeliveryDelay", doc);
         String flowLogLevel = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/logLevel", doc);
+        String flowEditorType = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/editorType", doc);
         String flowLastModified = xPath.evaluate("//flows/flow[id='" + flowId + "']/options/lastModified", doc);
 
         if (!flowId.isEmpty() && !flowName.isEmpty()) {
             Optional<Flow> flowOptional = flowRepository.findByName(flowName);
             Optional<Integration> integrationOptional = integrationRepository.findById(integrationId);
 
-            Flow flow;
-            if (flowOptional.isEmpty()) {
-                flow = new Flow();
-
-                steps = getStepsFromXML(flowId, doc, flow, true);
-            } else {
-                flow = flowOptional.get();
-                steps = getStepsFromXML(flow.getId().toString(), doc, flow, false);
-            }
+            Flow flow = flowOptional.orElseGet(Flow::new);
 
             if (integrationOptional.isEmpty()) {
                 log.warn("Integration not found: {}", integrationId);
                 return null;
             } else {
                 Integration integration = integrationOptional.get();
+                leaveOtherCanvas(flow, integration);
                 flow.setIntegration(integration);
             }
 
+            // After the Integration is known: a code Step's new Script goes into it
+            steps = getStepsFromXML(flowId, doc, flow);
+
             flow.setName(ImportXMLUtil.setStringValue(flowName, flowId));
 
-            flow.setType(ImportXMLUtil.setStringValue(flowType, "connector"));
+            setTypes(flow, flowType, flowEditorType, steps);
 
             flow.setNotes(ImportXMLUtil.setStringValue(flowNotes, ""));
 
@@ -173,6 +253,8 @@ public class ImportXMLFlows {
                 flow.created(Instant.now());
             }
 
+            // New Steps take the place of the stored ones, so nothing the file doesn't have stays behind
+            stepRepository.deleteAll(flow.getSteps());
             flow.setSteps(steps);
 
             flow = flowRepository.save(flow);
@@ -195,37 +277,29 @@ public class ImportXMLFlows {
         }
     }
 
-    private Set<Step> getStepsFromXML(String id, Document doc, Flow flow, boolean newFlow) throws Exception {
-        if (newFlow) {
-            steps = new HashSet<>();
-            XPath xPath = XPathFactory.newInstance().newXPath();
-            int numberOfSteps = Integer.parseInt(xPath.evaluate("count(//flows/flow[id='" + id + "']/steps/step)", doc));
-            numberOfSteps = numberOfSteps + 1;
+    // As when a Flow is saved into another Integration: its position and its lines to Systems belong to the old canvas
+    private void leaveOtherCanvas(Flow flow, Integration integration) {
+        Integration old = flow.getIntegration();
+        if (old != null && !old.getId().equals(integration.getId())) {
+            externalSystemService.deleteLines(flow.getId(), old.getId());
+            flow.setCoordinateX(null);
+            flow.setCoordinateY(null);
+        }
+    }
 
-            for (int i = 1; i < numberOfSteps; i++) {
-                String index = Integer.toString(i);
-                Step step = getStepFromXML(id, doc, flow, null, index);
-                steps.add(step);
-            }
-        } else {
-            steps = flow.getSteps();
+    private Set<Step> getStepsFromXML(String id, Document doc, Flow flow) throws Exception {
+        steps = new HashSet<>();
+        XPath xPath = XPathFactory.newInstance().newXPath();
+        int numberOfSteps = Integer.parseInt(xPath.evaluate("count(//flows/flow[id='" + id + "']/steps/step)", doc));
 
-            Integer index = 1;
-
-            for (Step step : steps) {
-                XPath xPath = XPathFactory.newInstance().newXPath();
-                id = xPath.evaluate("//flows/flow[name='" + flow.getName() + "']/id", doc);
-
-                step = getStepFromXML(id, doc, flow, step, index.toString());
-                steps.add(step);
-                index++;
-            }
+        for (int i = 1; i <= numberOfSteps; i++) {
+            steps.add(getStepFromXML(id, doc, flow, Integer.toString(i)));
         }
 
         return steps;
     }
 
-    private Step getStepFromXML(String flowId, Document doc, Flow flow, Step step, String index) throws Exception {
+    private Step getStepFromXML(String flowId, Document doc, Flow flow, String index) throws Exception {
         XPath xPath = XPathFactory.newInstance().newXPath();
 
         String stepXPath = "/dil/integrations/integration/flows/flow[id='" + flowId + "']/steps/step[" + index + "]/";
@@ -248,14 +322,17 @@ public class ImportXMLFlows {
         // get componenType & uri
         // The name before the first ':' (or '://') is the component (scheme), the rest is the path.
         // Without a ':' (for example 'removeheaders' or 'setbody') the whole value is the component and the path is empty.
+        // Export writes a script Step as <language>:<content> and nothing more, so the content is everything after the
+        // first ':', its whitespace and leading '/' (a comment) included.
+        boolean script = stepType == StepType.SCRIPT;
         String componentType;
         String path;
-        uri = uri.strip();
+        uri = script ? uri.stripLeading() : uri.strip();
         int schemeEnd = uri.indexOf(':');
         if (schemeEnd >= 0) {
             componentType = uri.substring(0, schemeEnd);
             path = uri.substring(schemeEnd + 1);
-            while (path.startsWith("/")) {
+            while (!script && path.startsWith("/")) {
                 path = path.substring(1);
             }
         } else {
@@ -263,8 +340,8 @@ public class ImportXMLFlows {
             path = "";
         }
         // Components are listed in lower case, so this is the name that gets selected
-        componentType = componentType.strip().replace("-", "").toLowerCase(Locale.ROOT);
-        if (componentType.equals("http") || componentType.equals("https")) {
+        componentType = componentType.strip().toLowerCase(Locale.ROOT);
+        if (!script && (componentType.equals("http") || componentType.equals("https"))) {
             if (path.regionMatches(true, 0, "https://", 0, 8)) {
                 componentType = "https";
             } else if (path.regionMatches(true, 0, "http://", 0, 7)) {
@@ -275,7 +352,7 @@ public class ImportXMLFlows {
         uri = path;
 
         // A Response exported for the runtime: its settings come back from its generated message.
-        ResponseSettings response = responseSettings(doc, uri);
+        ResponseSettings response = script ? null : responseSettings(doc, uri);
         if (response != null) {
             componentType = "setmessage";
             uri = response.body();
@@ -318,6 +395,16 @@ public class ImportXMLFlows {
             } else {
                 options = new StringBuilder(key).append('=').append(value);
             }
+        }
+
+        // A script in a Script language becomes a code Step, which uses the Script with that code
+        if (script && ScriptService.LANGUAGES.contains(componentType)) {
+            String flowName = xPath.evaluate("//flows/flow[id='" + flowId + "']/name", doc);
+            ScriptDTO used = scriptService.findOrCreate(componentType, uri, name, flowName, flow.getIntegration().getId());
+            stepType = StepType.ACTION;
+            componentType = "simple".equals(componentType) ? "setbody" : componentType;
+            uri = used.name();
+            options = new StringBuilder("scriptId=").append(used.id());
         }
 
         // get connection if configured
@@ -375,9 +462,7 @@ public class ImportXMLFlows {
             responseId = Integer.parseInt(responseIdAsString);
         }
 
-        if (step == null) {
-            step = new Step();
-        }
+        Step step = new Step();
 
         step.setStepType(stepType);
 
@@ -386,8 +471,8 @@ public class ImportXMLFlows {
         step.setUri(uri);
         step.setFlow(flow);
         step.setOptions(response != null ? response.toOptions() : options.toString());
-        step.setCoordinateX(parseCoordinate(coordinateX));
-        step.setCoordinateY(parseCoordinate(coordinateY));
+        step.setCoordinateX(ImportXMLUtil.parseCoordinate(coordinateX));
+        step.setCoordinateY(ImportXMLUtil.parseCoordinate(coordinateY));
 
         if (name == null || name.isEmpty()) {
             step.setName(id);
@@ -483,22 +568,8 @@ public class ImportXMLFlows {
                     linkName = flow.getId() + "-" + downstreamStep.getId();
                 }
 
-                Optional<Set<Link>> linkSet = linkRepository.findByName(linkName);
-
-                Link link = null;
-                if (linkSet.isPresent()) {
-                    for (Link existingLink : linkSet.get()) {
-                        if (existingLink.getBound().equals(linkBound)) {
-                            link = existingLink;
-                        }
-                    }
-                    if (link == null) {
-                        link = new Link();
-                    }
-                } else {
-                    link = new Link();
-                }
-
+                // The Steps are new, so a stored Link with this name is another Flow's
+                Link link = new Link();
                 link.setName(linkName);
                 link.setBound(linkBound);
                 link.setPattern(linkPattern);
@@ -572,14 +643,6 @@ public class ImportXMLFlows {
             language == null || language.isEmpty() ? null : language,
             headers
         );
-    }
-
-    private Double parseCoordinate(String coordinate) {
-        try {
-            return coordinate.isEmpty() ? null : Double.valueOf(coordinate);
-        } catch (NumberFormatException _) {
-            return null;
-        }
     }
 
     private String getStepXPath(XPath xPath, Document doc, String flowId, Step step) throws XPathExpressionException {

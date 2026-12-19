@@ -9,7 +9,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { SortState, sortParams } from 'app/shared/sort';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
 import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirective, RowActions, Truncate } from 'app/shared/table';
 
 import { IEnvironmentVariables } from 'app/shared/model/environment-variables.model';
@@ -29,6 +29,7 @@ import { ALL_VARIABLES, VariableKeysService } from './variable-keys.service';
     HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
+    OverviewMenu,
     DataTable,
     RowActions,
     PrimaryActionDirective,

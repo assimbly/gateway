@@ -1,68 +1,70 @@
 package org.assimbly.gateway.config.importing;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
 import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.w3c.dom.Document;
+import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-
-import javax.xml.xpath.XPath;
-import javax.xml.xpath.XPathConstants;
-import javax.xml.xpath.XPathExpression;
-import javax.xml.xpath.XPathFactory;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 @Transactional
 public class ImportXMLEnvironmentVariables {
 
-	@Autowired
-	private EnvironmentVariablesRepository environmentVariablesRepository;
+    private final Logger log = LoggerFactory.getLogger(ImportXMLEnvironmentVariables.class);
 
-	public void setEnvironmentVariablesFromXML(Document doc, Integration integration) throws Exception {
+    @Autowired
+    private EnvironmentVariablesRepository environmentVariablesRepository;
 
-		XPath xPath = XPathFactory.newInstance().newXPath();
+    /**
+     * Imports the Variables of {@code <core><environmentVariables>}. Variables are Gateway-wide (the export writes all
+     * of them), so one with the same key is updated wherever it belongs, and only a new one is given to
+     * {@code integration}. Each value is read by its element's name: the export writes the DIL on one line, without
+     * the whitespace between elements that reading by position needed.
+     */
+    public void setEnvironmentVariablesFromXML(Document doc, Integration integration) throws Exception {
+        XPath xPath = XPathFactory.newInstance().newXPath();
 
-		Set<EnvironmentVariables> environmentVariablesList = integration.getEnvironmentVariables();
-
-		Map<String, EnvironmentVariables> map = new ConcurrentHashMap<>();
-		for (EnvironmentVariables s : environmentVariablesList) {
-			map.put(s.getKey(), s);
-		}
-
-		XPathExpression expr = xPath.compile("/dil/core/environmentVariables/*");
-		NodeList nodes = (NodeList) expr.evaluate(doc, XPathConstants.NODESET);
-
-		for (int i = 0; i < nodes.getLength(); i++) {
-
-			NodeList environmentVariableChildNode = nodes.item(i).getChildNodes();
-
-			String key = environmentVariableChildNode.item(1).getTextContent();
-			String value = environmentVariableChildNode.item(3).getTextContent();
-            String encrypted = environmentVariableChildNode.item(5).getTextContent();
-
-            boolean encryptedBoolean = encrypted.equalsIgnoreCase("true");
-
-            EnvironmentVariables environmentVariable;
-            if (!map.containsKey(key)) {
-                environmentVariable = new EnvironmentVariables();
-            } else {
-                environmentVariable = map.get(key);
-            }
-            environmentVariable.setKey(key);
-            environmentVariable.setValue(value);
-            environmentVariable.setEncrypted(encryptedBoolean);
-            environmentVariable.setIntegration(integration);
-            environmentVariablesList.add(environmentVariable);
+        Map<String, EnvironmentVariables> existing = new HashMap<>();
+        for (EnvironmentVariables variable : environmentVariablesRepository.findAll()) {
+            existing.putIfAbsent(variable.getKey(), variable);
         }
 
-		environmentVariablesRepository.saveAll(environmentVariablesList);
+        NodeList nodes = (NodeList) xPath.evaluate("/dil/core/environmentVariables/*", doc, XPathConstants.NODESET);
+        List<EnvironmentVariables> imported = new ArrayList<>();
 
-	}
+        for (int i = 0; i < nodes.getLength(); i++) {
+            Node node = nodes.item(i);
+            String key = xPath.evaluate("key", node).strip();
+            if (key.isEmpty()) {
+                log.warn("Skipped a Variable without a key.");
+                continue;
+            }
 
+            EnvironmentVariables variable = existing.get(key);
+            if (variable == null) {
+                variable = new EnvironmentVariables();
+                variable.setKey(key);
+                integration.addEnvironmentVariables(variable);
+                existing.put(key, variable);
+            }
+            variable.setValue(xPath.evaluate("value", node));
+            variable.setEncrypted(xPath.evaluate("encrypted", node).strip().equalsIgnoreCase("true"));
+            imported.add(variable);
+        }
+
+        environmentVariablesRepository.saveAll(imported);
+    }
 }

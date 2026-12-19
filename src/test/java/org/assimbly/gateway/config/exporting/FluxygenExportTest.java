@@ -1,5 +1,20 @@
 package org.assimbly.gateway.config.exporting;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayInputStream;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathFactory;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.ApplicationProperties;
 import org.assimbly.gateway.config.EncryptionProperties;
@@ -30,22 +45,6 @@ import org.w3c.dom.Document;
 import org.xml.sax.InputSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-
-import javax.xml.parsers.DocumentBuilderFactory;
-import javax.xml.xpath.XPath;
-import javax.xml.xpath.XPathFactory;
-import java.io.ByteArrayInputStream;
-import java.io.StringReader;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
-import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
-
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Export for Fluxygen: the zip Fluxygen imports, one DIL per Flow, with the secrets protected by a passphrase.
@@ -146,26 +145,32 @@ class FluxygenExportTest {
         Map<String, String> zip = unzip(fluxygenExport.zip(integration.getId(), null, passphrase()));
 
         assertThat(zip.keySet()).containsExactlyInAnyOrder(
-            "manifest.json", "groupless/Orders-in.xml", "groupless/Orders-in-2.xml", "groupless/Orders-in-3.xml");
+            "manifest.json",
+            "groupless/Orders-in.xml",
+            "groupless/Orders-in-2.xml",
+            "groupless/Orders-in-3.xml"
+        );
         for (String file : List.of("groupless/Orders-in.xml", "groupless/Orders-in-2.xml", "groupless/Orders-in-3.xml")) {
             Document dil = parse(zip.get(file));
             assertThat(dil.getDocumentElement().getTagName()).isEqualTo("dil");
             assertThat(xPath.evaluate("count(/dil/integrations/integration/flows/flow)", dil)).isEqualTo("1");
         }
-        assertThat(xPath.evaluate("/dil/integrations/integration/flows/flow/name", parse(zip.get("groupless/Orders-in-3.xml"))))
-            .isEqualTo("Orders/in");
+        assertThat(xPath.evaluate("/dil/integrations/integration/flows/flow/name", parse(zip.get("groupless/Orders-in-3.xml")))).isEqualTo(
+            "Orders/in"
+        );
 
         JsonNode manifest = objectMapper.readTree(zip.get("manifest.json"));
         assertThat(manifest.get("exportDate").asString()).isNotBlank();
         assertThat(manifest.get("gateway").get("name").asString()).isNotBlank();
         assertThat(manifest.get("gateway").get("version").asString()).isEqualTo("6.0.0-test");
-        assertThat(manifest.get("dilVersion").asString()).isEqualTo(xPath.evaluate("/dil/version", parse(zip.get("groupless/Orders-in.xml"))));
+        assertThat(manifest.get("dilVersion").asString()).isEqualTo(
+            xPath.evaluate("/dil/version", parse(zip.get("groupless/Orders-in.xml")))
+        );
         assertThat(manifest.get("secrets").get("protection").asString()).isEqualTo("passphrase");
         assertThat(manifest.get("secrets").get("algorithm").asString()).isEqualTo("PBEWithHMACSHA512AndAES_256");
         List<String> notIncluded = new ArrayList<>();
         manifest.get("notIncluded").forEach(item -> notIncluded.add(item.asString()));
-        assertThat(notIncluded)
-            .containsExactly("brokers", "queues/topics", "certificates", "users");
+        assertThat(notIncluded).containsExactly("brokers", "queues/topics", "certificates", "users");
 
         JsonNode flows = manifest.get("flows");
         assertThat(flows.size()).isEqualTo(3);
@@ -219,7 +224,9 @@ class FluxygenExportTest {
         assertThat(passphraseKey.decrypt(password)).isEqualTo(CONNECTION_PASSWORD);
         String variable = xPath.evaluate("/dil/core/environmentVariables/environmentVariable[key='ordersSecret']/value", dil);
         assertThat(passphraseKey.decrypt(variable)).isEqualTo(VARIABLE_SECRET);
-        assertThat(xPath.evaluate("/dil/core/environmentVariables/environmentVariable[key='ordersSecret']/encrypted", dil)).isEqualTo("true");
+        assertThat(xPath.evaluate("/dil/core/environmentVariables/environmentVariable[key='ordersSecret']/encrypted", dil)).isEqualTo(
+            "true"
+        );
     }
 
     @Test
@@ -230,7 +237,9 @@ class FluxygenExportTest {
 
         assertThat(xPath.evaluate("/dil/core/connections/connection/keys/url", dil)).isEqualTo("jdbc:postgresql://@{dbHost}/orders");
         assertThat(xPath.evaluate("/dil/core/connections/connection/keys/username", dil)).isEqualTo("@{dbUser}");
-        assertThat(xPath.evaluate("/dil/core/environmentVariables/environmentVariable[key='inbox']/value", dil)).isEqualTo("/data/@{tenant}/in");
+        assertThat(xPath.evaluate("/dil/core/environmentVariables/environmentVariable[key='inbox']/value", dil)).isEqualTo(
+            "/data/@{tenant}/in"
+        );
         assertThat(xPath.evaluate("//flow/steps/step[type='source']/uri", dil)).isEqualTo("file://@{inbox}");
     }
 
@@ -262,8 +271,9 @@ class FluxygenExportTest {
 
     @Test
     void aFlowOfAnotherIntegrationIsRefused() {
-        assertThatThrownBy(() -> fluxygenExport.zip(integration.getId(), List.of(-1L), passphrase()))
-            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> fluxygenExport.zip(integration.getId(), List.of(-1L), passphrase())).isInstanceOf(
+            IllegalArgumentException.class
+        );
     }
 
     @Test
@@ -278,7 +288,7 @@ class FluxygenExportTest {
     private Flow flow(String name, boolean withConnection) {
         Flow flow = new Flow();
         flow.setName(name);
-        flow.setType("flow");
+        flow.setEditorType("visual");
         flow.setIntegration(integration);
         flow.setVersion(1);
         flow.setAutoStart(false);
@@ -361,6 +371,8 @@ class FluxygenExportTest {
     }
 
     private static Document parse(String xml) throws Exception {
-        return DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+        return DocumentBuilderFactory.newInstance()
+            .newDocumentBuilder()
+            .parse(new InputSource(new StringReader(xml)));
     }
 }

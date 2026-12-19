@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <changeSet id="20261217120000-1" author="gateway">
+        <createTable tableName="script">
+            <column name="id" type="bigint">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="ux_script_name"/>
+            </column>
+            <column name="description" type="${clobType}"/>
+            <column name="language" type="varchar(32)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="content" type="${clobType}">
+                <constraints nullable="false"/>
+            </column>
+            <column name="sample_input" type="${clobType}"/>
+            <column name="last_modified_date" type="timestamp"/>
+            <column name="integration_id" type="bigint"/>
+        </createTable>
+    </changeSet>
+
+    <changeSet id="20261217120000-2" author="gateway">
+        <addForeignKeyConstraint baseTableName="script" baseColumnNames="integration_id"
+                                 constraintName="fk_script_integration_id"
+                                 referencedTableName="integration" referencedColumnNames="id"/>
+    </changeSet>
+
+</databaseChangeLog>

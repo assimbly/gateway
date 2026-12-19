@@ -4,10 +4,11 @@ import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { forkJoin, of, switchMap } from 'rxjs';
 
+import { AccountService } from 'app/core/auth';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { SearchToolbar } from 'app/shared/filter';
+import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, RowActions, OverflowActionDirective, Truncate, sortRows } from 'app/shared/table';
@@ -29,15 +30,16 @@ const STATUS_RANK: Record<string, number> = { started: 0, default: 1, failed: 2 
   imports: [
     RouterModule,
     FontAwesomeModule,
-    HasAnyAuthorityDirective,
     NgbDropdownModule,
     NgbTooltipModule,
     EmptyState,
     SearchToolbar,
+    OverviewMenu,
     DataTable,
     RowActions,
     OverflowActionDirective,
     Truncate,
+    HasAnyAuthorityDirective,
   ],
   host: {
     '(document:keydown)': 'onKeydown($event)',
@@ -48,6 +50,10 @@ export class ApiListComponent implements OnInit {
   private readonly handlerFlows = inject(HandlerFlowsService);
   private readonly modalService = inject(NgbModal);
   private readonly router = inject(Router);
+  private readonly accountService = inject(AccountService);
+
+  /** Adding, editing, testing and deleting is design work, which is for an Admin; another user reads the list and exports. */
+  readonly isAdmin = computed(() => this.accountService.hasAnyAuthority('ROLE_ADMIN'));
 
   readonly apis = signal<IApi[]>([]);
   readonly statuses = signal<Map<number, ApiStatus>>(new Map());
@@ -80,9 +86,14 @@ export class ApiListComponent implements OnInit {
     this.load();
   }
 
-  /** N adds an API, unless the key is typed into a field or a dialog is open. */
+  /** N adds an API for an Admin, unless the key is typed into a field or a dialog is open. */
   onKeydown(event: KeyboardEvent): void {
-    if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
+    if (
+      this.isAdmin() &&
+      (isPlainKey(event, 'n') || isPlainKey(event, 'N')) &&
+      !isTypingTarget(event.target) &&
+      !this.modalService.hasOpenModals()
+    ) {
       event.preventDefault();
       void this.router.navigate(['/rest-apis/new']);
     }

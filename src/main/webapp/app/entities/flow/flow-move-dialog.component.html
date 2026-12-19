@@ -1,0 +1,62 @@
+@if (flow) {
+  <form (submit)="$event.preventDefault()">
+    <div class="modal-header">
+      <h4 class="modal-title" id="flow-move-dialog-title">Move to Integration</h4>
+      <button type="button" class="btn-close" aria-label="Close" (click)="clear()"></button>
+    </div>
+    <div class="modal-body">
+      <jhi-alert-error></jhi-alert-error>
+      @if (loadFailed()) {
+        <p>The Integrations could not be loaded.</p>
+      } @else if (targets(); as targets) {
+        @if (unmovable()) {
+          <p>Flow '{{ flow.name }}' can't be moved. {{ noRouteReason }}</p>
+        } @else if (targets.length) {
+          <p>Flow '{{ flow.name }}' is in Integration '{{ currentName() }}'. Move it to another Integration.</p>
+          <div class="form-group">
+            <label class="form-control-label fw-bold" for="field_integration">Integration</label>
+            <select
+              class="form-control form-select"
+              id="field_integration"
+              name="integrationId"
+              [(ngModel)]="integrationId"
+              [disabled]="moving()"
+              #integrationSelect
+            >
+              @for (integration of targets; track integration.id) {
+                <option [ngValue]="integration.id" [disabled]="refuses(integration)">{{ integration.name }}</option>
+              }
+            </select>
+            @if (routeFlow) {
+              <div class="form-text" data-cy="flow-move-route-reason">{{ noRouteReason }}</div>
+            }
+          </div>
+        } @else {
+          <p>There is no other Integration to move Flow '{{ flow.name }}' to. Add an Integration first.</p>
+        }
+      } @else {
+        <p class="text-muted">Loading Integrations…</p>
+      }
+    </div>
+    <div class="modal-footer">
+      @if (loadFailed() || targets()?.length === 0 || unmovable()) {
+        <button type="button" class="btn btn-fx btn-fx-secondary" (click)="clear()">
+          <span>Close</span>
+        </button>
+      } @else {
+        <button type="button" class="btn btn-fx btn-fx-secondary" (click)="clear()">
+          <fa-icon icon="ban"></fa-icon><span>Cancel</span>
+        </button>
+        <button
+          id="jhi-confirm-move-flow"
+          type="button"
+          class="btn btn-fx btn-fx-primary"
+          [disabled]="!targets()?.length || integrationId == null || moving()"
+          (click)="move()"
+        >
+          <fa-icon icon="exchange-alt"></fa-icon><span>Move</span>
+        </button>
+      }
+    </div>
+  </form>
+}

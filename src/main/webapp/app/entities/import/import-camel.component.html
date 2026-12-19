@@ -4,8 +4,12 @@
   </nav>
   <h2 class="import-page__title">Import Camel XML</h2>
   <p class="import-page__lead">
-    A <code>&lt;route&gt;</code>, <code>&lt;routes&gt;</code> or <code>&lt;camelContext&gt;</code> (also inside Spring <code>&lt;beans&gt;</code>) becomes a new Flow
-    in the route editor. Each route becomes a Route Step; anything else in the file is left out and listed.
+    A <code>&lt;route&gt;</code>, <code>&lt;routes&gt;</code> or <code>&lt;camelContext&gt;</code> (also inside Spring
+    <code>&lt;beans&gt;</code>) becomes a new Flow in the route editor. Each route becomes a Route Step; anything else in the file is left
+    out and listed.
+  </p>
+  <p class="form-text" data-cy="import-camel-integration">
+    A Camel route Flow is a Standalone Flow, so the new Flow lands in the Default Integration.
   </p>
 
   <jhi-import-source
@@ -16,7 +20,7 @@
     kind="Camel XML"
     highlight="xml"
     [rows]="20"
-    placeholder="&lt;route id=&quot;my-route&quot;&gt;…"
+    placeholder='&lt;route id="my-route"&gt;…'
   />
 
   <label class="form-label mt-3" for="import-camel-name">Name of the Flow <span class="text-muted">(optional)</span></label>

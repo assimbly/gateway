@@ -1492,6 +1492,11 @@ jhi-route-dialog {
   box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--app-focus) 25%, transparent);
 }
 
+// Bootstrap shows a tooltip at 90%, so the text and icons under it show through.
+.tooltip {
+  --bs-tooltip-opacity: 1;
+}
+
 .tooltip-inner {
   background-color: var(--app-text);
   color: var(--app-surface);

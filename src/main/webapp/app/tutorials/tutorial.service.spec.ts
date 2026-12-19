@@ -199,7 +199,7 @@ describe('TutorialService', () => {
     const imported = http.expectOne(req => req.url.endsWith('api/import/flow'));
     expect(imported.request.body).toBe('<dil></dil>');
     expect(imported.request.params.get('onConflict')).toBe('replace');
-    imported.flush({ flowId: 7, name: 'ExampleFlow', type: 'flow', replaced: false, warnings: [] });
+    imported.flush({ flowId: 7, name: 'ExampleFlow', editorType: 'visual', replaced: false, warnings: [] });
 
     expect(service.missingFixtures()).toEqual([]);
     expect(broadcast).toHaveBeenCalledWith(expect.objectContaining({ name: 'flowListModification' }));

@@ -4,5 +4,5 @@
 </div>
 <div class="modal-body">
   <p class="text-muted">How do you want to build it?</p>
-  <jhi-flow-type-choices (chosen)="activeModal.close()" />
+  <jhi-flow-type-choices [returnTo]="returnTo" (chosen)="activeModal.close()" />
 </div>

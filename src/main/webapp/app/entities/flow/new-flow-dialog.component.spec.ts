@@ -38,16 +38,32 @@ describe('New Flow dialog', () => {
   });
 
   it.each([
-    ['Visual', 'flow'],
-    ['Script', 'script'],
-    ['Camel route', 'route'],
-  ])('opens the %s editor for a new Flow', async (choice, editor) => {
+    ['Visual', { editor: 'flow' }],
+    ['Script', { editor: 'flow', template: 'script' }],
+    ['Camel route', { editor: 'route' }],
+  ])('opens the editor of a new %s Flow', async (choice, query) => {
     choiceNamed(choice).click();
     await fixture.whenStable();
 
     const url = TestBed.inject(Router).parseUrl(TestBed.inject(Router).url);
     expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor']);
-    expect(url.queryParams).toEqual({ mode: 'edit', editor });
+    expect(url.queryParams).toEqual({ mode: 'edit', ...query });
+    expect(activeModal.close).toHaveBeenCalled();
+  });
+
+  it('opens the Visual editor for a new Mapper Flow, and describes it', async () => {
+    const card = choiceNamed('Mapper');
+    expect(card.querySelector('.flow-type-choice__audience')!.textContent!.trim()).toBe(
+      'Translate a message from one format to another: a Source, a Mapper Step and a Sink.',
+    );
+    expect(card.querySelector('fa-icon')!.innerHTML).not.toBe(choiceNamed('Visual').querySelector('fa-icon')!.innerHTML);
+
+    card.click();
+    await fixture.whenStable();
+
+    const url = TestBed.inject(Router).parseUrl(TestBed.inject(Router).url);
+    expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor']);
+    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'flow', template: 'mapper' });
     expect(activeModal.close).toHaveBeenCalled();
   });
 
@@ -60,7 +76,7 @@ describe('New Flow dialog', () => {
     expect(activeModal.close).toHaveBeenCalled();
   });
 
-  it('offers Visual, Camel route (low code), Script (code) and API, in that order, and no Import', () => {
+  it('offers Visual, API (design), Mapper (no code), Script (code) and Camel route (low code), in that order, and no Import', () => {
     const titles = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.flow-type-choice__title')).map(e =>
       e.textContent?.trim(),
     );
@@ -68,8 +84,8 @@ describe('New Flow dialog', () => {
       e.textContent?.trim(),
     );
 
-    expect(titles).toEqual(['Visual', 'Camel route', 'Script', 'API']);
-    expect(levels.slice(1, 4)).toEqual(['Low code', 'Code', 'Design']);
+    expect(titles).toEqual(['Visual', 'API', 'Mapper', 'Script', 'Camel route']);
+    expect(levels.slice(1, 5)).toEqual(['Design', 'No code', 'Code', 'Low code']);
   });
 
   it('opens a new Visual Flow made from an Example Flow', async () => {
@@ -87,6 +103,18 @@ describe('New Flow dialog', () => {
     expect(url.root.children['primary'].segments.map(s => s.path)).toEqual(['flow', 'editor']);
     expect(url.queryParams).toEqual({ mode: 'edit', editor: 'flow', template: 'route-by-content' });
     expect(activeModal.close).toHaveBeenCalled();
+  });
+
+  it('leads the editor back to where its opener says', async () => {
+    fixture = TestBed.createComponent(NewFlowDialogComponent);
+    fixture.componentInstance.returnTo = '/integrations/1';
+    fixture.detectChanges();
+
+    choiceNamed('Visual').click();
+    await fixture.whenStable();
+
+    const url = TestBed.inject(Router).parseUrl(TestBed.inject(Router).url);
+    expect(url.queryParams).toEqual({ mode: 'edit', editor: 'flow', returnTo: '/integrations/1' });
   });
 
   function choiceNamed(name: string): HTMLElement {

@@ -1,17 +1,39 @@
 <td class="table-fx-identity">
-  <a [routerLink]="['/flow/editor', flow().id]" [queryParams]="{ mode: 'edit', editor: flow().type || 'flow', id: flow().id }">
-    <jhi-truncate [text]="flow().name" />
-  </a>
-  @if (handler(); as handler) {
-    <a
-      class="badge text-bg-light border fw-normal text-decoration-none ms-2"
-      [routerLink]="['/rest-apis', handler.apiId]"
-      [ngbTooltip]="'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
-    >
-      <fa-icon icon="plug"></fa-icon> {{ handler.apiName }} · {{ handler.method }} {{ handler.fullPath }}
+  @if (isAdmin) {
+    <a [routerLink]="['/flow/editor', flow().id]" [queryParams]="{ mode: 'edit', editor: editor, id: flow().id }">
+      <jhi-truncate [text]="flow().name" />
     </a>
+  } @else {
+    <jhi-truncate [text]="flow().name" />
+  }
+  @if (handler(); as handler) {
+    @if (isAdmin) {
+      <a
+        class="badge text-bg-light border fw-normal text-decoration-none ms-2 table-fx-handler-badge"
+        [routerLink]="['/rest-apis', handler.apiId]"
+        [ngbTooltip]="'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
+      >
+        <fa-icon icon="plug"></fa-icon> {{ handler.apiName }} · {{ handler.method }} {{ handler.fullPath }}
+      </a>
+    } @else {
+      <span
+        class="badge text-bg-light border fw-normal ms-2 table-fx-handler-badge"
+        [ngbTooltip]="'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
+      >
+        <fa-icon icon="plug"></fa-icon> {{ handler.apiName }} · {{ handler.method }} {{ handler.fullPath }}
+      </span>
+    }
   }
 </td>
+@if (integrationName() !== undefined) {
+  <td class="text-muted" data-cy="flow-row-integration">
+    @if (flow().integrationId; as integrationId) {
+      <a [routerLink]="['/integrations', integrationId]"><jhi-truncate [text]="integrationName()" /></a>
+    } @else {
+      <jhi-truncate [text]="integrationName()" />
+    }
+  </td>
+}
 <td class="text-muted">{{ typeLabel }}</td>
 <td>
   <div class="d-flex align-items-center gap-2 text-nowrap">
@@ -36,13 +58,17 @@
       (restart)="run('restart')"
     />
     @if (state.draft) {
-      <a
-        class="badge text-bg-secondary text-decoration-none"
-        [routerLink]="['/flow/editor', flow().id]"
-        [queryParams]="{ mode: 'edit', editor: flow().type || 'flow', id: flow().id }"
-        ngbTooltip="This Flow is a Draft. Finish its design to start it."
-        >Draft</a
-      >
+      @if (isAdmin) {
+        <a
+          class="badge text-bg-secondary text-decoration-none"
+          [routerLink]="['/flow/editor', flow().id]"
+          [queryParams]="{ mode: 'edit', editor: editor, id: flow().id }"
+          ngbTooltip="This Flow is a Draft. Finish its design to start it."
+          >Draft</a
+        >
+      } @else {
+        <span class="badge text-bg-secondary" ngbTooltip="This Flow is a Draft. It can be started once its design is finished.">Draft</span>
+      }
     }
     <jhi-flow-row-alerts [failed]="!!failure" [numberOfAlerts]="numberOfAlerts" (alertsOpen)="openAlerts()" />
   </div>
@@ -64,38 +90,43 @@
 </td>
 <td class="text-end">
   <jhi-row-actions>
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="navigateToFlowEditor('edit')">
-      <fa-icon icon="pencil-alt"></fa-icon>
-      <span>Edit</span>
-    </button>
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="navigateToFlowEditor('clone')">
-      <fa-icon icon="clone"></fa-icon>
-      <span>Clone</span>
-    </button>
-    <button
-      jhiOverflowAction
-      type="button"
-      ngbDropdownItem
-      class="btn-fx-dropdown-item"
-      [disabled]="state.draft"
-      [title]="state.draft ? 'This Flow is a Draft. Finish its design to test it.' : ''"
-      (click)="navigateToFlowEditor('test')"
-    >
-      <fa-icon icon="flask"></fa-icon>
-      <span>Test</span>
-    </button>
-    <button
-      jhiOverflowAction
-      type="button"
-      ngbDropdownItem
-      class="btn-fx-dropdown-item"
-      [disabled]="testMessageBlocked !== null"
-      [title]="testMessageBlocked ?? ''"
-      (click)="sendTestMessage()"
-    >
-      <fa-icon icon="paper-plane"></fa-icon>
-      <span>Send</span>
-    </button>
+    <!-- A plain user may operate a Flow, not design, send, move or delete it. The app preserves whitespace, so a node inside @if reaches its slot only through a wrapper. -->
+    <ng-container ngProjectAs="[jhiOverflowAction]">
+      @if (isAdmin) {
+        <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="navigateToFlowEditor('edit')">
+          <fa-icon icon="pencil-alt"></fa-icon>
+          <span>Edit</span>
+        </button>
+        <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="navigateToFlowEditor('clone')">
+          <fa-icon icon="clone"></fa-icon>
+          <span>Clone</span>
+        </button>
+        <button
+          jhiOverflowAction
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [disabled]="state.draft"
+          [title]="state.draft ? 'This Flow is a Draft. Finish its design to test it.' : ''"
+          (click)="navigateToFlowEditor('test')"
+        >
+          <fa-icon icon="flask"></fa-icon>
+          <span>Test</span>
+        </button>
+        <button
+          jhiOverflowAction
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [disabled]="testMessageBlocked !== null"
+          [title]="testMessageBlocked ?? ''"
+          (click)="sendTestMessage()"
+        >
+          <fa-icon icon="paper-plane"></fa-icon>
+          <span>Send</span>
+        </button>
+      }
+    </ng-container>
     <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="openLog()">
       <fa-icon icon="file-alt"></fa-icon>
       <span>View log</span>
@@ -104,17 +135,33 @@
       <fa-icon icon="file-export"></fa-icon>
       <span>Export</span>
     </button>
-    <button
-      jhiOverflowAction
-      type="button"
-      ngbDropdownItem
-      class="btn-fx-dropdown-item btn-fx-dropdown-danger"
-      [disabled]="deleteBlocked !== null"
-      [title]="deleteBlocked ?? ''"
-      (click)="navigateToFlowEditor('delete')"
-    >
-      <fa-icon icon="trash"></fa-icon>
-      <span>Delete</span>
-    </button>
+    <ng-container ngProjectAs="[jhiOverflowAction]">
+      @if (isAdmin) {
+        <button
+          jhiOverflowAction
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [disabled]="moveBlocked !== null"
+          [title]="moveBlocked ?? ''"
+          (click)="moveToIntegration()"
+        >
+          <fa-icon icon="exchange-alt"></fa-icon>
+          <span>Move to Integration</span>
+        </button>
+        <button
+          jhiOverflowAction
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+          [disabled]="deleteBlocked !== null"
+          [title]="deleteBlocked ?? ''"
+          (click)="navigateToFlowEditor('delete')"
+        >
+          <fa-icon icon="trash"></fa-icon>
+          <span>Delete</span>
+        </button>
+      }
+    </ng-container>
   </jhi-row-actions>
 </td>

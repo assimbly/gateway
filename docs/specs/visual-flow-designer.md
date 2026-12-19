@@ -152,7 +152,7 @@ Replace the form-based editor with a **visual designer**: a canvas, built on Fob
 - **Auto-arrange** lays the tree out left to right, from the Source on the left to the Sinks on the right, in the n8n style.
 - **An unsaved-changes guard** runs when the user navigates away from the designer.
 - **Start actions check Draft status.** The start and auto-start actions on the Flow overview disable themselves for a Draft.
-- **The form-based editor stays for Script and Route Flows**, which are built from SCRIPT and ROUTE Steps that the canvas doesn't place. Every other Flow opens on the canvas. `flow.type` is unchanged, so DIL output is unchanged.
+- **The form-based editor stays for Script and Route Flows**, which are built from SCRIPT and ROUTE Steps that the canvas doesn't place. Every other Flow opens on the canvas. `flow.type` is unchanged, so DIL output is unchanged. (Changed by `docs/specs/scripts.md`: a Script Flow opens on the canvas too, with its SCRIPT Steps as Actions; the form editor stays for Route Flows.)
 - **Unsaved changes:** leaving the editor (in the app or by closing the tab) asks for confirmation.
 
 ### Saving

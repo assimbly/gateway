@@ -62,12 +62,6 @@ describe('Step forms', () => {
       expect([newStepFor('route').stepType, newStepFor('route').componentType]).toEqual([StepType.ROUTE, '']);
     });
 
-    it('adds a Script to a Script Flow, or the Log of its result', () => {
-      expect([newStepFor('script').stepType, newStepFor('script').componentType]).toEqual([StepType.SCRIPT, 'groovy']);
-      const sink = newStepFor('script', StepType.SINK);
-      expect([sink.stepType, sink.componentType]).toEqual([StepType.SINK, 'log']);
-    });
-
     it('leaves the Step empty in another editor', () => {
       expect(newStepFor('canvas').stepType).toBeUndefined();
     });
