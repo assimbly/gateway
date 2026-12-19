@@ -55,6 +55,8 @@
           Saving…
         } @else if (unsaved()) {
           <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+        } @else if (justSaved()) {
+          <fa-icon icon="check" aria-hidden="true" />Saved
         }
       </span>
       @if (state().draft) {

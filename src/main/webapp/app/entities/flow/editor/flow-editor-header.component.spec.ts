@@ -94,12 +94,45 @@ describe('Flow editor header', () => {
       issue.click();
       expect(selected).toHaveBeenCalledWith(missingDirectory);
     });
+  });
 
-    it('does not show Saved text once saved', () => {
-      fixture.componentRef.setInput('saved', true);
+  describe('what became of the last save', () => {
+    const saveState = (): string => fixture.nativeElement.querySelector('[data-cy="save-state"]').textContent.trim();
+    const set = (saving: boolean, unsaved: boolean): void => {
+      fixture.componentRef.setInput('saving', saving);
+      fixture.componentRef.setInput('unsaved', unsaved);
       fixture.detectChanges();
+    };
 
-      expect(fixture.nativeElement.querySelector('[data-cy="save-state"]').textContent.trim()).toBe('');
+    it('says nothing about a Flow just opened, also when the editor counts an earlier save', () => {
+      fixture.componentRef.setInput('saved', true);
+      set(false, false);
+
+      expect(saveState()).toBe('');
+    });
+
+    it('says Saved once a save is done, until the next change', () => {
+      set(false, true);
+      set(true, true);
+      expect(saveState()).toBe('Saving…');
+
+      set(false, false);
+      expect(saveState()).toBe('Saved');
+      expect(fixture.nativeElement.querySelector('[data-cy="save-state"] fa-icon')).not.toBeNull();
+
+      set(false, true);
+      expect(saveState()).toBe('Unsaved changes');
+      // Undone back to what was saved: no longer the save just done.
+      set(false, false);
+      expect(saveState()).toBe('');
+    });
+
+    it('does not say Saved when the save failed', () => {
+      set(false, true);
+      set(true, true);
+      set(false, true);
+
+      expect(saveState()).toBe('Unsaved changes');
     });
   });
 

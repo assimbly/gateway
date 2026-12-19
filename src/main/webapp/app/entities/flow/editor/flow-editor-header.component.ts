@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { FormControl } from '@angular/forms';
@@ -168,6 +168,12 @@ export class FlowEditorHeaderComponent {
   /** The Flow was saved since this editor last started it. */
   private readonly savedSinceStart = signal(false);
 
+  /**
+   * A save finished with nothing left unsaved, and nothing changed since: the header says Saved until the next change.
+   * A save that failed leaves the changes unsaved, so it never says Saved.
+   */
+  readonly justSaved = signal(false);
+
   readonly state = computed(() => flowStatusView(this.status(), this.draftReason() !== null));
   readonly toneClass = computed(() => (this.flowId() ? TONE_CLASS[this.state().tone] : 'btn-fx-secondary'));
   readonly running = computed(() => this.status() === 'active' || this.status() === 'paused');
@@ -255,6 +261,14 @@ export class FlowEditorHeaderComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    // Followed on every change rather than when shown, as Saving… hides it while a save runs.
+    let wasSaving = false;
+    effect(() => {
+      const saving = this.saving();
+      const unsaved = this.unsaved();
+      this.justSaved.update(saved => !saving && !unsaved && (wasSaving || saved));
+      wasSaving = saving;
+    });
   }
 
   focusName(): void {
