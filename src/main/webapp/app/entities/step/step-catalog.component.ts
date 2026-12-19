@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 
 import { ImportDialogComponent } from 'app/entities/import/import-dialog.component';
@@ -7,7 +7,7 @@ import { Components } from 'app/shared/camel/component-type';
 import { categoryChips, categoryTitle, labelsOf, searchCatalogue } from 'app/shared/camel/catalogue';
 import { EmptyState } from 'app/shared/empty-state';
 import { OverviewMenu, SearchToolbar } from 'app/shared/filter';
-import { CatalogStepType, catalogTiles } from './step-catalog';
+import { CatalogStepType, STEP_TYPE_LABELS, catalogTiles } from './step-catalog';
 
 const CHIPS_SHOWN = 6;
 
@@ -17,7 +17,7 @@ const CHIPS_SHOWN = 6;
   templateUrl: './step-catalog.component.html',
   styleUrl: './step-catalog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, SearchToolbar, OverviewMenu],
+  imports: [EmptyState, SearchToolbar, OverviewMenu, RouterLink],
 })
 export class StepCatalogComponent {
   /** The Step type tab, from the `type` query parameter, so that Back returns to it; none is All. */
@@ -30,7 +30,7 @@ export class StepCatalogComponent {
     { id: 'router', label: 'Router' },
     { id: 'sink', label: 'Sink' },
   ];
-  readonly stepTypeLabels: Record<CatalogStepType, string> = { source: 'Source', action: 'Action', router: 'Router', sink: 'Sink' };
+  readonly stepTypeLabels = STEP_TYPE_LABELS;
   readonly categoryTitle = categoryTitle;
   readonly labelsOf = labelsOf;
 

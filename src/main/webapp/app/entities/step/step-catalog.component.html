@@ -51,7 +51,9 @@
     @for (tile of matches(); track tile.name) {
       <li class="step-tile" data-cy="step-tile" [attr.data-step-name]="tile.name">
         <div class="step-tile__header">
-          <h2 class="step-tile__name">{{ tile.title ?? tile.name }}</h2>
+          <h2 class="step-tile__name">
+            <a [routerLink]="['/steps', tile.name]" data-cy="step-tile-open">{{ tile.title ?? tile.name }}</a>
+          </h2>
           <span class="step-tile__id">{{ tile.name }}</span>
         </div>
         <div class="step-tile__badges">

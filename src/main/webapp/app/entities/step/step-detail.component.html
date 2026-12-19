@@ -1,0 +1,136 @@
+@if (tile(); as tile) {
+  <header class="step-detail__header">
+    <div class="step-detail__title">
+      <jhi-editor-path [parts]="path" />
+      <h1 class="step-detail__name">{{ tile.title ?? tile.name }}</h1>
+      <span class="step-detail__id" data-cy="step-id">{{ tile.name }}</span>
+    </div>
+    <div class="step-detail__badges">
+      @for (stepType of tile.stepTypes; track stepType) {
+        <span class="badge text-bg-secondary" data-cy="step-type">{{ stepTypeLabels[stepType] }}</span>
+      }
+      @if (tile.supportLevel) {
+        <span class="step-detail__support">{{ tile.supportLevel }}</span>
+      }
+      @if (tile.deprecated) {
+        <span class="badge bg-warning text-dark">Deprecated</span>
+      }
+    </div>
+    @if (tile.description) {
+      <p class="step-detail__description">{{ tile.description }}</p>
+    }
+    <div class="step-detail__footer">
+      @for (label of labelsOf(tile); track label) {
+        <span class="step-detail__label">{{ categoryTitle(label) }}</span>
+      }
+      @if (links().camel; as camel) {
+        <a [href]="camel" target="_blank" rel="noopener noreferrer" data-cy="step-camel-docs">Camel documentation</a>
+      }
+      @if (links().wiki; as wiki) {
+        <a [href]="wiki" target="_blank" rel="noopener noreferrer" data-cy="step-wiki-docs">Wiki</a>
+      }
+    </div>
+  </header>
+
+  @if (branches(); as router) {
+    <section class="step-detail__section" aria-labelledby="step-branches-title">
+      <h2 id="step-branches-title" class="step-detail__heading">Branches</h2>
+      <p data-cy="step-router-shape">{{ router.shape }}</p>
+      <ul data-cy="step-branches">
+        @for (branch of router.branches; track branch) {
+          <li>{{ branch }}</li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (showOptions()) {
+    <section class="step-detail__section" aria-labelledby="step-options-title">
+      <div class="step-detail__options-head">
+        <h2 id="step-options-title" class="step-detail__heading">Options</h2>
+        @if (roles().length > 1) {
+          <div class="flow-designer-tabs" role="group" aria-label="Show the Options of">
+            @for (choice of roles(); track choice.id) {
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-ghost"
+                data-cy="step-role"
+                [class.active]="choice === activeRole()"
+                [attr.aria-pressed]="choice === activeRole()"
+                (click)="chooseRole(choice.id)"
+              >
+                {{ choice.label }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      @if (schema.isLoading()) {
+        <p class="text-muted" role="status">Loading the Options…</p>
+      } @else if (schema.error()) {
+        <p class="text-danger" data-cy="step-options-error">The Options can't be read right now. Try again later.</p>
+      } @else if (options(); as found) {
+        @if (found.syntax) {
+          <p class="step-detail__syntax">
+            Path syntax
+            <code data-cy="step-syntax">{{ found.syntax }}</code>
+          </p>
+        }
+        @for (section of found.sections; track section.heading) {
+          <h3 class="step-detail__subheading">{{ section.heading }}</h3>
+          <div class="table-responsive">
+            <table class="table table-sm step-options" [attr.data-cy]="'step-options-' + section.heading">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Default</th>
+                  <th scope="col">Required</th>
+                  <th scope="col">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (option of section.options; track option.name) {
+                  <tr [attr.data-option]="option.name">
+                    <td class="step-option__name">
+                      <span>{{ option.displayName ?? option.name }}</span>
+                      <code>{{ option.name }}</code>
+                    </td>
+                    <td>
+                      <span>{{ option.type }}</span>
+                      @if (option.enum?.length) {
+                        <div class="step-option__enum" data-cy="step-option-enum">
+                          @for (value of option.enum; track value) {
+                            <code>{{ value }}</code>
+                          }
+                        </div>
+                      }
+                    </td>
+                    <td>
+                      @if (defaultOf(option)) {
+                        <code data-cy="step-option-default">{{ defaultOf(option) }}</code>
+                      }
+                    </td>
+                    <td>
+                      @if (option.required) {
+                        <span class="step-option__required" data-cy="step-option-required">Required</span>
+                      }
+                    </td>
+                    <td class="step-option__description">{{ option.description }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @empty {
+          <p class="text-muted">{{ tile.title ?? tile.name }} has no Options.</p>
+        }
+      }
+    </section>
+  }
+} @else {
+  <jhi-empty-state heading="Nothing by that name" [description]="missingText()">
+    <a primary class="btn btn-fx btn-fx-primary" routerLink="/steps" data-cy="step-back-to-catalog">Back to the Catalog</a>
+  </jhi-empty-state>
+}

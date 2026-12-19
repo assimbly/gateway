@@ -79,6 +79,14 @@ describe('Steps → Catalog', () => {
     expect([...tile.querySelectorAll('.step-tile__label')].map(label => label.textContent!.trim())).toEqual(['File', 'Built-in']);
   });
 
+  it("links a tile's title to the Component's page", async () => {
+    await open();
+    search('file');
+
+    const link = harness.routeNativeElement!.querySelector<HTMLAnchorElement>('[data-step-name=file] h2 a')!;
+    expect(link.getAttribute('href')).toBe('/steps/file');
+  });
+
   it('leaves a Component that can only send out of the Source tab, and one that can only receive out of the Sink tab', async () => {
     await open('/steps?type=source');
     expect(shown()).toContain('atom');

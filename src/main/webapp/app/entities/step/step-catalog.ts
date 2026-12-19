@@ -1,7 +1,10 @@
-import { CatalogueEntry, labelsOf } from 'app/shared/camel/catalogue';
-import { ROUTER_KINDS, routerKindDescription, routerKindTitle } from 'app/entities/flow/designer/flow-graph';
+import { CatalogueEntry, EndpointRole, labelsOf } from 'app/shared/camel/catalogue';
+import { Components } from 'app/shared/camel/component-type';
+import { ROUTER_KINDS, routerKindDescription, routerKindTitle, routerShape } from 'app/entities/flow/designer/flow-graph';
 
 export type CatalogStepType = 'source' | 'action' | 'router' | 'sink';
+
+export const STEP_TYPE_LABELS: Record<CatalogStepType, string> = { source: 'Source', action: 'Action', router: 'Router', sink: 'Sink' };
 
 /** The parts of a catalogue component that say which Step types it can be. */
 export interface CatalogComponent extends CatalogueEntry {
@@ -61,4 +64,73 @@ export function catalogTiles(components: CatalogComponent[]): CatalogTile[] {
     stepTypes: ['router'],
   }));
   return [...tiles, ...routers].sort((a, b) => (a.title ?? a.name).localeCompare(b.title ?? b.name));
+}
+
+/**
+ * A Component's pages in the Camel documentation and in the wiki, by the rule the Flow editor's setTypeLinks builds
+ * them with: only for a name the catalogue has, so a Router kind it doesn't list gets none. A base address the Gateway
+ * isn't configured with gives no link rather than a broken one.
+ */
+export function documentationLinks(
+  name: string,
+  components: Components,
+  bases: { camel: string; wiki: string },
+): { camel?: string; wiki?: string } {
+  if (!components.types.some(type => type.name === name)) {
+    return {};
+  }
+  return {
+    camel: bases.camel ? `${bases.camel}/${components.getCamelComponentType(name)}-component.html` : undefined,
+    wiki: bases.wiki ? `${bases.wiki}/component-${name}` : undefined,
+  };
+}
+
+/** A Step type whose Options a Component's page shows: `id` is the `type` the schema is asked with. */
+export interface OptionsRole {
+  id: CatalogStepType;
+  label: string;
+  endpointRole: EndpointRole;
+}
+
+/**
+ * The Step types whose Options differ, the first one shown by default. The runtime answers a Sink with the Options of
+ * the Action (the same catalogue schema, or the Action's kamelet), so the two share one entry.
+ */
+export function optionsRoles(tile: CatalogTile): OptionsRole[] {
+  if (tile.stepTypes.includes('router')) {
+    return [{ id: 'router', label: 'Router', endpointRole: 'producer' }];
+  }
+  const roles: OptionsRole[] = [];
+  if (tile.stepTypes.includes('source')) {
+    roles.push({ id: 'source', label: 'Source', endpointRole: 'consumer' });
+  }
+  if (tile.stepTypes.includes('sink')) {
+    roles.push({ id: 'sink', label: 'Action and Sink', endpointRole: 'producer' });
+  } else if (tile.stepTypes.includes('action')) {
+    roles.push({ id: 'action', label: 'Action', endpointRole: 'producer' });
+  }
+  return roles;
+}
+
+/** What a Router kind's Branches are, in the words of the glossary. */
+export function routerBranches(kind: string): { shape: string; branches: string[] } {
+  const shape = routerShape({ componentType: kind });
+  if (shape.slots === 'fixed') {
+    const named = `The ${shape.branch} Branch${shape.takesCondition ? ', which has a Condition' : ''}`;
+    let fallback = `which carries on without waiting for the ${shape.branch} Branch`;
+    if (shape.returnsToRouter) {
+      fallback = `which carries on once the ${shape.branch} Branch is done`;
+    } else if (shape.takesCondition) {
+      fallback = "taken when the Condition doesn't hold";
+    }
+    return {
+      shape: 'A Fixed-slot Router: its kind sets its Branches, one named Branch plus the Default branch.',
+      branches: [named, `The Default branch, ${fallback}`],
+    };
+  }
+  const added = `Any number of Branches you add${shape.takesCondition ? ', each with a Condition' : ''}`;
+  return {
+    shape: 'A List Router: any number of equal Branches that you add.',
+    branches: shape.hasDefault ? [added, 'The Default branch, taken when no other Branch applies'] : [added],
+  };
 }
