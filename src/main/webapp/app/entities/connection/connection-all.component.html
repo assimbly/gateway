@@ -1,4 +1,8 @@
 <div>
+  <div class="page-path">
+    <jhi-editor-path [parts]="path" />
+    <h1>Connections</h1>
+  </div>
   @if (showEmptyState()) {
     <jhi-empty-state
       [heading]="isAdmin ? 'Add your first Connection' : 'No Connections yet'"

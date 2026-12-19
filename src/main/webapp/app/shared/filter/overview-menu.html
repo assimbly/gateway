@@ -4,11 +4,11 @@
     <span class="d-none d-md-inline"> Menu</span>
   </button>
   <div ngbDropdownMenu aria-labelledby="overview-menu">
-    <a ngbDropdownItem class="btn-fx-dropdown-item" routerLink="/environment-variables">
+    <a ngbDropdownItem class="btn-fx-dropdown-item" routerLink="/environment-variables" [state]="origin">
       <fa-icon icon="sliders"></fa-icon>
       <span>Variables</span>
     </a>
-    <a ngbDropdownItem class="btn-fx-dropdown-item" routerLink="/connection">
+    <a ngbDropdownItem class="btn-fx-dropdown-item" routerLink="/connection" [state]="origin">
       <fa-icon icon="plug"></fa-icon>
       <span>Connections</span>
     </a>

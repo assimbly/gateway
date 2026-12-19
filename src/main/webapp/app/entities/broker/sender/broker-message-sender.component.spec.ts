@@ -259,6 +259,17 @@ describe('BrokerMessageSenderComponent', () => {
       ]);
     });
 
+    it("marks, in the Broker's menu, the list it was opened from", () => {
+      create({ endpointName: 'news', endpointType: 'topic', brokerType: 'artemis' });
+
+      let marked: string[] = [];
+      comp
+        .path()[0]
+        .children!.read()
+        .subscribe(list => (marked = list.filter(item => item.current).map(item => item.label)));
+      expect(marked).toEqual(['Topics']);
+    });
+
     it('stays at Broker when the link does not say which kind the endpoint is', () => {
       create({ endpointName: 'orders' });
 

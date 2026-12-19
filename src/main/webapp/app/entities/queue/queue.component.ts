@@ -23,6 +23,8 @@ import { DataTable, DataTableColumn } from 'app/shared/table';
 import { AddressRowComponent } from 'app/entities/broker/address-row.component';
 import { AddressTotalsRowComponent } from 'app/entities/broker/address-totals-row.component';
 import { filterAddresses } from 'app/shared/util/address-filter';
+import { EditorPath, EditorPathPart } from 'app/shared/editor';
+import { brokerPart } from 'app/entities/broker/broker-path';
 
 @Component({
   selector: 'jhi-queue',
@@ -36,6 +38,7 @@ import { filterAddresses } from 'app/shared/util/address-filter';
     DataTable,
     AddressRowComponent,
     AddressTotalsRowComponent,
+    EditorPath,
   ],
 })
 export class QueueComponent implements OnInit, OnDestroy {
@@ -45,6 +48,8 @@ export class QueueComponent implements OnInit, OnDestroy {
   protected modalService = inject(NgbModal);
   protected accountService = inject(AccountService);
   private readonly destroyRef = inject(DestroyRef);
+
+  readonly path: EditorPathPart[] = [brokerPart('queue')];
 
   queues: IQueue[] = [];
   readonly addresses = signal<IAddress[]>([]);
