@@ -14,6 +14,7 @@ import { LayoutService } from 'app/layouts/main/layout.service';
 import { ProfileInfo } from 'app/layouts/profiles/profile-info.model';
 import { ProfileService } from 'app/layouts/profiles/profile.service';
 import { LoginService } from 'app/login/login.service';
+import { TutorialPanelState } from 'app/tutorials/tutorial-panel.state';
 
 import ExplorerTree from 'app/layouts/explorer/explorer-tree';
 
@@ -485,6 +486,58 @@ describe('Navbar Component', () => {
       fixture.detectChanges();
       expect(query('[data-cy="explorer-tree"]')).not.toBeNull();
       expect(query('#flows-menu')).toBeNull();
+    });
+
+    describe('while the tutorial panel is open', () => {
+      const reason = 'The tutorials follow the Menu. Close the tutorial to use the Explorer.';
+      const explorerButton = (): HTMLButtonElement => query('[data-cy="sidebar-mode-explorer"]') as HTMLButtonElement;
+      let tutorialPanel: TutorialPanelState;
+
+      beforeEach(() => {
+        tutorialPanel = TestBed.inject(TutorialPanelState);
+        tutorialPanel.show();
+      });
+
+      afterEach(() => localStorage.removeItem(TutorialPanelState.STORAGE_KEY));
+
+      it('shows the Menu in place of a chosen Explorer, keeps the Explorer stored and brings it back when the panel closes', () => {
+        jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
+        accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+        layoutService.setSidebarMode('explorer');
+        fixture.detectChanges();
+
+        expect(query('[data-cy="explorer-tree"]')).toBeNull();
+        for (const selector of ['#integrations-menu', '#flows-menu', '[data-cy="adminMenu"]', '#api-menu']) {
+          expect(query(selector)).not.toBeNull();
+        }
+        expect(pressed()).toEqual(['true', 'false']);
+        expect(explorerButton().disabled).toBe(true);
+        expect(explorerButton().title).toBe(reason);
+        expect(layoutService.sidebarMode()).toBe('explorer');
+        expect(localStorage.getItem(LayoutService.MODE_STORAGE_KEY)).toBe('explorer');
+
+        tutorialPanel.close();
+        fixture.detectChanges();
+
+        expect(query('nav [data-cy="explorer-tree"]')).not.toBeNull();
+        expect(query('#flows-menu')).toBeNull();
+        expect(pressed()).toEqual(['false', 'true']);
+        expect(explorerButton().disabled).toBe(false);
+        expect(explorerButton().title).toBe('');
+      });
+
+      it('with the Menu chosen, changes nothing but switching the Explorer button off', () => {
+        accountService.authenticate(account);
+        fixture.detectChanges();
+
+        expect(query('[data-cy="explorer-tree"]')).toBeNull();
+        expect(query('#flows-menu')).not.toBeNull();
+        expect(pressed()).toEqual(['true', 'false']);
+        expect((query('[data-cy="sidebar-mode-menu"]') as HTMLButtonElement).disabled).toBe(false);
+        expect(explorerButton().disabled).toBe(true);
+        expect(explorerButton().title).toBe(reason);
+        expect(layoutService.sidebarMode()).toBe('menu');
+      });
     });
   });
 

@@ -37,8 +37,8 @@
     </button>
   </div>
 
-  <!-- The tree has no icon form: collapsed to icons, the sidebar shows the Menu's icons and keeps the mode for later. -->
-  @let explorer = layout.sidebarMode() === 'explorer' && !iconOnly; @if (accountRef !== null && !iconOnly) {
+  <!-- The tree has no icon form, and the tutorials lead through the Menu: then the sidebar shows the Menu and keeps the mode for later. -->
+  @let explorer = layout.sidebarMode() === 'explorer' && !iconOnly && !tutorialPanel.open(); @if (accountRef !== null && !iconOnly) {
   <div class="app-sidebar__mode" role="group" aria-label="Sidebar">
     <button
       type="button"
@@ -56,6 +56,8 @@
       data-cy="sidebar-mode-explorer"
       [class.active]="explorer"
       [attr.aria-pressed]="explorer"
+      [disabled]="tutorialPanel.open()"
+      [title]="tutorialPanel.open() ? 'The tutorials follow the Menu. Close the tutorial to use the Explorer.' : ''"
       (click)="layout.setSidebarMode('explorer')"
     >
       Explorer

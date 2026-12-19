@@ -70,7 +70,7 @@ You call the endpoint with the id of your Flow.
 You check on the **Flows** page that the Flow is paused. Then you let it run again.
 
 1. Go to **Flows**.
-2. Look at the row of _TestFlow_. It shows **Resume** where **Pause** was.
+2. Look at the tile _TestFlow_. It shows **Resume** where **Pause** was.
 3. Click **Resume**.
 
 Your call to the API paused _TestFlow_. Now it runs again.

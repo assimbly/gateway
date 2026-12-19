@@ -43,7 +43,7 @@ The Integration _Invoice_ is on the page, as a tile.
 
 You add the first Flow to the Integration. It is an API, so other systems can send invoices to it.
 
-1. Click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+1. Click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **Add a Flow** in the middle of the canvas. <!-- show: [data-cy="canvas-add-first"] @ integration:Invoice -->
 3. In **Name**, type `Invoices`. <!-- show: #add-flow-name -->
 4. Under **Role**, leave **Source**.
@@ -100,7 +100,7 @@ You send an invoice to the API from its Test panel.
 
 **Clean up:** Keep the Integration _Invoice_. Tutorial 4 builds on it. Stop _Invoices_:
 
-1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
 3. Click the card _Invoices_. <!-- show: [aria-label="Flow Invoices"] @ integration:Invoice:test -->
 4. Click **■** (Stop) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->

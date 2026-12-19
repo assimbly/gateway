@@ -103,9 +103,15 @@
   font-size: 0.8125rem;
 }
 
-.app-sidebar__mode-btn:hover {
+.app-sidebar__mode-btn:hover:not(:disabled) {
   color: var(--app-text);
   background: var(--app-sidebar-hover);
+}
+
+// As the app's other disabled buttons; the title says why.
+.app-sidebar__mode-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 // As the Tiles | List switch: a faint active state would not tell which of the two is on.

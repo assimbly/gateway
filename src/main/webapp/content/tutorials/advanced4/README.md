@@ -134,13 +134,13 @@ The Flow starts, and **Run** sends one test message through the two Scripts. Aft
 
 <!-- step: {"check":"route:/scripts"} -->
 
-A Script does not belong to one Flow. You find all Scripts in one list.
+A Script does not belong to one Flow. You find all Scripts on one page.
 
 1. Go to **Scripts**. <!-- show: #searchScriptsId @ /scripts -->
 2. Click **Clock Groovy**.
 3. Click the **Handler Flows** tab. <!-- show: [data-cy="script-tab-flows"] -->
 
-The list shows _Clock Simple_ and _Clock Groovy_, each with its language and **1** under **Handler Flows**. The **Handler Flows** tab of _Clock Groovy_ shows _Clock_: the Flow that uses this Script.
+The page shows _Clock Simple_ and _Clock Groovy_, each with its language and **Used by 1 Flow**. The **Handler Flows** tab of _Clock Groovy_ shows _Clock_: the Flow that uses this Script.
 
 > **Can another Flow use the same Script?** Yes. In a code Step of that Flow, choose the Script under **Script**. When you change the Script, each Flow that uses it gets the new code when it restarts.
 

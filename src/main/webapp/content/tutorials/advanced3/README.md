@@ -184,7 +184,7 @@ Your message is gone from _NamesIn_. _NamesOut_ has 3 new messages, one for each
 **Clean up:**
 
 1. Go to **Flows**.
-2. In the row of _SplitNames_, click **■** (Stop). <!-- show: [data-flow-name="SplitNames"] [aria-label="Stop"] @ /flow -->
+2. On the tile _SplitNames_, click **■** (Stop). <!-- show: [data-flow-name="SplitNames"] [aria-label="Stop"] @ /flow -->
 3. Go to **Broker → Queues & Topics**.
 4. In the row of _NamesOut_, click **⋮**.
 5. Choose **Clear**. This removes the test messages.

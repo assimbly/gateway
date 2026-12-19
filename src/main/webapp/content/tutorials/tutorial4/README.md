@@ -30,7 +30,7 @@ It takes about 10 minutes.
 
 You add a Flow that receives every invoice from _Invoices_.
 
-1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **+** at the right of the card _Invoices_. <!-- show: [aria-label="Add a Flow that receives from Invoices"] @ integration:Invoice -->
 3. In **Name**, type `MapInvoice`. <!-- show: #add-flow-name -->
 4. Under **Role**, leave **Action**.

@@ -32,7 +32,7 @@ It takes about 15 minutes.
 
 You add the last Flow of the Integration. A queue joins it to _MapInvoice_.
 
-1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **+** at the right of the card _MapInvoice_. <!-- show: [aria-label="Add a Flow that receives from MapInvoice"] @ integration:Invoice -->
 3. In **Name**, type `SendInvoice`. <!-- show: #add-flow-name -->
 4. Under **Role**, choose **Sink**. <!-- show: [data-cy="add-flow-role-sink"] -->
@@ -72,7 +72,7 @@ The Sink of _SendInvoice_ now sends each invoice to `https://httpbin.org/post`.
 You start all three Flows with one click.
 
 1. Go to **Integrations**.
-2. On the tile _Invoice_, click **▶** (Start). <!-- show: li[data-integration-name="Invoice"] [aria-label="Start"] @ /integrations -->
+2. On the tile _Invoice_, click **▶** (Start). <!-- show: [data-integration-name="Invoice"] [aria-label="Start"] @ /integrations -->
 
 The tile says **Running**: all three Flows run.
 
@@ -135,7 +135,7 @@ The API still answers, with _INV-1002_ as JSON. On **Queues & Topics**, one queu
 
 You start _SendInvoice_ again. It takes the waiting invoice off the queue.
 
-1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: li[data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
 3. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice:test -->
 4. Click **▶** (Start) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
@@ -157,7 +157,7 @@ The queue of _SendInvoice_ has 0 messages and 1 consumer: _SendInvoice_. It sent
 **Clean up:**
 
 1. Go to **Integrations**.
-2. On the tile _Invoice_, click **■** (Stop). <!-- show: li[data-integration-name="Invoice"] [aria-label="Stop"] @ /integrations -->
+2. On the tile _Invoice_, click **■** (Stop). <!-- show: [data-integration-name="Invoice"] [aria-label="Stop"] @ /integrations -->
 
 If you do not stop the Integration, the API keeps taking invoices in.
 
