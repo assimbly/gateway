@@ -33,7 +33,7 @@ import {
   FSelectionChangeEvent,
   FZoomDirective,
 } from '@foblex/flow';
-import { NgbDropdownModule, NgbModal, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
+import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import {
   EMPTY,
   Observable,
@@ -78,6 +78,8 @@ import {
 } from 'app/entities/flow/flow-status';
 import { ComponentSchemas } from 'app/entities/flow/component-schemas.service';
 import { isDraft, loadFlowGraph, opensOnCanvas, problems } from 'app/entities/flow/designer/flow-graph';
+import { FlowAlertsDrawerComponent } from 'app/entities/flow/flow-alerts-drawer.component';
+import { FlowRowAlerts } from 'app/entities/flow/flow-row-alerts.component';
 import { FlowStatsSections } from 'app/entities/flow/flow-stats-sections.component';
 import { ReceivingChannel, roleFlow } from 'app/entities/flow/templates/role-flow';
 import { RouteService } from 'app/entities/route/route.service';
@@ -239,6 +241,7 @@ type TestTab = (typeof TEST_TABS)[number]['id'];
     NgbDropdownModule,
     NgbTooltip,
     FlowStatsSections,
+    FlowRowAlerts,
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
@@ -268,6 +271,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private readonly stepService = inject(StepService);
   private readonly router = inject(Router);
   private readonly modalService = inject(NgbModal);
+  private readonly offcanvas = inject(NgbOffcanvas);
   private readonly zone = inject(NgZone);
 
   /** The Integration's id, from the route. */
@@ -314,6 +318,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   readonly notFound = signal(false);
   /** The Flow status of each drawn Flow, by Flow id; a Flow is missing until its status has arrived. */
   readonly statuses = signal<Map<number, RuntimeStatus>>(new Map());
+  /** The number of Alerts of each Flow of this Integration, by Flow id; a Flow is missing until its number has arrived. */
+  readonly alerts = signal<Map<number, number>>(new Map());
   /** The action running on a Flow from the Tester, by Flow id, until its answer arrives. */
   readonly acting = signal<Map<number, FlowAction>>(new Map());
   /** Why the last action on a Flow failed, by Flow id; it stays until the next action on that Flow. */
@@ -436,13 +442,14 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   });
   /**
    * The Flows of this Integration as read or saved last, never the faded Flows of others: the runtime runs what was
-   * saved, so the Integration status and its actions go by them. Unset until every Flow status has arrived. The canvas
-   * doesn't read Alerts, and neither the status nor an action needs them.
+   * saved, so the Integration status and its actions go by them. Unset until every Flow status has arrived; a Flow's
+   * Alerts count as none until they have, as neither the status nor an action needs them.
    */
   private readonly ownFlows = computed((): IntegrationFlowState[] | undefined => {
     this.pathRulesRead();
     const id = this.shownId();
     const statuses = this.statuses();
+    const alerts = this.alerts();
     const handlers = this.handlers();
     const own = this.savedFlows().filter(flow => flow.integrationId === id);
     if (id === undefined || own.some(flow => !statuses.has(flow.id!))) {
@@ -451,7 +458,15 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     return own.map(design => {
       const handler = handlers[design.id!];
       const draft = opensOnCanvas(design.editorType) && isDraft(loadFlowGraph(design, handler), this.schemas.pathRule);
-      return { id: design.id!, name: design.name, status: statuses.get(design.id!)!, draft, alerts: 0, design, handler };
+      return {
+        id: design.id!,
+        name: design.name,
+        status: statuses.get(design.id!)!,
+        draft,
+        alerts: alerts.get(design.id!) ?? 0,
+        design,
+        handler,
+      };
     });
   });
   /** The Integration status and its actions, as its tile shows them. */
@@ -622,6 +637,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   private firstClickedSystem?: number;
   private loads?: Subscription;
   private statusReads?: Subscription;
+  private alertsReads?: Subscription;
   private statsReads?: Subscription;
   private polls?: Subscription;
   /** Fires when another Integration is opened on this page: what a save of the one left still answers must not land on it. */
@@ -696,6 +712,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   ngOnDestroy(): void {
     this.loads?.unsubscribe();
     this.statusReads?.unsubscribe();
+    this.alertsReads?.unsubscribe();
     this.statsReads?.unsubscribe();
     this.polls?.unsubscribe();
   }
@@ -818,7 +835,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
   }
 
-  /** The Flow status of every drawn Flow, a request per Flow; each is shown as it arrives. */
+  /** The Flow status of every drawn Flow, and the Alerts of this Integration's, a request each per Flow; each is shown as it arrives. */
   private readStatuses(): void {
     const ids = this.graph()?.nodes.map(node => node.flow.id!) ?? [];
     this.statusReads?.unsubscribe();
@@ -843,6 +860,22 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         this.setStatus(id, runtimeStatusOf(status));
       }
     });
+    // Only the cards of this Integration show their Alerts, as its tile counts them.
+    const own = (this.graph()?.nodes ?? []).filter(node => !node.foreign).map(node => node.flow.id!);
+    this.alertsReads?.unsubscribe();
+    this.alertsReads = merge(...own.map(id => this.alertsOf(id))).subscribe(read => this.setAlerts(read));
+  }
+
+  /** The number of a Flow's Alerts, as the Integrations page reads it: a read that fails counts as none. */
+  private alertsOf(id: number): Observable<{ id: number; total: number }> {
+    return this.flowService.getFlowAlertsPage(id, 0, 0).pipe(
+      map(response => ({ id, total: response.body?.total ?? 0 })),
+      catchError(() => of({ id, total: 0 })),
+    );
+  }
+
+  private setAlerts({ id, total }: { id: number; total: number }): void {
+    this.alerts.update(all => new Map(all).set(id, total));
   }
 
   /**
@@ -913,6 +946,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
           this.failures.update(all => new Map(all).set(id, failure));
         }
         this.setStatus(id, failure ? 'inactiveError' : runtimeStatusOf(event));
+        // The runtime records the failure as an Alert, as a Flows row counts it.
+        if (failure) {
+          this.alertsOf(id).subscribe(read => this.setAlerts(read));
+        }
         if (!failure && action === 'restart') {
           this.restartNeeded.update(ids => new Set([...ids].filter(other => other !== id)));
         }
@@ -971,6 +1008,18 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   statusView(status: RuntimeStatus): FlowStatusView {
     return flowStatusView(status, false);
+  }
+
+  /** Opens the Flow's Alerts drawer, as its Flows row does: once they are cleared, its count goes to zero and an Error becomes Stopped. */
+  openAlerts(node: NodeView): void {
+    const editorType = this.flows().find(flow => flow.id === node.id)?.editorType;
+    FlowAlertsDrawerComponent.open(this.offcanvas, { id: node.id, name: node.name, editorType }, () => {
+      this.setAlerts({ id: node.id, total: 0 });
+      this.failures.update(all => without(all, node.id));
+      if (this.statuses().get(node.id) === 'inactiveError') {
+        this.setStatus(node.id, 'inactive');
+      }
+    });
   }
 
   onPress(event: PointerEvent): void {

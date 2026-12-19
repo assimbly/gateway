@@ -435,6 +435,21 @@
                       <span class="table-fx-state__dot" [attr.data-tone]="view.tone" aria-hidden="true"></span>{{ view.label }}
                     </span>
                   }
+                  <!-- Opens the Flow's Alerts; like the + buttons it neither drags nor selects the card. -->
+                  @if (!node.foreign) {
+                    <jhi-flow-row-alerts
+                      fDragBlocker
+                      data-cy="node-alerts"
+                      [failed]="statuses().get(node.id) === 'inactiveError'"
+                      [numberOfAlerts]="alerts().get(node.id) ?? 0"
+                      (alertsOpen)="openAlerts(node)"
+                      (pointerdown)="$event.stopPropagation()"
+                      (click)="$event.stopPropagation()"
+                      (dblclick)="$event.stopPropagation()"
+                      (keydown.enter)="$event.stopPropagation()"
+                      (keydown.space)="$event.stopPropagation()"
+                    ></jhi-flow-row-alerts>
+                  }
                   @if (node.draft) {
                     <span class="badge text-bg-secondary" title="This Flow is a Draft. Finish its design to start it." data-cy="node-draft"
                       >Draft</span

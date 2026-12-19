@@ -21,6 +21,7 @@ import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { ApiService } from 'app/entities/api/api.service';
 import { IApiHandler } from 'app/entities/api/api.model';
 import { ConnectionService } from 'app/entities/connection/connection.service';
+import { FlowAlertsDrawerComponent } from 'app/entities/flow/flow-alerts-drawer.component';
 import { FlowService, IFlowStats } from 'app/entities/flow/flow.service';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { MapperService } from 'app/entities/mapper/mapper.service';
@@ -149,6 +150,7 @@ describe('Integrations → canvas', () => {
   let flowQuery: jest.Mock;
   let getFlowStatus: jest.Mock;
   let getFlowStats: jest.Mock;
+  let getFlowAlertsPage: jest.Mock;
   let saveCanvas: jest.Mock;
   let integrationUpdate: jest.Mock;
   let findSystems: jest.Mock;
@@ -193,6 +195,7 @@ describe('Integrations → canvas', () => {
       tab?: string;
       stats?: (id: number) => Observable<IFlowStats | null>;
       schema?: (component: string) => Observable<unknown>;
+      alerts?: (id: number) => Observable<number>;
     } = {},
   ): ComponentFixture<IntegrationCanvasComponent> {
     find = jest.fn(() => (options.integration ?? of(integrations[0])).pipe(map(body => new HttpResponse({ body }))));
@@ -202,6 +205,8 @@ describe('Integrations → canvas', () => {
     getFlowStatus = jest.fn((id: number) => status(id).pipe(map(body => new HttpResponse({ body }))));
     const stats = options.stats ?? ((id: number) => of(flowStats(id === 1 ? 'started' : 'stopped')));
     getFlowStats = jest.fn((id: number) => stats(id).pipe(map(read => new HttpResponse({ body: { flow: read } }))));
+    const alerts = options.alerts ?? (() => of(0));
+    getFlowAlertsPage = jest.fn((id: number) => alerts(id).pipe(map(total => new HttpResponse({ body: { total, messages: [] } }))));
     saveCanvas = jest.fn(() => of(undefined));
     integrationUpdate = jest.fn((body: IIntegration) => of(new HttpResponse({ body })));
     findSystems = jest.fn(() => options.systems ?? of([]));
@@ -255,6 +260,7 @@ describe('Integrations → canvas', () => {
             query: flowQuery,
             getFlowStatus,
             getFlowStats,
+            getFlowAlertsPage,
             find: flowFind,
             update: flowUpdate,
             testRun,
@@ -2826,6 +2832,107 @@ describe('Integrations → canvas', () => {
 
       expect([state(fixture), shown(tester(fixture), 'tester-no-flows')]).toEqual(['No Flows yet', 'This Integration has no Flows yet.']);
       expect(tester(fixture).querySelector('[data-cy="integration-actions"]')).toBeNull();
+    });
+  });
+
+  describe("a Flow's Alerts on its card", () => {
+    let drawer: jest.SpyInstance;
+    const badge = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLButtonElement | null =>
+      nodeNamed(fixture, name).querySelector('[data-cy="node-alerts"] button');
+
+    beforeEach(() => {
+      drawer = jest.spyOn(FlowAlertsDrawerComponent, 'open').mockImplementation(() => undefined);
+    });
+
+    afterEach(() => drawer.mockRestore());
+
+    it('shows the number of Alerts of a Flow of this Integration, and none on a Flow of another Integration', () => {
+      const fixture = open(orderFlows, { alerts: id => of(id === 2 || id === 4 ? 3 : 0) });
+
+      expect(badge(fixture, 'Order check')!.textContent!.trim()).toBe('Alerts · 3');
+      expect(badge(fixture, 'Order intake')).toBeNull();
+      expect(badge(fixture, 'Order lookup')).toBeNull();
+      expect(getFlowAlertsPage).toHaveBeenCalledWith(2, 0, 0);
+      expect(getFlowAlertsPage.mock.calls.map(([id]) => id).sort()).toEqual([1, 2, 3, 5, 6, 7]);
+    });
+
+    it('reads the Alerts again with the Flow statuses, a failed read counting as none', () => {
+      jest.useFakeTimers();
+      try {
+        const fixture = open(orderFlows, { alerts: id => of(id === 2 ? 3 : 0) });
+
+        getFlowAlertsPage.mockImplementation((id: number) =>
+          id === 2 ? throwError(() => new HttpErrorResponse({ status: 500 })) : of(new HttpResponse({ body: { total: 1, messages: [] } })),
+        );
+        jest.advanceTimersByTime(10000);
+        fixture.detectChanges();
+
+        expect([badge(fixture, 'Order check'), badge(fixture, 'Order intake')!.textContent!.trim()]).toEqual([null, 'Alerts · 1']);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('shows Error on the card of a Flow that failed to start, and reads its Alerts again', () => {
+      const fixture = open(orderFlows);
+      answers['configure 7'] = () => throwError(() => new HttpErrorResponse({ status: 500, error: 'The runtime is not reachable.' }));
+      getFlowAlertsPage.mockImplementation((id: number) => of(new HttpResponse({ body: { total: id === 7 ? 1 : 0, messages: [] } })));
+
+      fixture.componentInstance.act(7, 'start');
+      fixture.detectChanges();
+
+      expect(badge(fixture, 'Order queue')!.textContent!.trim()).toBe('Error · 1');
+      expect(badge(fixture, 'Order queue')!.classList).toContain('bg-danger');
+    });
+
+    it("opens the Flow's Alerts drawer on a click or a key, and neither selects, drags nor opens its card", () => {
+      const fixture = open(orderFlows, { alerts: id => of(id === 7 ? 2 : 0) });
+      const navigate = jest.spyOn(TestBed.inject(Router), 'navigate');
+      const button = badge(fixture, 'Order queue')!;
+
+      button.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      button.click();
+      button.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      pressOn(fixture, button, 'Enter');
+      pressOn(fixture, button, ' ');
+
+      expect(drawer).toHaveBeenCalledTimes(1);
+      expect(drawer.mock.calls[0][1]).toEqual({ id: 7, name: 'Order queue', editorType: undefined });
+      expect(button.closest('.f-drag-blocker')).not.toBeNull();
+      expect(button.tagName).toBe('BUTTON');
+      expect(fixture.componentInstance.selectedId()).toBeUndefined();
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-panel"]')).toBeNull();
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('takes the count away and turns Error into Stopped once the Alerts are cleared', () => {
+      const fixture = open(orderFlows, { status: id => of(id === 7 ? 'error' : 'stopped'), alerts: id => of(id === 7 ? 2 : 0) });
+      expect([shown(nodeNamed(fixture, 'Order queue'), 'node-status'), badge(fixture, 'Order queue')!.textContent!.trim()]).toEqual([
+        'Error',
+        'Error · 2',
+      ]);
+
+      badge(fixture, 'Order queue')!.click();
+      drawer.mock.calls[0][2]();
+      fixture.detectChanges();
+
+      expect([shown(nodeNamed(fixture, 'Order queue'), 'node-status'), badge(fixture, 'Order queue')]).toEqual(['Stopped', null]);
+    });
+
+    it('hands the number of Alerts of its own Flows to an action on the whole Integration', () => {
+      const fixture = open(orderFlows, { alerts: id => of(id === 2 ? 3 : 0) });
+      const run = jest.spyOn(TestBed.inject(IntegrationFlowsService), 'run').mockReturnValue(NEVER);
+
+      fixture.componentInstance.runIntegration('start');
+
+      expect(run.mock.calls[0][1].map((own: IntegrationFlowState) => [own.id, own.alerts])).toEqual([
+        [1, 0],
+        [2, 3],
+        [3, 0],
+        [5, 0],
+        [6, 0],
+        [7, 0],
+      ]);
     });
   });
 

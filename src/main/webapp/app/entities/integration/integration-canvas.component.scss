@@ -378,6 +378,16 @@
   gap: 0.25rem;
 }
 
+// On the card the type gives way first, so the badges after it, such as Alerts, stay in view; the panel shows it whole.
+.integration-node-line > .integration-flow-type {
+  min-width: 0;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
 .integration-node-status {
   display: inline-flex;
   align-items: center;
