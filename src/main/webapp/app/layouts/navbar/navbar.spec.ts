@@ -63,19 +63,29 @@ describe('Navbar Component', () => {
     stubMatchMedia(true);
     localStorage.removeItem(LayoutService.STORAGE_KEY);
     localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
+    // these tests are about the whole menu; the simple sidebar has its own block
+    localStorage.setItem(LayoutService.SHOW_ALL_STORAGE_KEY, 'true');
+    configure();
+  });
+
+  beforeEach(() => createNavbar());
+
+  afterEach(() => localStorage.removeItem(LayoutService.SHOW_ALL_STORAGE_KEY));
+
+  function configure(): void {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), LoginService],
     });
-  });
+  }
 
-  beforeEach(() => {
+  function createNavbar(): void {
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     fixture = TestBed.createComponent(Navbar);
     comp = fixture.componentInstance;
     accountService = TestBed.inject(AccountService);
     profileService = TestBed.inject(ProfileService);
     layoutService = TestBed.inject(LayoutService);
-  });
+  }
 
   it('should call profileService.getProfileInfo on init', () => {
     // GIVEN
@@ -655,5 +665,101 @@ describe('Navbar Component', () => {
     theme.setPreference('DARK');
     fixture.detectChanges();
     expect(icon.getAttribute('src')).toBe('logo_darkmode.svg');
+  });
+
+  describe('the simple sidebar', () => {
+    const query = (selector: string): HTMLElement | null => fixture.nativeElement.querySelector(selector);
+    const showAllSwitch = (): HTMLButtonElement => query('[data-cy="sidebar-show-all"]') as HTMLButtonElement;
+    const navItems = (): (string | undefined)[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelector('nav').children).map(
+        item => item.dataset['cy'] ?? item.textContent?.trim(),
+      );
+    const hidden = ['#flows-menu', '#steps-menu', '#apis-menu', '[data-cy="manageMenu"]', '[data-cy="adminMenu"]', '[data-cy="apiMenu"]'];
+
+    /** The Layout reads the stored choice when it is made, so the navbar is made again after the storage is set. */
+    function openAs(stored: Record<string, string>): void {
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      localStorage.removeItem(LayoutService.SHOW_ALL_STORAGE_KEY);
+      Object.entries(stored).forEach(([key, value]) => localStorage.setItem(key, value));
+      configure();
+      createNavbar();
+      jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
+      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+      fixture.detectChanges();
+    }
+
+    afterEach(() => {
+      localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
+      localStorage.removeItem(TutorialPanelState.STORAGE_KEY);
+    });
+
+    it('shows a new user only the Integrations, with Tutorials, the switch, Upgrade to Fluxygen and Account', () => {
+      openAs({});
+
+      expect(navItems()).toEqual(['Integrations']);
+      for (const selector of [...hidden, '[data-cy="sidebar-mode-menu"]', '[data-cy="sidebar-mode-explorer"]']) {
+        expect(query(selector)).toBeNull();
+      }
+      for (const cy of ['tutorials', 'fluxygen', 'accountMenu']) {
+        expect(query(`[data-cy="${cy}"]`)).not.toBeNull();
+      }
+      expect(showAllSwitch().getAttribute('role')).toBe('switch');
+      expect(showAllSwitch().getAttribute('aria-checked')).toBe('false');
+      expect(showAllSwitch().textContent?.trim()).toBe('Show all');
+    });
+
+    it('brings the whole menu back when the switch is clicked, and remembers it', () => {
+      openAs({});
+
+      showAllSwitch().click();
+      fixture.detectChanges();
+
+      expect(navItems()).toEqual(['Integrations', 'Flows', 'Steps', 'APIs', 'Mappers', 'Scripts', 'manageMenu', 'adminMenu', 'apiMenu']);
+      expect(query('[data-cy="sidebar-mode-explorer"]')).not.toBeNull();
+      expect(showAllSwitch().getAttribute('aria-checked')).toBe('true');
+      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('true');
+    });
+
+    it('shows no Explorer, and keeps the Explorer stored for when everything shows', () => {
+      openAs({ [LayoutService.SHOW_ALL_STORAGE_KEY]: 'false', [LayoutService.MODE_STORAGE_KEY]: 'explorer' });
+
+      expect(query('jhi-explorer-tree')).toBeNull();
+      expect(navItems()).toEqual(['Integrations']);
+      expect(layoutService.sidebarMode()).toBe('explorer');
+      expect(localStorage.getItem(LayoutService.MODE_STORAGE_KEY)).toBe('explorer');
+    });
+
+    it('shows the whole menu while a tutorial beyond the first track is open, without changing the choice', () => {
+      openAs({});
+      const tutorialPanel = TestBed.inject(TutorialPanelState);
+      tutorialPanel.show();
+      tutorialPanel.wholeMenu.set(true);
+      fixture.detectChanges();
+
+      for (const selector of hidden) {
+        expect(query(selector)).not.toBeNull();
+      }
+      expect(showAllSwitch().getAttribute('aria-checked')).toBe('true');
+      expect(showAllSwitch().disabled).toBe(true);
+      expect(showAllSwitch().title).toContain('Close the tutorial');
+      expect(layoutService.showAll()).toBe(false);
+      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('false');
+
+      tutorialPanel.close();
+      fixture.detectChanges();
+      expect(navItems()).toEqual(['Integrations']);
+      expect(showAllSwitch().disabled).toBe(false);
+    });
+
+    it('stays simple while a tutorial of the first track is open', () => {
+      openAs({});
+      TestBed.inject(TutorialPanelState).show();
+      fixture.detectChanges();
+
+      expect(navItems()).toEqual(['Integrations']);
+      expect(showAllSwitch().getAttribute('aria-checked')).toBe('false');
+      expect(showAllSwitch().disabled).toBe(false);
+    });
   });
 });

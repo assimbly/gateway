@@ -31,6 +31,8 @@ interface Category {
   route: string;
   /** Also on the category's other pages, such as the Flow editor, which its page opens. */
   active: () => boolean;
+  /** Also in the simple sidebar. */
+  simple?: boolean;
   /** Entries drawn right under it: the parts its level uses, each with a page of its own. */
   children?: Category[];
 }
@@ -146,6 +148,7 @@ export default class Navbar implements OnInit {
             icon: 'diagram-project',
             route: '/integrations',
             active: () => this.isIntegrationsActive(),
+            simple: true,
           },
           { id: 'flows-menu', label: 'Flows', icon: 'exchange-alt', route: '/flow', active: () => this.isFlowsActive() },
           {
@@ -161,6 +164,16 @@ export default class Navbar implements OnInit {
             ],
           },
         ];
+  /** Tutorials beyond the first track lead through the whole Menu, so it shows without changing the user's choice. */
+  readonly tutorialShowsAll = computed(() => this.tutorialPanel.open() && this.tutorialPanel.wholeMenu());
+  /** A broker Gateway has no categories to leave out, so it always shows everything. */
+  readonly showAll = computed(() => this.type === 'BROKER' || this.layout.showAll() || this.tutorialShowsAll());
+  /** The categories the sidebar draws: in the simple sidebar only the first steps of a new user, without their parts. */
+  readonly shownCategories = computed(() =>
+    this.showAll()
+      ? this.categories
+      : this.categories.filter(category => category.simple).map(category => ({ ...category, children: undefined })),
+  );
   /** The pages under Manage that this Gateway has and this user may open. */
   readonly manageLinks = computed(() => {
     const admin = this.accountService.hasAnyAuthority('ROLE_ADMIN');

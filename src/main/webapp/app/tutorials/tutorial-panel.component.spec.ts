@@ -30,7 +30,7 @@ describe('Tutorial panel', () => {
     missingFlow: WritableSignal<string | undefined>;
     notDoneWarning: WritableSignal<boolean>;
   };
-  let panel: { close: jest.Mock };
+  let panel: { close: jest.Mock; wholeMenu: WritableSignal<boolean> };
   let router: Router;
   const pages = { url: jest.fn(), isCurrent: jest.fn() };
 
@@ -77,7 +77,7 @@ describe('Tutorial panel', () => {
       imports: [TutorialPanelComponent],
       providers: [
         { provide: TutorialService, useValue: tutorials },
-        { provide: TutorialPanelState, useValue: (panel = { close: jest.fn() }) },
+        { provide: TutorialPanelState, useValue: (panel = { close: jest.fn(), wholeMenu: signal(false) }) },
         { provide: VariableKeysService, useValue: { values: () => of(variables) } },
         { provide: TutorialPages, useValue: pages },
         provideRouter([]),
@@ -540,6 +540,7 @@ describe('Tutorial panel', () => {
 
   describe('list of tutorials', () => {
     const openTutorial = signal<Tutorial | undefined>(undefined);
+    const wholeMenu = signal(false);
 
     /** Opens the panel on its list of tutorials. */
     function list(): void {
@@ -562,7 +563,7 @@ describe('Tutorial panel', () => {
               isStarted: () => false,
             },
           },
-          { provide: TutorialPanelState, useValue: { close: jest.fn() } },
+          { provide: TutorialPanelState, useValue: { close: jest.fn(), wholeMenu } },
           { provide: VariableKeysService, useValue: { values: () => of({}) } },
           { provide: TutorialPages, useValue: pages },
           provideRouter([]),
@@ -600,6 +601,23 @@ describe('Tutorial panel', () => {
       fixture.detectChanges();
 
       expect(listed()).toEqual(['tutorial1', 'advanced1']);
+    });
+
+    it('asks for the whole Menu only while a tutorial beyond the first track is open', () => {
+      list();
+      expect(wholeMenu()).toBe(false);
+
+      openTutorial.set({ id: 'tutorial1', title: 'tutorial1', minutes: 10, fixtures: {}, steps: [] });
+      fixture.detectChanges();
+      expect(wholeMenu()).toBe(false);
+
+      openTutorial.set({ id: 'advanced1', title: 'advanced1', minutes: 10, fixtures: {}, steps: [] });
+      fixture.detectChanges();
+      expect(wholeMenu()).toBe(true);
+
+      openTutorial.set(undefined);
+      fixture.detectChanges();
+      expect(wholeMenu()).toBe(false);
     });
   });
 });

@@ -109,7 +109,8 @@
 }
 
 // As the app's other disabled buttons; the title says why.
-.app-sidebar__mode-btn:disabled {
+.app-sidebar__mode-btn:disabled,
+.app-sidebar__link:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }

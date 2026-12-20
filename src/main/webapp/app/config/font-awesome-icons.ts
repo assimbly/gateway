@@ -95,6 +95,8 @@ import {
   faArrowUpRightFromSquare,
   faUpRightAndDownLeftFromCenter,
   faDownLeftAndUpRightToCenter,
+  faToggleOff,
+  faToggleOn,
   // jhipster-needle-add-icon-import
 } from '@fortawesome/free-solid-svg-icons';
 
@@ -195,5 +197,7 @@ export const fontAwesomeIcons = [
   faArrowUpRightFromSquare,
   faUpRightAndDownLeftFromCenter,
   faDownLeftAndUpRightToCenter,
+  faToggleOff,
+  faToggleOn,
   // jhipster-needle-add-icon-import
 ];

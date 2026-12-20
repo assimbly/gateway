@@ -142,6 +142,60 @@ describe('LayoutService', () => {
     });
   });
 
+  describe('show all', () => {
+    const keys = [LayoutService.STORAGE_KEY, LayoutService.MODE_STORAGE_KEY, LayoutService.SHOW_ALL_STORAGE_KEY];
+    const freshService = (): LayoutService => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      return TestBed.inject(LayoutService);
+    };
+
+    beforeEach(() => {
+      stubMatchMedia(true);
+      keys.forEach(key => localStorage.removeItem(key));
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    });
+
+    afterEach(() => keys.forEach(key => localStorage.removeItem(key)));
+
+    it('starts simple in a new browser, and stores that at once', () => {
+      expect(TestBed.inject(LayoutService).showAll()).toBe(false);
+      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('false');
+    });
+
+    it('remembers the choice for the next visit', () => {
+      TestBed.inject(LayoutService).setShowAll(true);
+
+      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('true');
+      expect(freshService().showAll()).toBe(true);
+    });
+
+    it('keeps the whole menu for a browser that already stored a sidebar preference, and stores that', () => {
+      localStorage.setItem(LayoutService.STORAGE_KEY, 'false');
+      expect(TestBed.inject(LayoutService).showAll()).toBe(true);
+      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('true');
+
+      keys.forEach(key => localStorage.removeItem(key));
+      localStorage.setItem(LayoutService.MODE_STORAGE_KEY, 'menu');
+      expect(freshService().showAll()).toBe(true);
+      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('true');
+    });
+
+    it('stays simple when that was stored, whatever else is stored', () => {
+      localStorage.setItem(LayoutService.SHOW_ALL_STORAGE_KEY, 'false');
+      localStorage.setItem(LayoutService.STORAGE_KEY, 'true');
+      localStorage.setItem(LayoutService.MODE_STORAGE_KEY, 'explorer');
+
+      expect(TestBed.inject(LayoutService).showAll()).toBe(false);
+    });
+
+    it('keeps a new user simple after collapsing the sidebar', () => {
+      TestBed.inject(LayoutService).toggleCollapsed();
+
+      expect(freshService().showAll()).toBe(false);
+    });
+  });
+
   describe('mobile overlay', () => {
     beforeEach(() => {
       stubMatchMedia(false);

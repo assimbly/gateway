@@ -38,7 +38,9 @@
   </div>
 
   <!-- The tree has no icon form, and the tutorials lead through the Menu: then the sidebar shows the Menu and keeps the mode for later. -->
-  @let explorer = layout.sidebarMode() === 'explorer' && !iconOnly && !tutorialPanel.open(); @if (accountRef !== null && !iconOnly) {
+  <!-- The simple sidebar has no Explorer either: a new user starts from the Integrations. -->
+  @let explorer = showAll() && layout.sidebarMode() === 'explorer' && !iconOnly && !tutorialPanel.open(); @if (accountRef !== null &&
+  !iconOnly && showAll()) {
   <div class="app-sidebar__mode" role="group" aria-label="Sidebar">
     <button
       type="button"
@@ -70,7 +72,7 @@
     <jhi-explorer-tree (opened)="collapseNavbar()" />
     } @else {
     <!-- One link per integration category, straight to the page that manages it; that page opens the category's other pages. -->
-    @if (accountRef !== null) { @for (category of categories; track category.id) {
+    @if (accountRef !== null) { @for (category of shownCategories(); track category.id) {
     <ng-container [ngTemplateOutlet]="categoryLink" [ngTemplateOutletContext]="{ $implicit: category, nested: false }" />
     <!-- Siblings, not a group: they are always shown, indented with the sidebar open and as icons of their own when it is collapsed. -->
     @for (child of category.children ?? []; track child.id) {
@@ -98,7 +100,7 @@
     </ng-template>
 
     <!-- Under the one line of the Menu: what the three levels above use, and the Gateway they run on. No line on a broker Gateway, which has nothing above it. -->
-    @if (accountRef !== null) { @if (iconOnly) {
+    @if (accountRef !== null && showAll()) { @if (iconOnly) {
     <div
       ngbDropdown
       class="app-sidebar__group dropend"
@@ -154,6 +156,7 @@
       }
     </ng-template>
 
+    @if (showAll()) {
     <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
       @if (iconOnly) {
       <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body" data-cy="adminMenu">
@@ -296,7 +299,7 @@
       </ng-template>
       }
     </ng-container>
-    }
+    } }
   </nav>
 
   @if (accountRef !== null) { @if (type === 'INTEGRATION' || type === 'FULL') {
@@ -315,6 +318,27 @@
     <fa-icon icon="graduation-cap" [fixedWidth]="true" />
     @if (!iconOnly) {
     <span class="app-sidebar__label">Tutorials</span>
+    }
+  </button>
+  <!-- Off, a new user sees only what the first steps need; a broker Gateway has nothing to leave out. -->
+  @let showAllLocked = tutorialShowsAll() && !layout.showAll();
+  <button
+    type="button"
+    class="app-sidebar__link"
+    role="switch"
+    [attr.aria-checked]="showAll()"
+    [disabled]="showAllLocked"
+    [title]="showAllLocked ? 'This tutorial goes through the whole Menu. Close the tutorial to show less.' : ''"
+    [attr.aria-label]="iconOnly ? 'Show all' : null"
+    [ngbTooltip]="iconOnly ? 'Show all' : ''"
+    [disableTooltip]="!iconOnly"
+    placement="end"
+    (click)="layout.setShowAll(!layout.showAll())"
+    data-cy="sidebar-show-all"
+  >
+    <fa-icon [icon]="showAll() ? 'toggle-on' : 'toggle-off'" [fixedWidth]="true" />
+    @if (!iconOnly) {
+    <span class="app-sidebar__label">Show all</span>
     }
   </button>
   }

@@ -104,6 +104,13 @@ export class TutorialPanelComponent implements OnInit, OnDestroy {
         this.showAdvanced.set(true);
       }
     });
+    // the first track stays on Integrations; the later ones say "Go to Flows" or "Manage → Broker", so the sidebar
+    // shows those pages while one of them is open
+    effect(() => {
+      const id = this.tutorials.tutorial()?.id;
+      const firstTrack = this.tracks()[0]?.tutorials;
+      this.panel.wholeMenu.set(id !== undefined && firstTrack !== undefined && !firstTrack.some(summary => summary.id === id));
+    });
   }
 
   ngOnInit(): void {
