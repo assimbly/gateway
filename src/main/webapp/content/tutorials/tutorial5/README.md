@@ -34,10 +34,10 @@ You add the last Flow of the Integration. A queue joins it to _MapInvoice_.
 1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **+** at the right of the card _MapInvoice_. <!-- show: [aria-label="Add a Flow that receives from MapInvoice"] @ integration:Invoice -->
 3. In **Name**, type `SendInvoice`. <!-- show: #add-flow-name -->
-4. Under **Role**, choose **Sink**. <!-- show: [data-cy="add-flow-role-sink"] -->
-5. Under **Channel kind**, choose **Queue**. <!-- show: [data-cy="add-flow-kind-queue"] -->
-6. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
-7. Click **Save** at the top of the canvas. <!-- show: [data-cy="canvas-save"] @ integration:Invoice -->
+4. Click **Show advanced options**. <!-- show: [data-cy="add-flow-advanced"] -->
+5. Under **Role**, choose **Sink**. <!-- show: [data-cy="add-flow-role-sink"] -->
+6. Under **Channel kind**, choose **Queue**. <!-- show: [data-cy="add-flow-kind-queue"] -->
+7. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
 
 The card _SendInvoice_ is on the canvas, with a **Queue** line from _MapInvoice_ to it. The Sink **Log Data** of _MapInvoice_ is gone: it now sends every invoice to the queue.
 
@@ -70,21 +70,21 @@ You send an invoice into the Integration. It goes through all three Flows.
 
 1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
-3. In **Body**, paste the invoice: <!-- show: [data-cy="tester-message"] @ integration:Invoice:test -->
+3. Click **Run**. <!-- show: [data-cy="tester-run"] @ integration:Invoice:test -->
 
-   ```xml
-   <Invoice number="INV-1001">
-     <Date>2026-12-15</Date>
-     <Customer>
-       <Name>Acme Corp</Name>
-     </Customer>
-     <Total>250.00</Total>
-   </Invoice>
-   ```
+**Body** still holds the invoice of Tutorial 2. **Run** starts all three Flows first. The Tester shows **Passed**. **Out of Invoices** shows the invoice as JSON. In the list below it, each of the three Flows has a completed message: _SendInvoice_ sent the invoice to httpbin.org.
 
-4. Click **Run**. <!-- show: [data-cy="tester-run"] @ integration:Invoice:test -->
-
-**Run** starts all three Flows first. The Tester shows **Passed**. **Out of Invoices** shows the invoice as JSON. In the list below it, each of the three Flows has a completed message: _SendInvoice_ sent the invoice to httpbin.org.
+> **Is Body empty?** Paste this invoice in **Body**. Then click **Run**.
+>
+> ```xml
+> <Invoice number="INV-1001">
+>   <Date>2026-12-15</Date>
+>   <Customer>
+>     <Name>Acme Corp</Name>
+>   </Customer>
+>   <Total>250.00</Total>
+> </Invoice>
+> ```
 
 > **Why is the answer there before SendInvoice is done?** _Invoices_ waits for _MapInvoice_, but _MapInvoice_ doesn't wait for _SendInvoice_: it puts the invoice on the queue and is done.
 
@@ -92,30 +92,19 @@ You send an invoice into the Integration. It goes through all three Flows.
 
 <!-- step: {"check":"flowQueueMessages:SendInvoice"} -->
 
-You stop _SendInvoice_, the way a system can go down, and send another invoice.
+You stop _SendInvoice_, the way a system can go down, and send the invoice again.
 
 1. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice:test -->
 2. Click **■** (Stop) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
 3. Click the card _Invoices_. <!-- show: [aria-label="Flow Invoices"] @ integration:Invoice:test -->
-4. In **Body**, paste this invoice: <!-- show: [data-cy="test-in"] @ integration:Invoice:test -->
+4. Click **Run**. <!-- show: [data-cy="test-run"] @ integration:Invoice:test -->
+5. Click **Integration** at the top of the Tester. <!-- show: [data-cy="test-level-integration"] @ integration:Invoice:test -->
 
-   ```xml
-   <Invoice number="INV-1002">
-     <Customer>
-       <Name>Jane Doe</Name>
-     </Customer>
-     <Total>99.50</Total>
-   </Invoice>
-   ```
-
-5. Click **Run again**. <!-- show: [data-cy="test-run"] @ integration:Invoice:test -->
-6. Click **Integration** at the top of the Tester. <!-- show: [data-cy="test-level-integration"] @ integration:Invoice:test -->
-
-The Integration still answers, with _INV-1002_ as JSON. In the list, _SendInvoice_ says **Stopped**. The invoice waits on the queue.
+The Integration still answers with the JSON. In the list, _SendInvoice_ says **Stopped**. The invoice waits on the queue.
 
 > **Where can I see the queue?** Click **Show all** at the bottom of the menu. Then go to **Manage → Broker → Queues & Topics**. One queue has 1 message. Its name is a number: the id of _SendInvoice_.
 
-> **Why not Run for the Integration?** That **Run** starts every stopped Flow first, also _SendInvoice_. **Run again** in the Tester of one Flow starts only that Flow.
+> **Why not Run for the Integration?** That **Run** starts every stopped Flow first, also _SendInvoice_. **Run** in the Tester of one Flow starts only that Flow.
 
 ## Step 5: Deliver the waiting invoice
 
@@ -127,7 +116,7 @@ You start _SendInvoice_ again. It takes the waiting invoice off the queue.
 2. Click **▶** (Start) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
 3. Click **Integration** at the top of the Tester. <!-- show: [data-cy="test-level-integration"] @ integration:Invoice:test -->
 
-_SendInvoice_ says **Running** and **Completed 1**: it took _INV-1002_ off the queue and sent it to httpbin.org.
+_SendInvoice_ says **Running** and **Completed 1**: it took the invoice off the queue and sent it to httpbin.org.
 
 ## Summary
 

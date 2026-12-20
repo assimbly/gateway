@@ -35,7 +35,6 @@ You add a Flow that receives every invoice from _Invoices_.
 3. In **Name**, type `MapInvoice`. Type it exactly: Tutorial 3 finds the Flow by this name. <!-- show: #add-flow-name -->
 4. Under **Flow type**, choose **Mapper**. <!-- show: [data-cy="add-flow-type-mapper"] -->
 5. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
-6. Click **Save** at the top of the canvas. <!-- show: [data-cy="canvas-save"] @ integration:Invoice -->
 
 The card _MapInvoice_ is on the canvas, with a line from _Invoices_ to it. The line is a **Channel**.
 
@@ -54,8 +53,7 @@ The card _MapInvoice_ is on the canvas, with a line from _Invoices_ to it. The l
 <!-- step: {"check":"mappingExists:MapInvoice Mapper"} -->
 
 1. Click the card _MapInvoice_. <!-- show: [aria-label="Flow MapInvoice"] @ integration:Invoice -->
-2. In the panel on the right, click **⋮** (_More actions_). <!-- show: aside[aria-label="Flow MapInvoice"] [aria-label="More actions"] @ integration:Invoice -->
-3. Choose **Open mapper**.
+2. Click **Open mapper** in the panel on the right. <!-- show: aside[aria-label="Flow MapInvoice"] [data-cy="panel-create-mapper"], aside[aria-label="Flow MapInvoice"] [data-cy="panel-open-mapper"] @ integration:Invoice -->
 
 The Gateway creates the mapping _MapInvoice Mapper_ and opens it. It is still empty.
 
@@ -65,9 +63,8 @@ The Gateway creates the mapping _MapInvoice Mapper_ and opens it. It is still em
 
 You show the Mapper what comes in and what must come out.
 
-1. Click **Load Schema** above **Source**, on the left. <!-- show: [data-cy="mapper-canvas-host"] -->
-2. In **MIME Type**, choose **XML (application/xml)**.
-3. In the box, paste the invoice of Tutorial 1:
+1. Click **Load sample** above **Source**, on the left. <!-- show: [data-cy="mapper-canvas-host"] -->
+2. In the box, paste the invoice of Tutorial 1:
 
    ```xml
    <Invoice number="INV-1001">
@@ -79,15 +76,15 @@ You show the Mapper what comes in and what must come out.
    </Invoice>
    ```
 
-4. Click **Apply Schema**.
-5. Click **Load Schema** above **Target**, on the right.
-6. Leave **MIME Type** on **JSON (application/json)**, and paste this JSON:
+3. Click **Apply**.
+4. Click **Load sample** above **Target**, on the right.
+5. Paste this JSON:
 
    ```json
    { "invoiceNumber": "INV-1001", "customer": "Acme Corp", "amount": 250.0 }
    ```
 
-7. Click **Apply Schema**.
+6. Click **Apply**.
 
 **Source** shows the fields of the invoice. **Target** shows `invoiceNumber`, `customer` and `amount`.
 
@@ -118,19 +115,9 @@ You send the invoice into the Integration again. This time it comes back as JSON
 
 1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
 2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
-3. In **Body**, paste the invoice: <!-- show: [data-cy="tester-message"] @ integration:Invoice:test -->
+3. Click **Run**. <!-- show: [data-cy="tester-run"] @ integration:Invoice:test -->
 
-   ```xml
-   <Invoice number="INV-1001">
-     <Date>2026-12-15</Date>
-     <Customer>
-       <Name>Acme Corp</Name>
-     </Customer>
-     <Total>250.00</Total>
-   </Invoice>
-   ```
-
-4. Click **Run**. <!-- show: [data-cy="tester-run"] @ integration:Invoice:test -->
+**Body** still holds the invoice that you sent in Tutorial 1.
 
 The Tester shows **Passed**. **Out of Invoices** shows the invoice as JSON:
 
@@ -140,9 +127,21 @@ The Tester shows **Passed**. **Out of Invoices** shows the invoice as JSON:
 
 Below it, _Invoices_ and _MapInvoice_ each have a completed message.
 
-> **Did you get _Unable to evaluate DataSonnet expression_?** Then the body was not an XML invoice. The mapping of _MapInvoice_ reads XML. Paste the invoice above.
+> **Is Body empty?** Paste this invoice in **Body**. Then click **Run**.
+>
+> ```xml
+> <Invoice number="INV-1001">
+>   <Date>2026-12-15</Date>
+>   <Customer>
+>     <Name>Acme Corp</Name>
+>   </Customer>
+>   <Total>250.00</Total>
+> </Invoice>
+> ```
 
-> **Can I test the mapping on its own?** Yes. Open the mapping, click **Test** at the top of the editor and click **Run Transform**.
+> **Did you get _Unable to evaluate DataSonnet expression_?** Then the body was not an XML invoice. The mapping of _MapInvoice_ reads XML. Paste the invoice of the note above.
+
+> **Can I test the mapping on its own?** Yes. Open the mapping, click **Test** at the top of the editor and click **Run**.
 
 ## Summary
 
