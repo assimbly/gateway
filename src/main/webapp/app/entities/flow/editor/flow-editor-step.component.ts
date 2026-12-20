@@ -27,11 +27,15 @@ import { CodemirrorComponent, CodemirrorModule } from '@ctrl/ngx-codemirror';
 import { CdkDragHandle } from '@angular/cdk/drag-drop';
 import { Components } from 'app/shared/camel/component-type';
 import {
+  COMMON_GROUP,
   CatalogueEntry,
   EndpointRole,
   NO_MATCH,
+  OTHER_GROUP,
   closestFirst,
+  commonFirst,
   essentialsFirst,
+  isCommon,
   matchRank,
   roleMismatch,
   searchCatalogue,
@@ -462,7 +466,8 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
 
   /**
    * The components this Step can use, with the catalogue's title and description; while searching, also the ones
-   * it can't use, disabled with the reason, so every component Camel offers can be found.
+   * it can't use, disabled with the reason, so every component Camel offers can be found. Until then, a list other
+   * than an Action's opens with the Common group, so a first-time user finds File without knowing to type it.
    */
   get componentChoices(): ComponentChoice[] {
     const names =
@@ -490,6 +495,11 @@ export class FlowEditorStepComponent implements OnChanges, OnDestroy {
       );
       // ng-select only filters, so the closest match is put on top here; at equal closeness usable components stay first.
       choices = closestFirst(choices, this.componentSearch);
+    } else if (this.stepType !== 'ACTION') {
+      choices = commonFirst(choices, this.role).map(choice => ({
+        ...choice,
+        group: isCommon(choice, this.role) ? COMMON_GROUP : OTHER_GROUP,
+      }));
     }
     this.componentChoicesCache = { names, role: this.role, search: this.componentSearch, choices };
     return choices;
@@ -1188,4 +1198,6 @@ interface ComponentChoice extends CatalogueEntry {
   /** Why this Step can't use it; such a component is shown disabled. */
   reason?: string;
   disabled: boolean;
+  /** Common or Other while nothing is typed; none while searching, so the list stays flat with the closest match on top. */
+  group?: string;
 }

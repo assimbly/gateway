@@ -288,6 +288,7 @@
               [items]="componentChoices"
               bindValue="name"
               bindLabel="label"
+              groupBy="group"
               [clearable]="false"
               [searchFn]="matchesComponent"
               (search)="onComponentSearch($event.term, componentSelect)"
@@ -296,6 +297,7 @@
               labelForId="field_component_type"
               (change)="onComponentTypeChange($event?.name)"
             >
+              <ng-template ng-optgroup-tmp let-item="item">{{ item.group }}</ng-template>
               <ng-template ng-option-tmp let-item="item">
                 <div [title]="item.reason ?? item.description ?? ''">
                   <span class="fw-semibold">{{ item.label }}</span>

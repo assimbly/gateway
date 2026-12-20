@@ -3,7 +3,9 @@ import {
   categoryChips,
   categoryTitle,
   closestFirst,
+  commonFirst,
   essentialsFirst,
+  isCommon,
   isEssential,
   roleMismatch,
   searchCatalogue,
@@ -113,6 +115,27 @@ describe('Camel catalogue', () => {
 
     it('lists the Essentials first and keeps the order of the rest', () => {
       expect(essentialsFirst([file, kafka, setbody])).toEqual([setbody, file, kafka]);
+    });
+  });
+
+  describe('Common components', () => {
+    const http: CatalogueEntry = { name: 'http', title: 'HTTP' };
+    const imap: CatalogueEntry = { name: 'imap', title: 'IMAP' };
+    const smtp: CatalogueEntry = { name: 'smtp', title: 'SMTP' };
+
+    it('lists the common ones of a Source first, in their own order, and keeps the order of the rest', () => {
+      expect(commonFirst([http, imap, kafka, file, sftp, timer], 'consumer')).toEqual([file, http, imap, timer, kafka, sftp]);
+    });
+
+    it('takes the common ones of the sending side for Actions and Sinks', () => {
+      expect(commonFirst([http, imap, kafka, log, smtp, file, timer], 'producer')).toEqual([file, http, smtp, log, imap, kafka, timer]);
+      expect(isCommon(imap, 'producer')).toBe(false);
+      expect(isCommon(smtp, 'producer')).toBe(true);
+    });
+
+    it('leaves out a common name the list does not have', () => {
+      expect(commonFirst([kafka, sftp, timer], 'consumer')).toEqual([timer, kafka, sftp]);
+      expect(commonFirst([kafka, sftp], 'producer')).toEqual([kafka, sftp]);
     });
   });
 

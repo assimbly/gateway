@@ -2,7 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormArray, FormControl, FormGroup } from '@angular/forms';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { NgSelectComponent } from '@ng-select/ng-select';
 import { Subject, of } from 'rxjs';
 
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
@@ -816,8 +818,9 @@ describe('Flow editor Route Step', () => {
     const errorHandler = render(StepType.ERROR, 'flow');
     fixture.componentRef.setInput('sinkComponentsNames', ['file', 'log']);
 
-    expect(errorHandler.componentChoices.map(choice => choice.name)).toEqual(['failedexchange', 'file', 'log']);
-    expect(errorHandler.componentChoices[0].label).toBe('Failed exchange');
+    // File and Log are common, so the failed exchange follows them.
+    expect(errorHandler.componentChoices.map(choice => choice.name)).toEqual(['file', 'log', 'failedexchange']);
+    expect(errorHandler.componentChoices[2].label).toBe('Failed exchange');
     expect(errorHandler.componentChoices).toBe(errorHandler.componentChoices);
   });
 
@@ -826,6 +829,72 @@ describe('Flow editor Route Step', () => {
     fixture.componentRef.setInput('sinkComponentsNames', ['file', 'log']);
 
     expect(sink.componentChoices.map(choice => choice.name)).toEqual(['file', 'log']);
+  });
+
+  it('opens the Component list of a Source with the Common group, in its own order, and the rest under Other', () => {
+    const source = render(StepType.SOURCE, 'flow');
+    fixture.componentRef.setInput('sourceComponentsNames', ['file', 'ftp', 'http', 'kafka', 'timer']);
+
+    expect(source.componentChoices.map(choice => [choice.name, choice.group])).toEqual([
+      ['file', 'Common'],
+      ['http', 'Common'],
+      ['timer', 'Common'],
+      ['ftp', 'Other'],
+      ['kafka', 'Other'],
+    ]);
+    expect(source.componentChoices).toBe(source.componentChoices);
+  });
+
+  it('opens the Component list of a Sink with the Common group of the sending side', () => {
+    const sink = render(StepType.SINK, 'flow');
+    fixture.componentRef.setInput('sinkComponentsNames', ['file', 'kafka', 'log', 'smtp']);
+
+    expect(sink.componentChoices.map(choice => [choice.name, choice.group])).toEqual([
+      ['file', 'Common'],
+      ['smtp', 'Common'],
+      ['log', 'Common'],
+      ['kafka', 'Other'],
+    ]);
+  });
+
+  it('shows File under Common as soon as the Component list of a Sink opens, before anything is typed', () => {
+    render(StepType.SINK, 'flow');
+    fixture.componentRef.setInput('sinkComponentsNames', ['file', 'kafka', 'log']);
+    fixture.detectChanges();
+    const list = fixture.debugElement
+      .queryAll(By.directive(NgSelectComponent))
+      .find(select => select.nativeElement.querySelector('#field_component_type'))!;
+    (list.componentInstance as NgSelectComponent).open();
+    fixture.detectChanges();
+
+    // The panel is appended to the body.
+    const rows = [...document.body.querySelectorAll('ng-dropdown-panel .ng-optgroup, ng-dropdown-panel .ng-option')] as HTMLElement[];
+    expect(rows.map(row => row.querySelector('.fw-semibold')?.textContent ?? row.textContent!.trim())).toEqual([
+      'Common',
+      'File',
+      'Log Data',
+      'Other',
+      'Kafka',
+    ]);
+  });
+
+  it("keeps an Action's list as it was: Assimbly's own Actions first, without groups", () => {
+    const action = render(StepType.ACTION, 'flow');
+    fixture.componentRef.setInput('actionComponentsNames', ['file', 'log', 'setbody']);
+
+    expect(action.componentChoices.map(choice => choice.name)).toEqual(['setbody', 'file', 'log']);
+    expect(action.componentChoices.some(choice => choice.group)).toBe(false);
+  });
+
+  it('lists a search flat, closest match first, the ones this Step cannot use included', () => {
+    const source = render(StepType.SOURCE, 'flow');
+    fixture.componentRef.setInput('sourceComponentsNames', ['ftp', 'http', 'file', 'timer']);
+    source.componentSearch = 'fil';
+
+    expect(source.componentChoices[0].name).toBe('file');
+    expect(source.componentChoices.some(choice => choice.disabled)).toBe(true);
+    expect(source.componentChoices.some(choice => choice.group)).toBe(false);
+    expect(source.componentChoices).toBe(source.componentChoices);
   });
 });
 

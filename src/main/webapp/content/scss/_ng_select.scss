@@ -88,6 +88,11 @@
       color: var(--app-disabled-text);
     }
   }
+
+  // A group's title, such as Common, has the ng-select theme's own gray: black, which can't be read on a dark panel.
+  .ng-dropdown-panel-items .ng-optgroup {
+    color: var(--app-text-muted);
+  }
 }
 
 // The keys of a Step's Options open as wide as the Option's row (see .option-row in the Step editor), over its value, so
