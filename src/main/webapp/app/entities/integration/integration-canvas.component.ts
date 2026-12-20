@@ -1792,14 +1792,17 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
 
   /**
    * Asks for a new Flow and creates it at once: Visual and Mapper Flows and APIs are made here. A Flow added from a + is
-   * joined to that Flow by a Channel drawn as a dragged one is, until Save; an API is not, as its Handler Flow answers
-   * each request with its Response. Its card is selected.
+   * joined to that Flow by a Channel drawn as a dragged one is; an API is not, as its Handler Flow answers each request
+   * with its Response. Its card is selected. On a canvas without unsaved changes the join is saved as well, as Save
+   * would, so adding a Flow needs no Save of its own; changes made before were not the user's to save by adding a Flow,
+   * so then the join waits for Save with them.
    */
   private async addFlow(from?: AddedFrom): Promise<void> {
     const id = this.shownId();
     if (id === undefined || this.saving() || this.adding()) {
       return;
     }
+    const savesJoin = !!from && !this.unsaved();
     const choice = await addAFlow(this.modalService, this.addFlowSetup(id, from));
     if (!choice) {
       return;
@@ -1821,7 +1824,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
       // Its Handler Flow can't be deleted on the canvas, so no undo may take it away either.
       this.addCreated(created, false);
     } else {
-      // The new Flow, a kind switched and a Channel drawn for it are one step. An undone add is a deleted Flow, until Save.
+      // The new Flow, a kind switched and a Channel drawn for it are one step. An undone add is a deleted Flow, until Save;
+      // a join saved with the add, as on a clean canvas, can't be undone: the Flow is deleted from its panel then.
       this.history.begin(this.canvasState());
       try {
         this.addCreated(created, true);
@@ -1832,7 +1836,18 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
         this.history.end(this.canvasState());
       }
     }
+    // Selected before the save, so its panel opens at once; the read after the save keeps the selection.
     this.select(created.id!);
+    // An Integration that is not one whole yet refuses a save (ADR 0007): the user didn't ask for one, so nothing says so
+    // here, and the join waits for Save, which does.
+    if (savesJoin && this.unsaved() && !saveRefusal(this.graph()!, !!this.integration()?.standalone)) {
+      // A failed save says why, as Save does. A note on Channels that stayed is about the add, so it outlives the read.
+      const note = this.refusal();
+      await firstValueFrom(this.saveRequest()).then(
+        () => this.refusal.set(note),
+        () => undefined,
+      );
+    }
   }
 
   private addFlowSetup(id: number, from?: AddedFrom): AddFlowSetup {

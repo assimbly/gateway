@@ -30,29 +30,6 @@
     </div>
 
     <fieldset class="add-flow-group">
-      <legend class="add-flow-legend">Role</legend>
-      <div class="add-flow-cards">
-        @for (choice of roleChoices; track choice.role) {
-          <label class="add-flow-card" [class.add-flow-card-chosen]="role() === choice.role" [attr.data-role]="choice.role">
-            <input
-              type="radio"
-              class="form-check-input"
-              name="role"
-              [value]="choice.role"
-              [checked]="role() === choice.role"
-              [attr.data-cy]="'add-flow-role-' + choice.role"
-              (change)="chooseRole(choice.role)"
-            />
-            <span class="add-flow-card-text">
-              <span class="add-flow-card-title">{{ choice.title }}</span>
-              <span class="add-flow-card-description">{{ choice.description }}</span>
-            </span>
-          </label>
-        }
-      </div>
-    </fieldset>
-
-    <fieldset class="add-flow-group">
       <legend class="add-flow-legend">Flow type</legend>
       <div class="add-flow-cards">
         @for (type of typeChoices(); track type.type) {
@@ -84,91 +61,136 @@
       }
     </fieldset>
 
-    <!-- An API gets no Channel: its Handler Flow answers each request with its Response, so it is not joined. -->
-    @if (!api() && fixedKind; as fixed) {
-      <div class="add-flow-group" data-cy="add-flow-kind-fixed">
-        <div class="form-label fw-bold">Channel kind</div>
-        <div data-cy="add-flow-kind-fixed-kind">{{ fixed.kind }}</div>
-        <div class="form-text" data-cy="add-flow-kind-fixed-hint">{{ kindHints[fixed.kind] }}</div>
-        <div class="form-text" data-cy="add-flow-kind-fixed-reason">{{ fixed.reason }}</div>
-      </div>
-    } @else if (askKind && !api()) {
-      <fieldset class="add-flow-group">
-        <legend class="add-flow-legend">Channel kind</legend>
-        <div class="add-flow-cards add-flow-cards-pairs">
-          @for (kind of kinds; track kind) {
-            @let reason = (kind === 'Queue' || kind === 'Topic') && !brokers.length ? noBrokerReason : undefined;
-            <label
-              class="add-flow-card"
-              [class.add-flow-card-chosen]="chosenKind() === kind"
-              [class.add-flow-card-disabled]="!!reason"
-              [attr.title]="reason ?? null"
-            >
-              <input
-                type="radio"
-                class="form-check-input"
-                name="kind"
-                [value]="kind"
-                [checked]="chosenKind() === kind"
-                [disabled]="!!reason"
-                [attr.aria-describedby]="reason ? 'add-flow-broker-reason' : null"
-                [attr.data-cy]="'add-flow-kind-' + kind.toLowerCase()"
-                (change)="chosenKind.set(kind)"
-              />
-              <span class="add-flow-card-text">
-                <span class="add-flow-card-title">{{ kind }}</span>
-                <span class="add-flow-card-description">{{ kindHints[kind] }}</span>
-              </span>
-            </label>
-          }
-        </div>
-        @if (kindsReason) {
-          <div class="form-text" data-cy="add-flow-kinds-reason">{{ kindsReason }}</div>
-        }
-        @if (!brokers.length && offersBroker()) {
-          <div class="form-text" id="add-flow-broker-reason" data-cy="add-flow-broker-reason">{{ noBrokerReason }}</div>
-        }
-        @if (onBroker()) {
-          <div class="add-flow-kind-detail">
-            <label class="form-label" for="add-flow-broker">Connection to a Broker</label>
-            <select class="form-select" id="add-flow-broker" name="connectionId" data-cy="add-flow-broker" (change)="onConnection($event)">
-              <option value="" disabled [selected]="chosenConnection() === undefined">Choose a Connection…</option>
-              @for (broker of brokers; track broker.id) {
-                <option [value]="broker.id" [selected]="broker.id === chosenConnection()">{{ broker.name }}</option>
-              }
-            </select>
-          </div>
-        }
-        @if (chosenKind() === 'Topic') {
-          @let topicIssue = topicProblem();
-          <div class="add-flow-kind-detail">
-            <label class="form-label" for="add-flow-topic">Topic name</label>
-            <input
-              type="text"
-              class="form-control"
-              id="add-flow-topic"
-              name="topic"
-              list="add-flow-topics"
-              autocomplete="off"
-              [value]="topicName()"
-              [class.is-invalid]="!!topicIssue"
-              [attr.aria-invalid]="!!topicIssue"
-              [attr.aria-describedby]="topicIssue ? 'add-flow-topic-problem' : null"
-              data-cy="add-flow-topic"
-              (input)="onTopic($event)"
-            />
-            <datalist id="add-flow-topics">
-              @for (suggestion of topics; track suggestion) {
-                <option [value]="suggestion"></option>
-              }
-            </datalist>
-            @if (topicIssue) {
-              <div class="invalid-feedback" id="add-flow-topic-problem" data-cy="add-flow-topic-problem">{{ topicIssue }}</div>
+    <!-- The role and the Channel kind start on what suits a first Flow, so they wait here until asked for. -->
+    <button
+      type="button"
+      class="add-flow-advanced"
+      data-cy="add-flow-advanced"
+      aria-controls="add-flow-advanced-options"
+      [attr.aria-expanded]="advanced()"
+      (click)="advanced.set(!advanced())"
+    >
+      <fa-icon [icon]="advanced() ? 'chevron-down' : 'chevron-right'" [fixedWidth]="true" />
+      <span>{{ advanced() ? 'Hide advanced options' : 'Show advanced options' }}</span>
+    </button>
+    <div id="add-flow-advanced-options">
+      @if (advanced()) {
+        <fieldset class="add-flow-group">
+          <legend class="add-flow-legend">Role</legend>
+          <div class="add-flow-cards">
+            @for (choice of roleChoices; track choice.role) {
+              <label class="add-flow-card" [class.add-flow-card-chosen]="role() === choice.role" [attr.data-role]="choice.role">
+                <input
+                  type="radio"
+                  class="form-check-input"
+                  name="role"
+                  [value]="choice.role"
+                  [checked]="role() === choice.role"
+                  [attr.data-cy]="'add-flow-role-' + choice.role"
+                  (change)="chooseRole(choice.role)"
+                />
+                <span class="add-flow-card-text">
+                  <span class="add-flow-card-title">{{ choice.title }}</span>
+                  <span class="add-flow-card-description">{{ choice.description }}</span>
+                </span>
+              </label>
             }
           </div>
+        </fieldset>
+
+        <!-- An API gets no Channel: its Handler Flow answers each request with its Response, so it is not joined. -->
+        @if (!api() && fixedKind; as fixed) {
+          <div class="add-flow-group" data-cy="add-flow-kind-fixed">
+            <div class="form-label fw-bold">Channel kind</div>
+            <div data-cy="add-flow-kind-fixed-kind">{{ fixed.kind }}</div>
+            <div class="form-text" data-cy="add-flow-kind-fixed-hint">{{ kindHints[fixed.kind] }}</div>
+            <div class="form-text" data-cy="add-flow-kind-fixed-reason">{{ fixed.reason }}</div>
+          </div>
+        } @else if (askKind && !api()) {
+          <fieldset class="add-flow-group">
+            <legend class="add-flow-legend">Channel kind</legend>
+            <div class="add-flow-cards add-flow-cards-pairs">
+              @for (kind of kinds; track kind) {
+                @let reason = (kind === 'Queue' || kind === 'Topic') && !brokers.length ? noBrokerReason : undefined;
+                <label
+                  class="add-flow-card"
+                  [class.add-flow-card-chosen]="chosenKind() === kind"
+                  [class.add-flow-card-disabled]="!!reason"
+                  [attr.title]="reason ?? null"
+                >
+                  <input
+                    type="radio"
+                    class="form-check-input"
+                    name="kind"
+                    [value]="kind"
+                    [checked]="chosenKind() === kind"
+                    [disabled]="!!reason"
+                    [attr.aria-describedby]="reason ? 'add-flow-broker-reason' : null"
+                    [attr.data-cy]="'add-flow-kind-' + kind.toLowerCase()"
+                    (change)="chosenKind.set(kind)"
+                  />
+                  <span class="add-flow-card-text">
+                    <span class="add-flow-card-title">{{ kind }}</span>
+                    <span class="add-flow-card-description">{{ kindHints[kind] }}</span>
+                  </span>
+                </label>
+              }
+            </div>
+            @if (kindsReason) {
+              <div class="form-text" data-cy="add-flow-kinds-reason">{{ kindsReason }}</div>
+            }
+            @if (!brokers.length && offersBroker()) {
+              <div class="form-text" id="add-flow-broker-reason" data-cy="add-flow-broker-reason">{{ noBrokerReason }}</div>
+            }
+            @if (onBroker()) {
+              <div class="add-flow-kind-detail">
+                <label class="form-label" for="add-flow-broker">Connection to a Broker</label>
+                <select
+                  class="form-select"
+                  id="add-flow-broker"
+                  name="connectionId"
+                  data-cy="add-flow-broker"
+                  (change)="onConnection($event)"
+                >
+                  <option value="" disabled [selected]="chosenConnection() === undefined">Choose a Connection…</option>
+                  @for (broker of brokers; track broker.id) {
+                    <option [value]="broker.id" [selected]="broker.id === chosenConnection()">{{ broker.name }}</option>
+                  }
+                </select>
+              </div>
+            }
+            @if (chosenKind() === 'Topic') {
+              @let topicIssue = topicProblem();
+              <div class="add-flow-kind-detail">
+                <label class="form-label" for="add-flow-topic">Topic name</label>
+                <input
+                  type="text"
+                  class="form-control"
+                  id="add-flow-topic"
+                  name="topic"
+                  list="add-flow-topics"
+                  autocomplete="off"
+                  [value]="topicName()"
+                  [class.is-invalid]="!!topicIssue"
+                  [attr.aria-invalid]="!!topicIssue"
+                  [attr.aria-describedby]="topicIssue ? 'add-flow-topic-problem' : null"
+                  data-cy="add-flow-topic"
+                  (input)="onTopic($event)"
+                />
+                <datalist id="add-flow-topics">
+                  @for (suggestion of topics; track suggestion) {
+                    <option [value]="suggestion"></option>
+                  }
+                </datalist>
+                @if (topicIssue) {
+                  <div class="invalid-feedback" id="add-flow-topic-problem" data-cy="add-flow-topic-problem">{{ topicIssue }}</div>
+                }
+              </div>
+            }
+          </fieldset>
         }
-      </fieldset>
-    }
+      }
+    </div>
   </div>
   <div class="modal-footer">
     <button type="button" class="btn btn-fx btn-fx-secondary" data-cy="add-flow-cancel" (click)="activeModal.dismiss()">

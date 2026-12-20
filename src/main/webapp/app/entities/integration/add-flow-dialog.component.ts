@@ -107,10 +107,11 @@ const TYPE_CHOICES: Record<FlowRole, TypeChoice[]> = { source: [VISUAL, API], ac
 const KINDS: SwitchableKind[] = ['Sync', 'Async', 'Queue', 'Topic'];
 
 /**
- * Adds a Flow on an Integration's canvas: its name, role and editor type, and, when it is joined to another Flow, the
- * Channel kind. Visual and Mapper Flows and APIs are made on the canvas, so this only closes with the choice. An API,
- * offered for a Source, is never joined: its Handler Flow answers each request with its Response, so no Channel kind is
- * asked for it.
+ * Adds a Flow on an Integration's canvas: its name and editor type, and under the advanced options its role and, when
+ * it is joined to another Flow, the Channel kind. Those start on what suits a first Flow, so a newcomer only names it;
+ * they start open only when Add waits for something in them. Visual and Mapper Flows and APIs are made on the canvas,
+ * so this only closes with the choice. An API, offered for a Source, is never joined: its Handler Flow answers each
+ * request with its Response, so no Channel kind is asked for it.
  */
 @Component({
   selector: 'jhi-add-flow-dialog',
@@ -166,14 +167,16 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
     return name && !validTopicName(name) ? TOPIC_NAME_RULE : undefined;
   });
   protected readonly onBroker = computed(() => this.chosenKind() === 'Queue' || this.chosenKind() === 'Topic');
-  protected readonly ready = computed(
+  private readonly channelReady = computed(
     () =>
-      !this.nameProblem() &&
-      (this.api() ||
-        !this.kindAsked() ||
-        !this.onBroker() ||
-        (this.chosenConnection() !== undefined && (this.chosenKind() !== 'Topic' || (!!this.topicName().trim() && !this.topicProblem())))),
+      this.api() ||
+      !this.kindAsked() ||
+      !this.onBroker() ||
+      (this.chosenConnection() !== undefined && (this.chosenKind() !== 'Topic' || (!!this.topicName().trim() && !this.topicProblem()))),
   );
+  protected readonly ready = computed(() => !this.nameProblem() && this.channelReady());
+  /** Whether the role and the Channel kind are shown. */
+  protected readonly advanced = signal(false);
 
   ngOnInit(): void {
     this.roleChoices = this.roles.map(role => ROLE_CHOICES[role]);
@@ -185,6 +188,8 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
     const known = this.brokers.find(broker => broker.id === this.connectionId);
     this.chosenConnection.set(known?.id ?? (this.brokers.length === 1 ? this.brokers[0].id : undefined));
     this.topicName.set(this.topic ?? '');
+    // Folded away, a Queue or Topic still waiting for its Connection or Topic would leave Add disabled without a reason.
+    this.advanced.set(!this.channelReady());
   }
 
   /** Whether a Queue or Topic is offered, which needs a Connection to a Broker. */

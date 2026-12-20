@@ -43,6 +43,13 @@ describe('Add a Flow dialog', () => {
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
   };
+  /** Opens the role and the Channel kind, unless they are open already. */
+  const showAdvanced = (fixture: ComponentFixture<AddFlowDialogComponent>): ComponentFixture<AddFlowDialogComponent> => {
+    if (el(fixture, 'add-flow-advanced').getAttribute('aria-expanded') !== 'true') {
+      pick(fixture, 'add-flow-advanced');
+    }
+    return fixture;
+  };
   const name = (fixture: ComponentFixture<AddFlowDialogComponent>): string => el<HTMLInputElement>(fixture, 'add-flow-name').value;
   const submit = (fixture: ComponentFixture<AddFlowDialogComponent>): HTMLButtonElement => el(fixture, 'add-flow-submit');
   /** Each role card as its title and what it says, `Title: description`. */
@@ -66,7 +73,7 @@ describe('Add a Flow dialog', () => {
     );
 
   it('offers every role with what it does, the first preselected, and a name for it', () => {
-    const fixture = open();
+    const fixture = showAdvanced(open());
 
     expect(fixture.nativeElement.querySelector('#add-flow-title').textContent.trim()).toBe('Add a Flow');
     expect(roleCards(fixture)).toEqual([
@@ -81,17 +88,77 @@ describe('Add a Flow dialog', () => {
     expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
   });
 
-  it('asks for the name first, above the role', () => {
-    const fixture = open();
-    const nameField = el(fixture, 'add-flow-name');
-    const roles = el(fixture, 'add-flow-role-source').closest('fieldset')!;
+  describe('the advanced options', () => {
+    const toggle = (fixture: ComponentFixture<AddFlowDialogComponent>): [string | null, string] => [
+      el(fixture, 'add-flow-advanced').getAttribute('aria-expanded'),
+      el(fixture, 'add-flow-advanced').textContent!.trim(),
+    ];
+    const follows = (first: HTMLElement, second: HTMLElement): boolean =>
+      !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
 
-    expect(nameField.compareDocumentPosition(roles) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(fixture.nativeElement.querySelector('.modal-body input')).toBe(nameField);
+    it('are closed at first: only the name and the Flow type are asked', () => {
+      const fixture = open({ askKind: true, brokers });
+
+      expect(toggle(fixture)).toEqual(['false', 'Show advanced options']);
+      expect([name(fixture), typeCards(fixture)]).toEqual(['Source 1', ['Visual Flow', 'API']]);
+      expect([el(fixture, 'add-flow-role-source'), el(fixture, 'add-flow-kind-sync')]).toEqual([null, null]);
+      expect(fixture.nativeElement.querySelector('.modal-body input')).toBe(el(fixture, 'add-flow-name'));
+      expect(follows(el(fixture, 'add-flow-type-visual'), el(fixture, 'add-flow-advanced'))).toBe(true);
+    });
+
+    it('open and close with the toggle after the Flow type, the role and then the Channel kind below it', () => {
+      const fixture = open({ askKind: true });
+
+      pick(fixture, 'add-flow-advanced');
+      expect(toggle(fixture)).toEqual(['true', 'Hide advanced options']);
+      expect(follows(el(fixture, 'add-flow-advanced'), el(fixture, 'add-flow-role-source'))).toBe(true);
+      expect(follows(el(fixture, 'add-flow-role-source'), el(fixture, 'add-flow-kind-sync'))).toBe(true);
+
+      pick(fixture, 'add-flow-advanced');
+      expect(toggle(fixture)).toEqual(['false', 'Show advanced options']);
+      expect([el(fixture, 'add-flow-role-source'), el(fixture, 'add-flow-kind-sync')]).toEqual([null, null]);
+    });
+
+    it('need no visit: with only a name typed, Add closes with the first role, Visual and Sync where a Channel kind is asked', () => {
+      const added = (setup: Partial<AddFlowSetup>): unknown => {
+        const fixture = open(setup);
+        type(fixture, 'add-flow-name', 'Order mail');
+        submit(fixture).click();
+        return activeModal.close.mock.lastCall![0];
+      };
+
+      // From the Add button, after a card's + and before a card's +.
+      expect(added({})).toEqual({ role: 'source', name: 'Order mail', editorType: 'visual' });
+      expect(added({ roles: ['action', 'sink'], askKind: true, brokers })).toEqual({
+        role: 'action',
+        name: 'Order mail',
+        editorType: 'visual',
+        channel: { kind: 'Sync' },
+      });
+      expect(added({ roles: ['source', 'action'], askKind: true, kind: 'Queue', connectionId: 5, brokers })).toEqual({
+        role: 'source',
+        name: 'Order mail',
+        editorType: 'visual',
+        channel: { kind: 'Queue', connectionId: 5 },
+      });
+    });
+
+    it('start open when a Queue or Topic given still needs a Connection or a Topic name, which Add waits for', () => {
+      const queue = open({ askKind: true, kind: 'Queue', brokers });
+      expect([toggle(queue)[0], submit(queue).disabled, el(queue, 'add-flow-broker') !== null]).toEqual(['true', true, true]);
+
+      const topic = open({ askKind: true, kind: 'Topic', connectionId: 4, brokers });
+      expect([toggle(topic)[0], submit(topic).disabled, el(topic, 'add-flow-topic') !== null]).toEqual(['true', true, true]);
+
+      // A missing name is shown above, so they stay closed for it.
+      const unnamed = open({ askKind: true, kind: 'Queue', connectionId: 4, brokers });
+      type(unnamed, 'add-flow-name', ' ');
+      expect([toggle(unnamed)[0], submit(unnamed).disabled]).toEqual(['false', true]);
+    });
   });
 
   it('offers Visual Flow or API for a Source, and Visual Flow or Mapper for an Action or Sink', () => {
-    const fixture = open();
+    const fixture = showAdvanced(open());
     expect(typeCards(fixture)).toEqual(['Visual Flow', 'API']);
     expect(el<HTMLInputElement>(fixture, 'add-flow-type-visual').checked).toBe(true);
 
@@ -103,7 +170,7 @@ describe('Add a Flow dialog', () => {
   });
 
   it('falls back to Visual Flow when the role chosen does not offer the type chosen', () => {
-    const fixture = open({ roles: ['action', 'source'] });
+    const fixture = showAdvanced(open({ roles: ['action', 'source'] }));
     pick(fixture, 'add-flow-type-mapper');
 
     pick(fixture, 'add-flow-role-source');
@@ -138,7 +205,7 @@ describe('Add a Flow dialog', () => {
     });
 
     it('is not joined from a +, so it asks no Channel kind and says so', () => {
-      const fixture = open({ roles: ['source', 'action'], askKind: true });
+      const fixture = showAdvanced(open({ roles: ['source', 'action'], askKind: true }));
       pick(fixture, 'add-flow-type-api');
 
       expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
@@ -149,7 +216,7 @@ describe('Add a Flow dialog', () => {
     });
 
     it('hides a fixed Channel kind too, and keeps the name rules', () => {
-      const fixture = open({ askKind: true, takenNames: ['Order API'], fixedKind: { kind: 'Queue', reason: 'Fixed.' } });
+      const fixture = showAdvanced(open({ askKind: true, takenNames: ['Order API'], fixedKind: { kind: 'Queue', reason: 'Fixed.' } }));
       pick(fixture, 'add-flow-type-api');
 
       expect(el(fixture, 'add-flow-kind-fixed')).toBeNull();
@@ -162,7 +229,7 @@ describe('Add a Flow dialog', () => {
   });
 
   it('offers only the roles given', () => {
-    const fixture = open({ roles: ['action', 'sink'] });
+    const fixture = showAdvanced(open({ roles: ['action', 'sink'] }));
 
     expect(roleCards(fixture).map(card => card.split(':')[0])).toEqual(['Action', 'Sink']);
     expect(el<HTMLInputElement>(fixture, 'add-flow-role-action').checked).toBe(true);
@@ -170,7 +237,9 @@ describe('Add a Flow dialog', () => {
   });
 
   it('proposes a free name after the Integration and the role chosen until the user types one', () => {
-    const fixture = open({ integrationName: 'Order', takenNames: ['order source 1', 'ORDER SINK 1', 'Order Sink 2 ', 'Order intake'] });
+    const fixture = showAdvanced(
+      open({ integrationName: 'Order', takenNames: ['order source 1', 'ORDER SINK 1', 'Order Sink 2 ', 'Order intake'] }),
+    );
     expect(name(fixture)).toBe('Order Source 2');
 
     pick(fixture, 'add-flow-role-sink');
@@ -220,7 +289,7 @@ describe('Add a Flow dialog', () => {
     });
 
     it('is selected again after a role change only while the field has focus', () => {
-      const fixture = open({ integrationName: 'Order' });
+      const fixture = showAdvanced(open({ integrationName: 'Order' }));
       const field = el<HTMLInputElement>(fixture, 'add-flow-name');
       field.focus();
 
@@ -248,7 +317,7 @@ describe('Add a Flow dialog', () => {
   });
 
   it('closes with the role, the name and Visual, or Mapper when chosen, and without a Channel kind when none is asked', () => {
-    const fixture = open();
+    const fixture = showAdvanced(open());
     pick(fixture, 'add-flow-role-action');
     type(fixture, 'add-flow-name', ' Order intake ');
 
@@ -274,7 +343,7 @@ describe('Add a Flow dialog', () => {
 
   describe('the Channel kind', () => {
     it('is Sync unless chosen, and closes with the kind chosen', () => {
-      const fixture = open({ roles: ['action', 'sink'], askKind: true });
+      const fixture = showAdvanced(open({ roles: ['action', 'sink'], askKind: true }));
       expect(el<HTMLInputElement>(fixture, 'add-flow-kind-sync').checked).toBe(true);
 
       submit(fixture).click();
@@ -285,7 +354,7 @@ describe('Add a Flow dialog', () => {
     });
 
     it('offers each kind as a card that says what it means, the chosen one marked', () => {
-      const fixture = open({ askKind: true, brokers });
+      const fixture = showAdvanced(open({ askKind: true, brokers }));
 
       expect(kindCards(fixture)).toEqual([
         'Sync: The sending Flow waits until the receiving Flow has handled the message.',
@@ -304,13 +373,15 @@ describe('Add a Flow dialog', () => {
     });
 
     it('offers only the kinds given, with why, starting on the first when the kind given is not one of them', () => {
-      const fixture = open({
-        askKind: true,
-        kind: 'Queue',
-        kinds: ['Sync', 'Async'],
-        kindsReason: 'Order API waits for the answer.',
-        brokers: [{ id: 1, name: 'Gateway broker', type: 'activemq' }],
-      });
+      const fixture = showAdvanced(
+        open({
+          askKind: true,
+          kind: 'Queue',
+          kinds: ['Sync', 'Async'],
+          kindsReason: 'Order API waits for the answer.',
+          brokers: [{ id: 1, name: 'Gateway broker', type: 'activemq' }],
+        }),
+      );
       const offered = Array.from<HTMLInputElement>(fixture.nativeElement.querySelectorAll('input[name="kind"]'));
 
       expect(offered.map(radio => [radio.value, radio.checked])).toEqual([
@@ -319,12 +390,12 @@ describe('Add a Flow dialog', () => {
       ]);
       expect(el(fixture, 'add-flow-kinds-reason').textContent!.trim()).toBe('Order API waits for the answer.');
 
-      const withoutBroker = open({ askKind: true, kinds: ['Sync', 'Async'] });
+      const withoutBroker = showAdvanced(open({ askKind: true, kinds: ['Sync', 'Async'] }));
       expect(el(withoutBroker, 'add-flow-broker-reason')).toBeNull();
     });
 
     it('offers Queue and Topic disabled with the reason while there is no Connection to a Broker', () => {
-      const fixture = open({ askKind: true });
+      const fixture = showAdvanced(open({ askKind: true }));
 
       for (const kind of ['queue', 'topic']) {
         const radio = el<HTMLInputElement>(fixture, `add-flow-kind-${kind}`);
@@ -348,7 +419,7 @@ describe('Add a Flow dialog', () => {
     });
 
     it('asks for the Connection to a Broker of a Queue, preselected when there is only one', () => {
-      const fixture = open({ askKind: true, brokers });
+      const fixture = showAdvanced(open({ askKind: true, brokers }));
       pick(fixture, 'add-flow-kind-queue');
       expect(submit(fixture).disabled).toBe(true);
 
@@ -359,14 +430,14 @@ describe('Add a Flow dialog', () => {
       submit(fixture).click();
       expect(activeModal.close).toHaveBeenLastCalledWith(expect.objectContaining({ channel: { kind: 'Queue', connectionId: 5 } }));
 
-      const single = open({ askKind: true, brokers: [brokers[1]] });
+      const single = showAdvanced(open({ askKind: true, brokers: [brokers[1]] }));
       pick(single, 'add-flow-kind-queue');
       expect(el<HTMLSelectElement>(single, 'add-flow-broker').value).toBe('5');
       expect(submit(single).disabled).toBe(false);
     });
 
     it('asks for a valid Topic name, suggesting the Topics in use', () => {
-      const fixture = open({ askKind: true, brokers: [brokers[0]], topics: ['invoices', 'orders'] });
+      const fixture = showAdvanced(open({ askKind: true, brokers: [brokers[0]], topics: ['invoices', 'orders'] }));
       pick(fixture, 'add-flow-kind-topic');
       expect(submit(fixture).disabled).toBe(true);
       expect(Array.from<HTMLOptionElement>(fixture.nativeElement.querySelectorAll('datalist option')).map(o => o.value)).toEqual([
@@ -388,7 +459,7 @@ describe('Add a Flow dialog', () => {
     });
 
     it('starts on the kind, Broker and Topic given', () => {
-      const fixture = open({ askKind: true, brokers, kind: 'Topic', connectionId: 5, topic: 'orders' });
+      const fixture = showAdvanced(open({ askKind: true, brokers, kind: 'Topic', connectionId: 5, topic: 'orders' }));
 
       expect(el<HTMLInputElement>(fixture, 'add-flow-kind-topic').checked).toBe(true);
       expect([el<HTMLSelectElement>(fixture, 'add-flow-broker').value, el<HTMLInputElement>(fixture, 'add-flow-topic').value]).toEqual([
@@ -396,12 +467,12 @@ describe('Add a Flow dialog', () => {
         'orders',
       ]);
       // Without a Broker a Queue or Topic can't be, so it starts on Sync.
-      expect(el<HTMLInputElement>(open({ askKind: true, kind: 'Queue' }), 'add-flow-kind-sync').checked).toBe(true);
+      expect(el<HTMLInputElement>(showAdvanced(open({ askKind: true, kind: 'Queue' })), 'add-flow-kind-sync').checked).toBe(true);
     });
 
     it('shows a fixed kind read-only with why, and closes without a kind', () => {
       const reason = 'Every Channel into Order store is Queue: the receiving Flow sets the kind.';
-      const fixture = open({ roles: ['source', 'action'], askKind: true, fixedKind: { kind: 'Queue', reason } });
+      const fixture = showAdvanced(open({ roles: ['source', 'action'], askKind: true, fixedKind: { kind: 'Queue', reason } }));
 
       expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
       expect([
