@@ -666,6 +666,10 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
   /** Fires when another Integration is opened on this page: what a save of the one left still answers must not land on it. */
   private readonly left = new Subject<void>();
   private fitted = false;
+  /** The user panned or zoomed since the last fit, so the view is theirs and the canvas no longer fits it by itself. */
+  private viewMoved = false;
+  /** Watches the canvas area, which the side panels, the Tutorials panel, the sidebar and the window narrow or widen. */
+  private resizes?: ResizeObserver;
 
   constructor() {
     // An edit can bring in a new Component, so the rules are asked for with each picture; those read already cost nothing.
@@ -742,6 +746,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     this.alertsReads?.unsubscribe();
     this.statsReads?.unsubscribe();
     this.polls?.unsubscribe();
+    this.resizes?.disconnect();
   }
 
   /** Reading everything again drops the history: its states hold Flows and Steps as they were before. */
@@ -1179,7 +1184,8 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     const area = this.area?.nativeElement.getBoundingClientRect();
     const box = card?.getBoundingClientRect();
     if (area && box && (box.left < area.left || box.right > area.right || box.top < area.top || box.bottom > area.bottom)) {
-      this.canvas?.centerGroupOrNode(nodeId, animated);
+      // Without fCanvasChange: the canvas moved, not the user, so it may still fit the view by itself.
+      this.canvas?.centerGroupOrNode(nodeId, animated, false);
     }
   }
 
@@ -1838,6 +1844,7 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     }
     // Selected before the save, so its panel opens at once; the read after the save keeps the selection.
     this.select(created.id!);
+    this.fitUnlessMoved();
     // An Integration that is not one whole yet refuses a save (ADR 0007): the user didn't ask for one, so nothing says so
     // here, and the join waits for Save, which does.
     if (savesJoin && this.unsaved() && !saveRefusal(this.graph()!, !!this.integration()?.standalone)) {
@@ -2612,17 +2619,52 @@ export class IntegrationCanvasComponent implements OnInit, OnChanges, OnDestroy 
     );
   }
 
-  /** Fits the picture into view once, when it first appears; after that the view stays where the user put it. */
+  /**
+   * Fits the picture into view when it first appears, and keeps fitting it after a Flow is added and when the canvas
+   * area changes size, until the user pans or zooms; after that the view stays where the user put it, until Fit.
+   */
   onFullRendered(): void {
     if (!this.fitted) {
       this.fitted = true;
       this.fit();
+      // The area is drawn anew for each Integration opened, so the one of this picture is watched. A fit moves the
+      // picture within the area and never changes its size, so it can't set off another fit.
+      this.resizes?.disconnect();
+      this.resizes = new ResizeObserver(() => this.fitUnlessMoved());
+      if (this.area) {
+        this.resizes.observe(this.area.nativeElement);
+      }
     }
   }
 
-  /** Brings every Flow into view, shrinking the picture when needed but never magnifying it. */
+  /** Foblex tells only of the user's pans and zooms: the canvas's own moves are made without fCanvasChange. */
+  onViewMoved(): void {
+    this.viewMoved = true;
+  }
+
+  /**
+   * Brings every Flow into view, shrinking the picture when needed but never magnifying it. The view is the canvas's
+   * again, so the Fit button hands it back after the user moved it.
+   */
   fit(): void {
+    this.viewMoved = false;
     this.canvas?.fitToScreen({ x: FIT_PADDING, y: FIT_PADDING }, false, false, 1);
+  }
+
+  /** Fits once the change is drawn, so a new card or a narrower area is measured; never once the user moved the view. */
+  private fitUnlessMoved(): void {
+    if (!this.viewMoved) {
+      afterNextRender(
+        {
+          read: () => {
+            if (!this.viewMoved) {
+              this.fit();
+            }
+          },
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   zoomIn(): void {

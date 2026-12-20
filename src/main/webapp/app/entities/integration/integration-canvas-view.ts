@@ -60,6 +60,8 @@ export interface NodeView {
   editorQuery: Params;
   /** The Mappers the Flow's Steps use, each once, in Step order. */
   mapperIds: string[];
+  /** A Mapper Flow, whose work is in its Mapper, so the panel leads there first. */
+  mapperFlow: boolean;
   /** A Mapper Flow with a Mapper Step that has no Mapper yet, which the panel creates one for. */
   needsMapper: boolean;
   position: NodePosition;
@@ -199,6 +201,7 @@ export function nodeViews(
           (flow.steps ?? []).filter(step => step.componentType?.toLowerCase() === 'mapper').map(step => parseMapperIdOption(step.options)),
         ),
       ].filter(id => id),
+      mapperFlow: flow.editorType === 'mapper',
       needsMapper: flow.editorType === 'mapper' && !!mapperStepWithoutMapper(flow.steps),
       position: positions.get(flow.id!)!,
       connectors: connectorsOf(node, graph.channels),

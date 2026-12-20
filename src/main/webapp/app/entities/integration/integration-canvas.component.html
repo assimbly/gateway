@@ -259,7 +259,7 @@
         <f-background>
           <f-circle-pattern></f-circle-pattern>
         </f-background>
-        <f-canvas fZoom>
+        <f-canvas fZoom (fCanvasChange)="onViewMoved()">
           <!-- The line that follows the pointer while the user draws a Channel. -->
           <f-connection-for-create class="integration-channel-new">
             <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
@@ -1050,20 +1050,64 @@
           }
         </dl>
         <!-- The app preserves whitespace, so a menu item inside @if or @for reaches its slot only through a wrapper. -->
+        <!-- A Mapper Flow's work is in its Mapper, so the blue button opens it, or creates it, and Edit Flow is in the menu. -->
         <div class="integration-flow-panel-footer">
+          @let primaryMapper = flow.mapperFlow ? flow.mapperIds[0] : undefined;
+          @let primaryCreate = flow.mapperFlow && !primaryMapper && flow.needsMapper && !flow.foreign;
           <jhi-row-actions>
-            <a
-              jhiPrimaryAction
-              class="btn btn-fx btn-fx-primary"
-              [routerLink]="['/flow/editor', flow.id]"
-              [queryParams]="flow.editorQuery"
-              [class.disabled]="saving()"
-              [attr.aria-disabled]="saving() || null"
-              data-cy="panel-open-editor"
-            >
-              <fa-icon icon="pencil-alt"></fa-icon> Edit Flow
-            </a>
+            <ng-container ngProjectAs="[jhiPrimaryAction]">
+              @if (primaryMapper) {
+                <a
+                  jhiPrimaryAction
+                  class="btn btn-fx btn-fx-primary"
+                  [routerLink]="['/mappers', primaryMapper]"
+                  [queryParams]="{ flow: flow.id }"
+                  [class.disabled]="saving()"
+                  [attr.aria-disabled]="saving() || null"
+                  data-cy="panel-open-mapper"
+                >
+                  <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open mapper
+                </a>
+              } @else if (primaryCreate) {
+                <button
+                  jhiPrimaryAction
+                  type="button"
+                  class="btn btn-fx btn-fx-primary"
+                  [disabled]="storing()"
+                  data-cy="panel-create-mapper"
+                  (click)="createMapper(flow)"
+                >
+                  <fa-icon icon="arrow-up-right-from-square"></fa-icon> Open mapper
+                </button>
+              } @else {
+                <a
+                  jhiPrimaryAction
+                  class="btn btn-fx btn-fx-primary"
+                  [routerLink]="['/flow/editor', flow.id]"
+                  [queryParams]="flow.editorQuery"
+                  [class.disabled]="saving()"
+                  [attr.aria-disabled]="saving() || null"
+                  data-cy="panel-open-editor"
+                >
+                  <fa-icon icon="pencil-alt"></fa-icon> Edit Flow
+                </a>
+              }
+            </ng-container>
             <ng-container ngProjectAs="[jhiOverflowAction]">
+              @if (primaryMapper || primaryCreate) {
+                <a
+                  jhiOverflowAction
+                  ngbDropdownItem
+                  class="btn-fx-dropdown-item"
+                  [routerLink]="['/flow/editor', flow.id]"
+                  [queryParams]="flow.editorQuery"
+                  [disabled]="saving()"
+                  data-cy="panel-open-editor"
+                >
+                  <fa-icon icon="pencil-alt"></fa-icon>
+                  <span>Edit Flow</span>
+                </a>
+              }
               @if (flow.handler; as handler) {
                 <a
                   jhiOverflowAction
@@ -1079,20 +1123,22 @@
                 </a>
               }
               @for (mapperId of flow.mapperIds; track mapperId) {
-                <a
-                  jhiOverflowAction
-                  ngbDropdownItem
-                  class="btn-fx-dropdown-item"
-                  [routerLink]="['/mappers', mapperId]"
-                  [queryParams]="{ flow: flow.id }"
-                  [disabled]="saving()"
-                  data-cy="panel-open-mapper"
-                >
-                  <fa-icon icon="arrow-up-right-from-square"></fa-icon>
-                  <span>{{ $index > 0 ? 'Open mapper ' + ($index + 1) : 'Open mapper' }}</span>
-                </a>
+                @if ($index > 0 || !primaryMapper) {
+                  <a
+                    jhiOverflowAction
+                    ngbDropdownItem
+                    class="btn-fx-dropdown-item"
+                    [routerLink]="['/mappers', mapperId]"
+                    [queryParams]="{ flow: flow.id }"
+                    [disabled]="saving()"
+                    data-cy="panel-open-mapper"
+                  >
+                    <fa-icon icon="arrow-up-right-from-square"></fa-icon>
+                    <span>{{ $index > 0 ? 'Open mapper ' + ($index + 1) : 'Open mapper' }}</span>
+                  </a>
+                }
               }
-              @if (flow.needsMapper && !flow.foreign) {
+              @if (flow.needsMapper && !flow.foreign && !primaryCreate) {
                 <button
                   jhiOverflowAction
                   type="button"

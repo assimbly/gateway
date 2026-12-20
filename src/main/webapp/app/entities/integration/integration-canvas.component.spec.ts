@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import {
+  FCanvasChangeEvent,
   FCanvasComponent,
   FCreateConnectionEvent,
   FDraggableDirective,
@@ -1053,6 +1054,31 @@ describe('Integrations → canvas', () => {
       expect(created()).toEqual(expect.objectContaining({ name: 'Order intake', type: 'source', x: enrich.x - 400, y: enrich.y }));
     });
 
+    it('fits the Flows into view after an add, not once the user panned or zoomed, and again after Fit', async () => {
+      const fixture = openToAdd();
+      const canvas = fixture.debugElement.query(By.directive(FCanvasComponent)).injector.get(FCanvasComponent);
+      const fitToScreen = jest.spyOn(canvas, 'fitToScreen').mockImplementation(() => undefined);
+      const add = async (id: number, name: string): Promise<void> => {
+        createFlow.mockImplementationOnce((_id: number, newFlow: NewFlow) => of(createdFlow(id, newFlow)));
+        answers = [{ role: 'source', name, editorType: 'visual' }];
+        fixture.componentInstance.openNewFlow();
+        await settle(fixture);
+        TestBed.tick();
+      };
+
+      await add(95, 'Order new');
+      expect(fitToScreen).toHaveBeenCalledTimes(1);
+
+      // Foblex tells of a pan or a zoom by the user, such as with the wheel or the zoom buttons.
+      canvas.fCanvasChange.emit(new FCanvasChangeEvent({ x: 40, y: 0 }, 1));
+      await add(96, 'Order newer');
+      expect(fitToScreen).toHaveBeenCalledTimes(1);
+
+      fixture.nativeElement.querySelector('button[aria-label="Fit"]').click();
+      await add(97, 'Order newest');
+      expect(fitToScreen).toHaveBeenCalledTimes(3);
+    });
+
     it('offers a + after each way out of a Source and Action Flow and before an Action and Sink Flow, not on Flows of another Integration or Camel routes', () => {
       const fixture = openToAdd([
         ...addFlows,
@@ -1761,19 +1787,31 @@ describe('Integrations → canvas', () => {
       expect(shown(shownPanel, 'panel-open-api')).toBe('Open API Designer');
     });
 
-    it('opens each Mapper the Flow uses once, numbered when there are several', () => {
+    it('opens each Mapper the Flow uses once, numbered when there are several, from the menu of a Visual Flow', () => {
       const mapper = (id: number, mapperId: number): IStep => step(id, 'ACTION', 'Mapper', { options: `mapperId=${mapperId}` });
       const fixture = open([
         flow(1, 'Order mapping', [timer(10), mapper(11, 21), fileSink(12)]),
         flow(2, 'Order mappings', [timer(20), mapper(21, 31), mapper(22, 32), mapper(23, 31), fileSink(24)]),
+        flow(3, 'Order maps', [timer(30), mapper(31, 41), mapper(32, 42), fileSink(33)], { editorType: 'mapper' }),
       ]);
-      const links = (shownPanel: HTMLElement): string[][] =>
-        all(shownPanel, '[data-cy="panel-open-mapper"]').map(link => [link.textContent!.trim(), link.getAttribute('href')!]);
+      /** Each Mapper link with its text, its address and whether it is in the menu. */
+      const links = (shownPanel: HTMLElement): (string | boolean)[][] =>
+        all(shownPanel, '[data-cy="panel-open-mapper"]').map(link => [
+          link.textContent!.trim(),
+          link.getAttribute('href')!,
+          !!link.closest('.dropdown-menu'),
+        ]);
 
-      expect(links(click(fixture, 'Order mapping'))).toEqual([['Open mapper', '/mappers/21?flow=1']]);
+      expect(links(click(fixture, 'Order mapping'))).toEqual([['Open mapper', '/mappers/21?flow=1', true]]);
+      expect(shown(panel(fixture)!, 'panel-open-editor')).toBe('Edit Flow');
       expect(links(click(fixture, 'Order mappings'))).toEqual([
-        ['Open mapper', '/mappers/31?flow=2'],
-        ['Open mapper 2', '/mappers/32?flow=2'],
+        ['Open mapper', '/mappers/31?flow=2', true],
+        ['Open mapper 2', '/mappers/32?flow=2', true],
+      ]);
+      // A Mapper Flow leads with its first Mapper; the others stay in the menu.
+      expect(links(click(fixture, 'Order maps'))).toEqual([
+        ['Open mapper', '/mappers/41?flow=3', false],
+        ['Open mapper 2', '/mappers/42?flow=3', true],
       ]);
     });
 
@@ -1823,6 +1861,39 @@ describe('Integrations → canvas', () => {
         expect(href(panel(fixture)!, 'panel-open-mapper')).toBe('/mappers/31?flow=2');
         expect(createButton(click(fixture, 'Order visual'))).toBeNull();
         expect(createButton(click(fixture, 'Order lookup mapping'))).toBeNull();
+      });
+
+      it("leads with the Mapper Flow's Mapper, or with creating it, and moves Edit Flow to the top of the menu", () => {
+        const fixture = openMappers();
+        /** The blue button's action, text and address. */
+        const primary = (shownPanel: HTMLElement): (string | null)[] => {
+          const button = shownPanel.querySelector('.integration-flow-panel-footer .btn-fx-primary')!;
+          return [button.getAttribute('data-cy'), button.textContent!.trim(), button.getAttribute('href')];
+        };
+        const menu = (shownPanel: HTMLElement): (string | null)[] =>
+          all(shownPanel, '.dropdown-menu .dropdown-item').map(item => item.getAttribute('data-cy'));
+        const editInMenu = ['panel-open-editor', 'panel-add-system', 'panel-rename', 'panel-delete'];
+
+        const mapped = click(fixture, 'Order mapped');
+        expect(primary(mapped)).toEqual(['panel-open-mapper', 'Open mapper', '/mappers/31?flow=2']);
+        expect(menu(mapped)).toEqual(editInMenu);
+        expect(href(mapped, 'panel-open-editor')).toMatch(/^\/flow\/editor\/2\?/);
+
+        const mapping = click(fixture, 'Order mapping');
+        expect(primary(mapping)).toEqual(['panel-create-mapper', 'Open mapper', null]);
+        expect(menu(mapping)).toEqual(editInMenu);
+
+        expect(primary(click(fixture, 'Order visual'))).toEqual([
+          'panel-open-editor',
+          'Edit Flow',
+          expect.stringMatching(/^\/flow\/editor\/3\?/),
+        ]);
+        // Of another Integration, without a Mapper to open: nothing to create it from here, so the Flow is edited.
+        expect(primary(click(fixture, 'Order lookup mapping'))).toEqual([
+          'panel-open-editor',
+          'Edit Flow',
+          expect.stringMatching(/^\/flow\/editor\/4\?/),
+        ]);
       });
 
       it('creates an empty Mapper under a free name, attaches it to the Flow read fresh and opens it', async () => {
@@ -2417,7 +2488,52 @@ describe('Integrations → canvas', () => {
       expect(center).not.toHaveBeenCalled();
 
       click(fixture, 'Order queue');
-      expect(center).toHaveBeenCalledWith('flow-7', true);
+      // Without fCanvasChange, so the canvas still fits the view by itself.
+      expect(center).toHaveBeenCalledWith('flow-7', true, false);
+    });
+
+    it('fits the Flows into view when the canvas area changes size, until the user moves the view', () => {
+      const stub = (globalThis as any).ResizeObserver;
+      const watched: { area: Element; changed: () => void }[] = [];
+      (globalThis as any).ResizeObserver = class {
+        constructor(private readonly changed: () => void) {}
+        observe(area: Element): void {
+          watched.push({ area, changed: this.changed });
+        }
+        unobserve(): void {}
+        disconnect(): void {}
+      };
+      try {
+        const fixture = open(orderFlows);
+        // As Foblex does once the first picture is drawn; a second time changes nothing.
+        fixture.componentInstance.onFullRendered();
+        const canvas = fixture.debugElement.query(By.directive(FCanvasComponent)).injector.get(FCanvasComponent);
+        const fitToScreen = jest.spyOn(canvas, 'fitToScreen').mockImplementation(() => undefined);
+        // Other parts of the page may watch their own elements.
+        const areaWatched = watched.filter(({ area }) => area === fixture.nativeElement.querySelector('.integration-canvas-area'));
+        const resized = (): void => {
+          areaWatched[0].changed();
+          TestBed.tick();
+        };
+        expect(areaWatched.length).toBe(1);
+
+        // The Flow panel opens and narrows the canvas.
+        click(fixture, 'Order intake');
+        resized();
+        expect(fitToScreen).toHaveBeenCalledTimes(1);
+
+        canvas.fCanvasChange.emit(new FCanvasChangeEvent({ x: 40, y: 0 }, 1));
+        resized();
+        expect(fitToScreen).toHaveBeenCalledTimes(1);
+
+        fixture.componentInstance.fit();
+        resized();
+        expect(fitToScreen).toHaveBeenCalledTimes(3);
+
+        fixture.destroy();
+      } finally {
+        (globalThis as any).ResizeObserver = stub;
+      }
     });
 
     it('has no Start or Stop in Design: Test starts and stops a Flow, as in the Flow editor', () => {
@@ -5540,7 +5656,7 @@ describe('Integrations → canvas', () => {
           answers = ['new', { id: 4, name: 'Billing' }];
           flowPanel(fixture, 'Order audit').querySelector<HTMLButtonElement>('[data-cy="panel-add-system"]')!.click();
           await settle(fixture);
-          expect(center).toHaveBeenCalledWith('system-4', false);
+          expect(center).toHaveBeenCalledWith('system-4', false, false);
 
           center.mockClear();
           answers = [sap];
