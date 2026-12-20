@@ -1,10 +1,34 @@
 [
   {
+    "id": "tutorial3",
+    "wiki": "tutorial6-your-first-integration",
+    "title": "Tutorial 1: Your first Integration",
+    "minutes": 5,
+    "track": "Get started",
+    "fixtures": {}
+  },
+  {
+    "id": "tutorial4",
+    "wiki": "tutorial6-map-the-invoice",
+    "title": "Tutorial 2: Map the invoice",
+    "minutes": 10,
+    "track": "Get started",
+    "fixtures": {}
+  },
+  {
+    "id": "tutorial5",
+    "wiki": "tutorial6-deliver-through-a-queue",
+    "title": "Tutorial 3: Deliver the invoice through a queue",
+    "minutes": 10,
+    "track": "Get started",
+    "fixtures": {}
+  },
+  {
     "id": "quick-start",
     "wiki": "quick-start",
     "title": "Quick start",
     "minutes": 5,
-    "track": "Get started",
+    "track": "Flows on their own",
     "fixtures": {
       "ExampleFlow": "ExampleFlow.xml"
     }
@@ -12,44 +36,20 @@
   {
     "id": "tutorial1",
     "wiki": "tutorial6-your-first-flow",
-    "title": "Tutorial 1: Your first Flow",
+    "title": "Your first Flow",
     "minutes": 5,
-    "track": "Get started",
+    "track": "Flows on their own",
     "fixtures": {}
   },
   {
     "id": "tutorial2",
     "wiki": "tutorial6-debugging-a-flow",
-    "title": "Tutorial 2: Debugging a Flow",
+    "title": "Debugging a Flow",
     "minutes": 8,
-    "track": "Get started",
+    "track": "Flows on their own",
     "fixtures": {
       "TestFlow": "TestFlow.xml"
     }
-  },
-  {
-    "id": "tutorial3",
-    "wiki": "tutorial6-your-first-integration",
-    "title": "Tutorial 3: Your first Integration",
-    "minutes": 10,
-    "track": "Integrate systems",
-    "fixtures": {}
-  },
-  {
-    "id": "tutorial4",
-    "wiki": "tutorial6-map-the-invoice",
-    "title": "Tutorial 4: Map the invoice",
-    "minutes": 10,
-    "track": "Integrate systems",
-    "fixtures": {}
-  },
-  {
-    "id": "tutorial5",
-    "wiki": "tutorial6-deliver-through-a-queue",
-    "title": "Tutorial 5: Deliver the invoice through a queue",
-    "minutes": 15,
-    "track": "Integrate systems",
-    "fixtures": {}
   },
   {
     "id": "advanced1",

@@ -1,6 +1,6 @@
-# Tutorial 1: Your first Flow
+# Your first Flow
 
-<!-- tutorial: {"id":"tutorial1","wiki":"tutorial6-your-first-flow","title":"Tutorial 1: Your first Flow","minutes":5,"track":"Get started"} -->
+<!-- tutorial: {"id":"tutorial1","wiki":"tutorial6-your-first-flow","title":"Your first Flow","minutes":5,"track":"Flows on their own"} -->
 
 **What you'll learn**
 
@@ -76,6 +76,6 @@ The Flow is now running. The Tester shows **Passed**, and the Sink shows a **1**
 | **Test**   | At the top of the editor     | Saves the Flow. Here you start, stop and test it.                  |
 | **Run**    | In the Tester                | Saves the Flow, starts it when needed, and sends the test message. |
 
-**Clean up:** Nothing. Keep _TestFlow_ running. Tutorial 2 uses it.
+**Clean up:** Nothing. Keep _TestFlow_ running. The next tutorial uses it.
 
-**Next:** [Tutorial 2: Debugging a Flow](https://github.com/assimbly/gateway/wiki/tutorial6-debugging-a-flow)
+**Next:** [Debugging a Flow](https://github.com/assimbly/gateway/wiki/tutorial6-debugging-a-flow)

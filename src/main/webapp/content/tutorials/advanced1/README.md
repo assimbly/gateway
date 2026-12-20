@@ -123,7 +123,7 @@ _HelloQueue_ has 1 message. You see your message, with its body and its headers 
 
 ![Browse the message](07-browse-message.png)
 
-> **Is the message gone from the queue now?** No. The message stays on the queue until a receiver picks it up. In [Tutorial 5](https://github.com/assimbly/gateway/wiki/tutorial6-deliver-through-a-queue) a Flow picks up the messages of a queue.
+> **Is the message gone from the queue now?** No. The message stays on the queue until a receiver picks it up. In [Tutorial 3](https://github.com/assimbly/gateway/wiki/tutorial6-deliver-through-a-queue) a Flow picks up the messages of a queue.
 
 ## Summary
 

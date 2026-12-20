@@ -14,12 +14,12 @@ const target = join(root, 'src/main/webapp/content/tutorials');
 
 /** In panel order: the Markdown of each tutorial and the folder with its images and fixtures. */
 const TUTORIALS = [
-  { markdown: join(root, 'docs/quick-start.md'), assets: join(docs, 'tutorials/v6/quick-start') },
-  { markdown: join(docs, 'tutorials/v6/tutorial1/README.md'), assets: join(docs, 'tutorials/v6/tutorial1') },
-  { markdown: join(docs, 'tutorials/v6/tutorial2/README.md'), assets: join(docs, 'tutorials/v6/tutorial2') },
   { markdown: join(docs, 'tutorials/v6/tutorial3/README.md'), assets: join(docs, 'tutorials/v6/tutorial3') },
   { markdown: join(docs, 'tutorials/v6/tutorial4/README.md'), assets: join(docs, 'tutorials/v6/tutorial4') },
   { markdown: join(docs, 'tutorials/v6/tutorial5/README.md'), assets: join(docs, 'tutorials/v6/tutorial5') },
+  { markdown: join(root, 'docs/quick-start.md'), assets: join(docs, 'tutorials/v6/quick-start') },
+  { markdown: join(docs, 'tutorials/v6/tutorial1/README.md'), assets: join(docs, 'tutorials/v6/tutorial1') },
+  { markdown: join(docs, 'tutorials/v6/tutorial2/README.md'), assets: join(docs, 'tutorials/v6/tutorial2') },
   { markdown: join(docs, 'tutorials/v6/advanced1/README.md'), assets: join(docs, 'tutorials/v6/advanced1') },
   { markdown: join(docs, 'tutorials/v6/advanced2/README.md'), assets: join(docs, 'tutorials/v6/advanced2') },
   { markdown: join(docs, 'tutorials/v6/advanced3/README.md'), assets: join(docs, 'tutorials/v6/advanced3') },

@@ -19,7 +19,7 @@ It takes about 5 minutes.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). It must be running, because you can only pause a Flow that runs. Check this on the **Flows** page.
+- _TestFlow_ from [Your first Flow](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). It must be running, because you can only pause a Flow that runs. Check this on the **Flows** page.
 
 ## Step 1: Get the id of TestFlow
 

@@ -1,6 +1,6 @@
 # Quick start
 
-<!-- tutorial: {"id":"quick-start","wiki":"quick-start","title":"Quick start","minutes":5,"track":"Get started","fixtures":{"ExampleFlow":"ExampleFlow.xml"}} -->
+<!-- tutorial: {"id":"quick-start","wiki":"quick-start","title":"Quick start","minutes":5,"track":"Flows on their own","fixtures":{"ExampleFlow":"ExampleFlow.xml"}} -->
 
 **What you'll learn**
 
@@ -76,4 +76,4 @@ The Flow is stopped.
 
 **Clean up:** Nothing. You stopped _ExampleFlow_ in the last step.
 
-**Next:** [Tutorial 1: Your first Flow](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow)
+**Next:** [Your first Flow](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow)

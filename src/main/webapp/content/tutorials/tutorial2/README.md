@@ -1,6 +1,6 @@
-# Tutorial 2: Debugging a Flow
+# Debugging a Flow
 
-<!-- tutorial: {"id":"tutorial2","wiki":"tutorial6-debugging-a-flow","title":"Tutorial 2: Debugging a Flow","minutes":8,"track":"Get started","fixtures":{"TestFlow":"TestFlow.xml"}} -->
+<!-- tutorial: {"id":"tutorial2","wiki":"tutorial6-debugging-a-flow","title":"Debugging a Flow","minutes":8,"track":"Flows on their own","fixtures":{"TestFlow":"TestFlow.xml"}} -->
 
 **What you'll learn**
 
@@ -19,7 +19,7 @@ It takes about 8 minutes.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on the **Flows** page.
+- _TestFlow_ from [Your first Flow](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on the **Flows** page.
 - Your messages folder has no folder with the name `out2`.
 
 ## Step 1: Clone TestFlow
@@ -122,4 +122,4 @@ This time _DebugFlow_ starts. The Tester shows **Failed**, with the error under 
 
 1. Click **■** (Stop) in the **Test** panel of _DebugFlow_. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
 
-**Next:** [Tutorial 3: Your first Integration](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-integration)
+**Next:** The Advanced tutorials, starting with [Advanced tutorial 1: Manage the broker](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker). Advanced tutorials 2 to 4 are for readers who know Apache Camel, or who want to learn it.
