@@ -11,7 +11,10 @@ export interface TutorialSummary {
   fixtures: Record<string, string>;
 }
 
-/** One page of a tutorial in the panel: a `##` section of its Markdown, or its introduction. */
+/**
+ * A `##` section of a tutorial's Markdown, which the panel shows as a page, or its introduction: the first step, which
+ * the panel folds in above the first numbered step instead.
+ */
 export interface TutorialStep {
   title: string;
   /** The section rendered as HTML, with a Show me button for each `<!-- show: selector -->`. */

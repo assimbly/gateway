@@ -18,8 +18,9 @@ const PAGE = ' @ ';
  */
 const WEB_ONLY = /<!--\s*web-only\s*-->\n\n?(?:[^\n]+\n?)*/g;
 const SECTION = /^## /m;
-/** The label the written tutorial puts above what you'll learn; the panel has a heading of its own for it. */
+/** The label the written tutorial puts above what you'll learn; the panel folds the introduction under a title of its own. */
 const LEARN_LABEL = /^\*\*What you'll learn:?\*\*[ \t]*$/m;
+const INTRO_TITLE = "What you'll learn";
 const PREREQUISITES = /^Before you start$/i;
 /** The section every tutorial ends with: what the user did, what to clean up and which tutorial is next. */
 const SUMMARY = /^Summary$/i;
@@ -35,9 +36,10 @@ interface StepMeta {
 
 /**
  * A tutorial from its Markdown, as the documentation repository has it: the introduction and every `##` section that
- * isn't marked `<!-- step: {"skip":true} -->` become the steps of the panel. A `## Before you start` section isn't a step
- * of its own: it folds into the introduction, collapsed. The HTML comments that steer the panel are invisible on GitHub,
- * so the same file is the written tutorial.
+ * isn't marked `<!-- step: {"skip":true} -->` become the steps of the panel. The introduction is folded, under What
+ * you'll learn, and the panel shows it above the first numbered step rather than as a page of its own. A
+ * `## Before you start` section isn't a step either: it folds in next to the introduction, collapsed. The HTML comments
+ * that steer the panel are invisible on GitHub, so the same file is the written tutorial.
  */
 export function parseTutorial(markdown: string): Tutorial {
   const text = markdown.replace(/\r\n?/g, '\n');
@@ -48,7 +50,11 @@ export function parseTutorial(markdown: string): Tutorial {
   const { id, title, minutes, fixtures } = JSON.parse(header[1]) as Tutorial;
 
   const [intro, ...sections] = text.replace(TUTORIAL_HEADER, '').replace(WEB_ONLY, '').split(SECTION);
-  const overview: TutorialStep = { title, html: render(intro.replace(/^# .*$/m, '').replace(LEARN_LABEL, ''), id) };
+  const introHtml = render(intro.replace(/^# .*$/m, '').replace(LEARN_LABEL, ''), id).trim();
+  const overview: TutorialStep = {
+    title,
+    html: introHtml ? `<details class="tutorial-more tutorial-intro"><summary>${INTRO_TITLE}</summary>${introHtml}</details>` : '',
+  };
   const steps: TutorialStep[] = [overview];
   for (const section of sections) {
     const newline = section.indexOf('\n');

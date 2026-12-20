@@ -119,7 +119,7 @@ describe('parseTutorial', () => {
     expect(html.querySelector('a')?.getAttribute('target')).toBe('_blank');
   });
 
-  it('folds Before you start into the overview, collapsed', () => {
+  it('folds Before you start in next to the introduction, collapsed', () => {
     const markdown = MARKDOWN.replace(
       '## Prerequisites',
       '## Before you start\n\n<!-- step: {"check":"flowExists:TestFlow"} -->\n\n* *TestFlow*\n\n## Prerequisites',
@@ -127,6 +127,9 @@ describe('parseTutorial', () => {
     const steps = parseTutorial(markdown).steps;
     expect(steps.map(step => step.title)).toEqual(['Quick start', 'Meet ExampleFlow', 'Open it']);
     const details = htmlOf(steps[0].html).querySelector('details.tutorial-prerequisites');
+    // beside the introduction rather than in it, so it isn't hidden twice
+    expect(details?.parentElement?.matches('details')).toBe(false);
+    expect(details?.previousElementSibling?.matches('details.tutorial-intro')).toBe(true);
     expect(details?.hasAttribute('open')).toBe(false);
     expect(details?.querySelector('summary')?.textContent).toBe('Before you start');
     expect(details?.querySelector('li')?.textContent).toBe('TestFlow');
@@ -146,10 +149,13 @@ describe('parseTutorial', () => {
     expect(html.querySelector('blockquote')?.textContent?.trim()).toBe('A plain quote.');
   });
 
-  it("leaves the What you'll learn label to the panel", () => {
+  it("folds the introduction under What you'll learn, collapsed, instead of the label the written tutorial has", () => {
     const html = parseTutorial(MARKDOWN.replace('Welcome to the Gateway.', "**What you'll learn**\n\n* Build a Flow")).steps[0].html;
-    expect(html).not.toContain('What you');
-    expect(htmlOf(html).querySelector('li')?.textContent).toBe('Build a Flow');
+    const intro = htmlOf(html).querySelector('details.tutorial-more.tutorial-intro');
+    expect(intro?.hasAttribute('open')).toBe(false);
+    expect(intro?.querySelector('summary')?.textContent).toBe("What you'll learn");
+    expect(intro?.querySelector('li')?.textContent).toBe('Build a Flow');
+    expect(html.match(/What you/g)).toHaveLength(1);
   });
 
   it('needs the header comment', () => {

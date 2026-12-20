@@ -64,10 +64,13 @@
   </div>
 } @else if (step) {
   @let index = tutorials.stepIndex();
-  @let count = tutorial.steps.length;
+  @let first = tutorials.firstStep();
+  <!-- the introduction has no page of its own, so the bar runs over the steps after it -->
+  @let page = index - first + 1;
+  @let count = tutorial.steps.length - first;
 
-  <div class="tutorial-panel__progress" role="progressbar" [attr.aria-valuenow]="index + 1" aria-valuemin="1" [attr.aria-valuemax]="count">
-    <div class="tutorial-panel__progress-bar" [style.width.%]="((index + 1) / count) * 100"></div>
+  <div class="tutorial-panel__progress" role="progressbar" [attr.aria-valuenow]="page" aria-valuemin="1" [attr.aria-valuemax]="count">
+    <div class="tutorial-panel__progress-bar" [style.width.%]="(page / count) * 100"></div>
   </div>
 
   <div class="tutorial-panel__content">
@@ -90,12 +93,9 @@
     @if (step.summary) {
       <div class="tutorial-panel__step-count tutorial-panel__completed"><fa-icon icon="check" /> Completed</div>
       <h3 class="tutorial-panel__step-title" tabindex="-1">{{ step.title }}</h3>
-    } @else if (index > 0) {
+    } @else {
       <div class="tutorial-panel__step-count">Step {{ index }} of {{ tutorials.numberedSteps() }}</div>
       <h3 class="tutorial-panel__step-title" tabindex="-1">{{ step.title }}</h3>
-    } @else {
-      <div class="tutorial-panel__step-count">Overview</div>
-      <h3 class="tutorial-panel__step-title" tabindex="-1">What you'll learn</h3>
     }
 
     @if (messagesFolder() && mentionsMessagesFolder()) {
@@ -150,7 +150,7 @@
   </div>
 
   <footer class="tutorial-panel__footer">
-    @let onward = index === 0 ? 'Start' : tutorials.isLast() ? 'Finish' : 'Next';
+    @let onward = tutorials.isLast() ? (tutorials.nextTutorial() ? 'Next tutorial' : 'Finish') : 'Next';
     <div class="tutorial-panel__status" aria-live="polite">
       @if (step.summary) {
         <span class="tutorial-panel__done"><fa-icon icon="check" /> Tutorial completed</span>
@@ -168,8 +168,6 @@
         >
       } @else if (tutorials.checking()) {
         <span class="text-muted"><fa-icon icon="spinner" animation="spin" /> Checking this step</span>
-      } @else if (index === 0) {
-        <span class="text-muted">Click <strong>Start</strong> to begin</span>
       } @else if (!step.check) {
         <!-- the Gateway can't tell whether this step was done, so no Done will follow -->
         <span class="text-muted"
@@ -178,7 +176,7 @@
       }
     </div>
     <div class="tutorial-panel__nav">
-      <button type="button" class="btn btn-fx btn-fx-ghost" [disabled]="index === 0" (click)="tutorials.previous()">Back</button>
+      <button type="button" class="btn btn-fx btn-fx-ghost" [disabled]="index <= first" (click)="tutorials.previous()">Back</button>
       <button
         type="button"
         class="btn btn-fx"
