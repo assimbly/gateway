@@ -17,7 +17,7 @@ import { HandlerFlowState, HandlerFlowsService } from './handler-flows.service';
 import { exampleFromSchema } from './schema-from-example';
 
 /**
- * Test panel: calls a saved Operation on its real path on the runtime and shows the answer. Send starts a stopped Handler
+ * Test panel: calls a saved Operation on its real path on the runtime and shows the answer. Run starts a stopped Handler
  * Flow first, as Run does in the Flow editor; a Draft can't start, so it can't be called. The API editor shows it in
  * Test, and APIs → Send for any Operation, there with headers of the user's own.
  */
@@ -36,7 +36,7 @@ export class OperationTryComponent implements OnChanges {
   readonly state = input<HandlerFlowState>();
   /** Headers besides the Operation's own header parameters, as on APIs → Send. */
   readonly extraHeaders = input(false);
-  /** The Send button under the request; APIs → Send has it in its toolbar. */
+  /** The Run button under the request; APIs → Send has its own Send in its toolbar. */
   readonly sendButton = input(true);
 
   /** Send started or resumed the Handler Flow: its status changed. */

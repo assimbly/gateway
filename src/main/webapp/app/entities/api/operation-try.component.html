@@ -1,4 +1,7 @@
-<p class="api-tab-lead">Sends a request to the Operation's real path on the runtime. Send starts its Handler Flow when it is stopped.</p>
+<p class="api-tab-lead">
+  Sends a request to the Operation's real path on the runtime. {{ sendButton() ? 'Run' : 'Send' }} starts its Handler Flow when it is
+  stopped.
+</p>
 @if (state()?.draft) {
   <div class="alert alert-secondary py-2 small" data-cy="try-draft">
     The Handler Flow is a Draft, so it can't be started yet.
@@ -32,13 +35,13 @@
     class="btn btn-fx btn-fx-primary mt-2"
     data-tour="api-try-send"
     data-cy="try-send"
-    title="Send (Ctrl+Enter)"
+    title="Run (Ctrl+Enter)"
     aria-keyshortcuts="Control+Enter"
     (click)="send()"
     [disabled]="sending"
   >
-    <fa-icon [icon]="sending ? 'sync' : 'paper-plane'" [animation]="sending ? 'spin' : undefined"></fa-icon>
-    {{ sending ? 'Sending…' : 'Send' }}
+    <fa-icon [icon]="sending ? 'sync' : 'play'" [animation]="sending ? 'spin' : undefined"></fa-icon>
+    {{ sending ? 'Running…' : 'Run' }}
   </button>
 }
 @if (error) {

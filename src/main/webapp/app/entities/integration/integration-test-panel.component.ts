@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, linkedSignal, output, signal, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { Params, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
@@ -7,11 +19,11 @@ import { FlowGraph } from 'app/entities/flow/designer/flow-graph';
 import { explainError } from 'app/entities/flow/flow-errors';
 import { FlowAction, FlowFailure, FlowStatusView, RuntimeStatus, flowStatusView } from 'app/entities/flow/flow-status';
 import { FlowService } from 'app/entities/flow/flow.service';
-import { FlowTestPanelComponent } from 'app/entities/flow/test/flow-test-panel.component';
+import { FlowTestPanelComponent, readMessage, writeMessage } from 'app/entities/flow/test/flow-test-panel.component';
 import { FlowTestRun, entryStepOf, headersOf, shortDuration } from 'app/entities/flow/test/flow-test-run';
 import { TestMessageComponent } from 'app/entities/flow/test/test-message.component';
 import SendMessageEditor from 'app/shared/send/send-message-editor';
-import { SendHeader } from 'app/shared/send/send-headers';
+import { SendHeader, filledHeaders } from 'app/shared/send/send-headers';
 import { sendErrorText } from 'app/shared/send/send-state';
 import { BodyMode } from 'app/shared/send/send-upload';
 import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
@@ -178,6 +190,22 @@ export class IntegrationTestPanelComponent {
 
   private readonly tester = viewChild(FlowTestPanelComponent);
   private readonly flowService = inject(FlowService);
+  private readonly sourceId = computed(() => this.source()?.id);
+
+  constructor() {
+    // The message last sent into the Source Flow, here or in its own Tester, is there again, unless one is being typed.
+    effect(() => {
+      const id = this.sourceId();
+      const stored = id === undefined ? undefined : readMessage(id);
+      untracked(() => {
+        if (stored && !this.body() && !filledHeaders(this.headers()).length) {
+          this.body.set(stored.body);
+          this.headers.set(stored.headers);
+          this.bodyMode.set(stored.bodyMode);
+        }
+      });
+    });
+  }
 
   statusView(status: RuntimeStatus): FlowStatusView {
     return flowStatusView(status, false);
@@ -227,6 +255,8 @@ export class IntegrationTestPanelComponent {
     if (!flow || this.sourceBlocked() || this.startBlocked() || this.sourceBusy(flow)) {
       return;
     }
+    // Kept on Run, for here and the Source Flow's own Tester, also when starting the Integration fails.
+    writeMessage(flow.id, { body: this.body(), headers: filledHeaders(this.headers()), bodyMode: this.bodyMode() });
     const send = (): void => {
       if (this.source()?.id === flow.id) {
         this.send(flow);

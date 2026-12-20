@@ -287,8 +287,11 @@ export class FlowTestPanelComponent {
   }
 }
 
-/** The message last sent to a Flow, kept per browser like a run configuration, so it is there again after a reload. */
-interface StoredMessage {
+/**
+ * The message last sent to a Flow, kept per browser like a run configuration, so it is there again after a reload. The
+ * Tester of an Integration shares it, so a message sent into a Source Flow there is the Flow's own one too.
+ */
+export interface StoredMessage {
   body: string;
   headers: SendHeader[];
   bodyMode: BodyMode;
@@ -296,10 +299,10 @@ interface StoredMessage {
 
 const MESSAGE_KEY = 'flowTestMessage.';
 /** A longer body isn't kept: browser storage is small. */
-const MAX_STORED_BODY = 100_000;
+export const MAX_STORED_BODY = 100_000;
 const BODY_MODES: readonly BodyMode[] = ['json', 'xml', 'text'];
 
-function readMessage(flowId: number): StoredMessage | undefined {
+export function readMessage(flowId: number): StoredMessage | undefined {
   try {
     const value = JSON.parse(localStorage.getItem(MESSAGE_KEY + flowId) ?? 'null');
     return typeof value?.body === 'string' && Array.isArray(value.headers)
@@ -310,7 +313,7 @@ function readMessage(flowId: number): StoredMessage | undefined {
   }
 }
 
-function writeMessage(flowId: number, message: StoredMessage): void {
+export function writeMessage(flowId: number, message: StoredMessage): void {
   try {
     if (message.body.length > MAX_STORED_BODY) {
       localStorage.removeItem(MESSAGE_KEY + flowId);

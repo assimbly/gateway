@@ -9,7 +9,7 @@ import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { loadFlowGraph } from 'app/entities/flow/designer/flow-graph';
 import { RuntimeStatus } from 'app/entities/flow/flow-status';
-import { FlowTestPanelComponent } from 'app/entities/flow/test/flow-test-panel.component';
+import { FlowTestPanelComponent, MAX_STORED_BODY, readMessage, writeMessage } from 'app/entities/flow/test/flow-test-panel.component';
 import { FlowTestRun } from 'app/entities/flow/test/flow-test-run';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IStep } from 'app/shared/model/step.model';
@@ -475,6 +475,57 @@ describe('Integrations → canvas → Tester', () => {
       setStatuses({ 8: 'inactive' });
       fixture.detectChanges();
       expect(runDisabled()).toBe(true);
+    });
+
+    it('keeps the message sent into a Source Flow, for the next visit and for the Tester of that Flow', () => {
+      setStatuses({ 7: 'active', 8: 'active' });
+      setSources([visual]);
+      fixture.componentInstance.body.set('<order/>');
+      fixture.componentInstance.bodyMode.set('xml');
+      fixture.componentInstance.headers.set([
+        { key: 'Id', value: '7' },
+        { key: '', value: '' },
+      ]);
+
+      run();
+      http.expectOne('api/flows/7/test-runs').flush(RUN);
+
+      const reopened = TestBed.createComponent(IntegrationTestPanelComponent);
+      reopened.componentRef.setInput('sources', [visual]);
+      reopened.detectChanges();
+      const shown = reopened.componentInstance;
+      expect([shown.body(), shown.bodyMode(), shown.headers()]).toEqual(['<order/>', 'xml', [{ key: 'Id', value: '7' }]]);
+
+      select(visual);
+      expect([tester()!.body(), tester()!.bodyMode()]).toEqual(['<order/>', 'xml']);
+    });
+
+    it('shows the message last sent into another Source Flow once it is chosen, unless a message is being typed', () => {
+      writeMessage(8, { body: '<stock/>', headers: [], bodyMode: 'xml' });
+      setSources([visual, store]);
+      expect(fixture.componentInstance.body()).toBe('');
+
+      fixture.componentInstance.chooseSource('8');
+      fixture.detectChanges();
+      expect([fixture.componentInstance.body(), fixture.componentInstance.bodyMode()]).toEqual(['<stock/>', 'xml']);
+
+      writeMessage(7, { body: '<order/>', headers: [], bodyMode: 'xml' });
+      fixture.componentInstance.body.set('<typed/>');
+      fixture.componentInstance.chooseSource('7');
+      fixture.detectChanges();
+      expect(fixture.componentInstance.body()).toBe('<typed/>');
+    });
+
+    it("doesn't keep a message too long for browser storage", () => {
+      writeMessage(7, { body: '<order/>', headers: [], bodyMode: 'xml' });
+      setStatuses({ 7: 'active', 8: 'active' });
+      setSources([visual]);
+      fixture.componentInstance.body.set('x'.repeat(MAX_STORED_BODY + 1));
+
+      run();
+      http.expectOne('api/flows/7/test-runs').flush(RUN);
+
+      expect(readMessage(7)).toBeUndefined();
     });
 
     it('shows the counts of each running Flow next to its status', () => {

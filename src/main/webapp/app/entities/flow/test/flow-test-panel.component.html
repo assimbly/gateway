@@ -237,7 +237,7 @@
       [icon]="pending() || busy() ? 'sync' : run() ? 'redo' : 'play'"
       [animation]="pending() || busy() ? 'spin' : undefined"
     ></fa-icon
-    ><span>{{ pending() ? 'Running…' : run() ? 'Run again' : 'Run' }}</span>
+    ><span>{{ pending() ? 'Running…' : 'Run' }}</span>
   </button>
 </ng-template>
 

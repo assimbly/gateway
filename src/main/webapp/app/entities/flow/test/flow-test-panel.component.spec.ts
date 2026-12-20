@@ -12,7 +12,7 @@ import { IFlow } from 'app/shared/model/flow.model';
 import { IStep } from 'app/shared/model/step.model';
 
 import { loadFlowGraph } from '../designer/flow-graph';
-import { FlowTestPanelComponent } from './flow-test-panel.component';
+import { FlowTestPanelComponent, MAX_STORED_BODY, readMessage, writeMessage } from './flow-test-panel.component';
 import { FlowTestRun, TestMessage } from './flow-test-run';
 
 const flow: IFlow = {
@@ -162,7 +162,7 @@ describe('Flow test panel', () => {
     expect(text('[data-cy="test-error"]')).toContain('Multiple consumers for the same endpoint is not allowed');
     expect(fixture.nativeElement.querySelector('.flow-test__io [data-cy="test-error"]')).toBeNull();
     expect(fixture.nativeElement.textContent.replace(/\s+/g, ' ')).toContain('Click a Step on the Visual flow to see its In and Out.');
-    expect(runButton().textContent).toContain('Run again');
+    expect(runButton().textContent?.trim()).toBe('Run');
   });
 
   it('puts Run under the message to send', () => {
@@ -416,6 +416,18 @@ describe('Flow test panel', () => {
     other.componentRef.setInput('flowId', 8);
     other.detectChanges();
     expect(other.componentInstance.body()).toBe('');
+  });
+
+  it("doesn't replace a message being typed, nor keep one too long for browser storage", () => {
+    writeMessage(7, { body: '<order/>', headers: [], bodyMode: 'xml' });
+    fixture.componentInstance.body.set('x'.repeat(MAX_STORED_BODY + 1));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.body()).toHaveLength(MAX_STORED_BODY + 1);
+
+    runButton().click();
+    http.expectOne('api/flows/7/test-runs').flush(FAILED_RUN);
+
+    expect(readMessage(7)).toBeUndefined();
   });
 
   it('starts with an empty message when what was stored is not a message', () => {
