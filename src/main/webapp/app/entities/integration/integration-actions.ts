@@ -5,7 +5,8 @@ import { RuntimeStatus } from 'app/entities/flow/flow-status';
 /** What can be done to an Integration: the same to each of its Flows, one Flow at a time. */
 export type IntegrationAction = 'start' | 'stop' | 'pause' | 'resume' | 'restart';
 
-type FlowLike = { name?: string; status: RuntimeStatus; draft: boolean };
+/** `outdated`: the Flow runs or is paused with a design that was saved after it started. */
+type FlowLike = { name?: string; status: RuntimeStatus; draft: boolean; outdated?: boolean };
 
 /**
  * The one action a tile offers beside its menu. An Integration with a Draft can't run, so while one of its Flows is a
@@ -55,9 +56,9 @@ export function menuActions(flows: FlowLike[]): ('stop' | 'pause' | 'restart')[]
 
 /**
  * The calls an action makes, Flow by Flow; `flows` are in the order to start them. Start also resumes the paused Flows,
- * so the Integration ends up running. Stop and Pause go through the Flows from the last. While any Flow is a Draft,
- * Start, Resume and Restart make no call at all and name the Drafts in `skipped`; Stop and Pause still go through every
- * Flow, Drafts included.
+ * so the Integration ends up running, and restarts an outdated Flow, so it runs the design that was saved. Stop and
+ * Pause go through the Flows from the last. While any Flow is a Draft, Start, Resume and Restart make no call at all and
+ * name the Drafts in `skipped`; Stop and Pause still go through every Flow, Drafts included.
  */
 export function actionPlan<F extends FlowLike>(
   action: IntegrationAction,
@@ -70,15 +71,18 @@ export function actionPlan<F extends FlowLike>(
   }
   const ordered = runs ? flows : [...flows].reverse();
   const steps = ordered.flatMap(flow => {
-    const call = callFor(action, flow.status);
+    const call = callFor(action, flow);
     return call ? [{ flow, call }] : [];
   });
   return { steps, skipped: [] };
 }
 
-function callFor(action: IntegrationAction, status: RuntimeStatus): IntegrationAction | undefined {
+function callFor(action: IntegrationAction, { status, outdated }: FlowLike): IntegrationAction | undefined {
   switch (action) {
     case 'start':
+      if (outdated && (status === 'active' || status === 'paused')) {
+        return 'restart';
+      }
       return status === 'paused' ? 'resume' : isStopped(status) ? 'start' : undefined;
     case 'resume':
       return status === 'paused' ? 'resume' : undefined;

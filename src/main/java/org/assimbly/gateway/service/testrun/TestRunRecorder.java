@@ -1,11 +1,5 @@
 package org.assimbly.gateway.service.testrun;
 
-import org.apache.camel.Exchange;
-import org.apache.camel.Message;
-import org.apache.camel.spi.CamelEvent;
-import org.apache.camel.support.EventNotifierSupport;
-import org.apache.camel.support.MessageHelper;
-
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -22,6 +16,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import org.apache.camel.Exchange;
+import org.apache.camel.Message;
+import org.apache.camel.spi.CamelEvent;
+import org.apache.camel.support.EventNotifierSupport;
+import org.apache.camel.support.MessageHelper;
 
 /**
  * Records what each step of a test run did, from Camel's step events. Each Assimbly step is a route whose body is a
@@ -131,8 +130,9 @@ public class TestRunRecorder extends EventNotifierSupport {
         }
 
         Map<String, String> headers = new LinkedHashMap<>();
-        message.getHeaders().forEach((name, value) ->
-            headers.put(name, SECRET_HEADER.matcher(name).find() ? MASK : Objects.toString(value, "")));
+        message
+            .getHeaders()
+            .forEach((name, value) -> headers.put(name, SECRET_HEADER.matcher(name).find() ? MASK : Objects.toString(value, "")));
         return new TestRunResult.Message(text, headers, truncated);
     }
 
@@ -161,7 +161,14 @@ public class TestRunRecorder extends EventNotifierSupport {
         if (exception == null) {
             return null;
         }
-        return exception.getMessage() != null ? exception.getMessage() : exception.getClass().getSimpleName();
+        String message = exception.getMessage() != null ? exception.getMessage() : exception.getClass().getSimpleName();
+        // A wrapper such as Camel's "Unable to evaluate expression" hides why it failed, which its root cause says
+        Throwable root = exception;
+        while (root.getCause() != null && root.getCause() != root) {
+            root = root.getCause();
+        }
+        String cause = root.getMessage();
+        return root == exception || cause == null || message.contains(cause) ? message : message + " Caused by: " + cause;
     }
 
     /** The steps of one test run so far. Events of one run can come from several threads, so all access is synchronized. */
@@ -248,16 +255,28 @@ public class TestRunRecorder extends EventNotifierSupport {
         /** The steps in the order they started; a step that is still open is timed until now. */
         public synchronized List<TestRunResult.Step> steps() {
             long now = System.nanoTime();
-            return steps.stream().map(step -> {
-                long ownEnd = step.ownEndNanos >= 0 ? step.ownEndNanos : now;
-                long end = step.endNanos >= 0 ? step.endNanos : now;
-                return new TestRunResult.Step(step.stepId, step.status, step.startedAt.toString(),
-                    (ownEnd - step.startNanos) / 1_000_000, (end - step.startNanos) / 1_000_000, step.in, step.out, step.error);
-            }).toList();
+            return steps
+                .stream()
+                .map(step -> {
+                    long ownEnd = step.ownEndNanos >= 0 ? step.ownEndNanos : now;
+                    long end = step.endNanos >= 0 ? step.endNanos : now;
+                    return new TestRunResult.Step(
+                        step.stepId,
+                        step.status,
+                        step.startedAt.toString(),
+                        (ownEnd - step.startNanos) / 1_000_000,
+                        (end - step.startNanos) / 1_000_000,
+                        step.in,
+                        step.out,
+                        step.error
+                    );
+                })
+                .toList();
         }
     }
 
     private static final class Recorded {
+
         private final String stepId;
         private final Instant startedAt;
         private final long startNanos;

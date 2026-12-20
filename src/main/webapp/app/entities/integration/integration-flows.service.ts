@@ -1,5 +1,6 @@
 import { HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import dayjs from 'dayjs/esm';
 import { Observable, catchError, concat, concatMap, defer, forkJoin, from, map, of, switchMap } from 'rxjs';
 
 import { ApiService } from 'app/entities/api/api.service';
@@ -28,6 +29,8 @@ export interface IntegrationFlowState {
   /** The Flow as it was read, and its Operation when it is a Handler Flow: an action reads the order and the Drafts from them. */
   design: IFlow;
   handler?: IApiHandler;
+  /** It runs or is paused with an older design than the one saved; only Start reads it. */
+  outdated?: boolean;
 }
 
 /** A Flow the action failed on, with why: what the runtime answered, or else why the request failed. */
@@ -82,8 +85,14 @@ export class IntegrationFlowsService {
     return concat(
       // Reported before anything is read, so a second click finds the action running.
       of({ done: 0, total: actionPlan(action, flows).steps.length }),
-      forkJoin([this.routesOf(designs), this.schemas.loadFor(designs)]).pipe(
-        map(([routes]) => startOrder(designs, routes).map(id => this.withDraft(flows.find(flow => flow.id === id)!))),
+      forkJoin([
+        this.routesOf(designs),
+        this.schemas.loadFor(designs),
+        action === 'start' ? this.outdatedOf(flows) : of(new Set<number>()),
+      ]).pipe(
+        map(([routes, _, outdated]) =>
+          startOrder(designs, routes).map(id => ({ ...this.withDraft(flows.find(flow => flow.id === id)!), outdated: outdated.has(id) })),
+        ),
         switchMap(ordered => this.runInOrder(action, ordered)),
       ),
     );
@@ -141,6 +150,31 @@ export class IntegrationFlowsService {
         this.integrationService.removeCollector(flowId).subscribe({ error: () => undefined });
         return flows.stop(flowId);
     }
+  }
+
+  /**
+   * The running and paused Flows whose design was saved after they started: a running Flow keeps the design it started
+   * with. The start is told by the Gateway's own clock, from the Date of the answer, so the browser's clock doesn't count.
+   */
+  private outdatedOf(flows: IntegrationFlowState[]): Observable<Set<number>> {
+    const running = flows.filter(flow => (flow.status === 'active' || flow.status === 'paused') && flow.design.lastModified);
+    if (!running.length) {
+      return of(new Set<number>());
+    }
+    const outdated = (flow: IntegrationFlowState): Observable<boolean> =>
+      this.flowService.getFlowStats(flow.id).pipe(
+        map(response => {
+          const uptime = response.body?.flow.uptimeMillis;
+          if (uptime === undefined) {
+            return false;
+          }
+          const now = response.headers.get('Date');
+          return dayjs(flow.design.lastModified).valueOf() > (now ? Date.parse(now) : Date.now()) - uptime;
+        }),
+        // Without the stats the Flow is left running as it is, as before.
+        catchError(() => of(false)),
+      );
+    return forkJoin(running.map(outdated)).pipe(map(answers => new Set(running.filter((_, i) => answers[i]).map(flow => flow.id))));
   }
 
   /** The XML of the Routes, which says where a Camel route Flow sends to; read only when there is one. */

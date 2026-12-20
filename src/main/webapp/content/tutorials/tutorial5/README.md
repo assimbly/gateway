@@ -76,7 +76,7 @@ You start all three Flows with one click.
 
 The tile says **Running**: all three Flows run.
 
-> **Did the tile say 1 of 3 running before you clicked?** Then _Invoices_ was still running from Tutorial 3, with the design it had before it got its Channel, so it doesn't send the invoices on. Open the canvas of _Invoice_, click **Test**, click the card _Invoices_, and click **■** (Stop) and then **▶** (Start) in the Tester.
+> **Was a Flow already running?** A running Flow keeps the design it had when it started. Start restarts every Flow that was saved after it started, such as _Invoices_ when it still ran from Tutorial 3, so all three Flows run the design that you see on the canvas.
 
 ## Step 4: Call the Integration
 
@@ -86,7 +86,18 @@ You send an invoice to the API. It goes through all three Flows.
 
 1. Go to **APIs** and click **Invoices**.
 2. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Invoices -->
-3. In **Body**, type the invoice of Tutorial 3. <!-- show: #try-body @ api:Invoices:test -->
+3. In **Body**, type the invoice of Tutorial 3: <!-- show: #try-body @ api:Invoices:test -->
+
+   ```xml
+   <Invoice number="INV-1001">
+     <Date>2026-12-15</Date>
+     <Customer>
+       <Name>Acme Corp</Name>
+     </Customer>
+     <Total>250.00</Total>
+   </Invoice>
+   ```
+
 4. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Invoices:test -->
 5. Go to **Integrations**, click **Invoice** and click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
 6. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ integration:Invoice:test -->
@@ -98,6 +109,8 @@ The answer of the API is the invoice as JSON:
 ```
 
 On **Stats**, each of the three Flows has completed messages and no failed ones. _SendInvoice_ sent the invoice to httpbin.org.
+
+> **Did you get _Unable to evaluate DataSonnet expression_?** Then the body was not an XML invoice, such as _Hello, Assimbly!_, the body that a Tester starts with. The mapping of _MapInvoice_ reads XML. Send the invoice above.
 
 > **Why does the API answer before SendInvoice is done?** _Invoices_ waits for _MapInvoice_ (Sync), but _MapInvoice_ doesn't wait for _SendInvoice_: it puts the invoice on the queue and is done.
 

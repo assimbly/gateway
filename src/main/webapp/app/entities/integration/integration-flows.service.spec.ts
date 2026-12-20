@@ -1,4 +1,4 @@
-import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 
 import { Observable, Subject, defer, lastValueFrom, map, of, throwError, toArray } from 'rxjs';
@@ -18,6 +18,8 @@ describe('Running an action on an Integration', () => {
 
   let routeQuery: jest.Mock;
   let flowsOf: jest.Mock;
+  /** The stats answer of a running Flow: how long it runs, and the Gateway's clock. */
+  let stats: Record<number, () => Observable<HttpResponse<unknown>>>;
 
   const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
     ({ id, stepType, componentType, ...extra }) as IStep;
@@ -54,6 +56,7 @@ describe('Running an action on an Integration', () => {
       of(new HttpResponse({ body: [{ id: 100, content: '<route><from uri="timer:x"/><to uri="sync:2"/></route>' }] })),
     );
     flowsOf = jest.fn();
+    stats = {};
     const call =
       (name: string) =>
       (id: number): Observable<HttpResponse<string>> =>
@@ -73,6 +76,7 @@ describe('Running an action on an Integration', () => {
               ['configure', 'applyTrace', 'start', 'stop', 'pause', 'resume', 'restart'].map(name => [name, call(name)]),
             ),
             getFlowByIntegrationId: flowsOf,
+            getFlowStats: (id: number) => defer(() => (calls.push(`stats ${id}`), stats[id]())),
             getFlowStatus: () => of(new HttpResponse({ body: 'stopped' })),
             getFlowAlertsPage: () => of(new HttpResponse({ body: { total: 0 } })),
             getComponentOptions: (component: string) => defer(() => schemaOf(component)),
@@ -165,6 +169,52 @@ describe('Running an action on an Integration', () => {
     );
 
     expect(flowCalls()).toEqual(['removeCollector 2', 'stop 2', 'removeCollector 1', 'stop 1']);
+  });
+
+  describe('a Flow that runs an older design', () => {
+    const now = 'Sun, 20 Dec 2026 11:00:00 GMT';
+    const savedAt = (time: string): Partial<IFlow> => ({ lastModified: time as unknown as IFlow['lastModified'] });
+    /** Started at 10:00, by the Gateway's clock. */
+    const runsSinceTen = (): Observable<HttpResponse<unknown>> =>
+      of(new HttpResponse({ body: { flow: { uptimeMillis: 3_600_000 } }, headers: new HttpHeaders({ Date: now }) }));
+
+    it('is restarted by Start when it was saved after it started, and one saved before keeps running', async () => {
+      const runner = service();
+      stats[1] = runsSinceTen;
+      stats[2] = runsSinceTen;
+
+      const reports = await lastValueFrom(
+        runner
+          .run('start', [
+            flow(1, 'active', false, savedAt('2026-12-20T10:30:00Z')),
+            flow(2, 'active', false, savedAt('2026-12-20T09:30:00Z')),
+            flow(3, 'inactive'),
+          ])
+          .pipe(toArray()),
+      );
+
+      expect(flowCalls()).toEqual([
+        'stats 1',
+        'stats 2',
+        'configure 1',
+        'applyTrace 1',
+        'restart 1',
+        'configure 3',
+        'applyTrace 3',
+        'start 3',
+      ]);
+      expect(reports.at(-1)!.outcome!.done.map(f => f.id)).toEqual([1, 3]);
+    });
+
+    it('keeps running as it is when its stats can not be read, and Stop reads none', async () => {
+      const runner = service();
+      stats[1] = () => throwError(() => new Error('down'));
+
+      await lastValueFrom(runner.run('start', [flow(1, 'active', false, savedAt('2026-12-20T10:30:00Z'))]));
+      await lastValueFrom(runner.run('stop', [flow(1, 'active', false, savedAt('2026-12-20T10:30:00Z'))]));
+
+      expect(flowCalls()).toEqual(['stats 1', 'removeCollector 1', 'stop 1']);
+    });
   });
 
   describe('in the order of the Channels', () => {

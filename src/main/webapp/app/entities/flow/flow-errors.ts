@@ -97,6 +97,20 @@ const RULES: Rule[] = [
     }),
   },
   {
+    pattern: /Content is not allowed in prolog|Premature end of file|is not well-formed/i,
+    explain: () => ({
+      meaning: 'The message is not XML, and this Step reads it as XML.',
+      fix: 'Send an XML message, or change what the Step reads, such as the input type of a mapping.',
+    }),
+  },
+  {
+    pattern: /expected json value got|Unrecognized token '[^']*': was expecting/i,
+    explain: () => ({
+      meaning: 'The message is not JSON, and this Step reads it as JSON.',
+      fix: 'Send a JSON message, or change what the Step reads, such as the input type of a mapping.',
+    }),
+  },
+  {
     pattern: /Property with key \[([^\]]+)\] not found/i,
     explain: match => ({
       meaning: `The Flow refers to ${match[1]}, which has no value.`,

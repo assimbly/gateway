@@ -48,6 +48,12 @@ describe('Integration actions', () => {
     expect(plan('resume', list)).toEqual(['resume F3']);
   });
 
+  it('restarts on Start a running or paused Flow whose saved design is newer than the one it runs', () => {
+    const list = flows('active', 'paused', 'active', 'inactive').map((flow, i) => ({ ...flow, outdated: i < 2 }));
+    expect(plan('start', list)).toEqual(['restart F1', 'restart F2', 'start F4']);
+    expect(plan('resume', list)).toEqual(['resume F2']);
+  });
+
   it('starts, resumes and restarts no Flow at all while any Flow is a Draft, naming the Drafts', () => {
     const list = [...flows('inactive', 'active', 'paused'), draft('D')];
     for (const action of ['start', 'resume', 'restart'] as const) {

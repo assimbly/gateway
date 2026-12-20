@@ -54,6 +54,18 @@ describe('Flow errors in plain words', () => {
     );
   });
 
+  it('says when a message is not the XML or JSON that a mapping reads, also behind the wrapper of DataSonnet', () => {
+    const xml = explainError(
+      'Unable to evaluate DataSonnet expression: /** DataSonnet version=2.0 */ { a: payload.Invoice } Caused by: Content is not allowed in prolog.',
+    );
+    expect(xml?.meaning).toBe('The message is not XML, and this Step reads it as XML.');
+    expect(xml?.fix).toContain('input type of a mapping');
+    expect(
+      explainError('Unable to evaluate DataSonnet expression: { } Caused by: expected json value got H (line 1, column 1) at index 0')
+        ?.meaning,
+    ).toBe('The message is not JSON, and this Step reads it as JSON.');
+  });
+
   it('leaves an error it does not know alone', () => {
     expect(explainError('Something unusual happened')).toBeNull();
     expect(explainError(undefined)).toBeNull();
