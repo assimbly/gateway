@@ -49,6 +49,10 @@ export class TutorialService {
   readonly done = signal<ReadonlySet<number>>(new Set());
   /** Whether the check of the open step is waiting for the user. */
   readonly checking = signal(false);
+  /** The Flow the check of the open step is about while the Gateway has no Flow with that name, such as one named otherwise. */
+  readonly missingFlow = signal<string | undefined>(undefined);
+  /** Whether Next was clicked once on a step that isn't done: a second click moves on anyway. */
+  readonly notDoneWarning = signal(false);
   /** The Flows the tutorial starts from that this Gateway doesn't have. */
   readonly missingFixtures = signal<string[]>([]);
   readonly addingFixture = signal<string | undefined>(undefined);
@@ -88,6 +92,7 @@ export class TutorialService {
         // a tutorial left with Finish starts over; one that is still open on its Summary reopens there
         this.done.set(new Set(progress?.done ?? []));
         this.stepIndex.set(progress ? Math.min(progress.step, tutorial.steps.length - 1) : 0);
+        this.notDoneWarning.set(false);
         this.progress.active = id;
         this.save();
         this.findMissingFixtures(tutorial);
@@ -117,12 +122,25 @@ export class TutorialService {
       return;
     }
     this.stepIndex.set(index);
+    this.notDoneWarning.set(false);
     this.save();
     this.watchStep();
   }
 
-  /** The next step; a step without a check counts as done once the user moves on from it. */
+  /**
+   * The next step; a step without a check counts as done once the user moves on from it. On a step whose check hasn't
+   * passed the first click only warns: moving on from a step that wasn't done, such as a Flow named otherwise, leaves
+   * the steps after it waiting on a check that can't pass.
+   */
   next(): void {
+    if (this.step()?.check && !this.stepDone() && !this.notDoneWarning()) {
+      this.notDoneWarning.set(true);
+      return;
+    }
+    this.moveOn();
+  }
+
+  private moveOn(): void {
     if (!this.step()?.check) {
       this.markDone(this.stepIndex());
     }
@@ -154,7 +172,8 @@ export class TutorialService {
       return false;
     }
     if (this.tutorial() && this.isLast()) {
-      this.next();
+      // the link itself is the way on
+      this.moveOn();
     }
     this.start(linked.id);
     return true;
@@ -200,6 +219,7 @@ export class TutorialService {
     this.watching?.unsubscribe();
     this.watching = undefined;
     this.checking.set(false);
+    this.missingFlow.set(undefined);
   }
 
   private finish(): void {
@@ -219,21 +239,45 @@ export class TutorialService {
       return;
     }
     this.checking.set(true);
-    this.watching = this.checks
-      .baseline(check)
-      .pipe(
-        switchMap(baseline =>
-          timer(0, CHECK_INTERVAL).pipe(
-            switchMap(() => this.checks.passes(check, baseline)),
-            filter(Boolean),
-            take(1),
+    const watching = new Subscription();
+    this.watching = watching;
+    this.watchFlowOf(check, watching);
+    watching.add(
+      this.checks
+        .baseline(check)
+        .pipe(
+          switchMap(baseline =>
+            timer(0, CHECK_INTERVAL).pipe(
+              switchMap(() => this.checks.passes(check, baseline)),
+              filter(Boolean),
+              take(1),
+            ),
           ),
-        ),
-      )
-      .subscribe(() => {
-        this.checking.set(false);
-        this.markDone(index);
-      });
+        )
+        .subscribe(() => {
+          this.stopWatching();
+          this.notDoneWarning.set(false);
+          this.markDone(index);
+        }),
+    );
+  }
+
+  /**
+   * Asks along with the check whether the Flow it is about is there, so the panel can say when it isn't. Not on a step
+   * that has the user type the name, in code such as `MapInvoice`, as when they make the Flow: it isn't there yet, and
+   * that's expected.
+   */
+  private watchFlowOf(check: string, watching: Subscription): void {
+    const name = TutorialChecks.flowNamed(check);
+    // the parser gives inline code attributes, so this looks for the end of its opening tag
+    if (!name || this.step()?.html.includes(`>${name}</code>`)) {
+      return;
+    }
+    watching.add(
+      timer(0, CHECK_INTERVAL)
+        .pipe(switchMap(() => this.checks.passes(`flowExists:${name}`)))
+        .subscribe(exists => this.missingFlow.set(exists ? undefined : name)),
+    );
   }
 
   private markDone(index: number): void {

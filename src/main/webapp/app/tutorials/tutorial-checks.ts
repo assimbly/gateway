@@ -16,6 +16,9 @@ import { MapperService } from 'app/entities/mapper/mapper.service';
 import { QueueService } from 'app/entities/queue/queue.service';
 import { IAddress } from 'app/shared/model/address.model';
 
+/** The checks about a Flow made in an earlier step, which can't pass while the Gateway has no Flow with that name. */
+const FLOW_CHECKS = new Set(['flowStep', 'flowStatus', 'flowCompleted', 'flowFailed', 'flowAlerts', 'flowLog', 'flowQueueMessages']);
+
 /** A check runs every few seconds, and a Flow that isn't there (yet) is an answer, not an error to show. */
 const QUIET = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 
@@ -59,6 +62,15 @@ export class TutorialChecks {
   private readonly queueService = inject(QueueService);
   private readonly logViewerService = inject(LogViewerService);
   private readonly router = inject(Router);
+
+  /**
+   * The Flow a check is about, which has to be there for the check to pass: a user who named it otherwise in an earlier
+   * step waits on the check for nothing. A flowExists check names the Flow the step itself makes, so it has none.
+   */
+  static flowNamed(check: string): string | undefined {
+    const { kind, name } = parseCheck(check);
+    return FLOW_CHECKS.has(kind) && name ? name : undefined;
+  }
 
   /** What a counting check compares with: the count when the step opened, or 0 when the Flow isn't there yet. */
   baseline(check: string): Observable<number> {

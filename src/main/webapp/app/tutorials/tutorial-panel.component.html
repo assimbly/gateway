@@ -119,6 +119,16 @@
       (focusin)="onBodyEnter($event)"
     ></div>
 
+    @if (tutorials.missingFlow(); as flow) {
+      <!-- the footer says this along with its warning, once Next was clicked -->
+      @if (!tutorials.notDoneWarning()) {
+        <p class="tutorial-panel__hint tutorial-panel__missing-flow" role="status">
+          <fa-icon icon="info-circle" /> The Gateway has no Flow named <strong>{{ flow }}</strong> yet. If you gave it another name, rename
+          it to {{ flow }}. Otherwise do the steps before this one first.
+        </p>
+      }
+    }
+
     @if (hint(); as found) {
       @if (found.kind === 'test') {
         <p class="tutorial-panel__hint" role="status">
@@ -146,6 +156,16 @@
         <span class="tutorial-panel__done"><fa-icon icon="check" /> Tutorial completed</span>
       } @else if (tutorials.stepDone() && step.check) {
         <span class="tutorial-panel__done"><fa-icon icon="check" /> Done</span>
+      } @else if (tutorials.notDoneWarning()) {
+        @if (tutorials.missingFlow(); as flow) {
+          <p class="tutorial-panel__missing-flow mb-1">
+            The Gateway has no Flow named <strong>{{ flow }}</strong> yet. If you gave it another name, rename it to {{ flow }}. Otherwise
+            do the steps before this one first.
+          </p>
+        }
+        <span class="tutorial-panel__not-done"
+          >This step isn't done yet. Click <strong>{{ onward }}</strong> again to go on anyway.</span
+        >
       } @else if (tutorials.checking()) {
         <span class="text-muted"><fa-icon icon="spinner" animation="spin" /> Checking this step</span>
       } @else if (index === 0) {

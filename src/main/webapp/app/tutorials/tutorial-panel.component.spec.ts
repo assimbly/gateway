@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { WritableSignal, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, UrlTree, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -24,7 +24,12 @@ jest.mock('./tutorial-highlight', () => {
 describe('Tutorial panel', () => {
   let fixture: ComponentFixture<TutorialPanelComponent>;
   const stepIndex = signal(1);
-  let service: { previous: jest.Mock; next: jest.Mock };
+  let service: {
+    previous: jest.Mock;
+    next: jest.Mock;
+    missingFlow: WritableSignal<string | undefined>;
+    notDoneWarning: WritableSignal<boolean>;
+  };
   let panel: { close: jest.Mock };
   let router: Router;
   const pages = { url: jest.fn(), isCurrent: jest.fn() };
@@ -53,6 +58,8 @@ describe('Tutorial panel', () => {
       step: computed(() => tutorial.steps[stepIndex()]),
       stepDone: signal(false),
       checking: signal(false),
+      missingFlow: signal<string | undefined>(undefined),
+      notDoneWarning: signal(false),
       missingFixtures: signal([]),
       addingFixture: signal(undefined),
       error: signal(undefined),
@@ -441,6 +448,41 @@ describe('Tutorial panel', () => {
     open('<p>Click <strong>Start</strong>.</p>', undefined, false, 'flowStatus:TestFlow:started');
 
     expect(element('.tutorial-panel__status').textContent?.trim()).toBe('');
+  });
+
+  describe('step that is not done', () => {
+    beforeEach(() => open('<p>Click <strong>Start</strong>.</p>', undefined, false, 'flowStep:MapInvoice:queue'));
+
+    it('says when the Gateway has no Flow with the name the check uses', () => {
+      service.missingFlow.set('MapInvoice');
+      fixture.detectChanges();
+
+      expect(element('.tutorial-panel__content .tutorial-panel__missing-flow').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'The Gateway has no Flow named MapInvoice yet. If you gave it another name, rename it to MapInvoice. Otherwise do the steps before this one first.',
+      );
+      expect(element('.tutorial-panel__status').textContent?.trim()).toBe('');
+    });
+
+    it('warns after one click on Next, with the name of the missing Flow above it', () => {
+      service.missingFlow.set('MapInvoice');
+      service.notDoneWarning.set(true);
+      fixture.detectChanges();
+
+      const status = element('.tutorial-panel__status');
+      expect(status.querySelector('.tutorial-panel__missing-flow')?.textContent).toContain('no Flow named MapInvoice yet');
+      expect(status.querySelector('.tutorial-panel__not-done')?.textContent?.trim()).toBe(
+        "This step isn't done yet. Click Finish again to go on anyway.",
+      );
+      // said once, in the footer
+      expect(fixture.nativeElement.querySelector('.tutorial-panel__content .tutorial-panel__missing-flow')).toBeNull();
+    });
+
+    it('warns without a Flow name when the Flow is there', () => {
+      service.notDoneWarning.set(true);
+      fixture.detectChanges();
+
+      expect(element('.tutorial-panel__status').textContent?.trim()).toBe("This step isn't done yet. Click Finish again to go on anyway.");
+    });
   });
 
   it('asks to start on the overview', () => {

@@ -41,6 +41,24 @@ describe('TutorialChecks', () => {
     });
   });
 
+  it('names the Flow a check is about, but not the one a flowExists step makes', () => {
+    for (const check of [
+      'flowStep:MapInvoice:queue',
+      'flowStatus:MapInvoice:started',
+      'flowCompleted:MapInvoice',
+      'flowFailed:MapInvoice',
+      'flowAlerts:MapInvoice',
+      'flowAlerts:MapInvoice:Failed to start',
+      'flowLog:MapInvoice:Cannot store file: out2',
+      'flowQueueMessages:MapInvoice',
+    ]) {
+      expect(TutorialChecks.flowNamed(check)).toBe('MapInvoice');
+    }
+    for (const check of ['flowExists:MapInvoice', 'queueMessages:MapInvoice', 'brokerStatus:started', 'route:flow', 'flowStatus']) {
+      expect(TutorialChecks.flowNamed(check)).toBeUndefined();
+    }
+  });
+
   it('passes flowExists when there is a Flow with the name', async () => {
     const present = firstValueFrom(checks.passes('flowExists:ExampleFlow'));
     flow('ExampleFlow', 7);

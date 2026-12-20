@@ -124,11 +124,109 @@ describe('TutorialService', () => {
 
   it('marks the tutorial finished after its last step', () => {
     start();
+    started = true;
     service.go(2);
+    jest.advanceTimersByTime(0);
     service.next();
 
     expect(service.tutorial()).toBeUndefined();
     expect(service.isFinished('quick-start')).toBe(true);
+  });
+
+  describe('Next on a step that is not done', () => {
+    it('warns on the first click and moves on with the second', () => {
+      start();
+      service.go(2);
+
+      service.next();
+      expect(service.notDoneWarning()).toBe(true);
+      expect(service.stepIndex()).toBe(2);
+      expect(service.tutorial()).toBeDefined();
+
+      service.next();
+      expect(service.isFinished('quick-start')).toBe(true);
+    });
+
+    it('moves on at once from a step without a check, or one that is done', () => {
+      start();
+      service.go(1);
+      service.next();
+      expect(service.stepIndex()).toBe(2);
+      expect(service.notDoneWarning()).toBe(false);
+
+      started = true;
+      jest.advanceTimersByTime(CHECK_INTERVAL);
+      service.next();
+      expect(service.isFinished('quick-start')).toBe(true);
+    });
+
+    it('drops the warning once the user goes to another step, or the step gets done', () => {
+      start();
+      service.go(2);
+      service.next();
+      service.previous();
+      expect(service.notDoneWarning()).toBe(false);
+
+      service.go(2);
+      service.next();
+      expect(service.stepIndex()).toBe(2);
+      expect(service.notDoneWarning()).toBe(true);
+
+      started = true;
+      jest.advanceTimersByTime(CHECK_INTERVAL);
+      expect(service.notDoneWarning()).toBe(false);
+    });
+  });
+
+  describe('missing Flow', () => {
+    it('names the Flow the check is about while the Gateway has no Flow with that name', () => {
+      exists = false;
+      start();
+      expect(service.missingFlow()).toBeUndefined();
+
+      service.go(2);
+      jest.advanceTimersByTime(0);
+      expect(service.missingFlow()).toBe('ExampleFlow');
+
+      // renamed to the name the tutorial uses
+      exists = true;
+      jest.advanceTimersByTime(CHECK_INTERVAL);
+      expect(service.missingFlow()).toBeUndefined();
+
+      exists = false;
+      jest.advanceTimersByTime(CHECK_INTERVAL);
+      expect(service.missingFlow()).toBe('ExampleFlow');
+
+      service.previous();
+      expect(service.missingFlow()).toBeUndefined();
+    });
+
+    it('stops asking for the Flow once the check passes', () => {
+      exists = false;
+      start();
+      service.go(2);
+
+      started = true;
+      jest.advanceTimersByTime(CHECK_INTERVAL);
+      expect(service.missingFlow()).toBeUndefined();
+
+      const calls = checks.passes.mock.calls.length;
+      jest.advanceTimersByTime(CHECK_INTERVAL * 3);
+      expect(checks.passes.mock.calls.length).toBe(calls);
+      expect(service.missingFlow()).toBeUndefined();
+    });
+
+    it('does not name it on a step that has the user type the name, such as when they make the Flow', () => {
+      exists = false;
+      service.start('quick-start');
+      http.expectOne('content/tutorials/quick-start/README.md').flush(MARKDOWN.replace('Click Start.', 'Start `ExampleFlow`.'));
+      service.go(2);
+      jest.advanceTimersByTime(CHECK_INTERVAL);
+
+      expect(service.step()?.html).toContain('>ExampleFlow</code>');
+      expect(service.checking()).toBe(true);
+      expect(service.missingFlow()).toBeUndefined();
+    });
   });
 
   describe('with a Summary', () => {
