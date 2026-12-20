@@ -98,7 +98,8 @@ export class AssimblyDataMapperElement extends HTMLElement {
   private selectedLoopId: string | null = null;
   private selectedEdgeId: string | null = null;
   private activeTab: InspectorTab = 'properties';
-  private inspectorCollapsed = false;
+  // Starts closed: with no line yet, the Link Editor has nothing to edit; selecting a line opens it
+  private inspectorCollapsed = true;
   private previewRunning = false;
   private previewResult: PreviewResponse | null = null;
   private modalSide: 'source' | 'target' | null = null;
@@ -1047,7 +1048,7 @@ export class AssimblyDataMapperElement extends HTMLElement {
       const loadBtn = document.createElement('button');
       loadBtn.type = 'button';
       loadBtn.className = 'm-btn m-btn--sm';
-      loadBtn.textContent = 'Load Schema';
+      loadBtn.textContent = 'Load sample';
       loadBtn.dataset['action'] = `load-${side}`;
       loadBtn.addEventListener('click', () => {
         this.modalSide = side;
