@@ -23,7 +23,7 @@ import {
   updateStep,
 } from 'app/entities/flow/designer/flow-graph';
 import { sourceStepOf } from 'app/entities/flow/flow-status';
-import { STARTER_SOURCE } from 'app/entities/flow/templates/starter-flow';
+import { STARTER_FLOW, STARTER_SOURCE } from 'app/entities/flow/templates/starter-flow';
 import { IConnection } from 'app/shared/model/connection.model';
 import { IFlow } from 'app/shared/model/flow.model';
 import { ISystem, ISystemPlacement, LineDirection } from 'app/shared/model/integration.model';
@@ -433,6 +433,12 @@ function isStarterSource(source: IStep): boolean {
   );
 }
 
+/** The Sink every new Action and Sink Flow ends in, as it was created: replacing it loses nothing the user set up. */
+function isStarterSink(sink: DesignStep): boolean {
+  const starter = STARTER_FLOW.steps.find(step => step.kind === 'SINK')!;
+  return sink.componentType === starter.componentType && sink.uri === starter.uri && sink.options === starter.options;
+}
+
 /** The options with the transport of the kind, in place of any other, and without the `dropped` ones. */
 function withTransport(options: string | undefined, kind: CallFlowKind, dropped: string[] = []): string {
   const transport = `transport=${kind.toLowerCase()}`;
@@ -632,6 +638,10 @@ function addSink(graph: FlowGraph, end: DesignStep, componentType: string): Edit
     return addBranch(graph, end.key);
   }
   if (end.kind === 'SINK') {
+    if (isStarterSink(end)) {
+      // The starter Sink of a new Flow only logs until a Flow follows: cleared, it becomes the hand-over itself.
+      return clearStep(graph, end.key);
+    }
     // A Sink without a Component delivers nowhere yet, so it becomes the hand-over itself.
     return end.componentType || end.uri ? fanOutBefore(graph, end) : { outcome: 'accepted', graph };
   }

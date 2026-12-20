@@ -196,6 +196,34 @@ describe('Drawing a Channel', () => {
       expect(waysOutOf(flows, 1)).toEqual([{ id: router.id }]);
     });
 
+    it('makes the starter Sink of a new Action the hand-over, as it only logged until a Flow followed', () => {
+      const starterSink = (id: number, extra: Partial<IStep> = {}): IStep =>
+        step(id, 'SINK', 'log', { uri: 'hello', options: 'showBody=true', ...extra });
+      const action = flow(
+        6,
+        'Map order',
+        chain(6, [callFlowSource(60, 'transport=sync'), step(61, 'ACTION', 'mapper', { uri: 'Map' }), starterSink(62)]),
+      );
+
+      const sender = flowIn(doneFlows(drawOn([action, store], { from: 6, wayOutId: 62, to: 2 })), 6);
+
+      expect(newStepsOf(sender)).toEqual([]);
+      expect(stepIn(sender, 62)).toMatchObject(SYNC_SINK(2));
+      // Nothing of the Log Data it was stays behind, its path neither.
+      expect(stepIn(sender, 62).uri).toBeFalsy();
+      expectComplete(sender);
+
+      // A Log Sink the user changed delivers somewhere of its own, so it keeps doing so next to the hand-over.
+      const changed = flow(6, 'Map order', chain(6, [callFlowSource(60, 'transport=sync'), starterSink(62, { uri: 'orders' })]));
+      const fanned = flowIn(doneFlows(drawOn([changed, store], { from: 6, wayOutId: 62, to: 2 })), 6);
+      expect(
+        newStepsOf(fanned)
+          .map(s => s.stepType)
+          .sort(),
+      ).toEqual(['ROUTER', 'SINK']);
+      expect(stepIn(fanned, 62)).toMatchObject({ componentType: 'log', uri: 'orders' });
+    });
+
     it('gives a fan-out one more Branch, keeping its other receivers', () => {
       const fanning = flow(5, 'Order fan', [
         step(50, 'SOURCE', 'timer', { links: [outbound('5-51')] }),

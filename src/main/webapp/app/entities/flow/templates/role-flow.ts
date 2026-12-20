@@ -44,17 +44,17 @@ const MAPPER_STEP = MAPPER_FLOW.steps.find(step => step.componentType === 'mappe
 const STARTER_SINK = STARTER_FLOW.steps.find(step => step.kind === 'SINK')!;
 
 /**
- * The Flow to create for a role, with the Steps that fit it. A Source Flow starts with the starter Source and an
- * Action Flow with the Source that receives its Channel kind, both with an open end, so they are Drafts until a
- * Channel or Sink follows. A Sink Flow receives the same way and ends in the starter Sink, which the user turns into
- * the final destination. A Mapper Flow has a Mapper Step right after its Source.
+ * The Flow to create for a role, with the Steps that fit it. A Source Flow starts with the starter Source and an open
+ * end, so it is a Draft until a Channel or Sink follows. An Action Flow and a Sink Flow receive by the Source of their
+ * Channel kind and end in the starter Sink, so an Action runs as created: it logs its result until a Flow is added
+ * after it, whose hand-over then takes the place of that Sink. A Mapper Flow has a Mapper Step right after its Source.
  */
 export function roleFlow({ name, role, editorType = 'visual', receiving = { kind: 'Sync' }, position }: RoleFlowChoice): NewFlow {
   const source: DesignStep = { key: SOURCE_KEY, kind: 'SOURCE', ...(role === 'source' ? STARTER_SOURCE : receivingSource(receiving)) };
   const steps: DesignStep[] = [
     source,
     ...(editorType === 'mapper' ? [{ ...MAPPER_STEP }] : []),
-    ...(role === 'sink' ? [{ ...STARTER_SINK }] : []),
+    ...(role === 'source' ? [] : [{ ...STARTER_SINK }]),
   ];
   const links: DesignLink[] = steps.slice(1).map((step, i) => ({ from: steps[i].key, to: step.key, transport: 'sync' }));
   const graph = newFlowGraph(steps, links);

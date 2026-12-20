@@ -1,6 +1,6 @@
 import { FlowRole } from 'app/shared/model/flow.model';
 
-import { isDraft, newFlowGraph, openEnds } from '../designer/flow-graph';
+import { isDraft, newFlowGraph, openEnds, problems } from '../designer/flow-graph';
 import { CanvasEditorType, NewFlow, ReceivingChannel, newFlowName, roleFlow } from './role-flow';
 
 /** The Steps in Link order, as `stepType component uri options connectionId`. */
@@ -57,12 +57,16 @@ describe('Role Flow', () => {
       expect(isDraft(graphOf(flow))).toBe(true);
     });
 
-    it.each(RECEIVING)('starts an Action Flow receiving %o, with an open end', (receiving, source) => {
+    it.each(RECEIVING)('starts an Action Flow receiving %o and ending in the starter Sink, so it runs as created', (receiving, source) => {
       const flow = roleFlow({ name: 'Check orders', role: 'action', editorType, receiving });
 
       expect(flow.type).toBe('action');
-      expect(chain(flow)).toEqual([source, ...middle]);
-      expect(openEnds(graphOf(flow))).toHaveLength(1);
+      expect(chain(flow)).toEqual([source, ...middle, SINK]);
+      expect(openEnds(graphOf(flow))).toEqual([]);
+      // A Mapper Step still asks for its mapping, as any new Mapper Flow does.
+      expect(problems(graphOf(flow)).map(problem => problem.message)).toEqual(
+        editorType === 'mapper' ? ['Choose a mapping for this Mapper step.'] : [],
+      );
     });
 
     it.each(RECEIVING)('starts a Sink Flow receiving %o and ending in the starter Sink', (receiving, source) => {
