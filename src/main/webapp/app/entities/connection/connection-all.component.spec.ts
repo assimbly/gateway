@@ -1,4 +1,3 @@
-import { Location } from '@angular/common';
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -21,11 +20,7 @@ describe('Connections → Manage', () => {
   const database: IConnection = { id: 1, name: 'orders-db', type: 'database' };
   const broker: IConnection = { id: 2, name: 'events', type: 'activemq' };
 
-  function open(
-    connections: IConnection[],
-    authorities = ['ROLE_USER', 'ROLE_ADMIN'],
-    state?: unknown,
-  ): ComponentFixture<ConnectionAllComponent> {
+  function open(connections: IConnection[], authorities = ['ROLE_USER', 'ROLE_ADMIN']): ComponentFixture<ConnectionAllComponent> {
     localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
@@ -45,8 +40,6 @@ describe('Connections → Manage', () => {
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
-    // The navigation state the overview Menu passed when it opened the page.
-    TestBed.inject(Location).replaceState('/connection', '', state);
     const fixture = TestBed.createComponent(ConnectionAllComponent);
     fixture.detectChanges();
     return fixture;
@@ -54,15 +47,6 @@ describe('Connections → Manage', () => {
 
   const names = (fixture: ComponentFixture<ConnectionAllComponent>): string[] =>
     Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('tbody tr td:first-child')).map(cell => cell.textContent!.trim());
-
-  /** The links of the path, then the page's title. */
-  const path = (fixture: ComponentFixture<ConnectionAllComponent>): string[][] => [
-    ...Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('.page-path [data-cy="editor-breadcrumb"] a')).map(link => [
-      link.textContent!.trim(),
-      link.getAttribute('href')!,
-    ]),
-    Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('h1')).map(title => title.textContent!.trim()),
-  ];
 
   function filter(fixture: ComponentFixture<ConnectionAllComponent>, text: string): void {
     const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchConnectionsId');
@@ -120,31 +104,5 @@ describe('Connections → Manage', () => {
 
     expect(openModal).toHaveBeenCalledWith(ConnectionDeleteDialogComponent, expect.anything());
     expect(modalRef.componentInstance.connection).toBe(database);
-  });
-  describe('path', () => {
-    it('leads up to the overview whose Menu opened the page, then the title Connections', () => {
-      const fixture = open([database], undefined, { overview: 'mappers', navigationId: 3 });
-
-      expect(path(fixture)).toEqual([['Mappers', '/mappers'], ['Connections']]);
-    });
-
-    it('leads up to Flows when it was not opened from an overview', () => {
-      const fixture = open([database]);
-
-      expect(path(fixture)).toEqual([['Flows', '/flow'], ['Connections']]);
-    });
-
-    it('leads up to Flows when the state names none of the overviews', () => {
-      const fixture = open([database], undefined, { overview: 'admin' });
-
-      expect(path(fixture)).toEqual([['Flows', '/flow'], ['Connections']]);
-    });
-
-    it('shows above the explanation when there is no Connection yet', () => {
-      const fixture = open([], undefined, { overview: 'integrations' });
-
-      expect(path(fixture)).toEqual([['Integrations', '/integrations'], ['Connections']]);
-      expect(fixture.nativeElement.querySelector('.page-path + jhi-empty-state')).not.toBeNull();
-    });
   });
 });

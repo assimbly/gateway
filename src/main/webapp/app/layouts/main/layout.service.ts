@@ -5,8 +5,8 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
 /** The sidebar's expandable groups; the integration categories, such as Flows, are plain links. */
-export type MenuGroup = 'api' | 'admin' | 'account';
-const MENU_GROUPS: readonly MenuGroup[] = ['api', 'admin', 'account'];
+export type MenuGroup = 'manage' | 'api' | 'admin' | 'account';
+const MENU_GROUPS: readonly MenuGroup[] = ['manage', 'api', 'admin', 'account'];
 
 /** What the open sidebar shows: the Menu of pages, or the Explorer's tree of Integrations, Flows and Steps. */
 export type SidebarMode = 'menu' | 'explorer';
@@ -31,6 +31,7 @@ export class LayoutService {
   readonly mobileOpen = this.mobileOpenState.asReadonly();
   readonly hamburgerFocusRequested = this.hamburgerFocusRequestedState.asReadonly();
   readonly iconOnly = computed(() => this.isDesktop() && this.collapsed());
+  readonly manageExpanded = signal(false);
   /** The Gateway REST API group. */
   readonly apiExpanded = signal(false);
   readonly adminExpanded = signal(false);
@@ -104,6 +105,7 @@ export class LayoutService {
 
   syncMenuExpansion(active: Record<MenuGroup, boolean>): void {
     if (!this.menuExpansionInitialized) {
+      this.manageExpanded.set(active.manage);
       this.apiExpanded.set(active.api);
       this.adminExpanded.set(active.admin);
       this.accountExpanded.set(active.account);
@@ -138,6 +140,8 @@ export class LayoutService {
 
   private menuSignal(group: MenuGroup): WritableSignal<boolean> {
     switch (group) {
+      case 'manage':
+        return this.manageExpanded;
       case 'api':
         return this.apiExpanded;
       case 'admin':

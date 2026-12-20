@@ -1,8 +1,4 @@
 <div>
-  <div class="page-path">
-    <jhi-editor-path [parts]="path" />
-    <h1>Connections</h1>
-  </div>
   @if (showEmptyState()) {
     <jhi-empty-state
       [heading]="isAdmin ? 'Add your first Connection' : 'No Connections yet'"
@@ -29,7 +25,6 @@
       hint="A Connection holds the address and sign-in of a system or Broker. Steps use it by name."
     >
       <ng-container actions>
-        <jhi-overview-menu [withImport]="false" />
         <a
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
           id="jh-create-entity"

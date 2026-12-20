@@ -75,10 +75,6 @@
     <!-- Siblings, not a group: they are always shown, indented with the sidebar open and as icons of their own when it is collapsed. -->
     @for (child of category.children ?? []; track child.id) {
     <ng-container [ngTemplateOutlet]="categoryLink" [ngTemplateOutletContext]="{ $implicit: child, nested: !iconOnly }" />
-    }
-    <!-- Not after the last one: the Administration group below draws its own line. -->
-    @if (category.divided && !$last) {
-    <div class="app-sidebar__divider" role="separator"></div>
     } } }
 
     <ng-template #categoryLink let-category let-nested="nested">
@@ -101,9 +97,66 @@
       </a>
     </ng-template>
 
+    <!-- Under the one line of the Menu: what the three levels above use, and the Gateway they run on. No line on a broker Gateway, which has nothing above it. -->
+    @if (accountRef !== null) { @if (iconOnly) {
+    <div
+      ngbDropdown
+      class="app-sidebar__group dropend"
+      [class.app-sidebar__group--divided]="categories.length"
+      placement="end"
+      container="body"
+      data-cy="manageMenu"
+    >
+      <button
+        type="button"
+        class="app-sidebar__link app-sidebar__group-toggle"
+        ngbDropdownToggle
+        id="manage-menu"
+        [class.active]="isManageActive()"
+        aria-label="Manage"
+      >
+        <fa-icon icon="toolbox" [fixedWidth]="true" />
+      </button>
+      <div class="dropdown-menu" ngbDropdownMenu aria-labelledby="manage-menu">
+        <ng-container [ngTemplateOutlet]="manageItems" [ngTemplateOutletContext]="{ itemClass: 'dropdown-item' }" />
+      </div>
+    </div>
+    } @else {
+    <div class="app-sidebar__group" [class.app-sidebar__group--divided]="categories.length" data-cy="manageMenu">
+      <button
+        type="button"
+        class="app-sidebar__link app-sidebar__group-toggle"
+        id="manage-menu"
+        [class.active]="isManageActive()"
+        [attr.aria-expanded]="manageExpanded()"
+        aria-controls="manage-menu-items"
+        (click)="toggleManage()"
+      >
+        <fa-icon icon="toolbox" [fixedWidth]="true" />
+        <span class="app-sidebar__label">Manage</span>
+        <fa-icon class="app-sidebar__chevron" [icon]="manageExpanded() ? 'chevron-down' : 'chevron-right'" />
+      </button>
+      <div id="manage-menu-items" class="app-sidebar__subnav" [class.app-sidebar__subnav--collapsed]="!manageExpanded()">
+        <ng-container
+          [ngTemplateOutlet]="manageItems"
+          [ngTemplateOutletContext]="{ itemClass: 'app-sidebar__link app-sidebar__link--nested' }"
+        />
+      </div>
+    </div>
+    } }
+
+    <ng-template #manageItems let-itemClass="itemClass">
+      @for (link of manageLinks(); track link.id) {
+      <a [class]="itemClass" [id]="link.id" [routerLink]="link.route" [class.active]="isManageLinkActive(link)" (click)="collapseNavbar()">
+        <fa-icon [icon]="link.icon" [fixedWidth]="true" />
+        <span>{{ link.label }}</span>
+      </a>
+      }
+    </ng-template>
+
     <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
       @if (iconOnly) {
-      <div ngbDropdown class="app-sidebar__group app-sidebar__group--divided dropend" placement="end" container="body" data-cy="adminMenu">
+      <div ngbDropdown class="app-sidebar__group dropend" placement="end" container="body" data-cy="adminMenu">
         <button
           type="button"
           class="app-sidebar__link app-sidebar__group-toggle"
@@ -122,7 +175,7 @@
         </div>
       </div>
       } @else {
-      <div class="app-sidebar__group app-sidebar__group--divided" data-cy="adminMenu">
+      <div class="app-sidebar__group" data-cy="adminMenu">
         <button
           type="button"
           class="app-sidebar__link app-sidebar__group-toggle"
@@ -147,14 +200,6 @@
 
       <ng-template #adminLinks let-itemClass="itemClass" let-sectionClass="sectionClass">
         <div [class]="sectionClass" id="admin-system-heading">System</div>
-        <a [class]="itemClass" routerLink="/gateway-settings" [class.active]="isActivePath('/gateway-settings')" (click)="collapseNavbar()">
-          <fa-icon icon="tasks" [fixedWidth]="true" />
-          <span>Gateway settings</span>
-        </a>
-        <a [class]="itemClass" routerLink="/certificate" [class.active]="isActivePath('/certificate')" (click)="collapseNavbar()">
-          <fa-icon icon="certificate" [fixedWidth]="true" />
-          <span>Certificates</span>
-        </a>
         <a [class]="itemClass" routerLink="/user-management" [class.active]="isActivePath('/user-management')" (click)="collapseNavbar()">
           <fa-icon icon="users" [fixedWidth]="true" />
           <span>Users</span>

@@ -102,6 +102,7 @@ Integrations, Flows and Steps each have an overview and an editor. Moving betwee
 
 - **Decided with the user (2026-12-19):** the Explorer is a second mode of the sidebar, not a part of the Menu; every part of the path gets a menu; the view is remembered per page.
 - **Changes** story 70 of `docs/specs/integrations.md` and slice 1 of `docs/specs/steps.md`: the sidebar they describe is the Menu.
+- **Decided with the user (2026-12-20):** the Menu draws one line. Above it are the three levels, with no line between them. Under it is **Manage**, a group with Broker, Connections, Certificates, Gateway (the Gateway settings), Send and Variables, then Administration and the Gateway REST API. The overviews lose their Menu button and get **Import** in its place. Variables and Connections are pages of the sidebar now, so they have no path. This changes story 13 above, stories 70 and 75 of `docs/specs/integrations.md` and story 9 of `docs/specs/steps.md`.
 - **To verify early:**
   - that a Flow read by its Integration carries its Steps, so the tree and the menus need no request per Flow;
   - which tutorial anchors point at a Flows row, before Flows opens as tiles.

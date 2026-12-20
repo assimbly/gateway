@@ -164,14 +164,88 @@ describe('Navbar Component', () => {
       ['APIs', '/rest-apis'],
       ['Mappers', '/mappers'],
       ['Scripts', '/scripts'],
-      ['Broker', '/broker'],
     ]);
-    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
-      link.textContent?.trim(),
-    );
-    for (const subPage of ['Manage', 'Send', 'Variables', 'Queues & Topics']) {
-      expect(labels).not.toContain(subPage);
-    }
+  });
+
+  describe('Manage', () => {
+    const links = (): (string | null | undefined)[][] =>
+      Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('#manage-menu-items a')).map(link => [
+        link.textContent?.trim(),
+        link.getAttribute('href'),
+      ]);
+
+    it('holds the Broker, Connections, Certificates, the Gateway settings, Send and Variables for an admin', () => {
+      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('#manage-menu').textContent.trim()).toBe('Manage');
+      expect(links()).toEqual([
+        ['Broker', '/broker'],
+        ['Connections', '/connection'],
+        ['Certificates', '/certificate'],
+        ['Gateway', '/gateway-settings'],
+        ['Send', '/flow/message-sender'],
+        ['Variables', '/environment-variables'],
+      ]);
+    });
+
+    it('leaves out Certificates, the Gateway settings and Send for a user without the Admin role', () => {
+      accountService.authenticate(account);
+      fixture.detectChanges();
+
+      expect(links().map(([label]) => label)).toEqual(['Broker', 'Connections', 'Variables']);
+    });
+
+    it('stays closed until it is clicked, and opens by itself on one of its pages', () => {
+      accountService.authenticate(account);
+      fixture.detectChanges();
+      const items: HTMLElement = fixture.nativeElement.querySelector('#manage-menu-items');
+      expect(items.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
+
+      fixture.nativeElement.querySelector('#manage-menu').click();
+      fixture.detectChanges();
+      expect(items.classList.contains('app-sidebar__subnav--collapsed')).toBe(false);
+
+      comp.toggleManage();
+      layoutService.syncMenuExpansion({ manage: true, api: false, admin: false, account: false });
+      expect(comp.manageExpanded()).toBe(true);
+    });
+
+    it('highlights the entry of the page, and of the pages that page opens', () => {
+      const currentUrl = jest.spyOn(comp, 'currentUrl');
+      const highlighted = (url: string): string[] => {
+        currentUrl.mockReturnValue(url);
+        expect(comp.isManageActive()).toBe(true);
+        return comp
+          .manageLinks()
+          .filter(link => comp.isManageLinkActive(link))
+          .map(link => link.label);
+      };
+      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+
+      for (const url of ['/broker', '/broker/sender/message-sender', '/queue', '/topic/new', '/broker/browser/message-browser']) {
+        expect(highlighted(url)).toEqual(['Broker']);
+      }
+      for (const url of ['/connection', '/connection/new', '/connection/3/edit']) {
+        expect(highlighted(url)).toEqual(['Connections']);
+      }
+      expect(highlighted('/certificate/new')).toEqual(['Certificates']);
+      expect(highlighted('/gateway-settings')).toEqual(['Gateway']);
+      expect(highlighted('/flow/message-sender?flowId=1')).toEqual(['Send']);
+      expect(highlighted('/environment-variables/2/edit')).toEqual(['Variables']);
+
+      currentUrl.mockReturnValue('/flow');
+      expect(comp.isManageActive()).toBe(false);
+    });
+
+    it('shows as one icon with its pages in a menu when the sidebar is collapsed', () => {
+      accountService.authenticate(account);
+      layoutService.toggleCollapsed();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('#manage-menu').getAttribute('aria-label')).toBe('Manage');
+      expect(fixture.nativeElement.querySelector('#manage-menu-items')).toBeNull();
+    });
   });
 
   it('should keep a category highlighted on the pages that its page opens', () => {
@@ -184,8 +258,12 @@ describe('Navbar Component', () => {
     };
 
     expect(highlighted('/integrations')).toEqual(['Integrations']);
-    for (const url of ['/flow', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
+    for (const url of ['/flow', '/flow/edit/1', '/flow/3/stats']) {
       expect(highlighted(url)).toEqual(['Flows']);
+    }
+    // Send and Variables have their own entry under Manage.
+    for (const url of ['/flow/message-sender?flowId=1', '/environment-variables']) {
+      expect(highlighted(url)).toEqual([]);
     }
     // The start page sends the user on to the Integrations.
     expect(highlighted('/')).toEqual([]);
@@ -193,9 +271,6 @@ describe('Navbar Component', () => {
       expect(highlighted(url)).toEqual(['APIs']);
     }
     expect(highlighted('/mappers/3/edit')).toEqual(['Mappers']);
-    for (const url of ['/broker', '/broker/sender/message-sender', '/queue', '/topic/new', '/broker/browser/message-browser']) {
-      expect(highlighted(url)).toEqual(['Broker']);
-    }
     expect(highlighted('/admin/metrics')).toEqual([]);
   });
 
@@ -306,12 +381,13 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#admin-menu-items > *')).map(item =>
       item.textContent?.trim(),
     );
-    expect(items.slice(0, 5)).toEqual(['System', 'Gateway settings', 'Certificates', 'Users', 'Configuration']);
-    expect(fixture.nativeElement.querySelector('#admin-menu-items a[href="/gateway-settings"]')?.textContent?.trim()).toBe(
-      'Gateway settings',
-    );
+    expect(items.slice(0, 3)).toEqual(['System', 'Users', 'Configuration']);
+    // They moved to Manage.
+    for (const moved of ['/gateway-settings', '/certificate']) {
+      expect(fixture.nativeElement.querySelector(`#admin-menu-items a[href="${moved}"]`)).toBeNull();
+    }
     const diagnostics = items.indexOf('Diagnostics');
-    expect(diagnostics).toBeGreaterThan(4);
+    expect(diagnostics).toBeGreaterThan(2);
     const database = items.indexOf('Database');
     if (database !== -1) {
       expect(database).toBeLessThan(diagnostics);
@@ -339,7 +415,7 @@ describe('Navbar Component', () => {
     expect(fixture.nativeElement.querySelector('#admin-menu-items a[href="/admin/docs"]')).toBeNull();
   });
 
-  it('should show the Gateway REST API below the divider, after Administration, apart from the integration categories', () => {
+  it('should draw one line, between the three levels and Manage, with Administration and the Gateway REST API after Manage', () => {
     jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
     accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
     fixture.detectChanges();
@@ -348,12 +424,11 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(nav.children as HTMLCollectionOf<HTMLElement>).map(
       item => item.dataset['cy'] ?? item.textContent?.trim(),
     );
-    expect(items).toEqual(['Integrations', '', 'Flows', '', 'Steps', 'APIs', 'Mappers', 'Scripts', '', 'Broker', 'adminMenu', 'apiMenu']);
-    const dividers = Array.from(nav.children)
-      .map((item, index) => (item.classList.contains('app-sidebar__divider') ? index : -1))
-      .filter(index => index !== -1);
-    expect(dividers).toEqual([1, 3, 8]);
-    expect(nav.querySelector('[data-cy="adminMenu"]')!.classList.contains('app-sidebar__group--divided')).toBe(true);
+    expect(items).toEqual(['Integrations', 'Flows', 'Steps', 'APIs', 'Mappers', 'Scripts', 'manageMenu', 'adminMenu', 'apiMenu']);
+    const divided = Array.from<HTMLElement>(nav.querySelectorAll('.app-sidebar__group--divided, [role="separator"]')).map(
+      item => item.dataset['cy'],
+    );
+    expect(divided).toEqual(['manageMenu']);
   });
 
   it('should show API Explorer only to admins with the api-docs profile', () => {
@@ -381,14 +456,19 @@ describe('Navbar Component', () => {
     expect(comp.isApiActive()).toBe(false);
   });
 
-  it('should count Gateway settings as Administration, but not Integrations', () => {
+  it('should count the Gateway settings and Certificates as Manage, not as Administration or Integrations', () => {
     const currentUrl = jest.spyOn(comp, 'currentUrl');
 
-    currentUrl.mockReturnValue('/gateway-settings');
+    for (const url of ['/gateway-settings', '/certificate']) {
+      currentUrl.mockReturnValue(url);
+      expect(comp.isManageActive()).toBe(true);
+      expect(comp.isAdminActive()).toBe(false);
+      expect(comp.isIntegrationsActive()).toBe(false);
+    }
+    currentUrl.mockReturnValue('/user-management');
     expect(comp.isAdminActive()).toBe(true);
-    expect(comp.isIntegrationsActive()).toBe(false);
     currentUrl.mockReturnValue('/integrations');
-    expect(comp.isAdminActive()).toBe(false);
+    expect(comp.isManageActive()).toBe(false);
     expect(comp.isIntegrationsActive()).toBe(true);
   });
 
@@ -449,7 +529,7 @@ describe('Navbar Component', () => {
       expect(pressed()).toEqual(['true', 'false']);
     });
 
-    it('puts the tree in place of the categories, Administration and the Gateway REST API, and keeps Tutorials and Account', () => {
+    it('puts the tree in place of the categories, Manage, Administration and the Gateway REST API, and keeps Tutorials and Account', () => {
       jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
       accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
       fixture.detectChanges();
@@ -460,7 +540,15 @@ describe('Navbar Component', () => {
       expect(pressed()).toEqual(['false', 'true']);
       expect(layoutService.sidebarMode()).toBe('explorer');
       expect(query('nav [data-cy="explorer-tree"]')).not.toBeNull();
-      for (const selector of ['#integrations-menu', '#flows-menu', '#scripts-menu', '[data-cy="adminMenu"]', '[data-cy="apiMenu"]']) {
+      const menu = [
+        '#integrations-menu',
+        '#flows-menu',
+        '#scripts-menu',
+        '[data-cy="manageMenu"]',
+        '[data-cy="adminMenu"]',
+        '[data-cy="apiMenu"]',
+      ];
+      for (const selector of menu) {
         expect(query(selector)).toBeNull();
       }
       expect(query('[data-cy="fluxygen"]')).not.toBeNull();

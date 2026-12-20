@@ -51,8 +51,8 @@ describe('LayoutService', () => {
     it('collapses the other menus when a later route moves to another section', () => {
       const service = TestBed.inject(LayoutService);
 
-      service.syncMenuExpansion({ api: true, admin: false, account: false });
-      service.syncMenuExpansion({ api: false, admin: true, account: false });
+      service.syncMenuExpansion({ manage: false, api: true, admin: false, account: false });
+      service.syncMenuExpansion({ manage: false, api: false, admin: true, account: false });
 
       expect(service.apiExpanded()).toBe(false);
       expect(service.adminExpanded()).toBe(true);
@@ -62,19 +62,29 @@ describe('LayoutService', () => {
     it('closes the open menu when the route leaves it for a page outside every menu, such as Flows', () => {
       const service = TestBed.inject(LayoutService);
 
-      service.syncMenuExpansion({ api: false, admin: true, account: false });
+      service.syncMenuExpansion({ manage: false, api: false, admin: true, account: false });
       expect(service.adminExpanded()).toBe(true);
 
-      service.syncMenuExpansion({ api: false, admin: false, account: false });
+      service.syncMenuExpansion({ manage: false, api: false, admin: false, account: false });
+      expect(service.adminExpanded()).toBe(false);
+    });
+
+    it('opens Manage on one of its pages, in place of the menu that was open', () => {
+      const service = TestBed.inject(LayoutService);
+
+      service.syncMenuExpansion({ manage: false, api: false, admin: true, account: false });
+      service.syncMenuExpansion({ manage: true, api: false, admin: false, account: false });
+
+      expect(service.manageExpanded()).toBe(true);
       expect(service.adminExpanded()).toBe(false);
     });
 
     it('keeps a manually opened menu while the route stays outside every menu', () => {
       const service = TestBed.inject(LayoutService);
 
-      service.syncMenuExpansion({ api: false, admin: false, account: false });
+      service.syncMenuExpansion({ manage: false, api: false, admin: false, account: false });
       service.toggleMenu('admin');
-      service.syncMenuExpansion({ api: false, admin: false, account: false });
+      service.syncMenuExpansion({ manage: false, api: false, admin: false, account: false });
 
       expect(service.adminExpanded()).toBe(true);
     });

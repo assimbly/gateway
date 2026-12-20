@@ -8,7 +8,8 @@ import { ImportDialogComponent } from 'app/entities/import/import-dialog.compone
 import { Components } from 'app/shared/camel/component-type';
 import { categoryChips, categoryTitle, labelsOf, searchCatalogue } from 'app/shared/camel/catalogue';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
+import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { DataTable, DataTableColumn } from 'app/shared/table';
 import { CatalogStepType, STEP_TYPE_LABELS, catalogTiles } from './step-catalog';
 import { StepService } from './step.service';
@@ -22,7 +23,7 @@ const CHIPS_SHOWN = 6;
   templateUrl: './step-catalog.component.html',
   styleUrl: './step-catalog.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [EmptyState, SearchToolbar, OverviewMenu, ViewToggle, DataTable, RouterLink, FontAwesomeModule],
+  imports: [EmptyState, SearchToolbar, ViewToggle, HasAnyAuthorityDirective, DataTable, RouterLink, FontAwesomeModule],
 })
 export class StepCatalogComponent {
   /** The Step type tab, from the `type` query parameter, so that Back returns to it; none is All. */

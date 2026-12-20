@@ -12,7 +12,7 @@ import { flowEditorQuery } from 'app/entities/flow/flow-path';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { IIntegration } from 'app/shared/model/integration.model';
 import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
@@ -62,7 +62,6 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
     HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
-    OverviewMenu,
     ViewToggle,
     DataTable,
     RowActions,

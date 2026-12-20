@@ -29,14 +29,54 @@ interface Category {
   label: string;
   icon: IconProp;
   route: string;
-  /** Broker, shown on a broker Gateway; the others are shown on an integration Gateway. A full Gateway shows all. */
-  broker: boolean;
-  /** Also on the category's other pages, such as Send, which its page opens. */
+  /** Also on the category's other pages, such as the Flow editor, which its page opens. */
   active: () => boolean;
-  /** A line below it, after its children, sets it apart from the categories that follow. */
-  divided?: boolean;
   /** Entries drawn right under it: the parts its level uses, each with a page of its own. */
   children?: Category[];
+}
+
+/** A page under Manage: what the Integrations, Flows and Steps use, and the Gateway they run on. */
+interface ManageLink {
+  id: string;
+  label: string;
+  icon: IconProp;
+  route: string;
+  /** Only on a Gateway of this type and on a full one; without it, on every Gateway. */
+  type?: 'BROKER' | 'INTEGRATION';
+  /** Only for an admin, as its page is, or as its link was before it moved here. */
+  admin?: boolean;
+  /** Its page and the pages that page opens, such as Queues and Topics for the Broker. */
+  pages: string[];
+}
+
+const MANAGE_LINKS: ManageLink[] = [
+  { id: 'broker-menu', label: 'Broker', icon: 'envelope', route: '/broker', type: 'BROKER', pages: ['/broker', '/queue', '/topic'] },
+  { id: 'connections-menu', label: 'Connections', icon: 'plug', route: '/connection', type: 'INTEGRATION', pages: ['/connection'] },
+  { id: 'certificates-menu', label: 'Certificates', icon: 'certificate', route: '/certificate', admin: true, pages: ['/certificate'] },
+  { id: 'gateway-menu', label: 'Gateway', icon: 'tasks', route: '/gateway-settings', admin: true, pages: ['/gateway-settings'] },
+  {
+    id: 'send-menu',
+    label: 'Send',
+    icon: 'paper-plane',
+    route: '/flow/message-sender',
+    type: 'INTEGRATION',
+    admin: true,
+    pages: ['/flow/message-sender'],
+  },
+  {
+    id: 'variables-menu',
+    label: 'Variables',
+    icon: 'sliders',
+    route: '/environment-variables',
+    type: 'INTEGRATION',
+    pages: ['/environment-variables'],
+  },
+];
+
+/** Whether the url is one of the pages, or a page under one of them. */
+function onPages(url: string, pages: string[]): boolean {
+  const path = url.split('?')[0];
+  return pages.some(page => path === page || path.startsWith(`${page}/`));
 }
 
 @Component({
@@ -67,7 +107,8 @@ interface Category {
 export default class Navbar implements OnInit {
   readonly inProduction = signal(true);
   readonly openAPIEnabled = signal(false);
-  readonly account = inject(AccountService).account;
+  private readonly accountService = inject(AccountService);
+  readonly account = this.accountService.account;
   readonly type = environment.TYPE;
   readonly layout = inject(LayoutService);
   readonly tutorialPanel = inject(TutorialPanelState);
@@ -94,50 +135,38 @@ export default class Navbar implements OnInit {
     ),
     { initialValue: this.router.url },
   );
-  readonly categories = (
-    [
-      {
-        id: 'integrations-menu',
-        label: 'Integrations',
-        icon: 'diagram-project',
-        route: '/integrations',
-        broker: false,
-        active: () => this.isIntegrationsActive(),
-        divided: true,
-      },
-      {
-        id: 'flows-menu',
-        label: 'Flows',
-        icon: 'exchange-alt',
-        route: '/flow',
-        broker: false,
-        active: () => this.isFlowsActive(),
-        divided: true,
-      },
-      {
-        id: 'steps-menu',
-        label: 'Steps',
-        icon: 'cubes',
-        route: '/steps',
-        broker: false,
-        active: () => this.isStepsActive(),
-        divided: true,
-        children: [
-          { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', broker: false, active: () => this.isApisActive() },
-          { id: 'mapper-menu', label: 'Mappers', icon: 'sitemap', route: '/mappers', broker: false, active: () => this.isMapperActive() },
+  /** The three levels of an integration. A broker Gateway has none of them: its Broker is under Manage. */
+  readonly categories: Category[] =
+    this.type === 'BROKER'
+      ? []
+      : [
           {
-            id: 'scripts-menu',
-            label: 'Scripts',
-            icon: 'file-alt',
-            route: '/scripts',
-            broker: false,
-            active: () => this.isScriptsActive(),
+            id: 'integrations-menu',
+            label: 'Integrations',
+            icon: 'diagram-project',
+            route: '/integrations',
+            active: () => this.isIntegrationsActive(),
           },
-        ],
-      },
-      { id: 'broker-menu', label: 'Broker', icon: 'envelope', route: '/broker', broker: true, active: () => this.isBrokerActive() },
-    ] satisfies Category[]
-  ).filter(category => this.type === 'FULL' || this.type === (category.broker ? 'BROKER' : 'INTEGRATION'));
+          { id: 'flows-menu', label: 'Flows', icon: 'exchange-alt', route: '/flow', active: () => this.isFlowsActive() },
+          {
+            id: 'steps-menu',
+            label: 'Steps',
+            icon: 'cubes',
+            route: '/steps',
+            active: () => this.isStepsActive(),
+            children: [
+              { id: 'apis-menu', label: 'APIs', icon: 'plug', route: '/rest-apis', active: () => this.isApisActive() },
+              { id: 'mapper-menu', label: 'Mappers', icon: 'sitemap', route: '/mappers', active: () => this.isMapperActive() },
+              { id: 'scripts-menu', label: 'Scripts', icon: 'file-alt', route: '/scripts', active: () => this.isScriptsActive() },
+            ],
+          },
+        ];
+  /** The pages under Manage that this Gateway has and this user may open. */
+  readonly manageLinks = computed(() => {
+    const admin = this.accountService.hasAnyAuthority('ROLE_ADMIN');
+    return MANAGE_LINKS.filter(link => (admin || !link.admin) && (this.type === 'FULL' || !link.type || link.type === this.type));
+  });
+  readonly manageExpanded = computed(() => this.layout.manageExpanded());
   readonly apiExpanded = computed(() => this.layout.apiExpanded());
   readonly apiDefinitions = API_DEFINITIONS;
   readonly apiExplorerPath = API_EXPLORER_PATH;
@@ -200,8 +229,12 @@ export default class Navbar implements OnInit {
     return current === path || current.startsWith(`${path}/`);
   }
 
-  isBrokerActive(): boolean {
-    return this.isBrokerPath(this.currentUrl());
+  isManageActive(): boolean {
+    return this.isManagePath(this.currentUrl());
+  }
+
+  isManageLinkActive(link: ManageLink): boolean {
+    return onPages(this.currentUrl(), link.pages);
   }
 
   isApiActive(): boolean {
@@ -214,6 +247,10 @@ export default class Navbar implements OnInit {
 
   isAccountActive(): boolean {
     return this.isAccountPath(this.currentUrl());
+  }
+
+  toggleManage(): void {
+    this.layout.toggleMenu('manage');
   }
 
   toggleApi(): void {
@@ -244,6 +281,7 @@ export default class Navbar implements OnInit {
 
   private syncMenuExpansion(url: string): void {
     this.layout.syncMenuExpansion({
+      manage: this.isManagePath(url),
       api: this.isApiPath(url),
       admin: this.isAdminPath(url),
       account: this.isAccountPath(url),
@@ -259,9 +297,10 @@ export default class Navbar implements OnInit {
     return path === '/integrations' || path.startsWith('/integrations/');
   }
 
+  /** Not Send, which has its own entry under Manage. */
   private isFlowsPath(url: string): boolean {
     const path = url.split('?')[0];
-    return path.startsWith('/flow') || path.startsWith('/environment-variables');
+    return path.startsWith('/flow') && path !== '/flow/message-sender';
   }
 
   /** Not the APIs, Mappers and Scripts under it: those highlight their own entry. */
@@ -285,9 +324,8 @@ export default class Navbar implements OnInit {
     return path === '/mappers' || path.startsWith('/mappers/');
   }
 
-  private isBrokerPath(url: string): boolean {
-    const path = url.split('?')[0];
-    return path === '/broker' || path.startsWith('/broker/') || path.startsWith('/queue') || path.startsWith('/topic');
+  private isManagePath(url: string): boolean {
+    return MANAGE_LINKS.some(link => onPages(url, link.pages));
   }
 
   private isApiPath(url: string): boolean {
@@ -296,8 +334,7 @@ export default class Navbar implements OnInit {
   }
 
   private isAdminPath(url: string): boolean {
-    const path = url.split('?')[0];
-    return url.startsWith('/admin') || url.startsWith('/user-management') || path === '/gateway-settings' || url.startsWith('/certificate');
+    return url.startsWith('/admin') || url.startsWith('/user-management');
   }
 
   private isAccountPath(url: string): boolean {

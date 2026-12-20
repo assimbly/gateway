@@ -123,7 +123,7 @@ You stop _SendInvoice_, the way a system can go down, and send another invoice.
    ```
 
 6. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Invoices:test -->
-7. Go to **Broker → Queues & Topics**.
+7. Go to **Manage → Broker → Queues & Topics**.
 
 The API still answers, with _INV-1002_ as JSON. On **Queues & Topics**, one queue has 1 message and 0 consumers. Its name is a number: the id of _SendInvoice_.
 
@@ -139,7 +139,7 @@ You start _SendInvoice_ again. It takes the waiting invoice off the queue.
 2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
 3. Click the card _SendInvoice_. <!-- show: [aria-label="Flow SendInvoice"] @ integration:Invoice:test -->
 4. Click **▶** (Start) in the Tester on the right. <!-- show: [data-cy="integration-test-panel"] [data-tour="flow-status-controls"] @ integration:Invoice:test -->
-5. Go to **Broker → Queues & Topics**.
+5. Go to **Manage → Broker → Queues & Topics**.
 
 The queue of _SendInvoice_ has 0 messages and 1 consumer: _SendInvoice_. It sent _INV-1002_ to httpbin.org.
 

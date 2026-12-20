@@ -28,7 +28,7 @@ It takes about 10 minutes.
 
 A broker is a server that keeps messages until a receiver picks them up. The Gateway has a broker built in.
 
-1. Go to **Broker**.
+1. Go to **Manage → Broker**.
 2. Look at the buttons under **Status**. They are green when the broker runs. <!-- show: [aria-label="Stop"] @ /broker -->
 3. Click **Stats**. <!-- show: [aria-label="Stats"] @ /broker -->
 
@@ -85,7 +85,7 @@ You are back on the **Broker** page. Nothing has changed.
 
 You create a queue with the name _HelloQueue_.
 
-1. Go to **Broker → Queues & Topics**.
+1. Go to **Manage → Broker → Queues & Topics**.
 2. Click **Add**. <!-- show: [aria-label="Add"] @ /queue -->
 3. In **Name**, type `HelloQueue`. <!-- show: #field_name -->
 4. Click **Save**. <!-- show: #save-entity -->
@@ -116,7 +116,7 @@ A notification says: _Message sent to queue HelloQueue_.
 
 To browse a queue means to look at its messages. The messages stay on the queue.
 
-1. Go to **Broker → Queues & Topics**.
+1. Go to **Manage → Broker → Queues & Topics**.
 2. Click **HelloQueue**. <!-- show: tr[data-endpoint-name="HelloQueue"] td a @ /queue -->
 
 _HelloQueue_ has 1 message. You see your message, with its body and its headers on the right.
@@ -131,7 +131,7 @@ _HelloQueue_ has 1 message. You see your message, with its body and its headers 
 
 | What        | Where                                           | What it does                                                                       |
 | ----------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- |
-| Broker      | **Broker**                                      | The message server. Start, stop, restart and check it here.                        |
+| Broker      | **Manage → Broker**                             | The message server. Start, stop, restart and check it here.                        |
 | Broker file | **Edit** on the **Broker** page                 | The configuration of the broker (`broker.xml`). Restart the broker after a change. |
 | Queue       | **Broker → Queues & Topics**                    | A place with a name, where messages wait. Add, browse, clear or delete it here.    |
 | Send        | **Broker → Send**, or **Send** in a queue's row | Sends a test message to a queue or topic.                                          |
@@ -139,7 +139,7 @@ _HelloQueue_ has 1 message. You see your message, with its body and its headers 
 
 **Clean up:** You can keep _HelloQueue_. If you want to remove it:
 
-1. Go to **Broker → Queues & Topics**.
+1. Go to **Manage → Broker → Queues & Topics**.
 2. In the row of _HelloQueue_, click **⋮**.
 3. Choose **Delete**. To keep the queue and remove only its messages, choose **Clear**.
 

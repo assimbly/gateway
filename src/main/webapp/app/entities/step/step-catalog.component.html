@@ -7,7 +7,17 @@
 >
   <ng-container actions>
     <jhi-view-toggle [(view)]="view" persistKey="stepCatalogView" />
-    <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      type="button"
+      class="btn btn-fx btn-fx-secondary"
+      (click)="openImport()"
+      aria-label="Import"
+      data-cy="import"
+    >
+      <fa-icon icon="file-import"></fa-icon>
+      <span class="d-none d-md-inline"> Import</span>
+    </button>
     <button class="btn btn-fx btn-fx-secondary" type="button" (click)="refresh()" aria-label="Refresh" data-cy="step-catalog-refresh">
       <fa-icon icon="sync"></fa-icon>
       <span class="d-none d-md-inline"> Refresh</span>

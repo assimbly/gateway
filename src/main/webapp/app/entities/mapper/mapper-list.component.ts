@@ -10,7 +10,7 @@ import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component
 import { ImportDialogComponent } from 'app/entities/import/import-dialog.component';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, OverflowActionDirective, RowActions, Truncate, sortRows } from 'app/shared/table';
@@ -30,7 +30,6 @@ import { MapperService, mapperErrorMessage } from './mapper.service';
     NgbDropdownModule,
     EmptyState,
     SearchToolbar,
-    OverviewMenu,
     ViewToggle,
     DataTable,
     RowActions,

@@ -28,7 +28,7 @@ It moves files from the `route` folder to the `out` folder. It writes the conten
 > - `<log>` writes a line to the log. The content of the message replaces `${body}`.
 > - `<to>` writes the file to the `out` folder, like a Sink.
 >
-> `@{messages}` is the Variable for your messages folder. To see it, click **Variables** on the **Flows** page.
+> `@{messages}` is the Variable for your messages folder. To see it, click **Manage → Variables** in the menu.
 
 It takes about 10 minutes.
 

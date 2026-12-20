@@ -89,17 +89,14 @@ describe('MapperListComponent', () => {
     expect(fixture.nativeElement.querySelector('jhi-empty-state a').getAttribute('href')).toBe('/mappers/new');
   });
 
-  it('shows Tiles | List, Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
+  it('shows Tiles | List, Import, Add and Refresh in the toolbar, with Import opening the Flow import', () => {
     const fixture = TestBed.createComponent(MapperListComponent);
     fixture.detectChanges();
     const open = jest.spyOn(fixture.debugElement.injector.get(NgbModal), 'open').mockImplementation(() => ({}) as never);
-    const labels = (selector: string): string[] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
 
-    expect(toolbar(fixture.nativeElement)).toEqual(['Tiles', 'List', 'Menu', 'Add', 'Refresh']);
-    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import', 'Send']);
+    expect(toolbar(fixture.nativeElement)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
 
-    fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
+    fixture.nativeElement.querySelector('[data-cy="import"]').click();
     expect(open).toHaveBeenCalledWith(ImportDialogComponent, expect.anything());
   });
 
@@ -116,8 +113,7 @@ describe('MapperListComponent', () => {
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
       const root: HTMLElement = fixture.nativeElement;
 
-      expect(toolbar(root)).toEqual(['Tiles', 'List', 'Menu', 'Refresh']);
-      expect(texts(root, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+      expect(toolbar(root)).toEqual(['Tiles', 'List', 'Refresh']);
       expect(texts(root, 'tbody tr:first-child .table-fx-identity')).toEqual(['Order XML to JSON']);
       expect(root.querySelectorAll('tbody a').length).toBe(0);
       expect(texts(root, 'tbody tr:first-child .btn-fx-dropdown-item')).toEqual(['Export DataSonnet (.ds)', 'Export Mapping IR (.json)']);

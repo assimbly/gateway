@@ -82,7 +82,7 @@ describe('APIs → Manage', () => {
     expect(localStorage.getItem('searchApiText')).toBe('cust');
   });
 
-  it('shows Tiles | List, Menu, Add and Refresh in the toolbar, with the API import and the API sender in the Menu', () => {
+  it('shows Tiles | List, Import, Add and Refresh in the toolbar, with Import opening the API import', () => {
     const fixture = open(of([customers]));
     const links = (selector: string): string[][] =>
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => [
@@ -90,11 +90,8 @@ describe('APIs → Manage', () => {
         action.getAttribute('href') ?? '',
       ]);
 
-    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Add', 'Refresh']);
-    expect(links('jhi-overview-menu .btn-fx-dropdown-item').slice(2)).toEqual([
-      ['Import', '/rest-apis/import'],
-      ['Send', '/rest-apis/send'],
-    ]);
+    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
+    expect(links('[data-cy="import"]')).toEqual([['Import', '/rest-apis/import']]);
   });
 
   it('adds an API with the N key, but not while typing in a field', () => {
@@ -117,8 +114,7 @@ describe('APIs → Manage', () => {
       const fixture = open(of([customers]), new Map(), user, asList);
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Refresh']);
-      expect(texts(fixture, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Refresh']);
       expect(texts(fixture, 'tbody .table-fx-identity')).toEqual(['Customers']);
       expect(fixture.nativeElement.querySelectorAll('tbody a').length).toBe(0);
       expect(texts(fixture, 'tbody .btn-fx-dropdown-item')).toEqual(['Export OpenAPI (YAML)', 'Export OpenAPI (JSON)']);

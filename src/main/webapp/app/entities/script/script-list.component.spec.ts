@@ -122,12 +122,12 @@ describe('ScriptListComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('The Scripts could not be loaded. Click Refresh to try again.');
   });
 
-  it('shows Tiles | List, Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
+  it('shows Tiles | List, Import, Add and Refresh in the toolbar, with Import opening the Flow import', () => {
     const fixture = render();
     const open = jest.spyOn(modalOf(fixture), 'open').mockImplementation(() => ({}) as never);
 
-    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Add', 'Refresh']);
-    fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
+    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
+    fixture.nativeElement.querySelector('[data-cy="import"]').click();
     expect(open).toHaveBeenCalledWith(ImportDialogComponent, expect.anything());
   });
 
@@ -208,8 +208,7 @@ describe('ScriptListComponent', () => {
       const fixture = render('list');
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Refresh']);
-      expect(texts(fixture, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Refresh']);
       expect(texts(fixture, 'tbody tr:first-child .table-fx-identity')).toEqual(['Invoice stylesheet']);
       expect(fixture.nativeElement.querySelectorAll('tbody a').length).toBe(0);
       expect(texts(fixture, 'tbody tr:first-child .btn-fx-dropdown-item')).toEqual(['Export']);

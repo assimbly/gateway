@@ -48,7 +48,7 @@ You tell the Source which folder to read from. Then you tell the Sink which fold
 
 The Source now reads files from the `in` folder. The Sink writes them to the `out` folder.
 
-> **What is `@{messages}`?** A **Variable**. It points to the folder `messages` in your home folder. To see it, click **Variables** on the **Flows** page. You do not need to create the folders. The File component creates them when the Flow starts.
+> **What is `@{messages}`?** A **Variable**. It points to the folder `messages` in your home folder. To see it, click **Manage → Variables** in the menu. You do not need to create the folders. The File component creates them when the Flow starts.
 
 ## Step 3: Run the Flow
 

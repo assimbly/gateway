@@ -9,8 +9,6 @@
     <div class="send-toolbar__subtitle text-muted">{{ subtitle() }}</div>
   </div>
   <div class="send-toolbar__actions">
-    <!-- What the page puts before its own actions, such as the Menu. -->
-    <ng-content />
     @if (showBack()) {
     <button type="button" class="btn btn-fx btn-fx-secondary" (click)="back.emit()">
       <fa-icon icon="arrow-left"></fa-icon><span class="d-none d-md-inline">Back</span>

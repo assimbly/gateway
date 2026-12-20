@@ -122,28 +122,21 @@ describe('Flows → Manage', () => {
     );
   });
 
-  it('shows Tiles | List, Menu, Add and Refresh in the toolbar, with Import in the Menu opening the Flow import', () => {
+  it('shows Tiles | List, Import, Add and Refresh in the toolbar, with Import opening the Flow import', () => {
     const fixture = open(flows(1));
     const openImport = jest.spyOn(fixture.componentInstance, 'openImport').mockImplementation(() => undefined);
-    const labels = (selector: string): string[] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
 
-    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Add', 'Refresh']);
-    expect(labels('jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections', 'Import', 'Send']);
+    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
 
-    fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')[2].click();
+    fixture.nativeElement.querySelector('[data-cy="import"]').click();
     expect(openImport).toHaveBeenCalled();
   });
 
   describe('for a user without the Admin role', () => {
-    const labels = (fixture: ComponentFixture<FlowComponent>, selector: string): string[] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => action.textContent!.trim());
-
-    it('shows no Add, and a Menu without Import or Send', () => {
+    it('shows no Import and no Add', () => {
       const fixture = open(flows(1), 1, undefined, ['ROLE_USER']);
 
-      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Menu', 'Refresh']);
-      expect(labels(fixture, 'jhi-overview-menu .btn-fx-dropdown-item')).toEqual(['Variables', 'Connections']);
+      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Refresh']);
     });
 
     it('opens no New Flow dialog on N, where an Admin gets one', () => {

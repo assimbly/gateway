@@ -215,12 +215,12 @@ describe('Integrations → overview', () => {
   /** A button's text, or its name when it shows only an icon. */
   const label = (action: HTMLElement): string | null => action.textContent!.trim() || action.getAttribute('aria-label');
 
-  it('shows Tiles | List, Menu, Add and Refresh in the toolbar, as the other overviews do, and Add opens a new Integration', () => {
+  it('shows Tiles | List, Import, Add and Refresh in the toolbar, as the other overviews do, and Add opens a new Integration', () => {
     const fixture = open(of([orders]));
     const dialogs = openedDialogs(fixture);
     const actions: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn'));
 
-    expect(actions.map(label)).toEqual(['Tiles', 'List', 'Menu', 'Add', 'Refresh']);
+    expect(actions.map(label)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
     actions[3].click();
     expect(dialogs).toHaveBeenCalledWith(IntegrationDialogComponent, expect.anything());
   });
@@ -237,13 +237,10 @@ describe('Integrations → overview', () => {
     expect(dialogs).toHaveBeenCalledWith(IntegrationDialogComponent, expect.anything());
   });
 
-  it('offers Import in the Menu to administrators only', () => {
+  it('offers Import to administrators only', () => {
     const fixture = open(of([orders]), undefined, ['ROLE_USER']);
-    const importButton = (): HTMLButtonElement | undefined =>
-      Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('jhi-overview-menu .btn-fx-dropdown-item')).find(
-        item => item.textContent!.trim() === 'Import',
-      );
-    expect(importButton()).toBeUndefined();
+    const importButton = (): HTMLButtonElement | null => fixture.nativeElement.querySelector('[data-cy="import"]');
+    expect(importButton()).toBeNull();
 
     account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     fixture.detectChanges();
@@ -435,7 +432,7 @@ describe('Integrations → overview', () => {
       const dialogs = openedDialogs(fixture);
       const actions: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn'));
 
-      expect(actions.map(label)).toEqual(['Tiles', 'List', 'Menu', 'Refresh']);
+      expect(actions.map(label)).toEqual(['Tiles', 'List', 'Refresh']);
       pressN();
       expect(dialogs).not.toHaveBeenCalled();
     });

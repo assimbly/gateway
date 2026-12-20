@@ -1,4 +1,3 @@
-import { Location } from '@angular/common';
 import { Component, OnInit, OnDestroy, computed, inject, signal } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -10,8 +9,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { SortState, sortParams } from 'app/shared/sort';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { EditorPath, EditorPathPart } from 'app/shared/editor';
-import { OverviewMenu, SearchToolbar, overviewPart } from 'app/shared/filter';
+import { SearchToolbar } from 'app/shared/filter';
 import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirective, RowActions, Truncate } from 'app/shared/table';
 
 import { IEnvironmentVariables } from 'app/shared/model/environment-variables.model';
@@ -31,13 +29,11 @@ import { ALL_VARIABLES, VariableKeysService } from './variable-keys.service';
     HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
-    OverviewMenu,
     DataTable,
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
     Truncate,
-    EditorPath,
   ],
 })
 export class EnvironmentVariablesComponent implements OnInit, OnDestroy {
@@ -66,8 +62,6 @@ export class EnvironmentVariablesComponent implements OnInit, OnDestroy {
   ];
 
   private readonly variableKeys = inject(VariableKeysService);
-  /** Up to the overview whose Menu opened the page, which the Menu passes in the navigation state; else Flows. */
-  readonly path: EditorPathPart[] = [overviewPart(inject(Location).getState())];
 
   /** The key whose reference was just copied, to show that it was. */
   readonly copiedKey = signal<string | undefined>(undefined);

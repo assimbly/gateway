@@ -126,7 +126,7 @@ The Flow has three routes, and it is running. The Tester shows **Passed**. The t
 
 You send one message with three names to the queue _NamesIn_.
 
-1. Go to **Broker → Queues & Topics**.
+1. Go to **Manage → Broker → Queues & Topics**.
 2. In the row of _NamesIn_, click **Send**. <!-- show: tr[data-endpoint-name="NamesIn"] [aria-label="Send"] @ /queue -->
 3. In **Body**, paste this XML: <!-- show: .body-codemirror -->
 
@@ -161,7 +161,7 @@ A notification says: _Message sent to queue NamesIn_.
 
 You look at the two queues to see what the Flow did.
 
-1. Go to **Broker → Queues & Topics**.
+1. Go to **Manage → Broker → Queues & Topics**.
 2. In the filter box, type `Names`.
 3. Click **NamesOut**. <!-- show: tr[data-endpoint-name="NamesOut"] td a @ /queue -->
 
@@ -185,7 +185,7 @@ Your message is gone from _NamesIn_. _NamesOut_ has 3 new messages, one for each
 
 1. Go to **Flows**.
 2. On the tile _SplitNames_, click **■** (Stop). <!-- show: [data-flow-name="SplitNames"] [aria-label="Stop"] @ /flow -->
-3. Go to **Broker → Queues & Topics**.
+3. Go to **Manage → Broker → Queues & Topics**.
 4. In the row of _NamesOut_, click **⋮**.
 5. Choose **Clear**. This removes the test messages.
 

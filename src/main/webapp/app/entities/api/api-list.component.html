@@ -28,7 +28,16 @@
     >
       <ng-container actions>
         <jhi-view-toggle [(view)]="view" persistKey="apisView" />
-        <jhi-overview-menu importLink="/rest-apis/import" [importAdminOnly]="true" sendLink="/rest-apis/send" />
+        <a
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          class="btn btn-fx btn-fx-secondary"
+          routerLink="/rest-apis/import"
+          aria-label="Import"
+          data-cy="import"
+        >
+          <fa-icon icon="file-import"></fa-icon>
+          <span class="d-none d-md-inline"> Import</span>
+        </a>
         <a
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
           class="btn btn-fx btn-fx-primary"

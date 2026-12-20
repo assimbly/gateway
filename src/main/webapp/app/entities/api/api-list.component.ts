@@ -9,7 +9,7 @@ import { AccountService } from 'app/core/auth';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, RowActions, OverflowActionDirective, Truncate, sortRows } from 'app/shared/table';
@@ -36,7 +36,6 @@ const STATUS_RANK: Record<string, number> = { started: 0, default: 1, failed: 2 
     NgbTooltipModule,
     EmptyState,
     SearchToolbar,
-    OverviewMenu,
     ViewToggle,
     DataTable,
     RowActions,

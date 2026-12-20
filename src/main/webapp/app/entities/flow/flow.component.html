@@ -25,7 +25,17 @@
       </ng-container>
       <ng-container actions>
         <jhi-view-toggle [(view)]="view" persistKey="flowsView" />
-        <jhi-overview-menu [importAdminOnly]="true" (importClick)="openImport()" />
+        <button
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          type="button"
+          class="btn btn-fx btn-fx-secondary"
+          (click)="openImport()"
+          aria-label="Import"
+          data-cy="import"
+        >
+          <fa-icon icon="file-import"></fa-icon>
+          <span class="d-none d-md-inline"> Import</span>
+        </button>
         <button
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
           type="button"

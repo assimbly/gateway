@@ -20,7 +20,7 @@ import { FlowService } from './flow.service';
 import { IIntegration, GatewayType, EnvironmentType } from 'app/shared/model/integration.model';
 import { IntegrationService } from 'app/entities/integration/integration.service';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewMenu, OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
 import { DataTable, DataTableColumn } from 'app/shared/table';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { FlowRowComponent } from './flow-row.component';
@@ -60,7 +60,6 @@ const idOf = (value: string | null): number | undefined => (value ? Number(value
     FontAwesomeModule,
     EmptyState,
     SearchToolbar,
-    OverviewMenu,
     ViewToggle,
     DataTable,
     FlowRowComponent,

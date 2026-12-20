@@ -1,8 +1,4 @@
 <div>
-  <div class="page-path">
-    <jhi-editor-path [parts]="path" />
-    <h1>Variables</h1>
-  </div>
   @if (showEmptyState()) {
     <jhi-empty-state
       [heading]="isAdmin ? 'Add your first Variable' : 'No Variables yet'"
@@ -29,7 +25,6 @@
       hint="A Variable is a named value, such as a host name or a folder. A Flow refers to it as @{key} in a Path or Option."
     >
       <ng-container actions>
-        <jhi-overview-menu [withImport]="false" />
         <a
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
           id="jh-create-entity"

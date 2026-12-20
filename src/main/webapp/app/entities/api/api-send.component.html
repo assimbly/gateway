@@ -7,9 +7,7 @@
     [uploadEnabled]="false"
     (send)="send()"
     (back)="back()"
-  >
-    <jhi-overview-menu [withImport]="false" sendLink="/rest-apis/send" />
-  </jhi-send-toolbar>
+  />
 
   @if (message(); as text) {
     <div class="alert alert-danger py-2 api-message" role="alert">{{ text }}</div>
