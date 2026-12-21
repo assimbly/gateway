@@ -426,10 +426,12 @@ if (project.hasProperty("integration")){
                 exclude 'org/assimbly/gateway/service/mapper/DataMappingService.java'
                 exclude 'org/assimbly/gateway/service/mapper/DataSonnetPreviewService.java'
                 exclude 'org/assimbly/gateway/service/testrun/FlowTestRunService.java'
+                exclude 'org/assimbly/gateway/jdbc/ValidationDecryptionService.java'
                 exclude 'org/assimbly/gateway/config/memory/**'
                 exclude 'org/assimbly/gateway/web/rest/headless/**'
                 exclude 'org/assimbly/gateway/web/rest/integration/**'
                 exclude 'org/assimbly/gateway/web/rest/gateway/ImportResource.java'
+                exclude 'org/assimbly/gateway/web/rest/gateway/JDBCResource.java'
                 exclude 'org/assimbly/gateway/web/rest/gateway/EnvironmentVariablesResource.java'
                 exclude 'org/assimbly/gateway/web/rest/gateway/GroupResource.java'
             }
