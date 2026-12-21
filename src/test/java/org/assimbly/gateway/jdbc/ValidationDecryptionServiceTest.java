@@ -1,4 +1,4 @@
-package org.assimbly.gateway.service;
+package org.assimbly.gateway.jdbc;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

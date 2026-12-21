@@ -1,4 +1,4 @@
-package org.assimbly.gateway.service;
+package org.assimbly.gateway.jdbc;
 
 import java.nio.charset.StandardCharsets;
 import java.util.function.Supplier;
