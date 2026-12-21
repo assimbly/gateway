@@ -19,14 +19,14 @@ fi
 
 if [ -z "$1" ]; then
     sed -i .bak "s/type=.*/type=FULL/" $property_file
-    clear & ./../../gradlew clean $target_task --project-dir ./../../ -Pprod -Papi-docs
+    clear & ./../../gradlew clean $target_task --project-dir ./../../ -Pprod
 else
     type=$(echo "$1" | tr '[:lower:]' '[:upper:]')
     sed -i .bak "s/type=.*/type=$type/" $property_file
     if [ -z "$2" ]; then
-        clear & ./../../gradlew clean $target_task --project-dir ./../../ -Pprod -Papi-docs -P$1
+        clear & ./../../gradlew clean $target_task --project-dir ./../../ -Pprod -P$1
     else
-        clear & ./../../gradlew clean $target_task --project-dir ./../../ -Pprod -Papi-docs -P$1 -P$2
+        clear & ./../../gradlew clean $target_task --project-dir ./../../ -Pprod -P$1 -P$2
     fi
 fi
 

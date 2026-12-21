@@ -52,15 +52,15 @@ for /f "tokens=1* delims==" %%a in ('type "%propertyFile%"') do (
 move /y "%tempFile%" "%propertyFile%"
 
 if [%1]==[] (
-    cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Papi-docs
+    cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../
 ) else (
     if [%2]==[] (
-        cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Papi-docs -P%1
+        cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -P%1
     ) else (
         if [%3]==[] (
-            cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Papi-docs -P%1 -P%2
+            cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -P%1 -P%2
         ) else (
-            cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Papi-docs -P%1 -P%2 -P%3
+            cls & ..\..\gradlew clean bootJar "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -P%1 -P%2 -P%3
         )
     )
 )

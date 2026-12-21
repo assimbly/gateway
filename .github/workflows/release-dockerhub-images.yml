@@ -112,7 +112,7 @@ jobs:
           VERSION_TAG: ${{ inputs.tag }}
 
         run: |
-          ./gradlew clean bootJar jibDockerBuild -Djib.container.user=root -Djib.to.image=assimbly/gateway-$BUILD_TYPE:$VERSION_TAG -Papi-docs -P${{ inputs.module }} -Pprod -P${{ inputs.type }}
+          ./gradlew clean bootJar jibDockerBuild -Djib.container.user=root -Djib.to.image=assimbly/gateway-$BUILD_TYPE:$VERSION_TAG -P${{ inputs.module }} -Pprod -P${{ inputs.type }}
 
       - name: Push the docker image
         env:
@@ -122,4 +122,4 @@ jobs:
           DOCKER_PASSWORD: ${{ secrets.DOCKER_PASSWORD }}
 
         run: |
-          clear & ./gradlew clean bootJar jib -Djib.container.user=root -Djib.to.image=assimbly/gateway-$BUILD_TYPE:$VERSION_TAG -Papi-docs -P${{ inputs.module }} -Pprod -P${{ inputs.type }}
+          clear & ./gradlew clean bootJar jib -Djib.container.user=root -Djib.to.image=assimbly/gateway-$BUILD_TYPE:$VERSION_TAG -P${{ inputs.module }} -Pprod -P${{ inputs.type }}

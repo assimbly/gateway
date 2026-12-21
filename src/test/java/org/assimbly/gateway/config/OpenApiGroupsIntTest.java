@@ -16,15 +16,18 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
+import tech.jhipster.config.JHipsterConstants;
 
 /**
  * Every group of the Swagger UI dropdown can be generated. A second swagger-models jar on the classpath
  * (like the {@code -jakarta} 2.2.x one next to springdoc's 3.x) makes this fail with a NoSuchMethodError.
  */
 @SpringBootTest(classes = GatewayApp.class)
+@ActiveProfiles(JHipsterConstants.SPRING_PROFILE_API_DOCS)
 class OpenApiGroupsIntTest {
 
     @Autowired
@@ -58,5 +61,15 @@ class OpenApiGroupsIntTest {
             .perform(get("/v3/api-docs").header(HttpHeaders.AUTHORIZATION, "Bearer " + token))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.paths").isNotEmpty());
+    }
+
+    @Test
+    void apiDocsRequireAdminAuthority() throws Exception {
+        String userToken = tokenProvider.createToken(
+            new UsernamePasswordAuthenticationToken("operator", null, List.of(new SimpleGrantedAuthority("ROLE_USER"))),
+            false
+        );
+        mockMvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/v3/api-docs").header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)).andExpect(status().isForbidden());
     }
 }

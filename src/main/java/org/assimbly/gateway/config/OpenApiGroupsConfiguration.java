@@ -15,7 +15,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.util.StringUtils;
+import tech.jhipster.config.JHipsterConstants;
 import tech.jhipster.config.JHipsterProperties;
 import tech.jhipster.config.apidoc.JHipsterSpringDocGroupsConfiguration;
 
@@ -28,6 +30,7 @@ import tech.jhipster.config.apidoc.JHipsterSpringDocGroupsConfiguration;
  * are shared by controllers of different groups (like Messages and Certificates).
  */
 @Configuration
+@Profile(JHipsterConstants.SPRING_PROFILE_API_DOCS)
 public class OpenApiGroupsConfiguration {
 
     /** The groups, in the order of the dropdown (see {@link SwaggerUiGroupsOrderAdvice}). */
