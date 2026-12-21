@@ -93,6 +93,7 @@ public class SecurityConfiguration {
     // Outside dev, the Gateway is locked down unless its configuration opens something up. Headless too: its API
     // answers whoever logged in at /api/authenticate.
     private final boolean secured;
+    private final boolean apiDocsEnabled;
 
     public SecurityConfiguration(
         Environment env,
@@ -109,6 +110,7 @@ public class SecurityConfiguration {
         this.mcpPatterns = McpConfiguration.requestMatcherPatterns(env);
         this.development = env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT));
         this.secured = !development;
+        this.apiDocsEnabled = env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_API_DOCS));
     }
 
     @Bean
@@ -186,14 +188,12 @@ public class SecurityConfiguration {
         if (security.isPublicPrometheus()) {
             authz.requestMatchers("/management/prometheus").permitAll();
         }
+        authz.requestMatchers(API).authenticated();
+        if (apiDocsEnabled) {
+            // Swagger UI itself is static, and the API Explorer frames it; the API description is for administrators
+            authz.requestMatchers("/swagger-ui/**").permitAll().requestMatchers("/v3/api-docs/**").hasAuthority(AuthoritiesConstants.ADMIN);
+        }
         authz
-            .requestMatchers(API)
-            .authenticated()
-            // Swagger UI itself is static, and the API Explorer frames it; the API description needs a sign-in
-            .requestMatchers("/swagger-ui/**")
-            .permitAll()
-            .requestMatchers("/v3/api-docs/**")
-            .authenticated()
             // Configuration, environment, threads, JMX (Jolokia): administrators only
             .requestMatchers(MANAGEMENT)
             .hasAuthority(AuthoritiesConstants.ADMIN)

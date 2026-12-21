@@ -5,7 +5,8 @@ services:
     image: gateway
     environment:
       - _JAVA_OPTIONS=-Xmx512m -Xms256m
-      - SPRING_PROFILES_ACTIVE=prod,api-docs
+      # Add ,api-docs to enable Swagger UI / OpenAPI endpoints
+      - SPRING_PROFILES_ACTIVE=prod
       - MANAGEMENT_PROMETHEUS_METRICS_EXPORT_ENABLED=true
       - SPRING_DATASOURCE_URL=jdbc:postgresql://postgresql:5432/gateway
       - SPRING_LIQUIBASE_URL=jdbc:postgresql://postgresql:5432/gateway

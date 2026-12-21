@@ -54,12 +54,12 @@ for /f "tokens=1* delims==" %%a in ('type "%propertyFile%"') do (
 move /y "%tempFile%" "%propertyFile%"
 
 if [%1]==[] (
-    cls & ..\..\gradlew clean %targetTask% "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Pprod -Papi-docs
+    cls & ..\..\gradlew clean %targetTask% "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Pprod
 ) else (
     if [%2]==[] (
-        cls & ..\..\gradlew clean %targetTask% "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Pprod -Papi-docs -P%1
+        cls & ..\..\gradlew clean %targetTask% "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Pprod -P%1
     ) else (
-        cls & ..\..\gradlew clean %targetTask% "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Pprod -Papi-docs -P%1 -P%2
+        cls & ..\..\gradlew clean %targetTask% "-Dorg.gradle.jvmargs=-Xmx4g" --project-dir ./../../ -Pprod -P%1 -P%2
     )
 )
 

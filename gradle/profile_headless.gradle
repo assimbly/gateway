@@ -1,7 +1,9 @@
 def appVersion = project.version
 def profiles = "headless"
 profiles += ",no-liquibase"
-profiles += ",api-docs"
+if (project.hasProperty("api-docs")) {
+    profiles += ",api-docs"
+}
 
 springBoot {
     buildInfo()

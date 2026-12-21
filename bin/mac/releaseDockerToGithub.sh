@@ -15,7 +15,7 @@ build_and_push() {
       -Djib.to.auth.username="$GITHUB_USER" \
       -Djib.to.auth.password="$GITHUB_TOKEN" \
       --project-dir ./../../ \
-      -Papi-docs -Pprod -Pfull "-P${profile}"
+      -Pprod -Pfull "-P${profile}"
 }
 
 build_and_push assimbly-runtime headless

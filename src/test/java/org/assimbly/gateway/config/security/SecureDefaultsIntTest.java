@@ -11,11 +11,16 @@ import jakarta.servlet.Filter;
 import java.util.Arrays;
 import java.util.List;
 import org.assimbly.gateway.GatewayApp;
+import org.assimbly.gateway.config.OpenApiDocsConfiguration;
+import org.assimbly.gateway.config.OpenApiGroupsConfiguration;
+import org.assimbly.gateway.config.SwaggerUiGroupsOrderAdvice;
 import org.assimbly.gateway.repository.UserRepository;
 import org.assimbly.gateway.security.jwt.TokenProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springdoc.webmvc.api.OpenApiWebMvcResource;
+import org.springdoc.webmvc.ui.SwaggerConfigResource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.info.Info;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -187,8 +192,21 @@ class SecureDefaultsIntTest {
     }
 
     @Test
-    void theApiDescriptionNeedsASignIn() throws Exception {
+    void springDocAndSwaggerAreDisabledByDefault() throws Exception {
+        assertThat(context.getBeanNamesForType(OpenApiGroupsConfiguration.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(OpenApiDocsConfiguration.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(SwaggerUiGroupsOrderAdvice.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(OpenApiWebMvcResource.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(SwaggerConfigResource.class)).isEmpty();
+
         mockMvc.perform(get("/v3/api-docs")).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/swagger-ui/index.html")).andExpect(status().isUnauthorized());
+
+        String adminToken = token("operator", "ROLE_USER", "ROLE_ADMIN");
+        mockMvc.perform(get("/v3/api-docs").header(HttpHeaders.AUTHORIZATION, bearer(adminToken))).andExpect(status().isNotFound());
+        mockMvc
+            .perform(get("/swagger-ui/index.html").header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
+            .andExpect(status().isNotFound());
     }
 
     private String token(String login, String... authorities) {

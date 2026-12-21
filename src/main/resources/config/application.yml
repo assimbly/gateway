@@ -23,6 +23,9 @@ spring:
 springdoc:
   api-docs:
     enabled: false
+  swagger-ui:
+    enabled: false
+  show-actuator: false
 ---
 management:
   endpoints:
@@ -171,21 +174,6 @@ server:
     httpConfig:
       generateOrigin: true
 
-springdoc:
-  show-actuator: true
-  swagger-ui:
-    operationsSorter: alpha
-    tagsSorter: alpha
-    tryItOutEnabled: true
-    doc-expansion: none
-    disable-swagger-default-url: true
-    # Don't set config-url: springdoc then skips adding the group urls to /v3/api-docs/swagger-config
-    # Groups of OpenApiGroupsConfiguration are selectable in the top bar, ordered by SwaggerUiGroupsOrderAdvice
-    groups-order: ASC
-  api-docs:
-    resolve-schema-properties: true
-  default-flat-param-object: false
-
 # ===================================================================
 # JHipster specific properties
 #
@@ -296,3 +284,22 @@ assimbly:
       keep-alive-interval: 30s
       default-browse-messages: 20
       max-browse-messages: 100
+---
+spring:
+  config:
+    activate:
+      on-profile: api-docs
+springdoc:
+  show-actuator: true
+  swagger-ui:
+    operationsSorter: alpha
+    tagsSorter: alpha
+    tryItOutEnabled: true
+    doc-expansion: none
+    disable-swagger-default-url: true
+    # Don't set config-url: springdoc then skips adding the group urls to /v3/api-docs/swagger-config
+    # Groups of OpenApiGroupsConfiguration are selectable in the top bar, ordered by SwaggerUiGroupsOrderAdvice
+    groups-order: ASC
+  api-docs:
+    resolve-schema-properties: true
+  default-flat-param-object: false

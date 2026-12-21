@@ -93,8 +93,10 @@ public class WebConfigurer implements ServletContextInitializer, WebServerFactor
             source.registerCorsConfiguration("/api/**", config);
             source.registerCorsConfiguration("/health/**", config);
             source.registerCorsConfiguration("/management/**", config);
-            source.registerCorsConfiguration("/v3/api-docs", config);
-            source.registerCorsConfiguration("/swagger-ui/**", config);
+            if (env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_API_DOCS))) {
+                source.registerCorsConfiguration("/v3/api-docs", config);
+                source.registerCorsConfiguration("/swagger-ui/**", config);
+            }
         }
 
         boolean development = env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT));

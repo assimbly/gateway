@@ -9,8 +9,10 @@ import org.springdoc.core.customizers.OperationCustomizer;
 import org.springdoc.core.customizers.ParameterCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.MethodParameter;
 import org.springframework.web.bind.annotation.RequestBody;
+import tech.jhipster.config.JHipsterConstants;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
@@ -26,6 +28,7 @@ import tools.jackson.databind.node.ObjectNode;
  * gets an id). An explicit {@code @Parameter} on a method wins.
  */
 @Configuration
+@Profile(JHipsterConstants.SPRING_PROFILE_API_DOCS)
 public class OpenApiDocsConfiguration {
 
     private static final String REST_PACKAGE = "org.assimbly.gateway.web.rest";
