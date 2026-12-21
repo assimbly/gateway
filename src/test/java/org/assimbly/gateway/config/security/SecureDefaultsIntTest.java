@@ -13,6 +13,7 @@ import java.util.List;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.OpenApiDocsConfiguration;
 import org.assimbly.gateway.config.OpenApiGroupsConfiguration;
+import org.assimbly.gateway.config.SwaggerConfiguration;
 import org.assimbly.gateway.config.SwaggerUiGroupsOrderAdvice;
 import org.assimbly.gateway.repository.UserRepository;
 import org.assimbly.gateway.security.jwt.TokenProvider;
@@ -195,6 +196,7 @@ class SecureDefaultsIntTest {
     void springDocAndSwaggerAreDisabledByDefault() throws Exception {
         assertThat(context.getBeanNamesForType(OpenApiGroupsConfiguration.class)).isEmpty();
         assertThat(context.getBeanNamesForType(OpenApiDocsConfiguration.class)).isEmpty();
+        assertThat(context.getBeanNamesForType(SwaggerConfiguration.class)).isEmpty();
         assertThat(context.getBeanNamesForType(SwaggerUiGroupsOrderAdvice.class)).isEmpty();
         assertThat(context.getBeanNamesForType(OpenApiWebMvcResource.class)).isEmpty();
         assertThat(context.getBeanNamesForType(SwaggerConfigResource.class)).isEmpty();
