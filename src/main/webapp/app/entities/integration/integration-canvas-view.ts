@@ -23,13 +23,11 @@ import {
   TOPIC_PREFIX,
   isRouteFlow,
   looseFlows,
-  misplacedRouteFlows,
   nameOf,
   systemLineHalf,
   receivingKind,
   roleOf,
   topicName,
-  unfedFlows,
 } from './integration-graph';
 import { RequestEnd, answersRequestAt } from './integration-edit';
 import { RouteRead } from './integration-route';
@@ -43,8 +41,6 @@ export interface NodeView {
   /** The icon of the Flow's editor type, shown before `type`. */
   typeIcon: IconName;
   role: FlowRole;
-  /** The Flow has no stored role, so `role` is the one its Channels suggest. */
-  roleSuggested: boolean;
   /** The Flow's notes, trimmed; unset when it has none. */
   notes?: string;
   /** The notes as the card's tooltip shows them, cut so a long text never covers the canvas. */
@@ -161,7 +157,7 @@ export interface SystemLineView {
 }
 
 export interface Warning {
-  kind: 'loop' | 'problem' | 'not-connected' | 'route-flow' | 'no-sender';
+  kind: 'loop' | 'problem' | 'not-connected';
   text: string;
   /** The Endpoint a Camel route needs, on a problem that the route has to fix. */
   endpoint?: string;
@@ -175,10 +171,9 @@ export function nodeViews(
   standalone = false,
 ): NodeView[] {
   const loose = standalone ? [] : looseFlows(graph);
-  const misplaced = standalone ? [] : misplacedRouteFlows(graph);
   return graph.nodes.map(node => {
     const { flow, foreign, handler } = node;
-    const { role, suggested } = roleOf(node, graph);
+    const role = roleOf(node, graph);
     const notes = flow.notes?.trim() || undefined;
     return {
       id: flow.id!,
@@ -186,12 +181,10 @@ export function nodeViews(
       type: flowTypeLabel(flow.editorType),
       typeIcon: flowTypeIcon(flow.editorType),
       role,
-      roleSuggested: suggested,
       notes,
       notesTooltip: notes && cutNotes(notes),
       draft: drafts.has(flow.id!),
       ...(loose.includes(node) ? { notConnected: 'This Flow is not joined to the other Flows of this Integration.' } : {}),
-      ...(misplaced.includes(node) ? { notConnected: 'A Camel route Flow is a Standalone Flow. Move it to the Default Integration.' } : {}),
       foreign,
       integrationName: foreign ? integrationNames.get(flow.integrationId!) || 'another Integration' : undefined,
       handler,
@@ -476,17 +469,16 @@ function systemLineView(line: SystemLine, graph: IntegrationGraph, route: System
 }
 
 /**
- * A line per loop of Sync Channels, naming its Flows, and one per Channel that will not deliver. Outside the Default
- * Integration also a line naming the Flows that are not joined to the others, one naming the Camel route Flows, and one
- * naming the Action and Sink Flows that no Flow sends to.
+ * Non-blocking warnings for the Integration canvas: loops of Sync Channels, Channels that will not deliver, and
+ * (outside the Default Integration) Flows not joined to the others by a Channel or Action/Sink Flows with no sender.
  */
 export function warningsOf(graph: IntegrationGraph, standalone = false): Warning[] {
-  const nameOf = (id: number): string => {
+  const flowNameOf = (id: number): string => {
     const flow = graph.nodes.find(node => node.flow.id === id)!.flow;
     return flow.name || `Flow ${id}`;
   };
   const loops = graph.loops.map(loop => {
-    const names = loop.flowIds.map(nameOf);
+    const names = loop.flowIds.map(flowNameOf);
     const loopOf =
       names.length === 1
         ? `Loop of Sync Channels: ${names[0]} calls itself.`
@@ -500,72 +492,16 @@ export function warningsOf(graph: IntegrationGraph, standalone = false): Warning
   if (standalone) {
     return warnings;
   }
-  const namesOf = (nodes: FlowNode[]): string => nodes.map(node => nameOf(node.flow.id!)).join(', ');
+  const namesOf = (nodes: FlowNode[]): string => nodes.map(node => nameOf(node.flow)).join(', ');
   const itOrThem = (nodes: FlowNode[]): string => (nodes.length === 1 ? 'it' : 'them');
   const loose = looseFlows(graph);
   if (loose.length) {
     const text = `Not connected: ${namesOf(loose)}. Draw a Channel to the other Flows, or move ${itOrThem(loose)} to the Default Integration.`;
     warnings.push({ kind: 'not-connected', text });
   }
-  const misplaced = misplacedRouteFlows(graph);
-  if (misplaced.length) {
-    const text = `Camel route Flows are standalone: ${namesOf(misplaced)}. Move ${itOrThem(misplaced)} to the Default Integration.`;
-    warnings.push({ kind: 'route-flow', text });
-  }
-  const unfed = unfedFlows(graph);
-  if (unfed.length) {
-    const it = itOrThem(unfed);
-    warnings.push({
-      kind: 'no-sender',
-      text: `Nothing sends to: ${namesOf(unfed)}. Add a Source Flow before ${it}, or draw a Channel to ${it}.`,
-    });
-  }
   return warnings;
-}
-
-/**
- * Why the canvas won't save: an Integration is one whole, so Flows not joined to the others and Camel route Flows, which
- * are Standalone Flows, refuse the save (ADR 0007); so do Action and Sink Flows that no Flow sends to, as no message
- * would reach them. Unset in the Default Integration and once the picture is whole.
- */
-export function saveRefusal(graph: IntegrationGraph, standalone = false): string | undefined {
-  if (standalone) {
-    return undefined;
-  }
-  const listOf = (nodes: FlowNode[]): string => {
-    const names = nodes.map(node => nameOf(node.flow));
-    return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-  };
-  const sentences: string[] = [];
-  const loose = looseFlows(graph);
-  if (loose.length) {
-    const [is, it] = loose.length === 1 ? ['is', 'it'] : ['are', 'them'];
-    sentences.push(
-      `${listOf(loose)} ${is} not connected to the other Flows of this Integration. Draw a Channel to ${it}, or move ${it} to the Default Integration.`,
-    );
-  }
-  const misplaced = misplacedRouteFlows(graph);
-  if (misplaced.length) {
-    const [what, it] =
-      misplaced.length === 1
-        ? ['is a Camel route Flow, which is a Standalone Flow', 'it']
-        : ['are Camel route Flows, which are Standalone Flows', 'them'];
-    sentences.push(`${listOf(misplaced)} ${what}. Move ${it} to the Default Integration.`);
-  }
-  const unfed = unfedFlows(graph);
-  if (unfed.length) {
-    const it = unfed.length === 1 ? 'it' : 'them';
-    sentences.push(
-      `Nothing sends to ${listOf(unfed)}: an Action or Sink Flow needs a Flow before it. Add a Source Flow before ${it}, or draw a Channel to ${it}.`,
-    );
-  }
-  return sentences.length ? `Not saved: ${sentences.join(' ')}` : undefined;
 }
 
 export function withPlace(flow: IFlow, place: NodePosition | undefined): IFlow {
   return place ? { ...flow, coordinateX: place.x, coordinateY: place.y } : flow;
-}
-
-export function withRole(flow: IFlow, role: FlowRole | undefined): IFlow {
-  return role ? { ...flow, type: role } : flow;
 }

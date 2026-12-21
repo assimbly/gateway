@@ -81,10 +81,8 @@ describe('Integration status', () => {
       { design: design(4, 'Order route', { editorType: 'route' }) },
     ];
 
-    it('names the Flows not joined to the others, with the Handler Flows of one API joined, and the Camel route Flows', () => {
-      expect(notConnectedTitle({ id: 1 }, integrationFlows)).toBe(
-        'Not joined to the other Flows: Order report. Camel route Flows are standalone: Order route.',
-      );
+    it('names the Flows not joined to the others, with the Handler Flows of one API joined', () => {
+      expect(notConnectedTitle({ id: 1 }, integrationFlows)).toBe('Not joined to the other Flows: Order report, Order route.');
       expect(notConnectedTitle({ id: 1 }, integrationFlows.slice(0, 3))).toBe('Not joined to the other Flows: Order report.');
       expect(notConnectedTitle({ id: 1 }, integrationFlows.slice(0, 2))).toBeUndefined();
     });

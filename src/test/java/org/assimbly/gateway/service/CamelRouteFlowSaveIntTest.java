@@ -1,14 +1,12 @@
 package org.assimbly.gateway.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
-import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,8 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * A Camel route Flow is a Standalone Flow, so a Flow save puts one only in the Default Integration. One that already
- * sits in another Integration is still saved there (ADR 0007).
+ * A Camel route Flow may be saved in and moved to any Integration; on the canvas it stays read-only (ADR 0006).
  */
 @SpringBootTest(classes = GatewayApp.class)
 @Transactional
@@ -39,63 +36,28 @@ class CamelRouteFlowSaveIntTest {
 
     private Integration orders;
 
-    private String refused;
-
     @BeforeEach
     void createIntegrations() {
         standalone = integrationRepository.findFirstByOrderByIdAsc().orElseGet(() -> integration("Standalone Flows"));
         orders = integration("Orders");
-        refused = "A Camel route Flow is a Standalone Flow: it can only be in the Default Integration, \"" + standalone.getName() + "\".";
     }
 
     @Test
-    void aNewCamelRouteFlowOutsideTheDefaultIntegrationIsRefused() {
-        assertThatThrownBy(() -> flowService.save(newFlow("route", orders.getId())))
-            .isInstanceOf(ApiRuleException.class)
-            .hasMessage(refused);
-        assertThat(flowRepository.findFirstByNameOrderByIdAsc("Camel orders")).isEmpty();
+    void aNewCamelRouteFlowIsSavedInAnyIntegration() {
+        FlowDTO saved = flowService.save(newFlow("route", orders.getId()));
+
+        assertThat(saved.getIntegrationId()).isEqualTo(orders.getId());
+        assertThat(flowRepository.findFirstByNameOrderByIdAsc("Camel orders")).isPresent();
     }
 
     @Test
-    void aCamelRouteFlowWithAnIdThatIsNotStoredIsANewOne() {
-        FlowDTO flow = newFlow("route", orders.getId());
-        flow.setId(Long.MAX_VALUE);
-
-        assertThatThrownBy(() -> flowService.save(flow))
-            .isInstanceOf(ApiRuleException.class)
-            .hasMessage(refused);
-    }
-
-    @Test
-    void movingACamelRouteFlowOutOfTheDefaultIntegrationIsRefused() {
+    void movingACamelRouteFlowOutOfTheDefaultIntegrationIsSaved() {
         FlowDTO moved = flowService.findOne(stored("route", standalone).getId()).orElseThrow();
         moved.setIntegrationId(orders.getId());
 
-        assertThatThrownBy(() -> flowService.save(moved))
-            .isInstanceOf(ApiRuleException.class)
-            .hasMessage(refused);
-        assertThat(flowRepository.findById(moved.getId()).orElseThrow().getIntegration().getId()).isEqualTo(standalone.getId());
-    }
-
-    @Test
-    void aFlowInAnotherIntegrationDoesNotBecomeACamelRouteFlow() {
-        FlowDTO changed = flowService.findOne(stored("visual", orders).getId()).orElseThrow();
-        changed.setEditorType("route");
-
-        assertThatThrownBy(() -> flowService.save(changed))
-            .isInstanceOf(ApiRuleException.class)
-            .hasMessage(refused);
-    }
-
-    @Test
-    void aCamelRouteFlowThatAlreadySitsInAnotherIntegrationIsStillSavedThere() {
-        FlowDTO flow = flowService.findOne(stored("route", orders).getId()).orElseThrow();
-        flow.setNotes("still flagged, not refused");
-
-        FlowDTO saved = flowService.save(flow);
+        FlowDTO saved = flowService.save(moved);
 
         assertThat(saved.getIntegrationId()).isEqualTo(orders.getId());
-        assertThat(saved.getNotes()).isEqualTo("still flagged, not refused");
     }
 
     @Test

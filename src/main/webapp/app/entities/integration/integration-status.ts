@@ -3,7 +3,7 @@ import { RuntimeStatus } from 'app/entities/flow/flow-status';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
 import { StatusControlsTone } from 'app/shared/table';
-import { FlowNode, loadIntegrationGraph, looseFlows, misplacedRouteFlows, nameOf } from './integration-graph';
+import { FlowNode, loadIntegrationGraph, looseFlows, nameOf } from './integration-graph';
 
 /** An Integration's status: a summary of its Flows' Flow statuses. An Integration has no status of its own. */
 export interface IntegrationStatus {
@@ -53,9 +53,8 @@ export function integrationStatus(flows: { status: RuntimeStatus | undefined; dr
 }
 
 /**
- * Why a tile says Not connected: the Flows not joined to the others and the Camel route Flows, which are Standalone
- * Flows (ADR 0007); unset when there are none, and always for the Default Integration. The Routes' XML isn't needed: a
- * Channel through a Camel route Flow joins nothing anyway.
+ * Advisory note for a tile when some Flows are not joined to the others by internal Channels; unset when there are
+ * none, and always for the Default Integration.
  */
 export function notConnectedTitle(integration: IIntegration, flows: { design: IFlow; handler?: IApiHandler }[]): string | undefined {
   if (integration.standalone) {
@@ -69,10 +68,5 @@ export function notConnectedTitle(integration: IIntegration, flows: { design: IF
   );
   const namesOf = (nodes: FlowNode[]): string => nodes.map(node => nameOf(node.flow)).join(', ');
   const loose = looseFlows(graph);
-  const misplaced = misplacedRouteFlows(graph);
-  const parts = [
-    ...(loose.length ? [`Not joined to the other Flows: ${namesOf(loose)}.`] : []),
-    ...(misplaced.length ? [`Camel route Flows are standalone: ${namesOf(misplaced)}.`] : []),
-  ];
-  return parts.length ? parts.join(' ') : undefined;
+  return loose.length ? `Not joined to the other Flows: ${namesOf(loose)}.` : undefined;
 }

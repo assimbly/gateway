@@ -50,7 +50,6 @@ import org.assimbly.gateway.service.dto.ExternalSystemLineDTO;
 import org.assimbly.gateway.service.dto.ExternalSystemPlacementDTO;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.FlowPositionDTO;
-import org.assimbly.gateway.service.dto.FlowRoleDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
@@ -612,70 +611,6 @@ class IntegrationServiceIntTest {
     }
 
     @Test
-    void rolesAreSavedWithThePositionsAndChangedFlows() {
-        Integration orders = integration("Orders");
-        SimpleFlow send = simpleFlow(orders);
-        Flow receive = flow(orders);
-        Flow archive = flowWithRole(orders, "sink");
-        callFlow(receive, send.flow());
-        callFlow(receive, archive);
-
-        boolean saved = save(
-            orders,
-            new IntegrationCanvasDTO(
-                List.of(new FlowPositionDTO(receive.getId(), 400.0, 160.0)),
-                List.of(toFlowlink(send)),
-                null,
-                List.of(new FlowRoleDTO(send.flow().getId(), "action"), new FlowRoleDTO(receive.getId(), "source"))
-            )
-        );
-
-        assertThat(saved).isTrue();
-        assertThat(found(send.flow()).getType()).isEqualTo("action");
-        assertThat(found(receive).getType()).isEqualTo("source");
-        assertThat(found(archive).getType()).as("a Flow without a role in the save keeps its own").isEqualTo("sink");
-        assertThat(stepOf(send.flow(), "flowlink")).as("the changed Flow is saved too").isNotNull();
-        assertPosition(receive, 400.0, 160.0);
-    }
-
-    @Test
-    void aRoleForAFlowOutsideTheIntegrationOrNotARoleIsRefusedAsAWhole() {
-        Integration orders = integration("Orders");
-        SimpleFlow earlier = simpleFlow(orders);
-        Flow receive = flowWithRole(orders, "sink");
-        Flow invoice = flow(integration("Invoices"));
-        List<String> before = picture(earlier.flow(), receive, invoice);
-
-        assertRolesRefused(
-            orders,
-            earlier,
-            new FlowRoleDTO(invoice.getId(), "action"),
-            "Flow " + invoice.getId() + " is not in this Integration."
-        );
-        assertRolesRefused(orders, earlier, new FlowRoleDTO(-1L, "action"), "Flow -1 is not in this Integration.");
-        String notARole = "Flow " + receive.getId() + " needs a role of source, action or sink.";
-        assertRolesRefused(orders, earlier, new FlowRoleDTO(receive.getId(), "start"), notARole);
-        assertRolesRefused(orders, earlier, new FlowRoleDTO(receive.getId(), null), notARole);
-
-        assertThat(picture(earlier.flow(), receive, invoice)).isEqualTo(before);
-        assertThat(Stream.of(earlier.flow(), receive, invoice).map(flow -> found(flow).getType())).containsExactly(null, "sink", null);
-    }
-
-    // With a valid role, position and changed Flow before the faulty role, none of which may be stored
-    private void assertRolesRefused(Integration orders, SimpleFlow earlier, FlowRoleDTO faulty, String message) {
-        IntegrationCanvasDTO canvas = new IntegrationCanvasDTO(
-            List.of(new FlowPositionDTO(earlier.flow().getId(), 400.0, 160.0)),
-            List.of(toFlowlink(earlier)),
-            null,
-            List.of(new FlowRoleDTO(earlier.flow().getId(), "source"), faulty)
-        );
-
-        assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), canvas))
-            .isInstanceOf(ApiRuleException.class)
-            .hasMessage(message);
-    }
-
-    @Test
     void theCanvasOfAMissingIntegrationIsNotFound() {
         assertThat(integrationService.saveCanvas(-1L, canvas())).isFalse();
     }
@@ -1087,7 +1022,6 @@ class IntegrationServiceIntTest {
                 List.of(new FlowPositionDTO(send.flow().getId(), 400.0, 160.0)),
                 List.of(change(send.flow(), List.of(keyed("a", send.source())), List.of(send.sink().getId(), handOver.getId()))),
                 List.of(placement(sap)),
-                null,
                 List.of(receive.flow().getId())
             )
         );
@@ -1134,7 +1068,6 @@ class IntegrationServiceIntTest {
             List.of(),
             null,
             List.of(placement(sap, line(receive))),
-            null,
             List.of(receive.getId())
         );
 
@@ -1156,7 +1089,6 @@ class IntegrationServiceIntTest {
                 List.of(new FlowPositionDTO(earlier.flow().getId(), 400.0, 160.0)),
                 List.of(toFlowlink(earlier)),
                 null,
-                List.of(new FlowRoleDTO(earlier.flow().getId(), "source")),
                 List.of(id)
             );
             assertThatThrownBy(() -> integrationService.saveCanvas(orders.getId(), canvas))
@@ -1165,7 +1097,6 @@ class IntegrationServiceIntTest {
         }
 
         assertThat(picture(earlier.flow(), invoice)).isEqualTo(before);
-        assertThat(found(earlier.flow()).getType()).isNull();
     }
 
     @Test
@@ -1184,15 +1115,14 @@ class IntegrationServiceIntTest {
     }
 
     @Test
-    void aDeletedFlowThatAlsoMovesGetsARoleOrChangesIsRefused() {
+    void aDeletedFlowThatAlsoMovesOrChangesIsRefused() {
         Integration orders = integration("Orders");
         SimpleFlow receive = simpleFlow(orders);
         Long id = receive.flow().getId();
-        String message = "Flow " + id + " is deleted, so it can't also move, get a role or change.";
+        String message = "Flow " + id + " is deleted, so it can't also move or change.";
         List<IntegrationCanvasDTO> canvases = List.of(
-            new IntegrationCanvasDTO(List.of(new FlowPositionDTO(id, 400.0, 160.0)), null, null, null, List.of(id)),
-            new IntegrationCanvasDTO(List.of(), null, null, List.of(new FlowRoleDTO(id, "sink")), List.of(id)),
-            new IntegrationCanvasDTO(List.of(), List.of(toFlowlink(receive)), null, null, List.of(id))
+            new IntegrationCanvasDTO(List.of(new FlowPositionDTO(id, 400.0, 160.0)), null, null, List.of(id)),
+            new IntegrationCanvasDTO(List.of(), List.of(toFlowlink(receive)), null, List.of(id))
         );
 
         for (IntegrationCanvasDTO canvas : canvases) {
@@ -1215,25 +1145,6 @@ class IntegrationServiceIntTest {
             .isInstanceOf(ApiRuleException.class)
             .hasMessage("Stop these Flows first, then delete them: \"Receive orders\" (running), \"Send orders\" (paused).");
         assertThat(flowRepository.findAllByIntegrationId(orders.getId())).hasSize(3);
-    }
-
-    @Test
-    void anIntegrationThatIsNotOneWholeIsRefusedAndNothingIsWritten() {
-        integration("Invoices");
-        Integration orders = integration("Orders");
-        SimpleFlow receive = simpleFlow(orders);
-        Flow send = named(flow(orders), "Send orders");
-        ExternalSystemDTO sap = externalSystemService.create(new ExternalSystemDTO(null, "SAP", null, null));
-        IntegrationCanvasDTO canvas = new IntegrationCanvasDTO(
-            List.of(new FlowPositionDTO(receive.flow().getId(), 400.0, 160.0)),
-            List.of(toFlowlink(receive)),
-            List.of(placement(sap, line(send)))
-        );
-        List<String> before = picture(receive.flow(), send);
-
-        assertSaveRefused(orders, canvas, "Send orders" + NOT_CONNECTED);
-        assertThat(picture(receive.flow(), send)).isEqualTo(before);
-        assertThat(externalSystemService.findPlacements(orders.getId()).orElseThrow()).isEmpty();
     }
 
     @Test
@@ -1268,38 +1179,33 @@ class IntegrationServiceIntTest {
     }
 
     @Test
-    void theHandlerFlowsOfOneApiAreOneWholeButAnotherFlowIsNotJoinedToThem() {
+    void anIntegrationSavesFlowsThatAreNotJoinedAndCamelRouteFlowsAndUnfedFlows() {
         integration("Invoices");
         Integration orders = integration("Orders");
-        integrationService.createApi(orders.getId(), new NewApiDTO("Order intake", "/order-intake", null, null));
-        Long apiId = apiRepository.findByName("Order intake").orElseThrow().getId();
-        apiService.createOperation(
-            apiId,
-            new ApiOperationDTO(null, null, "GET", "/", null, null, null, null, null, null, null, List.of(), List.of(), null, null, null)
-        );
+        Flow receive = named(flowWithRole(orders, "source"), "Receive orders");
+        Flow loose = named(flow(orders), "Archive orders");
+        Flow unfed = named(flowWithRole(orders, "action"), "Check orders");
+        Flow route = routeFlow(orders, "Camel orders");
 
-        assertThat(flowRepository.findAllByIntegrationId(orders.getId())).hasSize(2);
-        assertThat(save(orders, canvas())).isTrue();
-        named(flow(orders), "Archive orders");
-        assertSaveRefused(orders, canvas(), "Archive orders" + NOT_CONNECTED);
+        assertThat(save(orders, canvas(new FlowPositionDTO(receive.getId(), 400.0, 160.0)))).isTrue();
+        assertPosition(receive, 400.0, 160.0);
+        assertThat(flowRepository.findAllByIntegrationId(orders.getId()))
+            .extracting(Flow::getId)
+            .containsExactlyInAnyOrder(receive.getId(), loose.getId(), unfed.getId(), route.getId());
     }
 
     @Test
-    void aSaveThatTakesTheLastChannelAwayIsRefusedAndOneThatKeepsItIsSaved() {
+    void aSaveThatTakesTheLastChannelAwayIsSaved() {
         integration("Invoices");
         Integration orders = integration("Orders");
         SimpleFlow send = simpleFlow(orders);
         SimpleFlow receive = simpleFlow(orders);
         named(receive.flow(), "Deliver orders");
         Step handOver = callFlow(send.flow(), receive.flow());
-        String loose = "Deliver orders" + NOT_CONNECTED;
 
         ChangedFlowDTO toLog = change(send.flow(), List.of(keyed("h", handOver.getId(), StepType.SINK, "log", null, null)));
-        assertRefusedAsAWhole(orders, receive, toLog, loose, send.flow());
-        assertRefusedAsAWhole(orders, receive, change(send.flow(), List.of(), List.of(handOver.getId())), loose, send.flow());
-        assertThat(save(orders, changes(asItIs(send, null))))
-            .as("a Step the change names in neither list stays")
-            .isTrue();
+        assertThat(save(orders, changes(toLog))).isTrue();
+        assertThat(found(handOver).getComponentType()).isEqualTo("log");
     }
 
     @Test
@@ -1335,68 +1241,6 @@ class IntegrationServiceIntTest {
 
         assertThat(save(orders, deleting(loose.getId()))).isTrue();
         assertThat(flowRepository.findById(loose.getId())).isEmpty();
-    }
-
-    @Test
-    void aChannelToAFlowOfAnotherIntegrationJoinsNothing() {
-        Integration invoices = integration("Invoices");
-        Integration orders = integration("Orders");
-        Flow invoice = flow(invoices);
-        for (String name : List.of("Receive orders", "Send orders", "Archive orders", "Bill orders")) {
-            callFlow(named(flow(orders), name), invoice);
-        }
-
-        assertSaveRefused(
-            orders,
-            canvas(),
-            "Send orders, Archive orders and Bill orders are not connected to the other Flows of this Integration. " +
-                "Draw a Channel to them, or move them to the Default Integration."
-        );
-    }
-
-    @Test
-    void deletingTheSourceBeforeAnActionIsRefusedAndNothingIsWritten() {
-        integration("Invoices");
-        Integration orders = integration("Orders");
-        Flow receive = flowWithRole(orders, "source");
-        Flow check = named(flowWithRole(orders, "action"), "Check orders");
-        Flow archive = flowWithRole(orders, "sink");
-        callFlow(receive, check);
-        callFlow(check, archive);
-        assertThat(save(orders, canvas())).isTrue();
-        List<String> before = picture(receive, check, archive);
-
-        assertSaveRefused(
-            orders,
-            deleting(receive.getId()),
-            "Nothing sends to Check orders: an Action or Sink Flow needs a Flow before it. " +
-                "Add a Source Flow before it, or draw a Channel to it."
-        );
-        assertThat(picture(receive, check, archive)).isEqualTo(before);
-        assertThat(
-            save(
-                orders,
-                new IntegrationCanvasDTO(List.of(), null, null, List.of(new FlowRoleDTO(check.getId(), "source")), List.of(receive.getId()))
-            )
-        )
-            .as("the Action becomes the Source in the same save")
-            .isTrue();
-    }
-
-    @Test
-    void aCamelRouteFlowIsRefusedOutsideTheDefaultIntegration() {
-        integration("Invoices");
-        Integration orders = integration("Orders");
-        Flow route = routeFlow(orders, "Camel orders");
-
-        assertSaveRefused(
-            orders,
-            canvas(),
-            "Camel orders is a Camel route Flow, which is a Standalone Flow. Move it to the Default Integration."
-        );
-        assertThat(save(orders, deleting(route.getId())))
-            .as("deleted in the same save")
-            .isTrue();
     }
 
     @Test
@@ -1655,7 +1499,7 @@ class IntegrationServiceIntTest {
     }
 
     private static IntegrationCanvasDTO deleting(Long... flowIds) {
-        return new IntegrationCanvasDTO(List.of(), null, null, null, List.of(flowIds));
+        return new IntegrationCanvasDTO(List.of(), null, null, List.of(flowIds));
     }
 
     private static ExternalSystemPlacementDTO placement(ExternalSystemDTO system, ExternalSystemLineDTO... lines) {

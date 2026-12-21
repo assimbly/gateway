@@ -34,7 +34,6 @@ class FakeFlowRow {
   readonly flow = input.required<IFlow>();
   readonly handler = input<unknown>();
   readonly integrationName = input<string>();
-  readonly view = input<unknown>();
   readonly runtimeChange = output<unknown>();
 }
 
@@ -94,8 +93,6 @@ describe('Flows → Manage', () => {
   }
 
   const flows = (count: number): IFlow[] => Array.from({ length: count }, (_, i) => ({ id: i + 1, name: `Flow ${i + 1}` }));
-  /** The page opens as Tiles; the tests of the table choose List first, as a user would have before. */
-  const asList = (): void => localStorage.setItem('flowsView', 'list');
   /** The toolbar's buttons by their text, or by their name when they show only an icon. */
   const toolbar = (fixture: ComponentFixture<FlowComponent>): (string | null)[] =>
     Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(
@@ -106,7 +103,6 @@ describe('Flows → Manage', () => {
   afterEach(() => jest.useRealTimers());
 
   it('asks for every Flow at once, as the filter only searches the Flows that are loaded', () => {
-    asList();
     const fixture = open(flows(30));
 
     expect(query).toHaveBeenCalledWith(expect.objectContaining({ page: 0, size: 1000 }));
@@ -122,11 +118,11 @@ describe('Flows → Manage', () => {
     );
   });
 
-  it('shows Tiles | List, Import, Add and Refresh in the toolbar, with Import opening the Flow import', () => {
+  it('shows Import, Add and Refresh in the toolbar, with Import opening the Flow import', () => {
     const fixture = open(flows(1));
     const openImport = jest.spyOn(fixture.componentInstance, 'openImport').mockImplementation(() => undefined);
 
-    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
+    expect(toolbar(fixture)).toEqual(['Import', 'Add', 'Refresh']);
 
     fixture.nativeElement.querySelector('[data-cy="import"]').click();
     expect(openImport).toHaveBeenCalled();
@@ -136,7 +132,7 @@ describe('Flows → Manage', () => {
     it('shows no Import and no Add', () => {
       const fixture = open(flows(1), 1, undefined, ['ROLE_USER']);
 
-      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Refresh']);
+      expect(toolbar(fixture)).toEqual(['Refresh']);
     });
 
     it('opens no New Flow dialog on N, where an Admin gets one', () => {
@@ -218,7 +214,6 @@ describe('Flows → Manage', () => {
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('thead th'));
     const filter = (fixture: ComponentFixture<FlowComponent>): HTMLSelectElement =>
       fixture.nativeElement.querySelector('select[aria-label="Filter by Integration"]');
-    beforeEach(asList);
     const choose = (fixture: ComponentFixture<FlowComponent>, value: string): void => {
       filter(fixture).value = value;
       filter(fixture).dispatchEvent(new Event('change'));
@@ -327,7 +322,6 @@ describe('Flows → Manage', () => {
   });
 
   it('has no Integration column or filter with one Integration, whatever the link or the remembered choice', async () => {
-    asList();
     localStorage.setItem('flowIntegrationFilter', '1');
     // The second Flow carries no Integration, so a filter that still applied would hide it.
     const fixture = await openAt(
@@ -348,7 +342,6 @@ describe('Flows → Manage', () => {
   });
 
   it('asks the backend for name order on a Refresh, as it cannot sort on Status, Completed or Failed', () => {
-    asList();
     const fixture = open(flows(2));
     const status = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('thead th')).find(
       th => th.textContent!.trim() === 'Status',
@@ -388,88 +381,10 @@ describe('Flows → Manage', () => {
     expect(fixture.nativeElement.querySelector('jhi-empty-state .empty-state__lead').textContent).toContain('How do you want to build it?');
   });
 
-  describe('Tiles and List', () => {
-    const orders: IIntegration = { id: 1, name: 'order process' };
-    const invoices: IIntegration = { id: 2, name: 'Invoice process' };
-    const mixed: IFlow[] = [
-      { id: 1, name: 'Receive order', integrationId: 1 },
-      { id: 2, name: 'Send invoice', integrationId: 2 },
-      { id: 3, name: 'Book invoice', integrationId: 2 },
-    ];
-    const tiles = (fixture: ComponentFixture<FlowComponent>): HTMLElement[] =>
-      Array.from(fixture.nativeElement.querySelectorAll('[data-cy="flow-tile"]'));
-    const tileNames = (fixture: ComponentFixture<FlowComponent>): (string | null)[] =>
-      tiles(fixture).map(tile => tile.getAttribute('data-flow-name'));
-    const rowNames = (fixture: ComponentFixture<FlowComponent>): (string | null)[] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('tbody tr')).map(row => row.getAttribute('data-flow-name'));
-
-    it('opens as Tiles in the order of the list when nothing is stored', () => {
-      const fixture = open(mixed, mixed.length, [orders, invoices]);
-
-      expect(fixture.nativeElement.querySelector('table')).toBeNull();
-      expect(fixture.nativeElement.querySelector('[data-cy="view-tiles"]').getAttribute('aria-pressed')).toBe('true');
-      expect(fixture.nativeElement.querySelector('ul.record-tiles').getAttribute('aria-label')).toBe('Flows');
-      expect(tileNames(fixture)).toEqual(['Book invoice', 'Receive order', 'Send invoice']);
-    });
-
-    it('opens as List when List was chosen before, with the rows as before, and remembers a switch back to Tiles', () => {
-      asList();
-      const fixture = open(mixed, mixed.length, [orders, invoices]);
-
-      expect(tiles(fixture)).toEqual([]);
-      expect(rowNames(fixture)).toEqual(['Book invoice', 'Receive order', 'Send invoice']);
-
-      fixture.nativeElement.querySelector('[data-cy="view-tiles"]').click();
-      fixture.detectChanges();
-      expect(fixture.nativeElement.querySelector('table')).toBeNull();
-      expect(tileNames(fixture)).toEqual(['Book invoice', 'Receive order', 'Send invoice']);
-      expect(localStorage.getItem('flowsView')).toBe('tiles');
-    });
-
-    it('narrows the tiles with the Integration filter and the text filter, and says so when none match', () => {
-      const fixture = open(mixed, mixed.length, [orders, invoices]);
-      const select: HTMLSelectElement = fixture.nativeElement.querySelector('select[aria-label="Filter by Integration"]');
-      const search: HTMLInputElement = fixture.nativeElement.querySelector('#searchTextId');
-
-      select.value = '2';
-      select.dispatchEvent(new Event('change'));
-      fixture.detectChanges();
-      expect(tileNames(fixture)).toEqual(['Book invoice', 'Send invoice']);
-
-      search.value = 'book';
-      search.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      expect(tileNames(fixture)).toEqual(['Book invoice']);
-
-      search.value = 'order';
-      search.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      expect(tiles(fixture)).toEqual([]);
-      expect(fixture.nativeElement.querySelector('p[role="status"]').textContent.trim()).toBe('No Flows match this filter.');
-    });
-
-    it('says in Tiles that the Flows are loading, and in List shows the table loading, while the first load runs', () => {
-      configure(mixed, mixed.length, [orders, invoices]);
-      query.mockReturnValue(new Subject());
-      let fixture = render();
-      expect(fixture.nativeElement.querySelector('table')).toBeNull();
-      expect(fixture.nativeElement.querySelector('p[role="status"]').textContent.trim()).toBe('Loading the Flows…');
-
-      TestBed.resetTestingModule();
-      asList();
-      configure(mixed, mixed.length, [orders, invoices]);
-      query.mockReturnValue(new Subject());
-      fixture = render();
-      expect(fixture.nativeElement.querySelector('table[aria-busy="true"]')).not.toBeNull();
-    });
-
-    it('says in Tiles how many Flows it shows when the Gateway has more', () => {
-      const fixture = open(flows(2), 1500);
-
-      expect(tiles(fixture).length).toBe(2);
-      expect(fixture.nativeElement.querySelector('[data-cy="flows-truncated"]').textContent.trim()).toBe(
-        'Showing the first 2 of 1500 Flows.',
-      );
-    });
+  it('shows the table loading while the first load runs', () => {
+    configure([{ id: 1, name: 'Receive order', integrationId: 1 }], 1, [{ id: 1, name: 'order process' }]);
+    query.mockReturnValue(new Subject());
+    const fixture = render();
+    expect(fixture.nativeElement.querySelector('table[aria-busy="true"]')).not.toBeNull();
   });
 });

@@ -215,13 +215,13 @@ describe('Integrations → overview', () => {
   /** A button's text, or its name when it shows only an icon. */
   const label = (action: HTMLElement): string | null => action.textContent!.trim() || action.getAttribute('aria-label');
 
-  it('shows Tiles | List, Import, Add and Refresh in the toolbar, as the other overviews do, and Add opens a new Integration', () => {
+  it('shows Import, Add and Refresh in the toolbar, as the other overviews do, and Add opens a new Integration', () => {
     const fixture = open(of([orders]));
     const dialogs = openedDialogs(fixture);
     const actions: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn'));
 
-    expect(actions.map(label)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
-    actions[3].click();
+    expect(actions.map(label)).toEqual(['Import', 'Add', 'Refresh']);
+    actions[1].click();
     expect(dialogs).toHaveBeenCalledWith(IntegrationDialogComponent, expect.anything());
   });
 
@@ -305,7 +305,7 @@ describe('Integrations → overview', () => {
     run.mockReturnValue(progress);
 
     mainButton(fixture, 0).click();
-    expect(run).toHaveBeenCalledWith('start', [flow(1, 'inactive'), flow(2, 'inactive')]);
+    expect(run).toHaveBeenCalledWith('start', [flow(1, 'inactive'), flow(2, 'inactive')], 1);
     progress.next({ done: 1, total: 2 });
     fixture.detectChanges();
     expect(tile(fixture, 0).querySelector('[data-cy="integration-progress"]')!.textContent!.trim()).toBe('Starting… 1 of 2');
@@ -432,7 +432,7 @@ describe('Integrations → overview', () => {
       const dialogs = openedDialogs(fixture);
       const actions: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn'));
 
-      expect(actions.map(label)).toEqual(['Tiles', 'List', 'Refresh']);
+      expect(actions.map(label)).toEqual(['Refresh']);
       pressN();
       expect(dialogs).not.toHaveBeenCalled();
     });
@@ -550,89 +550,6 @@ describe('Integrations → overview', () => {
       expect(notConnected(0)).toBeNull();
       expect(notConnected(1)!.textContent!.trim()).toBe('Not connected');
       expect(fixture.componentInstance.tiles().get(1)!.notConnected).toBe('Not joined to the other Flows: Flow4.');
-    });
-  });
-
-  describe('Tiles and List', () => {
-    const standalone: IIntegration = { id: 4, name: 'Default', description: null, standalone: true };
-    const states = (): Map<number, IntegrationFlowState[] | null> =>
-      new Map([
-        [4, [flow(4, 'inactive')]],
-        [1, [flow(1, 'active'), flow(2, 'inactive')]],
-        [2, [flow(3, 'inactive')]],
-      ]);
-    const asList = { integrationsView: 'list' };
-    const rows = (fixture: ComponentFixture<IntegrationOverviewComponent>): HTMLElement[] =>
-      Array.from(fixture.nativeElement.querySelectorAll('[data-cy="integration-row"]'));
-    const tiles = (fixture: ComponentFixture<IntegrationOverviewComponent>): HTMLElement[] =>
-      Array.from(fixture.nativeElement.querySelectorAll('[data-cy="integration-tile"]'));
-    const items = (item: HTMLElement): HTMLButtonElement[] => Array.from(item.querySelectorAll('.btn-fx-dropdown-item'));
-
-    it('opens as Tiles', () => {
-      const fixture = open(of([orders, invoices]), states());
-
-      expect(tiles(fixture).length).toBe(2);
-      expect(rows(fixture)).toEqual([]);
-      expect(fixture.nativeElement.querySelector('[data-cy="view-tiles"]').getAttribute('aria-pressed')).toBe('true');
-    });
-
-    it('opens as List when List was chosen before, with a row for each Integration in the order of the tiles', () => {
-      const fixture = open(of([orders, invoices, standalone]), states(), undefined, asList);
-
-      expect(tiles(fixture)).toEqual([]);
-      expect(rows(fixture).map(row => row.getAttribute('data-integration-name'))).toEqual(['Default', 'Order process', 'Invoice process']);
-      const [first, second] = rows(fixture);
-      expect(first.querySelector('[data-cy="integration-standalone"]')!.textContent!.trim()).toBe('Standalone Flows');
-      expect(first.textContent).toContain('Flows that are not part of a process.');
-      expect(second.querySelector('[data-cy="integration-open"]')!.getAttribute('href')).toBe('/integrations/1');
-      expect(second.querySelector('[data-cy="integration-flow-count"]')!.getAttribute('href')).toBe('/flow?integration=1');
-      expect(second.querySelector('[data-cy="integration-state"]')!.textContent!.trim()).toBe('1 of 2 running');
-    });
-
-    it('switches to List and back from the toolbar, and remembers it', () => {
-      const fixture = open(of([orders, invoices]), states());
-
-      fixture.nativeElement.querySelector('[data-cy="view-list"]').click();
-      fixture.detectChanges();
-      expect(rows(fixture).length).toBe(2);
-      expect(localStorage.getItem('integrationsView')).toBe('list');
-
-      fixture.nativeElement.querySelector('[data-cy="view-tiles"]').click();
-      fixture.detectChanges();
-      expect(tiles(fixture).length).toBe(2);
-      expect(localStorage.getItem('integrationsView')).toBe('tiles');
-    });
-
-    it('offers the same actions on a row as on its tile, and the Default Integration can not be deleted in either', () => {
-      const menus = (elements: HTMLElement[]): (string | boolean)[][][] =>
-        elements.map(element => items(element).map(action => [action.textContent!.trim(), action.disabled]));
-      const tileMenus = menus(tiles(open(of([standalone, orders]), states())));
-      TestBed.resetTestingModule();
-      const rowMenus = menus(rows(open(of([standalone, orders]), states(), undefined, asList)));
-
-      expect(rowMenus).toEqual(tileMenus);
-      expect(rowMenus[0]).toContainEqual(['Delete', true]);
-      expect(rowMenus[1]).toContainEqual(['Delete', false]);
-    });
-
-    it('runs the main action of a row as the tile does', () => {
-      const fixture = open(of([orders]), states(), undefined, asList);
-      run.mockReturnValue(new Subject<IntegrationRun>());
-
-      rows(fixture)[0].querySelector<HTMLButtonElement>('jhi-status-controls button')!.click();
-
-      expect(run).toHaveBeenCalledWith('start', [flow(1, 'active'), flow(2, 'inactive')]);
-    });
-
-    it('narrows the rows with the filter', () => {
-      const fixture = open(of([orders, invoices]), states(), undefined, asList);
-      const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchIntegrationsId');
-
-      input.value = 'webshop';
-      input.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-
-      expect(rows(fixture).map(row => row.getAttribute('data-integration-name'))).toEqual(['Order process']);
     });
   });
 });

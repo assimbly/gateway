@@ -1,6 +1,8 @@
 package org.assimbly.gateway.service;
 
+import java.io.StringReader;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
@@ -12,16 +14,22 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Step;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.service.dto.StepDTO;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.InputSource;
 
 /**
- * The Channels between Flows, read from their Steps (docs/adr/0006-a-channel-is-held-by-its-flows.md), and whether the
- * Flows of an Integration are one whole (docs/adr/0007-an-integration-is-one-whole.md). Mirrors handOverOf, listensOn,
- * looseFlows and unfedFlows in src/main/webapp/app/entities/integration/integration-graph.ts for Visual Flows: keep the
- * two in step. A Camel route Flow holds its Channels in its Routes, which are not read here, so it joins nothing.
+ * The Channels between Flows, read from their Steps (docs/adr/0006-a-channel-is-held-by-its-flows.md), and the
+ * connectivity / start order of Flows in an Integration. Mirrors handOverOf, listensOn and startOrder in
+ * src/main/webapp/app/entities/integration/integration-graph.ts for Visual Flows.
  */
 public final class IntegrationChannels {
 
@@ -33,6 +41,10 @@ public final class IntegrationChannels {
     public static final List<String> TARGET_OPTIONS = List.of(TARGET_FLOW_ID, TARGET_QUEUE_ID);
 
     private static final String TOPIC_PREFIX = "topic:";
+
+    private static final String QUEUE_PREFIX = "queue:";
+
+    private static final Set<String> ROUTE_SENDING = Set.of("to", "toD", "wireTap");
 
     private IntegrationChannels() {}
 
@@ -101,31 +113,6 @@ public final class IntegrationChannels {
             .toList();
     }
 
-    /**
-     * The Action and Sink Flows among these Flows that no other of them sends to, so no message ever reaches them. A
-     * Channel from a Flow that is not among them, or from a Camel route Flow, feeds nothing, and Camel route Flows are
-     * left out. A Handler Flow is a Source, so it is never one of them. In ascending id. Mirrors unfedFlows in
-     * integration-graph.ts.
-     */
-    public static List<ChannelFlow> unfedFlows(List<ChannelFlow> flows) {
-        List<ChannelFlow> members = flows
-            .stream()
-            .filter(flow -> !flow.route())
-            .sorted(Comparator.comparing(ChannelFlow::id))
-            .toList();
-        Set<Long> fed = new HashSet<>();
-        for (ChannelFlow sender : members) {
-            receiversOf(sender, members)
-                .stream()
-                .filter(receiver -> !receiver.equals(sender.id()))
-                .forEach(fed::add);
-        }
-        return members
-            .stream()
-            .filter(flow -> ("action".equals(flow.role()) || "sink".equals(flow.role())) && !fed.contains(flow.id()))
-            .toList();
-    }
-
     private static Map<Long, Set<Long>> joined(List<ChannelFlow> members) {
         Map<Long, Set<Long>> joined = new HashMap<>();
         members.forEach(flow -> joined.put(flow.id(), new HashSet<>()));
@@ -153,6 +140,165 @@ public final class IntegrationChannels {
             }
         }
         return group;
+    }
+
+    private record Edge(Long from, Long to) {}
+
+    /**
+     * The ids of these Flows in the order to start them: every receiver before its senders, and otherwise as they are
+     * given. Stop and Pause go the other way. Channels to or from Flows outside {@code flows} don't count; channels that
+     * close a cycle are dropped so the remaining graph is acyclic. Mirrors {@code startOrder} in integration-graph.ts.
+     */
+    public static List<Long> startOrder(List<ChannelFlow> flows) {
+        List<Long> ids = flows.stream().map(ChannelFlow::id).toList();
+        List<Edge> edges = new ArrayList<>();
+        for (ChannelFlow sender : flows) {
+            for (Long receiver : receiversOf(sender, flows)) {
+                edges.add(new Edge(sender.id(), receiver));
+            }
+        }
+        // Drop back-edges that close a cycle, walking from entry nodes first (same as forwardChannels in integration-graph.ts)
+        Set<Edge> closing = new HashSet<>();
+        Set<Long> onTheWay = new HashSet<>();
+        Set<Long> visited = new HashSet<>();
+        List<Long> starts = ids
+            .stream()
+            .filter(id -> edges.stream().noneMatch(e -> e.to().equals(id) && !e.from().equals(id)))
+            .toList();
+        List<Long> roots = new ArrayList<>(starts.size() + ids.size());
+        roots.addAll(starts);
+        roots.addAll(ids);
+        for (Long root : roots) {
+            if (!visited.contains(root)) {
+                findClosingEdges(root, edges, visited, onTheWay, closing);
+            }
+        }
+        List<Edge> forward = edges
+            .stream()
+            .filter(e -> !closing.contains(e))
+            .toList();
+
+        Set<Long> ordered = new LinkedHashSet<>();
+        for (Long id : ids) {
+            addReceiversFirst(id, ids, forward, ordered);
+        }
+        return List.copyOf(ordered);
+    }
+
+    private static void findClosingEdges(Long id, List<Edge> edges, Set<Long> visited, Set<Long> onTheWay, Set<Edge> closing) {
+        visited.add(id);
+        onTheWay.add(id);
+        for (Edge edge : edges) {
+            if (!edge.from().equals(id)) {
+                continue;
+            }
+            if (onTheWay.contains(edge.to())) {
+                closing.add(edge);
+            } else if (!visited.contains(edge.to())) {
+                findClosingEdges(edge.to(), edges, visited, onTheWay, closing);
+            }
+        }
+        onTheWay.remove(id);
+    }
+
+    private static void addReceiversFirst(Long id, List<Long> ids, List<Edge> forward, Set<Long> ordered) {
+        if (ordered.contains(id)) {
+            return;
+        }
+        for (Long to : ids) {
+            if (forward.stream().anyMatch(e -> e.from().equals(id) && e.to().equals(to))) {
+                addReceiversFirst(to, ids, forward, ordered);
+            }
+        }
+        ordered.add(id);
+    }
+
+    /**
+     * Converts a Camel route XML document into {@link ChannelStep} entries representing its {@code <from>} and
+     * sending ({@code <to>}, {@code <toD>}, {@code <wireTap>}) channel endpoints inside {@code <route>} elements.
+     * Mirrors {@code readRouteFlow} in integration-route.ts.
+     */
+    public static List<ChannelStep> routeSteps(String xml) {
+        if (xml == null || xml.isBlank()) {
+            return List.of();
+        }
+        Document doc;
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            doc = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+        } catch (Exception _) {
+            return List.of();
+        }
+        List<ChannelStep> result = new ArrayList<>();
+        NodeList nodes = doc.getElementsByTagName("*");
+        for (int i = 0; i < nodes.getLength(); i++) {
+            if (!(nodes.item(i) instanceof Element element)) {
+                continue;
+            }
+            String local = element.getLocalName() != null ? element.getLocalName() : element.getTagName();
+            boolean isFrom = "from".equals(local);
+            boolean isSend = ROUTE_SENDING.contains(local);
+            if ((!isFrom && !isSend) || !insideRoute(element)) {
+                continue;
+            }
+            String uri = element.getAttribute("uri");
+            if (isEmpty(uri) || ("toD".equals(local) && uri.contains("${"))) {
+                continue;
+            }
+            routeStepOf(isFrom ? StepType.SOURCE : StepType.SINK, uri).ifPresent(result::add);
+        }
+        return result;
+    }
+
+    private static boolean insideRoute(Element element) {
+        for (Node parent = element.getParentNode(); parent instanceof Element el; parent = el.getParentNode()) {
+            String local = el.getLocalName() != null ? el.getLocalName() : el.getTagName();
+            if ("route".equals(local)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Optional<ChannelStep> routeStepOf(StepType stepType, String rawUri) {
+        String trimmed = rawUri.strip();
+        int colon = trimmed.indexOf(':');
+        if (colon <= 0) {
+            return Optional.empty();
+        }
+        String scheme = trimmed.substring(0, colon).toLowerCase(Locale.ROOT);
+        String rest = trimmed.substring(colon + 1);
+        if (rest.startsWith("//")) {
+            rest = rest.substring(2);
+        }
+        int query = rest.indexOf('?');
+        String path = (query < 0 ? rest : rest.substring(0, query)).strip();
+        if (path.isEmpty()) {
+            return Optional.empty();
+        }
+        if ("sync".equals(scheme)) {
+            return Optional.of(new ChannelStep(stepType, "flowlink", path, TARGET_FLOW_ID + "=" + path));
+        }
+        if ("async".equals(scheme)) {
+            return Optional.of(new ChannelStep(stepType, "flowlink-async", path, TARGET_FLOW_ID + "=" + path));
+        }
+        if (!"activemq".equals(scheme)) {
+            return Optional.empty();
+        }
+        if (path.startsWith(TOPIC_PREFIX)) {
+            String topic = path.substring(TOPIC_PREFIX.length()).strip();
+            return topic.isEmpty() ? Optional.empty() : Optional.of(new ChannelStep(stepType, "activemq", TOPIC_PREFIX + topic, null));
+        }
+        String queue = path.startsWith(QUEUE_PREFIX) ? path.substring(QUEUE_PREFIX.length()).strip() : path;
+        if (queue.isEmpty() || queue.contains(":")) {
+            return Optional.empty();
+        }
+        return Optional.of(new ChannelStep(stepType, "queue", queue, TARGET_QUEUE_ID + "=" + queue));
     }
 
     /** The ids of the Flows among {@code flows} that the sender hands over to. */

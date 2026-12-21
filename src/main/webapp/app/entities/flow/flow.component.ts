@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, OnDestroy, QueryList, ViewChildren, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, OnDestroy, QueryList, ViewChildren, inject } from '@angular/core';
 import { HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { EMPTY, Subscription, concatMap, filter, forkJoin, interval } from 'rxjs';
 
@@ -20,7 +20,7 @@ import { FlowService } from './flow.service';
 import { IIntegration, GatewayType, EnvironmentType } from 'app/shared/model/integration.model';
 import { IntegrationService } from 'app/entities/integration/integration.service';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { SearchToolbar } from 'app/shared/filter';
 import { DataTable, DataTableColumn } from 'app/shared/table';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { FlowRowComponent } from './flow-row.component';
@@ -37,7 +37,6 @@ import { IApiHandler } from 'app/entities/api/api.model';
 const ALL_FLOWS = 1000;
 const POLL_INTERVAL = 10000;
 const INTEGRATION_FILTER_KEY = 'flowIntegrationFilter';
-const VIEW_KEY = 'flowsView';
 
 const COLUMNS: DataTableColumn[] = [
   { key: 'name', header: 'Name', sortable: true },
@@ -60,7 +59,6 @@ const idOf = (value: string | null): number | undefined => (value ? Number(value
     FontAwesomeModule,
     EmptyState,
     SearchToolbar,
-    ViewToggle,
     DataTable,
     FlowRowComponent,
     FlowTypeChoicesComponent,
@@ -107,8 +105,6 @@ export class FlowComponent implements OnInit, OnDestroy {
   flowsLoading = true;
   flowsLoadFailed = false;
   columns = COLUMNS;
-  /** The switch that stores this shows only once there are Flows, so the first load already reads it, as a table or as tiles. */
-  readonly view = signal<OverviewView>(localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'tiles');
   /** The Handler Flows by Flow id, to mark them with their API and Operation. */
   handlers: Record<number, IApiHandler> = {};
   /** The runtime state of the Flows by Flow id, as their rows report it. */

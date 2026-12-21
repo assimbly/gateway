@@ -8,7 +8,6 @@ import {
   channelView,
   flowStatsPanel,
   nodeViews,
-  saveRefusal,
   statsRows,
   systemLineViews,
   testModeQuery,
@@ -77,11 +76,7 @@ describe('Integration canvas view', () => {
       { kind: 'problem', text: 'Order intake sends Sync messages, but Order mail receives Async messages.' },
       {
         kind: 'not-connected',
-        text: 'Not connected: Order store. Draw a Channel to the other Flows, or move it to the Default Integration.',
-      },
-      {
-        kind: 'route-flow',
-        text: 'Camel route Flows are standalone: Order route, Topic route, Timer route. Move them to the Default Integration.',
+        text: 'Not connected: Topic route, Timer route. Draw a Channel to the other Flows, or move them to the Default Integration.',
       },
     ]);
   });
@@ -99,17 +94,16 @@ describe('Integration canvas view', () => {
       {},
     );
 
-    it('names the Flows that are not joined and the Camel route Flow after the other warnings, in the plural or singular', () => {
+    it('names the Flows that are not joined after the other warnings', () => {
       expect(warningsOf(notWhole)).toEqual([
         {
           kind: 'not-connected',
-          text: 'Not connected: Order report, Order audit. Draw a Channel to the other Flows, or move them to the Default Integration.',
+          text: 'Not connected: Order report, Order audit, Order route. Draw a Channel to the other Flows, or move them to the Default Integration.',
         },
-        { kind: 'route-flow', text: 'Camel route Flows are standalone: Order route. Move it to the Default Integration.' },
       ]);
     });
 
-    it('marks those cards, saying why', () => {
+    it('marks those cards as not connected', () => {
       const nodes = nodeViews(notWhole, layoutIntegrationGraph(notWhole), new Set(), new Map());
 
       expect(nodes.map(node => [node.name, node.notConnected])).toEqual([
@@ -117,7 +111,7 @@ describe('Integration canvas view', () => {
         ['Order store', undefined],
         ['Order report', 'This Flow is not joined to the other Flows of this Integration.'],
         ['Order audit', 'This Flow is not joined to the other Flows of this Integration.'],
-        ['Order route', 'A Camel route Flow is a Standalone Flow. Move it to the Default Integration.'],
+        ['Order route', 'This Flow is not joined to the other Flows of this Integration.'],
       ]);
     });
 
@@ -130,77 +124,6 @@ describe('Integration canvas view', () => {
         undefined,
         undefined,
       ]);
-    });
-
-    describe('refusing the Save', () => {
-      const joined = [
-        flow(1, 'Order intake', [step(10, 'SOURCE', 'timer'), step(11, 'SINK', 'flowlink', { options: 'targetFlowId=2' })]),
-        flow(2, 'Order store', [step(20, 'SOURCE', 'flowlink')]),
-      ];
-      const timerFlow = (id: number, name: string): IFlow => flow(id, name, [step(id * 10, 'SOURCE', 'timer')]);
-      const refusalOf = (flows: IFlow[]): string | undefined => saveRefusal(loadIntegrationGraph(1, flows, {}));
-
-      it('names the Flows not joined and the Camel route Flow, saying "Not saved" once', () => {
-        expect(saveRefusal(notWhole)).toBe(
-          'Not saved: Order report and Order audit are not connected to the other Flows of this Integration. Draw a Channel to them, or move them to the Default Integration. Order route is a Camel route Flow, which is a Standalone Flow. Move it to the Default Integration.',
-        );
-      });
-
-      it('names one or three Flows not joined, in the singular or plural', () => {
-        expect(refusalOf([...joined, timerFlow(3, 'Order report')])).toBe(
-          'Not saved: Order report is not connected to the other Flows of this Integration. Draw a Channel to it, or move it to the Default Integration.',
-        );
-        expect(refusalOf([...joined, timerFlow(3, 'Order report'), timerFlow(4, 'Order audit'), timerFlow(5, 'Order mail')])).toBe(
-          'Not saved: Order report, Order audit and Order mail are not connected to the other Flows of this Integration. Draw a Channel to them, or move them to the Default Integration.',
-        );
-      });
-
-      it('names Camel route Flows in the plural', () => {
-        expect(refusalOf([...joined, routeFlow(5, 'Order route', 100), routeFlow(6, 'Topic route', 101)])).toBe(
-          'Not saved: Order route and Topic route are Camel route Flows, which are Standalone Flows. Move them to the Default Integration.',
-        );
-      });
-
-      it('refuses nothing once the Integration is one whole, nor in the Default Integration', () => {
-        expect(refusalOf(joined)).toBeUndefined();
-        expect(saveRefusal(notWhole, true)).toBeUndefined();
-      });
-    });
-  });
-
-  describe('an Action or Sink Flow that nothing sends to', () => {
-    const store = flow(3, 'Order store', [step(30, 'SOURCE', 'flowlink')], { type: 'sink' });
-    const action = (id: number, name: string): IFlow =>
-      flow(id, name, [step(id * 10, 'SOURCE', 'flowlink'), step(id * 10 + 1, 'SINK', 'flowlink', { options: 'targetFlowId=3' })], {
-        type: 'action',
-      });
-    const one = loadIntegrationGraph(1, [action(1, 'Order check'), store], {});
-    const two = loadIntegrationGraph(1, [action(1, 'Order check'), action(2, 'Order audit'), store], {});
-
-    it('warns that nothing sends to it, in the singular or plural', () => {
-      expect(warningsOf(one)).toEqual([
-        { kind: 'no-sender', text: 'Nothing sends to: Order check. Add a Source Flow before it, or draw a Channel to it.' },
-      ]);
-      expect(warningsOf(two)).toEqual([
-        {
-          kind: 'no-sender',
-          text: 'Nothing sends to: Order check, Order audit. Add a Source Flow before them, or draw a Channel to them.',
-        },
-      ]);
-    });
-
-    it('refuses the Save, in the singular or plural', () => {
-      expect(saveRefusal(one)).toBe(
-        'Not saved: Nothing sends to Order check: an Action or Sink Flow needs a Flow before it. Add a Source Flow before it, or draw a Channel to it.',
-      );
-      expect(saveRefusal(two)).toBe(
-        'Not saved: Nothing sends to Order check and Order audit: an Action or Sink Flow needs a Flow before it. Add a Source Flow before them, or draw a Channel to them.',
-      );
-    });
-
-    it('warns and refuses nothing in the Default Integration', () => {
-      expect(warningsOf(two, true)).toEqual([]);
-      expect(saveRefusal(two, true)).toBeUndefined();
     });
   });
 

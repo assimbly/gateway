@@ -12,7 +12,7 @@ import { ImportDialogComponent } from 'app/entities/import/import-dialog.compone
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { FormatMediumDatetimePipe } from 'app/shared/date';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { SearchToolbar } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { SortState } from 'app/shared/sort';
 import { DataTable, DataTableColumn, OverflowActionDirective, RowActions, Truncate, sortRows } from 'app/shared/table';
@@ -31,7 +31,6 @@ import { ScriptService, scriptErrorMessage } from './script.service';
     NgbDropdownModule,
     EmptyState,
     SearchToolbar,
-    ViewToggle,
     DataTable,
     RowActions,
     OverflowActionDirective,
@@ -49,7 +48,6 @@ export class ScriptListComponent implements OnInit {
   readonly loadFailed = signal(false);
   readonly message = signal<string | undefined>(undefined);
   readonly languages = SCRIPT_LANGUAGES;
-  readonly view = signal<OverviewView>('tiles');
   searchText = '';
   sortState: SortState = { predicate: 'name', order: 'asc' };
 

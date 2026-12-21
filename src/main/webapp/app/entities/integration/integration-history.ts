@@ -1,4 +1,4 @@
-import { FlowRole, IFlow } from 'app/shared/model/flow.model';
+import { IFlow } from 'app/shared/model/flow.model';
 import { ISystemPlacement } from 'app/shared/model/integration.model';
 import { NodePosition } from './integration-graph';
 
@@ -7,7 +7,6 @@ export interface CanvasState {
   flows: IFlow[];
   placements: ISystemPlacement[];
   moves: Map<number, NodePosition>;
-  chosenRoles: Map<number, FlowRole>;
   /**
    * Where the cards were pinned. Pins also hold moved spots, so without them an undone move would leave its card where
    * it was dropped, and an undone Channel would let the layout move other cards.
@@ -17,12 +16,7 @@ export interface CanvasState {
 
 /** An edit replaces what it changes, so comparing references tells whether it changed anything; pins alone are no edit. */
 function edits(before: CanvasState, after: CanvasState): boolean {
-  return (
-    before.flows !== after.flows ||
-    before.placements !== after.placements ||
-    before.moves !== after.moves ||
-    before.chosenRoles !== after.chosenRoles
-  );
+  return before.flows !== after.flows || before.placements !== after.placements || before.moves !== after.moves;
 }
 
 /** Undo and redo of the canvas edits that wait for Save, one step per user action. */

@@ -105,9 +105,9 @@ const WORDS: Record<IntegrationAction, { doing: string; done: string; verb: stri
   restart: { doing: 'Restarting', done: 'restarted', verb: 'restart' },
 };
 
-/** The status line of a tile while its action runs, such as `Starting… 3 of 7`. */
-export function progressLabel(action: IntegrationAction, done: number, total: number): string {
-  return `${WORDS[action].doing}… ${done} of ${total}`;
+/** The status line of a tile while its action runs, such as `Starting…` or `Starting… 3 of 7`. */
+export function progressLabel(action: IntegrationAction, done?: number, total?: number): string {
+  return done !== undefined && total !== undefined ? `${WORDS[action].doing}… ${done} of ${total}` : `${WORDS[action].doing}…`;
 }
 
 /** What an action did, naming every Flow that failed and every Draft it skipped. */

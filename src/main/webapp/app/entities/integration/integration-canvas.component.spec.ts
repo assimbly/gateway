@@ -14,7 +14,7 @@ import {
   FSelectionChangeEvent,
 } from '@foblex/flow';
 import { NgbModal, NgbModalRef, NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
-import { NEVER, Observable, Subject, defer, map, of, startWith, throwError } from 'rxjs';
+import { NEVER, Observable, Subject, catchError, defer, forkJoin, map, of, startWith, throwError } from 'rxjs';
 
 import { createEmptyMapping, generateDataSonnet } from '@assimbly/mapper-core';
 
@@ -150,6 +150,8 @@ const inDefault = { integration: of({ ...integrations[0], standalone: true }) };
 describe('Integrations → canvas', () => {
   let find: jest.Mock;
   let query: jest.Mock;
+  let getRuntime: jest.Mock;
+  let runAction: jest.Mock;
   let flowQuery: jest.Mock;
   let getFlowStatus: jest.Mock;
   let getFlowStats: jest.Mock;
@@ -203,6 +205,7 @@ describe('Integrations → canvas', () => {
       authorities?: string[];
     } = {},
   ): ComponentFixture<IntegrationCanvasComponent> {
+    const currentFlows = [...flows];
     find = jest.fn(() => (options.integration ?? of(integrations[0])).pipe(map(body => new HttpResponse({ body }))));
     query = jest.fn(() => of(new HttpResponse({ body: integrations })));
     flowQuery = jest.fn(() => of(new HttpResponse({ body: flows })));
@@ -212,11 +215,36 @@ describe('Integrations → canvas', () => {
     getFlowStats = jest.fn((id: number) => stats(id).pipe(map(read => new HttpResponse({ body: { flow: read } }))));
     const alerts = options.alerts ?? (() => of(0));
     getFlowAlertsPage = jest.fn((id: number) => alerts(id).pipe(map(total => new HttpResponse({ body: { total, messages: [] } }))));
+    getRuntime = jest.fn((id: number) => {
+      const own = currentFlows.filter(f => f.integrationId === id);
+      if (!own.length) {
+        return of({ integrationId: id, flows: [] });
+      }
+      return forkJoin(
+        own.map(f =>
+          forkJoin({
+            status: getFlowStatus(f.id!).pipe(
+              map((r: HttpResponse<string>) => r.body ?? ''),
+              catchError(() => of('')),
+            ),
+            alerts: getFlowAlertsPage(f.id!, 0, 0).pipe(
+              map((r: HttpResponse<{ total: number }>) => r.body?.total ?? 0),
+              catchError(() => of(0)),
+            ),
+          }).pipe(map(({ status: s, alerts: a }) => ({ flow: f, status: s, alerts: a }))),
+        ),
+      ).pipe(map(entries => ({ integrationId: id, flows: entries })));
+    });
+    runAction = jest.fn(() => of({ done: [], failed: [], skipped: [] }));
     saveCanvas = jest.fn(() => of(undefined));
     integrationUpdate = jest.fn((body: IIntegration) => of(new HttpResponse({ body })));
     findSystems = jest.fn(() => options.systems ?? of([]));
     querySystems = jest.fn(() => of(options.allSystems ?? []));
-    createFlow = jest.fn((_id: number, newFlow: NewFlow) => of(createdFlow(99, newFlow)));
+    createFlow = jest.fn((_id: number, newFlow: NewFlow) => {
+      const created = createdFlow(99, newFlow);
+      currentFlows.push(created);
+      return of(created);
+    });
     createApi = jest.fn();
     apiHandlers = jest.fn(() => of(options.handlers ?? { 6: handler }));
     flowFind = jest.fn((id: number) => of(new HttpResponse({ body: flows.find(other => other.id === id) })));
@@ -250,6 +278,8 @@ describe('Integrations → canvas', () => {
           useValue: {
             find,
             query,
+            getRuntime,
+            runAction,
             saveCanvas,
             update: integrationUpdate,
             findSystems,
@@ -1040,18 +1070,15 @@ describe('Integrations → canvas', () => {
       expect(places.map(({ id }: { id: number }) => id)).toContain(99);
     });
 
-    it('puts a Source added from the toolbar in front of the other Flows', async () => {
-      const fixture = openToAdd([
-        flow(5, 'Order enrich', chain(5, [callFlowSource(50), callFlow(51, 'SINK', 2)]), { type: 'action' }),
-        addFlows[1],
-      ]);
+    it('puts a Source added from the toolbar in the Source column with existing Sources', async () => {
+      const fixture = openToAdd([flow(5, 'Order enrich', chain(5, [callFlowSource(50), callFlow(51, 'SINK', 2)])), addFlows[1]]);
       const enrich = fixture.componentInstance.nodes().find(node => node.name === 'Order enrich')!.position;
       answers = [{ role: 'source', name: 'Order intake', editorType: 'visual' }];
 
       fixture.componentInstance.openNewFlow();
       await settle(fixture);
 
-      expect(created()).toEqual(expect.objectContaining({ name: 'Order intake', type: 'source', x: enrich.x - 400, y: enrich.y }));
+      expect(created()).toEqual(expect.objectContaining({ name: 'Order intake', type: 'source', x: enrich.x, y: enrich.y + 160 }));
     });
 
     it('fits the Flows into view after an add, not once the user panned or zoomed, and again after Fit', async () => {
@@ -1079,28 +1106,25 @@ describe('Integrations → canvas', () => {
       expect(fitToScreen).toHaveBeenCalledTimes(3);
     });
 
-    it('offers a + after each way out of a Source and Action Flow and before an Action and Sink Flow, not on Flows of another Integration or Camel routes', () => {
+    it('offers a + before and after each way out of every visual Flow of this Integration, not on Flows of another Integration or Camel routes', () => {
       const fixture = openToAdd([
         ...addFlows,
-        flow(5, 'Order enrich', chain(5, [callFlowSource(50)]), { type: 'action' }),
+        flow(5, 'Order enrich', chain(5, [callFlowSource(50)])),
         flow(6, 'Order lookup', chain(6, [callFlowSource(60)]), { integrationId: 2 }),
-        flow(7, 'Order route', [step(70, 'ROUTE', '', { routeId: 100 })], { editorType: 'route', type: 'action' }),
-        routing(
-          8,
-          'Order split',
-          'if',
-          [[callFlow(83, 'SINK', 6), { rule: 'if', language: 'simple', expression: 'x' }], [queueSink(84, 3)]],
-          { type: 'source' },
-        ),
+        flow(7, 'Order route', [step(70, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' }),
+        routing(8, 'Order split', 'if', [
+          [callFlow(83, 'SINK', 6), { rule: 'if', language: 'simple', expression: 'x' }],
+          [queueSink(84, 3)],
+        ]),
       ]);
       const count = (name: string): number[] => [plus(fixture, name, 'before').length, plus(fixture, name, 'after').length];
 
-      expect(count('Order intake')).toEqual([0, 1]);
+      expect(count('Order intake')).toEqual([1, 1]);
       expect(count('Order enrich')).toEqual([1, 1]);
-      expect(count('Order store')).toEqual([1, 0]);
+      expect(count('Order store')).toEqual([1, 1]);
       expect(count('Order lookup')).toEqual([0, 0]);
       expect(count('Order route')).toEqual([0, 0]);
-      expect(count('Order split')).toEqual([0, 2]);
+      expect(count('Order split')).toEqual([1, 2]);
       expect(plus(fixture, 'Order intake', 'after')[0].getAttribute('aria-label')).toBe('Add a Flow that receives from Order intake');
       expect(plus(fixture, 'Order store', 'before')[0].getAttribute('aria-label')).toBe('Add a Flow that sends to Order store');
       // A + where a Channel already leaves or arrives only shows on the card in use.
@@ -1174,7 +1198,7 @@ describe('Integrations → canvas', () => {
       );
       expect(created()).toEqual(expect.objectContaining({ name: 'Webshop intake', type: 'source' }));
       expect(channelsShown(fixture)).toContain('Webshop intake → Order archive: Queue');
-      expect(saveState(fixture)).toBe('Unsaved changes');
+      expect(saveState(fixture)).toBe('');
     });
 
     it('adds a sender before a Sink without one in the kind chosen, switching the Sink to it first', async () => {
@@ -1362,16 +1386,13 @@ describe('Integrations → canvas', () => {
         ]);
       });
 
-      it('adds a Sink after a way out that sends to a Flow beside it, in the kind fixed, as before', async () => {
+      it('refuses adding a second Sink after a way out that already sends to a Flow', async () => {
         const fixture = openToAdd(pair, inDefault);
-        const store = positionOf(fixture, 'Order store')!;
         answers = [{ role: 'sink', name: 'Order mail', editorType: 'visual' }];
 
         await click(fixture, plus(fixture, 'Order intake', 'after')[0]);
 
-        expect(created()).toEqual(expect.objectContaining({ type: 'sink' }));
-        expect(channelsShown(fixture).sort()).toEqual(['Order intake → Order mail: Sync', 'Order intake → Order store: Sync']);
-        expect(positionOf(fixture, 'Order store')).toEqual(store);
+        expect(shown(fixture.nativeElement, 'canvas-refusal-reason')).toContain('Open the Flow editor to add a Router or branch');
       });
 
       it('adds a Source before a Flow that has a sender beside it, moving nothing', async () => {
@@ -1446,7 +1467,7 @@ describe('Integrations → canvas', () => {
         fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
         fixture.detectChanges();
 
-        const [, places, changedFlows, , , deletedFlows] = saveCanvas.mock.calls[0];
+        const [, places, changedFlows, , deletedFlows] = saveCanvas.mock.calls[0];
         expect([places.map(({ id }: { id: number }) => id), changedFlows, deletedFlows]).toEqual([[1, 2, 3, 4], [], [99]]);
         expect(getFlowStatus.mock.calls[0]).toEqual([99]);
       });
@@ -1471,7 +1492,7 @@ describe('Integrations → canvas', () => {
 
         // Brought back, the new Flow is stored as it is shown, so only the Channel waits for Save.
         fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
-        const [, , changedFlows, , , deletedFlows] = saveCanvas.mock.calls[0];
+        const [, , changedFlows, , deletedFlows] = saveCanvas.mock.calls[0];
         expect([(changedFlows as ChangedFlow[]).map(({ id }) => id).sort(), deletedFlows]).toEqual([[2, 99], []]);
       });
 
@@ -1538,14 +1559,13 @@ describe('Integrations → canvas', () => {
         ]);
       });
 
-      it('leaves it unsaved without a word where Save would be refused, as the user asked for no save', async () => {
-        // Not in the Default Integration, Order store is still not connected to the other Flows.
+      it('saves the add even when other Flows on the canvas are not connected yet', async () => {
         const fixture = openToAdd();
         answers = [mail];
 
         await click(fixture, plus(fixture, 'Order intake', 'after')[0]);
 
-        expect([saveCanvas.mock.calls.length, saveState(fixture)]).toEqual([0, 'Unsaved changes']);
+        expect([saveCanvas.mock.calls.length, saveState(fixture)]).toEqual([1, '']);
         expect(fixture.nativeElement.querySelector('[data-cy="canvas-save-error"]')).toBeNull();
       });
 
@@ -2275,7 +2295,7 @@ describe('Integrations → canvas', () => {
         flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)]), { type: 'sink' }),
       ]);
       const shownPanel = click(fixture, 'Order intake');
-      const order = ['panel-status', 'panel-close', 'panel-name', 'panel-notes', 'panel-type', 'panel-role', 'panel-open-editor'];
+      const order = ['panel-status', 'panel-close', 'panel-name', 'panel-notes', 'panel-type', 'panel-open-editor'];
       const at = (cy: string): HTMLElement => shownPanel.querySelector(`[data-cy="${cy}"]`)!;
 
       for (let i = 1; i < order.length; i++) {
@@ -2284,13 +2304,13 @@ describe('Integrations → canvas', () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
         ]);
       }
-      expect(all(shownPanel, 'dt').map(label => label.textContent!.trim())).toEqual(['Flow type', 'Role']);
+      expect(all(shownPanel, 'dt').map(label => label.textContent!.trim())).toEqual(['Flow type']);
       expect(all(shownPanel, '.dropdown-menu .dropdown-item').map(item => item.getAttribute('data-cy'))).toEqual([
         'panel-add-system',
         'panel-rename',
         'panel-delete',
       ]);
-      expect(all(click(fixture, 'Order store'), 'dt').map(label => label.textContent!.trim())).toEqual(['Flow type', 'Role', 'Channel']);
+      expect(all(click(fixture, 'Order store'), 'dt').map(label => label.textContent!.trim())).toEqual(['Flow type', 'Channel']);
     });
 
     describe('editing the notes', () => {
@@ -3159,90 +3179,22 @@ describe('Integrations → canvas', () => {
   });
 
   describe('Flow roles', () => {
-    const SUGGESTED = 'Suggested from its Channels; pick a role to keep it';
     const badge = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLElement =>
       nodeNamed(fixture, name).querySelector('[data-cy="node-role"]')!;
-    const roleShown = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): [string, string | null, string] => {
+    const roleShown = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): [string, string] => {
       const shownBadge = badge(fixture, name);
-      return [shownBadge.textContent!.trim(), shownBadge.getAttribute('data-suggested'), shownBadge.title];
+      return [shownBadge.textContent!.trim(), shownBadge.title];
     };
-    const openPanel = (fixture: ComponentFixture<IntegrationCanvasComponent>, name: string): HTMLElement => {
-      nodeNamed(fixture, name).click();
-      fixture.detectChanges();
-      return fixture.nativeElement.querySelector('[data-cy="flow-panel"]');
-    };
-    const roleButtons = (panel: HTMLElement): HTMLButtonElement[] => all(panel, 'button[data-cy^="panel-role-"]') as HTMLButtonElement[];
-    const saveState = (fixture: ComponentFixture<IntegrationCanvasComponent>): string =>
-      fixture.nativeElement.querySelector('[data-cy="canvas-save-state"]').textContent.trim();
 
-    it('shows the role of each Flow on its card, with the accent of the role, and marks a suggested one', () => {
+    it('derives the role of each Flow on its card purely from its Channels', () => {
       const fixture = open(orderFlows.map(shownFlow => (shownFlow.id === 2 ? { ...shownFlow, type: 'sink' as const } : shownFlow)));
 
-      expect(roleShown(fixture, 'Order intake')).toEqual(['Source', 'true', SUGGESTED]);
-      expect(roleShown(fixture, 'Order check')).toEqual(['Sink', null, 'Sink Flow']);
-      expect(roleShown(fixture, 'Order store')).toEqual(['Sink', 'true', SUGGESTED]);
-      expect(roleShown(fixture, 'Create order')).toEqual(['Source', 'true', SUGGESTED]);
-      expect(roleShown(fixture, 'Order lookup')).toEqual(['Sink', 'true', SUGGESTED]);
-      const check = nodeNamed(fixture, 'Order check');
-      expect([check.getAttribute('data-role'), check.getAttribute('data-suggested')]).toEqual(['sink', null]);
-      expect(nodeNamed(fixture, 'Order intake').getAttribute('data-suggested')).toBe('true');
-    });
-
-    it('offers the three roles in the panel with the current one pressed and a suggested one marked, but not for a Flow of another Integration', () => {
-      const fixture = open(orderFlows);
-      const panel = openPanel(fixture, 'Order check');
-
-      expect(roleButtons(panel).map(button => [button.textContent!.trim(), button.getAttribute('aria-pressed'), button.disabled])).toEqual([
-        ['Source', 'false', false],
-        ['Action', 'true', false],
-        ['Sink', 'false', false],
-      ]);
-      expect(panel.querySelector('[data-cy="panel-role-action"]')!.getAttribute('data-suggested')).toBe('true');
-      expect(shown(panel, 'panel-role-suggested')).toBe(`${SUGGESTED}.`);
-
-      expect(roleButtons(openPanel(fixture, 'Order lookup')).every(button => button.disabled)).toBe(true);
-    });
-
-    it('marks a chosen role unsaved without moving a card, keeps it over a Refresh, and Save sends it as a role only', () => {
-      const fixture = open(orderFlows, inDefault);
-      const before = fixture.componentInstance.nodes().map(node => node.position);
-
-      (openPanel(fixture, 'Order store').querySelector('[data-cy="panel-role-action"]') as HTMLButtonElement).click();
-      fixture.detectChanges();
-
-      expect(roleShown(fixture, 'Order store')).toEqual(['Action', null, 'Action Flow']);
-      expect(saveState(fixture)).toBe('Unsaved changes');
-      expect(fixture.componentInstance.nodes().map(node => node.position)).toEqual(before);
-
-      fixture.nativeElement.querySelector('[data-cy="refresh"]').click();
-      fixture.detectChanges();
-      expect(flowQuery).toHaveBeenCalledTimes(2);
-      expect([roleShown(fixture, 'Order store')[0], saveState(fixture)]).toEqual(['Action', 'Unsaved changes']);
-
-      fixture.nativeElement.querySelector('[data-cy="canvas-save"]').click();
-      fixture.detectChanges();
-
-      expect(saveCanvas.mock.calls[0][2]).toEqual([]);
-      expect(saveCanvas.mock.calls[0][4]).toEqual([{ id: 3, type: 'action' }]);
-      expect(saveState(fixture)).toBe('');
-      expect(roleShown(fixture, 'Order store')).toEqual(['Action', null, 'Action Flow']);
-      expect(flowQuery).toHaveBeenCalledTimes(2);
-    });
-
-    it('keeps a suggested role once it is picked, and leaves nothing unsaved when the stored role is picked again', () => {
-      const fixture = open(orderFlows.map(shownFlow => (shownFlow.id === 2 ? { ...shownFlow, type: 'sink' as const } : shownFlow)));
-      const choose = (name: string, role: string): void => {
-        (openPanel(fixture, name).querySelector(`[data-cy="panel-role-${role}"]`) as HTMLButtonElement).click();
-        fixture.detectChanges();
-      };
-
-      choose('Order check', 'action');
-      choose('Order check', 'sink');
-      expect(saveState(fixture)).toBe('');
-
-      choose('Order intake', 'source');
-      expect(roleShown(fixture, 'Order intake')).toEqual(['Source', null, 'Source Flow']);
-      expect(saveState(fixture)).toBe('Unsaved changes');
+      expect(roleShown(fixture, 'Order intake')).toEqual(['Source', 'Source Flow']);
+      expect(roleShown(fixture, 'Order check')).toEqual(['Action', 'Action Flow']);
+      expect(roleShown(fixture, 'Order store')).toEqual(['Sink', 'Sink Flow']);
+      expect(roleShown(fixture, 'Create order')).toEqual(['Source', 'Source Flow']);
+      expect(roleShown(fixture, 'Order lookup')).toEqual(['Sink', 'Sink Flow']);
+      expect(nodeNamed(fixture, 'Order check').getAttribute('data-role')).toBe('action');
     });
   });
 
@@ -3346,27 +3298,13 @@ describe('Integrations → canvas', () => {
 
       save(fixture);
 
-      expect(saveCanvas).toHaveBeenCalledWith(1, [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)], [], undefined, [], []);
+      expect(saveCanvas).toHaveBeenCalledWith(1, [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)], [], undefined, []);
       expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['', false]);
       expect(grid.map(({ id }) => fNode(fixture, id).position())).toEqual(
         [{ id: 1, x: 40, y: 301 }, ...grid.slice(1)].map(({ x, y }) => ({ x, y })),
       );
       // Saved without reading the Flows again.
       expect(flowQuery).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps a Flow where it was saved after a change that held every card in place', () => {
-      const fixture = open(orderFlows, inDefault);
-      nodeNamed(fixture, 'Order store').click();
-      fixture.detectChanges();
-      fixture.nativeElement.querySelector('[data-cy="panel-role-action"]').click();
-      fixture.detectChanges();
-      drop(fixture, 1, 40, 300);
-
-      save(fixture);
-
-      expect(saveState(fixture)).toBe('');
-      expect(fNode(fixture, 1).position()).toEqual({ x: 40, y: 300 });
     });
 
     it('says so while saving, and no Flow can be dragged meanwhile', () => {
@@ -3420,20 +3358,15 @@ describe('Integrations → canvas', () => {
       expect(saveError(fixture)).toBeNull();
     });
 
-    it('refuses the Save of an Integration that is not one whole, sending nothing and naming its Flows not joined', async () => {
+    it('saves an Integration that is not one whole while keeping its non-blocking warning', async () => {
       const fixture = open(orderFlows);
       drop(fixture, 1, 40, 300);
 
       save(fixture);
 
-      const reason =
-        'Not saved: Create order and Order queue are not connected to the other Flows of this Integration. Draw a Channel to them, or move them to the Default Integration.';
-      expect(saveCanvas).not.toHaveBeenCalled();
-      expect(saveError(fixture)!.textContent!.trim()).toBe(reason);
-      expect([saveState(fixture), saveButton(fixture).disabled]).toEqual(['Unsaved changes', false]);
-      // Saving before opening an editor is refused alike, so the canvas stays with its changes.
-      expect(await fixture.componentInstance.canDeactivate('/flow/editor/3?mode=edit')).toBe(false);
-      expect(saveCanvas).not.toHaveBeenCalled();
+      expect(saveCanvas).toHaveBeenCalled();
+      expect(saveError(fixture)).toBeNull();
+      expect(saveState(fixture)).toBe('');
     });
 
     it('keeps the moves on Refresh, except of a Flow that is no longer a Flow of this Integration', () => {
@@ -3506,7 +3439,7 @@ describe('Integrations → canvas', () => {
         expect(saveError(fixture)!.textContent!.trim()).toBe('The changes could not be saved. Not now.');
 
         expect(await fixture.componentInstance.canDeactivate()).toBe(true);
-        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, [], []);
+        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, []);
         expect(fixture.componentInstance.unsaved()).toBe(false);
       });
 
@@ -3530,7 +3463,7 @@ describe('Integrations → canvas', () => {
         ]);
 
         expect(await fixture.componentInstance.canDeactivate('/flow/editor/3?mode=edit')).toBe(true);
-        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, [], []);
+        expect(saveCanvas).toHaveBeenLastCalledWith(1, [{ id: 1, x: 40, y: 300 }, ...grid.slice(1)], [], undefined, []);
         expect([fixture.componentInstance.unsaved(), ask.mock.calls.length]).toEqual([false, 0]);
       });
 
@@ -3594,7 +3527,7 @@ describe('Integrations → canvas', () => {
     const refreshQuestion = {
       title: 'Discard the unsaved Channel changes?',
       message:
-        'Refresh reads every Flow again, so the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
+        'Refresh reads every Flow again, so the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to is kept.',
       choices: [
         { value: 'stay', label: 'Keep editing', style: 'secondary' },
         { value: 'discard', label: 'Discard the changes', style: 'danger' },
@@ -4241,14 +4174,16 @@ describe('Integrations → canvas', () => {
           ['Topic', CHANNEL_KIND_HINTS.Topic],
         ]);
 
-        answers = ['change'];
-        choose(fixture, 'Order store', 'async');
-        await settle(fixture);
-        expect(hint('Order store')).toBe(CHANNEL_KIND_HINTS.Async);
+        choose(fixture, 'Order mail', 'sync');
+        expect(hint('Order mail')).toBe(CHANNEL_KIND_HINTS.Sync);
       });
 
-      it('asks before changing the kind while other Flows send to it, naming them, and changes nothing on Cancel', async () => {
-        const fixture = openToDraw(editFlows);
+      it('asks before changing the kind for a single sender, and changes nothing on Cancel', async () => {
+        const singleSender = [
+          flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+          flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)])),
+        ];
+        const fixture = openToDraw(singleSender);
 
         answers = ['cancel'];
         choose(fixture, 'Order store', 'async');
@@ -4257,15 +4192,14 @@ describe('Integrations → canvas', () => {
         expect(asked).toEqual([
           {
             title: 'Change the Channel kind?',
-            message:
-              'Every Channel into Order store has the same kind. Making it Async also changes how Order intake and Order check send to it.',
+            message: 'Every Channel into Order store has the same kind. Making it Async also changes how Order check sends to it.',
             choices: [
               { value: 'cancel', label: 'Cancel', style: 'secondary' },
               { value: 'change', label: 'Change to Async', style: 'primary' },
             ],
           },
         ]);
-        expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order intake → in-2: Sync', 'Order check → in-2: Sync'], '']);
+        expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order check → in-2: Sync'], '']);
         expect(receives(fixture, 'Order store')).toEqual([
           ['panel-receives-sync', true],
           ['panel-receives-async', false],
@@ -4274,18 +4208,24 @@ describe('Integrations → canvas', () => {
         ]);
       });
 
-      it('changes every Channel into the Flow after a yes, keeping the cards where they stand', async () => {
-        const fixture = openToDraw(editFlows);
+      it('changes a single-sender Channel after a yes, keeping the cards where they stand, and refuses multiple senders', async () => {
+        const multiFixture = openToDraw(editFlows);
+        choose(multiFixture, 'Order store', 'async');
+        expect(shown(refusal(multiFixture)!, 'canvas-refusal-reason')).toContain('Multiple Flows');
+
+        TestBed.resetTestingModule();
+        const singleSender = [
+          flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+          flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)])),
+        ];
+        const fixture = openToDraw(singleSender);
         const positions = fNodePositions(fixture);
 
         answers = ['change'];
         choose(fixture, 'Order store', 'async');
         await settle(fixture);
 
-        expect([channelsShown(fixture), saveState(fixture)]).toEqual([
-          ['Order intake → in-2: Async', 'Order check → in-2: Async'],
-          'Unsaved changes',
-        ]);
+        expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order check → in-2: Async'], 'Unsaved changes']);
         expect(fNodePositions(fixture)).toEqual(positions);
         expect(shown(flowPanel(fixture)!, 'panel-receives')).toBeDefined();
         expect(flowPanel(fixture)!.querySelector('[data-cy="panel-receives-async"]')!.getAttribute('aria-pressed')).toBe('true');
@@ -4314,11 +4254,10 @@ describe('Integrations → canvas', () => {
       });
 
       describe('Queue', () => {
-        /** Order check sends to Order store, and so does Order remote, of another Integration; nothing waits for an answer. */
+        /** Order check sends to Order store; nothing waits for an answer. */
         const queueFlows: IFlow[] = [
           flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
           flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)])),
-          flow(4, 'Order remote', chain(4, [timer(40), callFlow(41, 'SINK', 2)]), { integrationId: 2 }),
         ];
         const savedSteps = (fixture: ComponentFixture<IntegrationCanvasComponent>) => {
           click(fixture, 'canvas-save');
@@ -4328,7 +4267,7 @@ describe('Integrations → canvas', () => {
           ]);
         };
 
-        it('asks with the Connections to a Broker to pick from, naming every sender, and saves the Flows on the one picked', async () => {
+        it('asks with the Connections to a Broker to pick from, naming the sender, and saves the Flows on the one picked', async () => {
           const fixture = openToDraw(queueFlows, { connections: [broker, second, { id: 13, name: 'Orders database', type: 'JDBC' }] });
 
           answers = [12];
@@ -4338,16 +4277,13 @@ describe('Integrations → canvas', () => {
           expect(asked).toEqual([
             {
               message:
-                'Every Channel into Order store has the same kind. Making it Queue also changes how Order check and Order remote send to it. Choose the Connection to the Broker its queue is on.',
+                'Every Channel into Order store has the same kind. Making it Queue also changes how Order check sends to it. Choose the Connection to the Broker its queue is on.',
               kind: 'Queue',
               connections: [broker, second],
               connectionId: undefined,
             },
           ]);
-          expect([channelsShown(fixture), saveState(fixture)]).toEqual([
-            ['Order check → in-2: Queue', 'Order remote → in-2: Queue'],
-            'Unsaved changes',
-          ]);
+          expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order check → in-2: Queue'], 'Unsaved changes']);
           expect(savedSteps(fixture)).toEqual([
             [
               2,
@@ -4363,13 +4299,6 @@ describe('Integrations → canvas', () => {
                 [31, 'queue', 12],
               ],
             ],
-            [
-              4,
-              [
-                [40, 'timer', undefined],
-                [41, 'queue', 12],
-              ],
-            ],
           ]);
         });
 
@@ -4380,7 +4309,7 @@ describe('Integrations → canvas', () => {
           await settle(fixture);
 
           expect(asked.length).toBe(1);
-          expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order check → in-2: Sync', 'Order remote → in-2: Sync'], '']);
+          expect([channelsShown(fixture), saveState(fixture)]).toEqual([['Order check → in-2: Sync'], '']);
         });
 
         it('uses the one Connection to a Broker without asking when nothing sends to the Flow, and goes back to Sync', () => {
@@ -4396,7 +4325,11 @@ describe('Integrations → canvas', () => {
         });
 
         it('shows why a Flow can not receive Queue messages while a sender waits for its answer', () => {
-          const fixture = openToDraw(editFlows, { connections: [broker] });
+          const waitingFlows: IFlow[] = [
+            flow(1, 'Order intake', chain(1, [timer(10), callFlow(11, 'ACTION', 2), fileSink(12)])),
+            flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
+          ];
+          const fixture = openToDraw(waitingFlows, { connections: [broker] });
 
           choose(fixture, 'Order store', 'queue');
 
@@ -4409,13 +4342,11 @@ describe('Integrations → canvas', () => {
 
       describe('Topic', () => {
         /**
-         * Order check sends to Order store, and so does Order remote, of another Integration; Order audit listens to
-         * Topic orders, which Order publisher sends to.
+         * Order check sends to Order store; Order audit listens to Topic orders, which Order publisher sends to.
          */
         const topicFlows: IFlow[] = [
           flow(2, 'Order store', chain(2, [callFlowSource(20), fileSink(21)])),
           flow(3, 'Order check', chain(3, [timer(30), callFlow(31, 'SINK', 2)])),
-          flow(4, 'Order remote', chain(4, [timer(40), callFlow(41, 'SINK', 2)]), { integrationId: 2 }),
           flow(
             5,
             'Order publisher',
@@ -4457,7 +4388,7 @@ describe('Integrations → canvas', () => {
           expect(shown(selectFlow(fixture, 'Order store'), 'panel-topic-rename')).toBeUndefined();
         });
 
-        it('asks for the Topic name, then before changing how every sender sends, and saves the Flows on that Topic', async () => {
+        it('asks for the Topic name, then before changing how the sender sends, and saves the Flows on that Topic', async () => {
           const fixture = openToDraw(topicFlows, { connections: [broker], ...inDefault });
 
           answers = ['invoices', 'change'];
@@ -4468,14 +4399,11 @@ describe('Integrations → canvas', () => {
             nameAsked('Listen to a Topic'),
             confirmAsked(
               'Change the Channel kind?',
-              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check and Order remote send to it.',
+              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check sends to it.',
               'Change to Topic',
             ),
           ]);
-          expect(channelsShown(fixture).filter(channel => channel.includes('in-2'))).toEqual([
-            'Order check → in-2: Topic: invoices',
-            'Order remote → in-2: Topic: invoices',
-          ]);
+          expect(channelsShown(fixture).filter(channel => channel.includes('in-2'))).toEqual(['Order check → in-2: Topic: invoices']);
           expect([pressed(fixture), shown(flowPanel(fixture)!, 'panel-topic')]).toEqual(['Topic', 'Topic invoices']);
           expect(savedSteps(fixture)).toEqual([
             [
@@ -4492,13 +4420,6 @@ describe('Integrations → canvas', () => {
                 [31, 'activemq', 'topic:invoices', 'exchangePattern=InOnly', 9],
               ],
             ],
-            [
-              4,
-              [
-                [40, 'timer', 'tick', undefined, undefined],
-                [41, 'activemq', 'topic:invoices', 'exchangePattern=InOnly', 9],
-              ],
-            ],
           ]);
         });
 
@@ -4511,7 +4432,7 @@ describe('Integrations → canvas', () => {
 
           expect(asked[1]).toEqual({
             message:
-              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check and Order remote send to it. Choose the Connection to the Broker its Topic is on.',
+              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check sends to it. Choose the Connection to the Broker its Topic is on.',
             kind: 'Topic',
             connections: [broker, second],
             connectionId: undefined,
@@ -4535,14 +4456,13 @@ describe('Integrations → canvas', () => {
           expect(asked[1]).toEqual(
             confirmAsked(
               'Change the Channel kind?',
-              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check and Order remote send to it. Order audit listens to Topic orders too, so it also receives every message Order check and Order remote send there. Order publisher already sends to Topic orders, so Order store receives its messages too.',
+              'Every Channel into Order store has the same kind. Making it Topic also changes how Order check sends to it. Order audit listens to Topic orders too, so it also receives every message Order check sends there. Order publisher already sends to Topic orders, so Order store receives its messages too.',
               'Change to Topic',
             ),
           );
           expect(channelsShown(fixture).filter(channel => channel.includes('in-2'))).toEqual([
             'Order check → in-2: Topic: orders',
             'Order publisher → in-2: Topic: orders',
-            'Order remote → in-2: Topic: orders',
           ]);
         });
 
@@ -5840,14 +5760,12 @@ describe('Integrations → canvas', () => {
       expect(channelsShown(fixture)).toEqual(['Order intake → Order store']);
     });
 
-    it('undoes a move, a role, a placed System, a moved System and a line to a System, one step each, the last first', async () => {
+    it('undoes a move, a placed System, a moved System and a line to a System, one step each, the last first', async () => {
       const fixture = openToUndo();
       const check = at(fixture, 'Order check');
       const systems = systemsShown(fixture);
 
       move(fixture, 'flow-3', 40, 300);
-      fixture.componentInstance.chooseRole(nodeView(fixture, 'Order check'), 'action');
-      fixture.detectChanges();
       answers = [crm];
       fixture.nativeElement.querySelector('[data-cy="canvas-add"]').click();
       fixture.detectChanges();
@@ -5865,9 +5783,7 @@ describe('Integrations → canvas', () => {
       expect(systemsShown(fixture)).toEqual(placed);
       press(fixture, 'z');
       expect(systemsShown(fixture)).toEqual(systems);
-      expect(role(fixture, 'Order check')).toBe('Action');
-      press(fixture, 'z');
-      expect([role(fixture, 'Order check'), at(fixture, 'Order check')]).toEqual(['Source', { x: 40, y: 300 }]);
+      expect(at(fixture, 'Order check')).toEqual({ x: 40, y: 300 });
       press(fixture, 'z');
       expect([at(fixture, 'Order check'), fixture.componentInstance.unsaved(), buttonsEnabled(fixture)]).toEqual([
         check,
@@ -5894,7 +5810,7 @@ describe('Integrations → canvas', () => {
 
       nodeNamed(fixture, 'Order store').querySelector<HTMLButtonElement>('[data-cy="node-add-system"]')!.click();
       await settle(fixture);
-      expect(linesShown(fixture)).toEqual(['Order store sends to CRM']);
+      expect(linesShown(fixture)).toEqual(['CRM sends to Order store']);
 
       press(fixture, 'z');
       expect([linesShown(fixture), fixture.componentInstance.systems().map(system => system.name), buttonsEnabled(fixture)]).toEqual([
@@ -5903,7 +5819,7 @@ describe('Integrations → canvas', () => {
         [false, true],
       ]);
       press(fixture, 'y');
-      expect(linesShown(fixture)).toEqual(['Order store sends to CRM']);
+      expect(linesShown(fixture)).toEqual(['CRM sends to Order store']);
     });
 
     it('keeps a new name, stored at once, when the Channel drawn before it is undone', () => {
@@ -6286,8 +6202,8 @@ describe('Integrations → canvas', () => {
       save(fixture);
 
       expect(saveCanvas).toHaveBeenCalledTimes(1);
-      const [id, places, changedFlows, systems, roles, deletedFlows] = saveCanvas.mock.calls[0];
-      expect([id, places.map((place: { id: number }) => place.id), roles, deletedFlows]).toEqual([1, [1, 3, 6], [], [2]]);
+      const [id, places, changedFlows, systems, deletedFlows] = saveCanvas.mock.calls[0];
+      expect([id, places.map((place: { id: number }) => place.id), deletedFlows]).toEqual([1, [1, 3, 6], [2]]);
       expect([(changedFlows as ChangedFlow[]).map(changed => changed.id), systems]).toEqual([
         [1],
         [{ id: 10, systemId: 1, x: 1200, y: 0, lines: [] }],
@@ -6325,7 +6241,7 @@ describe('Integrations → canvas', () => {
 
       expect([asked[0]['title'], asked[0]['message']]).toEqual([
         'Discard the unsaved changes?',
-        'Refresh reads every Flow again, so the Flows you deleted, the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to and the roles you chose are kept.',
+        'Refresh reads every Flow again, so the Flows you deleted, the Channels you drew or deleted and the kinds you changed since the last save are lost. Where you moved Flows to is kept.',
       ]);
     });
   });

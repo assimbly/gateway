@@ -95,11 +95,9 @@ public class FlowImportService {
     /**
      * A Route Flow from Camel XML: a {@code <route>}, a {@code <routes>} or a {@code <camelContext>} (also inside Spring
      * {@code <beans>}). Each route becomes a Route Step with its own Route.
-     *
-     * @param integrationId ignored: a Camel route Flow is a Standalone Flow, so it always lands in the Default Integration
      */
     public FlowImportResultDTO importCamel(Long integrationId, String xml, String name) {
-        Integration integration = defaultIntegration();
+        Integration integration = integration(integrationId);
         requireContent(xml, "The file is empty.");
 
         List<String> warnings = new ArrayList<>();

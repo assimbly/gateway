@@ -6,12 +6,12 @@ An Integration is DIL's integration level: an Integration is made of Flows, and 
 
 - The canvas reads Channels from the Flows when it opens and writes Steps when it saves. One Save can change several Flows, so it is all or nothing.
 - Every Flow belongs to exactly one Integration. The Integration itself stores only what no Flow can hold: its name and description, where each Flow sits on the canvas, and its Systems.
-- The receiving Flow's Source sets the Channel kind, because a Flow has one Source (ADR 0001). Every Channel into a Flow has the same kind, and changing it rewrites the end of every sender.
-- Drawing a second Channel from the same end of a Flow turns that end into a fan-out: every receiver gets every message. Choosing which message goes where is an integration pattern and stays inside a Flow.
+- The receiving Flow's Source sets the Channel kind, because a Flow has one Source (ADR 0001). Every Channel into a Flow has the same kind. On the canvas, changing the kind rewrites a single sender automatically; when multiple Flows send to the receiver or share its Topic, the canvas guides the user to the Flow editor so each sender is updated explicitly.
+- Drawing a Channel from an open end, a starter Sink, an unchosen Sink, an existing fan-out Router, or an API Response writes the hand-over Step directly. Drawing from an already-configured Sink is refused with a prompt to open the Flow editor and add a Router or branch explicitly, rather than silently synthesizing a hidden `link` Router.
 - A Camel route Flow is hand-written, so the canvas reads where it receives from and sends to but never rewrites it. It shows the Endpoint to use and flags a mismatch.
 - An API is not drawn as one thing. Each Handler Flow is a Flow of the Integration, with its Operation as its Source (ADR 0003), so nothing can send to it.
 - Storing Channels on the Integration later would add a second source of truth and a rule for keeping both in step, in both directions.
 
-## Addendum: a Flow's role is stored
+## Addendum: Flow roles are derived visual badges
 
-A Flow's role in its Integration (Source, Action or Sink) was first read from the picture. It is now stored as the Flow's `type`, the same field DIL uses for a Step's part in a Flow, and the Flow's old type became its editor type, under the flow's options. The role is what the designer means the Flow to be, not what runs: it decides a new Flow's starting Steps and where the canvas offers to add the next Flow, while the Channels are still read from the Steps. So it does not bring back a second source of truth for what runs, and a Flow whose Steps no longer match its role is shown as it is, not rewritten.
+A Flow's role in its Integration (Source, Action or Sink) is derived purely from its Channels and handler status (`roleOf` in the graph model) and shown as a visual badge on the canvas. Storing and validating picked roles in `IntegrationCanvasDTO` / the side panel was removed so there is no second concept competing with actual Flow Steps and Channels. The legacy `flow.type` column remains untouched in the database schema for backwards-compatible DIL import/export.

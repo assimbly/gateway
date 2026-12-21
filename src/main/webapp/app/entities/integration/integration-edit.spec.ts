@@ -173,30 +173,13 @@ describe('Drawing a Channel', () => {
       expect(waysOutOf(flows, 3)).toEqual([{ id: sink.id }]);
     });
 
-    it('puts a fan-out in front of a Sink, so it still delivers where it did and hands over too', () => {
-      const flows = doneFlows(drawOn([intake, store], { from: 1, wayOutId: 11, to: 2 }));
-      const sender = flowIn(flows, 1);
-      const router = newStepsOf(sender).find(s => s.stepType === 'ROUTER')!;
-      const sink = newStepsOf(sender).find(s => s.stepType === 'SINK')!;
-      const graph = loadFlowGraph(sender);
-      const key = (id: number) => graph.steps.find(s => s.id === id)!.key;
-
-      expect(router).toMatchObject({ componentType: 'link' });
-      expect(sink).toMatchObject(SYNC_SINK(2));
-      expect(stepIn(sender, 11)).toMatchObject({ stepType: 'SINK', componentType: 'file', uri: 'out' });
-      expect(graph.links.map(l => [l.from, l.to])).toEqual(
-        expect.arrayContaining([
-          [key(10), key(router.id!)],
-          [key(router.id!), key(11)],
-          [key(router.id!), key(sink.id!)],
-        ]),
+    it('refuses drawing from an already-configured Sink instead of auto-synthesizing a fan-out Router', () => {
+      expect(reasonOf(drawOn([intake, store], { from: 1, wayOutId: 11, to: 2 }))).toBe(
+        "Order intake can't send to Order store: This end already delivers to a Sink. Open the Flow editor to add a Router or branch before sending to another Flow.",
       );
-      expectComplete(sender);
-      expect(channelsFrom(flows, 1)).toEqual([{ from: 1, to: 2, kind: 'Sync', reply: false, fromStepId: sink.id, wayOutId: router.id }]);
-      expect(waysOutOf(flows, 1)).toEqual([{ id: router.id }]);
     });
 
-    it('makes the starter Sink of a new Action the hand-over, as it only logged until a Flow followed', () => {
+    it('makes the starter Sink of a new Action the hand-over, and refuses a Sink the user customized', () => {
       const starterSink = (id: number, extra: Partial<IStep> = {}): IStep =>
         step(id, 'SINK', 'log', { uri: 'hello', options: 'showBody=true', ...extra });
       const action = flow(
@@ -213,15 +196,11 @@ describe('Drawing a Channel', () => {
       expect(stepIn(sender, 62).uri).toBeFalsy();
       expectComplete(sender);
 
-      // A Log Sink the user changed delivers somewhere of its own, so it keeps doing so next to the hand-over.
+      // A Log Sink the user changed delivers somewhere of its own, so branching is done in the Flow editor.
       const changed = flow(6, 'Map order', chain(6, [callFlowSource(60, 'transport=sync'), starterSink(62, { uri: 'orders' })]));
-      const fanned = flowIn(doneFlows(drawOn([changed, store], { from: 6, wayOutId: 62, to: 2 })), 6);
-      expect(
-        newStepsOf(fanned)
-          .map(s => s.stepType)
-          .sort(),
-      ).toEqual(['ROUTER', 'SINK']);
-      expect(stepIn(fanned, 62)).toMatchObject({ componentType: 'log', uri: 'orders' });
+      expect(reasonOf(drawOn([changed, store], { from: 6, wayOutId: 62, to: 2 }))).toContain(
+        'Open the Flow editor to add a Router or branch',
+      );
     });
 
     it('gives a fan-out one more Branch, keeping its other receivers', () => {
@@ -251,55 +230,50 @@ describe('Drawing a Channel', () => {
       expect(waysOutOf(flows, 5)).toEqual([{ id: 51 }]);
     });
 
-    it('draws twice from the same way out to two receivers, the second turning it into a fan-out', () => {
+    it('refuses drawing a second receiver from a non-router Sink way out', () => {
       const first = doneFlows(drawOn([check, store, audit], { from: 3, wayOutId: 30, to: 2 }));
       const [wayOut] = waysOutOf(first, 3);
-      const second = doneFlows(drawOn(first, { from: 3, wayOutId: wayOut.id, to: 4 }));
 
-      const channels = channelsFrom(second, 3);
-      expect(channels.map(c => [c.to, c.kind, c.problem])).toEqual([
-        [2, 'Sync', undefined],
-        [4, 'Async', undefined],
-      ]);
-      expect(new Set(channels.map(c => c.wayOutId)).size).toBe(1);
-      expect(waysOutOf(second, 3)).toEqual([{ id: channels[0].wayOutId }]);
-      expectComplete(flowIn(second, 3));
+      expect(reasonOf(drawOn(first, { from: 3, wayOutId: wayOut.id, to: 4 }))).toContain('Open the Flow editor to add a Router or branch');
     });
 
     it('gives new Steps temporary ids that are negative and unique across draws and Flows', () => {
-      const first = doneFlows(drawOn([intake, check, store], { from: 1, wayOutId: 11, to: 2 }));
+      const openSender = flow(1, 'Order intake', [timer(10)]);
+      const first = doneFlows(drawOn([openSender, check, store], { from: 1, wayOutId: 10, to: 2 }));
       const second = doneFlows(drawOn(first, { from: 3, wayOutId: 30, to: 2 }));
       const ids = second.flatMap(f => f.steps!.map(s => s.id!));
 
-      expect(ids.filter(id => id < 0).sort((a, b) => a - b)).toEqual([-3, -2, -1]);
+      expect(ids.filter(id => id < 0).sort((a, b) => a - b)).toEqual([-2, -1]);
       expect(new Set(ids).size).toBe(ids.length);
     });
 
     it('carries the error handler Step over untouched', () => {
       const error = step(19, 'ERROR', 'log', { uri: 'errors' });
-      const withError = { ...intake, steps: [...intake.steps!, error] };
+      const withError = flow(1, 'Order intake', [timer(10), error]);
 
-      const sender = flowIn(doneFlows(drawOn([withError, store], { from: 1, wayOutId: 11, to: 2 })), 1);
+      const sender = flowIn(doneFlows(drawOn([withError, store], { from: 1, wayOutId: 10, to: 2 })), 1);
 
       expect(sender.steps!.filter(s => s.stepType === 'ERROR')).toEqual([error]);
       expect(sender.steps).toContain(error);
     });
 
     it('replaces only the Flows that changed, by new objects', () => {
-      const flows = [intake, store, check, audit];
+      const openSender = flow(1, 'Order intake', [timer(10)]);
+      const flows = [openSender, store, check, audit];
 
-      const result = doneFlows(drawOn(flows, { from: 1, wayOutId: 11, to: 2 }));
+      const result = doneFlows(drawOn(flows, { from: 1, wayOutId: 10, to: 2 }));
 
       expect(result.map((f, i) => f !== flows[i])).toEqual([true, false, false, false]);
-      expect({ ...result[0], steps: undefined }).toEqual({ ...intake, steps: undefined });
+      expect({ ...result[0], steps: undefined }).toEqual({ ...openSender, steps: undefined });
     });
 
     it('draws from and to a Flow of another Integration like any Flow', () => {
+      const openSender = flow(1, 'Order intake', [timer(10)]);
       const webshop = { ...check, integrationId: 2 };
       const lookup = { ...store, integrationId: 2 };
 
       const from = doneFlows(drawOn([webshop, store], { from: 3, wayOutId: 30, to: 2 }));
-      const to = doneFlows(drawOn([intake, lookup], { from: 1, wayOutId: 11, to: 2 }));
+      const to = doneFlows(drawOn([openSender, lookup], { from: 1, wayOutId: 10, to: 2 }));
 
       expect(loadIntegrationGraph(1, from, {}).channels.map(c => [c.from, c.to, c.kind])).toEqual([[3, 2, 'Sync']]);
       expect(loadIntegrationGraph(1, from, {}).nodes.map(n => [n.flow.id, n.foreign])).toEqual([
@@ -444,22 +418,18 @@ describe('Drawing a Channel', () => {
       expect(channelsFrom(flows, 3).map(c => [c.to, c.kind, c.problem])).toEqual([[7, 'Queue', undefined]]);
     });
 
-    it('puts a fan-out in front of a Sink for a Queue, then adds a Topic Branch next to it', () => {
-      const first = doneFlows(drawOn([intake, orderQueue, topicAudit], { from: 1, wayOutId: 11, to: 6 }));
-      const [wayOut] = waysOutOf(first, 1);
-      const flows = doneFlows(drawOn(first, { from: 1, wayOutId: wayOut.id, to: 8 }));
-      const sender = flowIn(flows, 1);
+    it('adds a Queue Branch and then a Topic Branch to an existing fan-out Router', () => {
+      const fanning = routing(5, 'Order fan', 'link', [[fileSink(52)]]);
+      const first = doneFlows(drawOn([fanning, orderQueue, topicAudit], { from: 5, wayOutId: 51, to: 6 }));
+      const flows = doneFlows(drawOn(first, { from: 5, wayOutId: 51, to: 8 }));
+      const sender = flowIn(flows, 5);
 
-      expect(newStepsOf(sender)).toEqual([
-        expect.objectContaining({ stepType: 'ROUTER', componentType: 'link' }),
-        expect.objectContaining(QUEUE_SINK(6)),
-        expect.objectContaining(TOPIC_SINK),
-      ]);
-      expect(stepIn(sender, 11)).toMatchObject({ componentType: 'file', uri: 'out' });
+      expect(newStepsOf(sender)).toEqual([expect.objectContaining(QUEUE_SINK(6)), expect.objectContaining(TOPIC_SINK)]);
+      expect(stepIn(sender, 52)).toMatchObject({ componentType: 'file', uri: 'out' });
       expectComplete(sender);
-      expect(channelsFrom(flows, 1).map(c => [c.to, c.kind, c.topic, c.wayOutId, c.problem])).toEqual([
-        [6, 'Queue', undefined, wayOut.id, undefined],
-        [8, 'Topic', 'orders', wayOut.id, undefined],
+      expect(channelsFrom(flows, 5).map(c => [c.to, c.kind, c.topic, c.wayOutId, c.problem])).toEqual([
+        [6, 'Queue', undefined, 51, undefined],
+        [8, 'Topic', 'orders', 51, undefined],
       ]);
       expect([flowIn(flows, 6), flowIn(flows, 8)]).toEqual([orderQueue, topicAudit]);
     });
@@ -645,15 +615,16 @@ describe('Drawing a Channel', () => {
       expect(channelsOf(result)).toEqual([]);
     });
 
-    it('draws from an end that does not answer the request, such as the Branch of a wiretap Router', () => {
-      expect(isDraft(loadFlowGraph(tapping, handlers[10]))).toBe(false);
+    it('draws from an unchosen end that does not answer the request, such as the Branch of a wiretap Router', () => {
+      const openTap = routing(10, 'Tap order', 'wiretap', [[unchosenSink(102), { rule: 'wiretap' }], [step(103, 'SINK', 'setmessage')]]);
+      openTap.steps![0] = { ...step(100, 'SOURCE', 'rest'), links: openTap.steps![0].links };
 
-      const result = doneFlows(drawOn(flows, { from: 10, wayOutId: 102, to: 2 }, handlers));
+      const result = doneFlows(drawOn([openTap, store], { from: 10, wayOutId: 102, to: 2 }, { 10: handler }));
       const sender = flowIn(result, 10);
 
-      expect(newStepsOf(sender).map(s => s.componentType)).toEqual(['link', 'flowlink']);
-      expect(isDraft(loadFlowGraph(sender, handlers[10]))).toBe(false);
-      expect(loadIntegrationGraph(1, result, handlers).channels.map(c => [c.from, c.to, c.wayOut])).toEqual([[10, 2, 'wiretap']]);
+      expect(stepIn(sender, 102)).toMatchObject(SYNC_SINK(2));
+      expect(isDraft(loadFlowGraph(sender, handler))).toBe(false);
+      expect(loadIntegrationGraph(1, result, { 10: handler }).channels.map(c => [c.from, c.to, c.wayOut])).toEqual([[10, 2, 'wiretap']]);
     });
   });
 
@@ -703,9 +674,12 @@ describe('Drawing a Channel', () => {
       expect(refusal({ from: 1, wayOutId: 21, to: 2 })).toBe('Order intake has no such way out.');
     });
 
-    it('the same Channel twice, while another way out of the same Flow may hand over to that Flow', () => {
-      expect(refusal({ from: 17, wayOutId: 172, to: 2 })).toBe('Order router already hands over to Order store by this way out.');
-      expect(drawOn(all, { from: 17, wayOutId: 173, to: 2 }).outcome).toBe('done');
+    it('the same Channel twice, while another open way out of the same Flow may hand over to that Flow', () => {
+      const routed = routing(17, 'Order router', 'content', [[callFlowSink(172, 2)], [unchosenSink(173), { rule: 'b' }]]);
+      expect(reasonOf(drawOn([routed, store], { from: 17, wayOutId: 172, to: 2 }))).toBe(
+        'Order router already hands over to Order store by this way out.',
+      );
+      expect(drawOn([routed, store], { from: 17, wayOutId: 173, to: 2 }).outcome).toBe('done');
     });
 
     it('a Handler Flow as receiver', () => {
@@ -994,7 +968,6 @@ describe('Deleting a Channel', () => {
 
     it.each([
       ['an Open end', check, 30, 2],
-      ['a Sink', intake, 11, 2],
       ['a fan-out', fanning, 51, 4],
     ])('reads as before after drawing from %s and deleting that Channel', (_, original, wayOutId, to) => {
       const drawn = doneFlows(drawOn([original, store, audit], { from: original.id!, wayOutId, to }));
@@ -1197,16 +1170,20 @@ describe('Changing the Channel kind', () => {
       .channels.filter(c => c.to === to)
       .map(c => [c.from, c.kind, c.reply, c.problem]);
 
-  it('asks first, naming the receiver and every sending Flow once', () => {
-    expect(kindOn(flows, { flow: 2, kind: 'Async' })).toEqual({
-      outcome: 'question',
-      question:
-        'Every Channel into Order store has the same kind. Making it Async also changes how Order forward and Order lookup send to it.',
-    });
+  it('refuses changing kind when multiple Flows send to the receiver, guiding to the Flow editor', () => {
+    expect(reasonOf(kindOn(flows, { flow: 2, kind: 'Async' }))).toBe(
+      'Multiple Flows (Order forward and Order lookup) send to Order store. Change the Channel kind in the Flow editor so each sender is updated explicitly.',
+    );
   });
 
-  it('makes the Source and every sending Step Async after a yes, a waiting Action still waiting', () => {
-    const result = doneFlows(kindOn(flows, { flow: 2, kind: 'Async', confirmed: true }));
+  it('asks first for a single sender and makes the Source and sending Steps Async after a yes', () => {
+    const single = [store, forward, intake];
+    expect(kindOn(single, { flow: 2, kind: 'Async' })).toEqual({
+      outcome: 'question',
+      question: 'Every Channel into Order store has the same kind. Making it Async also changes how Order forward sends to it.',
+    });
+
+    const result = doneFlows(kindOn(single, { flow: 2, kind: 'Async', confirmed: true }));
 
     expect(stepIn(flowIn(result, 2), 20)).toMatchObject({ componentType: 'flowlink-async', options: 'transport=async' });
     for (const id of [52, 53]) {
@@ -1216,17 +1193,11 @@ describe('Changing the Channel kind', () => {
         options: 'transport=async&targetFlowId=2&exchangePattern=InOnly',
       });
     }
-    expect(stepIn(flowIn(result, 6), 61)).toMatchObject({
-      stepType: 'ACTION',
-      componentType: 'flowlink-async',
-      options: 'transport=async&targetFlowId=2&exchangePattern=InOut',
-    });
-    expect(result.map((f, i) => f !== flows[i])).toEqual([true, true, true, false, false]);
-    [2, 5, 6].forEach(id => expectComplete(flowIn(result, id)));
+    expect(result.map((f, i) => f !== single[i])).toEqual([true, true, false]);
+    [2, 5].forEach(id => expectComplete(flowIn(result, id)));
     expect(into(result, 2)).toEqual([
       [5, 'Async', false, undefined],
       [5, 'Async', false, undefined],
-      [6, 'Async', true, undefined],
     ]);
   });
 
@@ -1330,24 +1301,15 @@ describe('Changing the Channel kind', () => {
       expect(into(result, 7)).toEqual([[8, 'Sync', false, undefined]]);
     });
 
-    it('one of two senders, asking about that one only', () => {
+    it('refuses repairing when multiple senders send to the receiver', () => {
       const right = flow(5, 'Order right', chain(5, [timer(50), callFlowSink(51, 2)]));
       const wrong = flow(
         8,
         'Order wrong',
         chain(8, [timer(80), step(81, 'SINK', 'flowlink', { options: 'transport=async&targetFlowId=2' })]),
       );
-      const given = [store, right, wrong];
 
-      expect(kindOn(given, { flow: 2, kind: 'Sync' })).toEqual({
-        outcome: 'question',
-        question: 'Every Channel into Order store has the same kind. Making it Sync also changes how Order wrong sends to it.',
-      });
-
-      const result = doneFlows(kindOn(given, { flow: 2, kind: 'Sync', confirmed: true }));
-
-      expect(result.map((f, i) => f !== given[i])).toEqual([false, false, true]);
-      expect(stepIn(flowIn(result, 8), 81)).toMatchObject({ componentType: 'flowlink', options: 'transport=sync&targetFlowId=2' });
+      expect(reasonOf(kindOn([store, right, wrong], { flow: 2, kind: 'Sync' }))).toContain('Multiple Flows');
     });
   });
 
@@ -1388,7 +1350,7 @@ describe('Changing the Channel kind', () => {
       expect(refusal(all, { flow: 10, kind: 'Async' })).toBe(
         "The Channel kind of Script lookup can't be changed: the Links of Script lookup don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
-      expect(refusal([...all, scriptSender], { flow: 2, kind: 'Async' })).toBe(
+      expect(refusal([store, scriptSender], { flow: 2, kind: 'Async' })).toBe(
         "The Channel kind of Order store can't be changed: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
     });
@@ -1448,16 +1410,18 @@ describe('Switching a receiver to and from Queue', () => {
   });
 
   describe('to Queue', () => {
-    it('asks first, naming every sending Flow once, also one of another Integration', () => {
-      expect(switchOn(flows, { flow: 2, kind: 'Queue' })).toEqual({
+    const singleSender = [store, forward, intake];
+
+    it('refuses when multiple Flows send to the receiver, and asks for a single sender', () => {
+      expect(reasonOf(switchOn(flows, { flow: 2, kind: 'Queue' }))).toContain('Multiple Flows');
+      expect(switchOn(singleSender, { flow: 2, kind: 'Queue' })).toEqual({
         outcome: 'question',
-        question:
-          'Every Channel into Order store has the same kind. Making it Queue also changes how Order forward and Remote order send to it.',
+        question: 'Every Channel into Order store has the same kind. Making it Queue also changes how Order forward sends to it.',
       });
     });
 
-    it('makes the Source a queue Source and every sending Sink a queue Sink on the one Broker after a yes', () => {
-      const result = doneFlows(switchOn(flows, { flow: 2, kind: 'Queue', confirmed: true }));
+    it('makes the Source a queue Source and sending Sinks queue Sinks on the one Broker after a yes', () => {
+      const result = doneFlows(switchOn(singleSender, { flow: 2, kind: 'Queue', confirmed: true }));
 
       const source = stepIn(flowIn(result, 2), 20);
       expect(source).toMatchObject({ stepType: 'SOURCE', componentType: 'queue', connectionId: 9 });
@@ -1465,16 +1429,14 @@ describe('Switching a receiver to and from Queue', () => {
       for (const [flowId, stepId] of [
         [5, 52],
         [5, 53],
-        [11, 111],
       ]) {
         expect(stepIn(flowIn(result, flowId), stepId)).toMatchObject(QUEUE_SINK(2));
       }
-      expect(result.map((f, i) => f !== flows[i])).toEqual([true, true, true, false]);
-      [2, 5, 11].forEach(id => expectComplete(flowIn(result, id)));
+      expect(result.map((f, i) => f !== singleSender[i])).toEqual([true, true, false]);
+      [2, 5].forEach(id => expectComplete(flowIn(result, id)));
       expect(into(result, 2)).toEqual([
         [5, 'Queue', undefined],
         [5, 'Queue', undefined],
-        [11, 'Queue', undefined],
       ]);
     });
 
@@ -1493,14 +1455,15 @@ describe('Switching a receiver to and from Queue', () => {
         question: 'Order archive is to receive Queue messages. Choose the Connection to the Broker its queue is on.',
         brokers: { connections: [broker, second], preselected: undefined },
       });
-      expect(switchOn(flows, { flow: 2, kind: 'Queue', confirmed: true }, [broker, second])).toEqual({
+      const withRemote = [store, remote];
+      expect(switchOn(withRemote, { flow: 2, kind: 'Queue', confirmed: true }, [broker, second])).toEqual({
         outcome: 'question',
         question:
-          'Every Channel into Order store has the same kind. Making it Queue also changes how Order forward and Remote order send to it. Choose the Connection to the Broker its queue is on.',
+          'Every Channel into Order store has the same kind. Making it Queue also changes how Remote order sends to it. Choose the Connection to the Broker its queue is on.',
         brokers: { connections: [broker, second], preselected: undefined },
       });
 
-      const result = doneFlows(switchOn(flows, { flow: 2, kind: 'Queue', connectionId: 12, confirmed: true }, [broker, second]));
+      const result = doneFlows(switchOn(withRemote, { flow: 2, kind: 'Queue', connectionId: 12, confirmed: true }, [broker, second]));
 
       expect(stepIn(flowIn(result, 2), 20)).toMatchObject({ componentType: 'queue', connectionId: 12 });
       expect(stepIn(flowIn(result, 11), 111)).toMatchObject({ ...QUEUE_SINK(2), connectionId: 12 });
@@ -1547,16 +1510,16 @@ describe('Switching a receiver to and from Queue', () => {
       it('while a sender waits for the answer, naming it, also with a yes', () => {
         const reason =
           "Order store can't receive Queue messages while Order lookup waits for its answer: on the canvas a Flow waits for an answer over Sync or Async only.";
-        expect(refusal([...flows, lookup], { flow: 2, kind: 'Queue' })).toBe(reason);
-        expect(refusal([...flows, lookup], { flow: 2, kind: 'Queue', confirmed: true })).toBe(reason);
+        expect(refusal([store, lookup], { flow: 2, kind: 'Queue' })).toBe(reason);
+        expect(refusal([store, lookup], { flow: 2, kind: 'Queue', confirmed: true })).toBe(reason);
       });
 
       it('without a Connection to a Broker, which only an ActiveMQ or an Artemis Connection is', () => {
-        expect(refusal(flows, { flow: 2, kind: 'Queue' }, [])).toBe(NO_BROKER);
-        expect(refusal(flows, { flow: 2, kind: 'Queue' }, brokersOf([database]))).toBe(
+        expect(refusal(singleSender, { flow: 2, kind: 'Queue' }, [])).toBe(NO_BROKER);
+        expect(refusal(singleSender, { flow: 2, kind: 'Queue' }, brokersOf([database]))).toBe(
           'Queue and Topic need a Connection to a Broker. Add one under Connections.',
         );
-        expect(refusal(flows, { flow: 2, kind: 'Queue', connectionId: 13, confirmed: true })).toBe(
+        expect(refusal(singleSender, { flow: 2, kind: 'Queue', connectionId: 13, confirmed: true })).toBe(
           'Connection 13 is not a Connection to a Broker.',
         );
       });
@@ -1580,46 +1543,37 @@ describe('Switching a receiver to and from Queue', () => {
   });
 
   describe('from Queue', () => {
-    it('asks first, naming every sending Flow, also one that sends from a Branch of a fan-out', () => {
-      expect(switchOn(queued, { flow: 6, kind: 'Async' })).toEqual({
+    const singleQueued = [orderQueue, feed];
+
+    it('refuses when multiple senders send to the Queue, and asks for a single sender', () => {
+      expect(reasonOf(switchOn(queued, { flow: 6, kind: 'Async' }))).toContain('Multiple Flows');
+      expect(switchOn(singleQueued, { flow: 6, kind: 'Async' })).toEqual({
         outcome: 'question',
-        question:
-          'Every Channel into Order queue has the same kind. Making it Async also changes how Order feed and Order split send to it.',
+        question: 'Every Channel into Order queue has the same kind. Making it Async also changes how Order feed sends to it.',
       });
     });
 
-    it('makes the Source and every queue Sink Async Call Flow ends without a Connection after a yes', () => {
-      const result = doneFlows(switchOn(queued, { flow: 6, kind: 'Async', confirmed: true }));
+    it('makes the Source and queue Sink Async Call Flow ends without a Connection after a yes', () => {
+      const result = doneFlows(switchOn(singleQueued, { flow: 6, kind: 'Async', confirmed: true }));
 
       const source = stepIn(flowIn(result, 6), 60);
       expect(source).toMatchObject({ componentType: 'flowlink-async', options: 'transport=async' });
       expect(source.connectionId).toBeUndefined();
-      for (const [flowId, stepId] of [
-        [13, 131],
-        [14, 142],
-      ]) {
-        const sink = stepIn(flowIn(result, flowId), stepId);
-        expect(sink).toMatchObject(callFlowSinkOf('async', 6));
-        expect(sink.connectionId).toBeUndefined();
-      }
-      [6, 13, 14].forEach(id => expectComplete(flowIn(result, id)));
-      expect(into(result, 6)).toEqual([
-        [13, 'Async', undefined],
-        [14, 'Async', undefined],
-      ]);
+      const sink = stepIn(flowIn(result, 13), 131);
+      expect(sink).toMatchObject(callFlowSinkOf('async', 6));
+      expect(sink.connectionId).toBeUndefined();
+      [6, 13].forEach(id => expectComplete(flowIn(result, id)));
+      expect(into(result, 6)).toEqual([[13, 'Async', undefined]]);
     });
 
     it('makes them Sync, and goes back to Queue as it was, without asking for a Connection to a Broker', () => {
-      const sync = doneFlows(switchOn(queued, { flow: 6, kind: 'Sync', confirmed: true }, []));
+      const sync = doneFlows(switchOn(singleQueued, { flow: 6, kind: 'Sync', confirmed: true }, []));
       expect(stepIn(flowIn(sync, 6), 60)).toMatchObject({ componentType: 'flowlink', options: 'transport=sync' });
       expect(stepIn(flowIn(sync, 13), 131)).toMatchObject(callFlowSinkOf('sync', 6));
-      expect(into(sync, 6)).toEqual([
-        [13, 'Sync', undefined],
-        [14, 'Sync', undefined],
-      ]);
+      expect(into(sync, 6)).toEqual([[13, 'Sync', undefined]]);
 
       const back = doneFlows(switchOn(sync, { flow: 6, kind: 'Queue', confirmed: true }));
-      queued.forEach(f => expect(design(flowIn(back, f.id!))).toEqual(design(f)));
+      singleQueued.forEach(f => expect(design(flowIn(back, f.id!))).toEqual(design(f)));
     });
 
     it('changes a Queue receiver nobody sends to without asking', () => {
@@ -1631,7 +1585,7 @@ describe('Switching a receiver to and from Queue', () => {
     it('refuses while a sender waits for the answer over the queue', () => {
       const ask = flow(15, 'Order ask', chain(15, [timer(150), queueSink(151, 6, 'ACTION'), fileSink(152)]));
 
-      expect(reasonOf(switchOn([...queued, ask], { flow: 6, kind: 'Sync' }))).toBe(
+      expect(reasonOf(switchOn([orderQueue, ask], { flow: 6, kind: 'Sync' }))).toBe(
         'Order ask waits for the answer of Order queue over its queue, so its Channel kind is changed in the Flow editor for now.',
       );
     });
@@ -1742,29 +1696,8 @@ describe('Switching a receiver to and from Topic', () => {
       expect(into(result, 2)).toEqual([[5, 'Topic', undefined]]);
     });
 
-    it('rewrites every sender, also one of another Integration and one on a Branch of a fan-out', () => {
-      const given = receiving(from, true);
-
-      expect(switchOn(given, toInvoices)).toEqual({
-        outcome: 'question',
-        question:
-          'Every Channel into Order store has the same kind. Making it Topic also changes how Order forward, Order split and Remote order send to it.',
-      });
-
-      const result = doneFlows(switchOn(given, { ...toInvoices, confirmed: true }));
-
-      expect(endOf(stepIn(flowIn(result, 2), 20))).toEqual(SOURCES.Topic);
-      for (const [flowId, stepId] of SENDERS) {
-        expect(endOf(stepIn(flowIn(result, flowId), stepId))).toEqual(SINKS.Topic);
-      }
-      expect(stepIn(flowIn(result, 14), 143)).toMatchObject({ componentType: 'file', uri: 'out' });
-      expect(changedOf(result, given)).toEqual([true, true, true, true, false]);
-      [2, 5, 14, 11].forEach(id => expectComplete(flowIn(result, id)));
-      expect(into(result, 2)).toEqual([
-        [5, 'Topic', undefined],
-        [14, 'Topic', undefined],
-        [11, 'Topic', undefined],
-      ]);
+    it('refuses bulk rewriting when multiple senders send to the receiver', () => {
+      expect(reasonOf(switchOn(receiving(from, true), toInvoices))).toContain('Multiple Flows');
     });
   });
 
@@ -1786,27 +1719,8 @@ describe('Switching a receiver to and from Topic', () => {
       expect(into(result, 2)).toEqual([[5, to, undefined]]);
     });
 
-    it('moves every sender along, also one of another Integration and one on a Branch of a fan-out', () => {
-      const given = receiving('Topic', true);
-
-      expect(switchOn(given, { flow: 2, kind: to })).toEqual({
-        outcome: 'question',
-        question: `Every Channel into Order store has the same kind. Making it ${to} also changes how Order forward, Order split and Remote order send to it.`,
-      });
-
-      const result = doneFlows(switchOn(given, { flow: 2, kind: to, confirmed: true }));
-
-      expect(endOf(stepIn(flowIn(result, 2), 20))).toEqual(SOURCES[to]);
-      for (const [flowId, stepId] of SENDERS) {
-        expect(endOf(stepIn(flowIn(result, flowId), stepId))).toEqual(SINKS[to]);
-      }
-      expect(changedOf(result, given)).toEqual([true, true, true, true, false]);
-      [2, 5, 14, 11].forEach(id => expectComplete(flowIn(result, id)));
-      expect(into(result, 2)).toEqual([
-        [5, to, undefined],
-        [14, to, undefined],
-        [11, to, undefined],
-      ]);
+    it('refuses bulk rewriting when multiple senders send to the Topic', () => {
+      expect(reasonOf(switchOn(receiving('Topic', true), { flow: 2, kind: to }))).toContain('Multiple Flows');
     });
   });
 
@@ -1846,51 +1760,13 @@ describe('Switching a receiver to and from Topic', () => {
       expect(changedOf(result, given)).toEqual([true, false, false]);
     });
 
-    it('on leaving while others listen, keeps the senders on the Topic for them and changes only the Source', () => {
+    it('refuses leaving a shared Topic when other Flows listen and a sender sends to it', () => {
       const given = [...receiving('Topic'), topicAudit];
 
-      expect(switchOn(given, { flow: 2, kind: 'Sync' })).toEqual({
-        outcome: 'question',
-        question: 'Order forward keeps sending to Topic orders for Topic audit, so Order store no longer receives from it.',
-      });
-
-      const result = doneFlows(switchOn(given, { flow: 2, kind: 'Sync', confirmed: true }));
-
-      expect(endOf(stepIn(flowIn(result, 2), 20))).toEqual(SOURCES.Sync);
-      expect(changedOf(result, given)).toEqual([true, false, false, false]);
-      expect(into(result, 2)).toEqual([]);
-      expect(channelsFrom(result, 5).map(c => [c.to, c.kind])).toEqual([[8, 'Topic']]);
-    });
-
-    it('on leaving while others listen, names every sender that keeps sending and every Flow they keep sending to', () => {
-      const given = [...receiving('Topic', true), topicAudit, orderReport];
-
-      expect(switchOn(given, { flow: 2, kind: 'Async' })).toEqual({
-        outcome: 'question',
-        question:
-          'Order forward, Order split and Remote order keep sending to Topic orders for Topic audit and Order report, so Order store no longer receives from them.',
-      });
-
-      const result = doneFlows(switchOn(given, { flow: 2, kind: 'Async', confirmed: true }));
-
-      expect(endOf(stepIn(flowIn(result, 2), 20))).toEqual(SOURCES.Async);
-      expect(changedOf(result, given)).toEqual([true, false, false, false, false, false, false]);
-    });
-
-    it('on leaving for Queue while others listen, asks for the Connection too, starting on the one the Source uses', () => {
-      const given = [...receiving('Topic'), topicAudit];
-
-      expect(switchOn(given, { flow: 2, kind: 'Queue' }, [second, broker])).toEqual({
-        outcome: 'question',
-        question:
-          'Order forward keeps sending to Topic orders for Topic audit, so Order store no longer receives from it. Choose the Connection to the Broker its queue is on.',
-        brokers: { connections: [second, broker], preselected: 9 },
-      });
-
-      const result = doneFlows(switchOn(given, { flow: 2, kind: 'Queue', connectionId: 12, confirmed: true }, [second, broker]));
-
-      expect(endOf(stepIn(flowIn(result, 2), 20))).toEqual({ ...SOURCES.Queue, connectionId: 12 });
-      expect(changedOf(result, given)).toEqual([true, false, false, false]);
+      expect(reasonOf(switchOn(given, { flow: 2, kind: 'Sync' }))).toBe(
+        'Other Flows (Topic audit) also listen to Topic orders. Change the Topic in the Flow editor.',
+      );
+      expect(reasonOf(switchOn(given, { flow: 2, kind: 'Queue' }, [second, broker]))).toContain('Other Flows (Topic audit)');
     });
 
     it('changes a Topic receiver nobody sends to without asking', () => {
@@ -1904,7 +1780,7 @@ describe('Switching a receiver to and from Topic', () => {
   });
 
   describe('to another Topic', () => {
-    it('moves the senders along when nobody else listens to the old Topic, on the same Connection', () => {
+    it('moves the sender along when nobody else listens to the old Topic, on the same Connection', () => {
       const given = receiving('Topic');
 
       expect(switchOn(given, toInvoices, [])).toEqual({
@@ -1920,41 +1796,9 @@ describe('Switching a receiver to and from Topic', () => {
       expect(into(result, 2)).toEqual([[5, 'Topic', undefined]]);
     });
 
-    it('moves several senders along, keeping what else the Source was set to', () => {
-      const [, ...rest] = receiving('Topic', true);
-      const given = [
-        flow(2, 'Order store', chain(2, [topicSource(20, 'topic:orders', { options: 'clientId=store' }), fileSink(21)])),
-        ...rest,
-      ];
-
-      expect(switchOn(given, toInvoices)).toEqual({
-        outcome: 'question',
-        question:
-          'Order store is the only Flow that listens to Topic orders, so Order forward, Order split and Remote order move to Topic invoices with it.',
-      });
-
-      const result = doneFlows(switchOn(given, { ...toInvoices, confirmed: true }));
-
-      expect(endOf(stepIn(flowIn(result, 2), 20))).toEqual({ ...SOURCES.Topic, options: 'clientId=store' });
-      for (const [flowId, stepId] of SENDERS) {
-        expect(endOf(stepIn(flowIn(result, flowId), stepId))).toEqual(SINKS.Topic);
-      }
-      expect(changedOf(result, given)).toEqual([true, true, true, true, false]);
-    });
-
-    it('leaves the senders on the old Topic when others listen to it, and only the Source moves', () => {
-      const given = [...receiving('Topic'), topicAudit];
-
-      expect(switchOn(given, toInvoices)).toEqual({
-        outcome: 'question',
-        question: 'Order forward keeps sending to Topic orders for Topic audit, so Order store no longer receives from it.',
-      });
-
-      const result = doneFlows(switchOn(given, { ...toInvoices, confirmed: true }));
-
-      expect(endOf(stepIn(flowIn(result, 2), 20))).toEqual(SOURCES.Topic);
-      expect(changedOf(result, given)).toEqual([true, false, false, false]);
-      expect(into(result, 2)).toEqual([]);
+    it('refuses moving multiple senders or leaving a shared Topic when renaming a Topic', () => {
+      expect(reasonOf(switchOn(receiving('Topic', true), toInvoices))).toContain('Multiple Flows');
+      expect(reasonOf(switchOn([...receiving('Topic'), topicAudit], toInvoices))).toContain('Other Flows (Topic audit)');
     });
 
     it("names the new Topic's listeners and senders as well", () => {
@@ -2037,39 +1881,31 @@ describe('Switching a receiver to and from Topic', () => {
       const ask = flow(19, 'Order ask', chain(19, [timer(190), queueSink(191, 2, 'ACTION'), fileSink(192)]));
       const reason = (who: string, waits: string) =>
         `Order store can't receive Topic messages while ${who} ${waits} for its answer: a Topic gives no answer.`;
+      const syncStore = flow(2, 'Order store', chain(2, [sourceOf('Sync'), fileSink(21)]));
+      const qStore = flow(2, 'Order store', chain(2, [sourceOf('Queue'), fileSink(21)]));
 
-      expect(refusal([...receiving('Sync'), lookup], toInvoices)).toBe(reason('Order lookup', 'waits'));
-      expect(refusal([...receiving('Sync'), lookup], { ...toInvoices, confirmed: true })).toBe(reason('Order lookup', 'waits'));
-      expect(refusal([...receiving('Queue'), ask], toInvoices)).toBe(reason('Order ask', 'waits'));
-      const both = flow(
-        20,
-        'Order recheck',
-        chain(20, [timer(200), step(201, 'ACTION', 'flowlink', { options: 'transport=sync&targetFlowId=2' })]),
-      );
-      expect(refusal([...receiving('Sync'), lookup, both], toInvoices)).toBe(reason('Order lookup and Order recheck', 'wait'));
+      expect(refusal([syncStore, lookup], toInvoices)).toBe(reason('Order lookup', 'waits'));
+      expect(refusal([syncStore, lookup], { ...toInvoices, confirmed: true })).toBe(reason('Order lookup', 'waits'));
+      expect(refusal([qStore, ask], toInvoices)).toBe(reason('Order ask', 'waits'));
     });
 
-    it('a sender that sends to the Topic from a Step in the middle of the Flow, while its Step would have to change', () => {
+    it('a sender that sends to the Topic from a Step in the middle of the Flow', () => {
       const middle = flow(18, 'Order tap', chain(18, [timer(180), topicSink(181, 'ACTION'), fileSink(182)]));
+      const topicStore = flow(2, 'Order store', chain(2, [sourceOf('Topic'), fileSink(21)]));
       const reason =
         'Order tap sends to Topic orders from a Step in the middle of the Flow, so the Channel kind of Order store is changed in the Flow editor for now.';
 
-      expect(refusal([...receiving('Topic'), middle], { flow: 2, kind: 'Sync' })).toBe(reason);
-      expect(refusal([...receiving('Topic'), middle], { ...toInvoices, confirmed: true })).toBe(reason);
-      // While another Flow listens to it, the Step keeps sending there and nothing about it changes.
-      expect(switchOn([...receiving('Topic'), middle, topicAudit], { flow: 2, kind: 'Sync', confirmed: true }).outcome).toBe('done');
+      expect(refusal([topicStore, middle], { flow: 2, kind: 'Sync' })).toBe(reason);
+      expect(refusal([topicStore, middle], { ...toInvoices, confirmed: true })).toBe(reason);
     });
 
     it('a sender that listens to the Topic itself, and a receiver that sends to it', () => {
       const relay = flow(18, 'Order relay', chain(18, [topicSource(180, 'topic:invoices'), callFlowSink(181, 2)]));
-      const loop = flow(19, 'Invoice loop', chain(19, [topicSource(190, 'topic:invoices'), callFlowSink(191, 2)]));
+      const syncStore = flow(2, 'Order store', chain(2, [sourceOf('Sync'), fileSink(21)]));
       const selfSending = flow(2, 'Order store', chain(2, [callFlowSource(20, 'transport=sync'), invoicePublisher.steps![1]]));
 
-      expect(refusal([...receiving('Sync'), relay], toInvoices)).toBe(
+      expect(refusal([syncStore, relay], toInvoices)).toBe(
         'Order relay listens to Topic invoices itself, so every message it sends there would come back to it.',
-      );
-      expect(refusal([...receiving('Sync'), relay, loop], toInvoices)).toBe(
-        'Order relay and Invoice loop listen to Topic invoices themselves, so every message they send there would come back to them.',
       );
       expect(refusal([selfSending], toInvoices)).toBe(
         'Order store sends to Topic invoices itself, so every message it sends there would come back to it.',
@@ -2091,6 +1927,7 @@ describe('Switching a receiver to and from Topic', () => {
     });
 
     it('a sender the Flow designer cannot edit, before asking', () => {
+      const topicStore = flow(2, 'Order store', chain(2, [sourceOf('Topic'), fileSink(21)]));
       const scriptSender = flow(
         18,
         'Order script',
@@ -2100,7 +1937,7 @@ describe('Switching a receiver to and from Topic', () => {
         },
       );
 
-      expect(refusal([...receiving('Topic'), scriptSender], { flow: 2, kind: 'Sync' })).toBe(
+      expect(refusal([topicStore, scriptSender], { flow: 2, kind: 'Sync' })).toBe(
         "The Channel kind of Order store can't be changed: the Links of Order script don't form a complete Flow. Open it in the Flow editor and save it first.",
       );
     });
@@ -2550,17 +2387,12 @@ describe('Topics a Camel route listens or sends to', () => {
   it.each<KindChange>([
     { flow: 8, kind: 'Topic', topic: 'invoices' },
     { flow: 8, kind: 'Sync' },
-  ])('keep their senders for the route when a Visual listener leaves: %o', change => {
+  ])('refuses leaving a shared Topic that a route also listens to when a sender sends to it: %o', change => {
     const given = [topicAudit, teller, listening];
 
-    expect(changeOn(given, change)).toEqual({
-      outcome: 'question',
-      question: 'Order teller keeps sending to Topic orders for Audit route, so Topic audit no longer receives from it.',
-    });
-
-    const result = doneFlows(changeOn(given, { ...change, confirmed: true }));
-    expect(result.map((f, i) => f !== given[i])).toEqual([true, false, false]);
-    expect(loadIntegrationGraph(1, result, {}, [], routes).channels.map(c => [c.from, c.to])).toEqual([[18, 12]]);
+    expect(reasonOf(changeOn(given, change))).toBe(
+      'Other Flows (Audit route) also listen to Topic orders. Change the Topic in the Flow editor.',
+    );
   });
 
   it('name the route when a receiver joins them', () => {

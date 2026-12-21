@@ -7,9 +7,37 @@ import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.intercept
 
 import { NewFlow } from 'app/entities/flow/templates/role-flow';
 import { createRequestOption } from 'app/shared/util/request-util';
-import { IFlow } from 'app/shared/model/flow.model';
+import { EditorType, IFlow } from 'app/shared/model/flow.model';
 import { IGatewaySettings, IIntegration, ISystem, ISystemPlacement } from 'app/shared/model/integration.model';
-import { ChangedFlow, PlacementToSave, RoleToSave } from './integration-save';
+import type { IntegrationAction } from './integration-actions';
+import { ChangedFlow, PlacementToSave } from './integration-save';
+
+export interface IntegrationFlowRuntime {
+  flow: IFlow;
+  status: string;
+  alerts: number;
+}
+
+export interface IntegrationRuntime {
+  integrationId: number;
+  flows: IntegrationFlowRuntime[];
+}
+
+export interface IntegrationActionFlowOutcome {
+  id: number;
+  name?: string;
+  editorType?: EditorType;
+}
+
+export interface IntegrationActionFailedFlow extends IntegrationActionFlowOutcome {
+  reason: string;
+}
+
+export interface IntegrationActionResult {
+  done: IntegrationActionFlowOutcome[];
+  failed: IntegrationActionFailedFlow[];
+  skipped: IntegrationActionFlowOutcome[];
+}
 
 type EntityResponseType = HttpResponse<IIntegration>;
 type EntityArrayResponseType = HttpResponse<IIntegration[]>;
@@ -53,25 +81,38 @@ export class IntegrationService {
     return this.http.get<IIntegration[]>(this.resourceUrl, { params: options, observe: 'response', context });
   }
 
+  /** Live runtime summary (Flow statuses and alert counts) for every Integration in one request. */
+  getAllRuntimes(): Observable<IntegrationRuntime[]> {
+    return this.http.get<IntegrationRuntime[]>(`${this.resourceUrl}/runtime`, { context: OWN_ERRORS });
+  }
+
+  /** Live runtime summary (Flow statuses and alert counts) for one Integration in one request. */
+  getRuntime(id: number): Observable<IntegrationRuntime> {
+    return this.http.get<IntegrationRuntime>(`${this.resourceUrl}/${id}/runtime`, { context: OWN_ERRORS });
+  }
+
+  /** Executes start, stop, pause, resume or restart across an Integration's Flows in channel dependency order. */
+  runAction(id: number, action: IntegrationAction, draftFlowIds: number[] = []): Observable<IntegrationActionResult> {
+    return this.http.post<IntegrationActionResult>(`${this.resourceUrl}/${id}/${action}`, { draftFlowIds }, { context: OWN_ERRORS });
+  }
+
   /**
    * Stores where the Flows of an Integration stand on its canvas and the Flows the canvas changed, which may belong to
    * other Integrations: all of it, or nothing when one part can't be stored. Without `systems` the Systems on the
-   * canvas stay as they are; with it they become exactly those. `roles` gives Flows of this Integration a role, and the
-   * Flows of this Integration in `deletedFlows` are deleted, after the changed Flows are stored.
+   * canvas stay as they are; with it they become exactly those. The Flows of this Integration in `deletedFlows` are
+   * deleted, after the changed Flows are stored.
    */
   saveCanvas(
     id: number,
     flows: { id: number; x: number; y: number }[],
     changedFlows: ChangedFlow[],
     systems?: PlacementToSave[],
-    roles: RoleToSave[] = [],
     deletedFlows: number[] = [],
   ): Observable<void> {
     const body = {
       flows,
       changedFlows,
       ...(systems ? { systems } : {}),
-      ...(roles.length ? { roles } : {}),
       ...(deletedFlows.length ? { deletedFlows } : {}),
     };
     return this.http.put<void>(`${this.resourceUrl}/${id}/canvas`, body, { context: OWN_ERRORS });

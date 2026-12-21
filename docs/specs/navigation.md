@@ -1,6 +1,6 @@
 # Spec: Navigation
 
-> Status: slice 0 is this spec. Nothing is built yet.
+> Status: simplified after review — the breadcrumb path menus and the three-layer sidebar Menu are kept; the duplicate Explorer tree, Simple sidebar toggle, and Tiles|List ViewToggle were removed so each overview uses its natural view (Tiles for Integrations and Steps Catalog; Table/List for Flows, APIs, Mappers, and Scripts).
 > Vocabulary follows the root `CONTEXT.md`. It builds on `docs/specs/integrations.md` and `docs/specs/steps.md`, which gave each of the three levels of DIL its pages.
 
 ## Problem Statement
@@ -13,9 +13,9 @@ Integrations, Flows and Steps each have an overview and an editor. Moving betwee
 
 ## Solution
 
-- **Tiles and List on every overview.** A switch in the top bar of Integrations, Flows, Steps, APIs, Mappers and Scripts. Tiles is what a page opens with; each page remembers its own choice.
+- **One natural view per overview.** Integrations and the Steps Catalog render as Tiles; Flows, APIs, Mappers and Scripts render as Tables/Lists (no Tiles|List toggle).
 - **A path that leads down too.** Every part of the path stays a link a level up, and opens a menu of what is under it: the Integrations, the Flows of an Integration, the Steps of a Flow.
-- **An Explorer in the sidebar.** A switch **Menu | Explorer** at the top. Menu is the list of pages. Explorer is a tree of every Integration with its Flows and their Steps, opened and closed as in a file explorer, with the actions of a node on a right-click.
+- **One clean three-layer sidebar Menu.** Always shows the three layers (**Integrations**, **Flows**, **Steps** with APIs/Mappers/Scripts) plus **Manage** and **Administration**, with no Explorer tree or "Simple sidebar / Show all" toggle.
 
 ## User Stories
 

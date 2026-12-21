@@ -1398,19 +1398,19 @@ describe('Flow editor Integration of a new Flow', () => {
       expect(component.flow.integrationId).toBe(4);
     });
 
-    it('starts a new Camel route Flow in the Default Integration whatever the link names, and saves it there', () => {
+    it('starts a new Camel route Flow in the Integration of the link', () => {
       const { component, params, create } = editor();
 
       params.next({ mode: 'edit', editor: 'route', integration: '4' });
-      expect(component.flow.integrationId).toBe(5);
-      expect(component.editFlowForm.controls.integration.value).toBe(5);
+      expect(component.flow.integrationId).toBe(4);
+      expect(component.editFlowForm.controls.integration.value).toBe(4);
 
       component.setDataFromForm();
       component.createFlow();
-      expect(create).toHaveBeenCalledWith(expect.objectContaining({ editorType: 'route', integrationId: 5 }));
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ editorType: 'route', integrationId: 4 }));
     });
 
-    it('saves the clone of a Camel route Flow of another Integration in the Default Integration', () => {
+    it('keeps the Integration of a cloned Camel route Flow', () => {
       const original = Object.assign(new Flow(7, 'Send invoice'), { editorType: 'route', integrationId: 4 });
       const { component, params, create } = editor({ flow: original });
 
@@ -1418,7 +1418,7 @@ describe('Flow editor Integration of a new Flow', () => {
       component.setDataFromForm();
       component.createFlow();
 
-      expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 5 }));
+      expect(create).toHaveBeenCalledWith(expect.objectContaining({ integrationId: 4 }));
     });
   });
 

@@ -68,8 +68,7 @@ class FlowResourceIntTest {
     }
 
     @Test
-    void aCamelRouteFlowOutsideTheDefaultIntegrationIsRefusedWithTheReason() throws Exception {
-        Integration standalone = integrationRepository.findFirstByOrderByIdAsc().orElseGet(() -> integration("Standalone Flows"));
+    void aCamelRouteFlowIsSavedInAnyIntegration() throws Exception {
         Integration orders = integration("Orders");
         String routeFlow = """
         { "name": "Camel orders", "editorType": "route", "integrationId": %d, "autoStart": false, "logLevel": "OFF", "version": 1 }
@@ -77,12 +76,9 @@ class FlowResourceIntTest {
 
         mockMvc
             .perform(post("/api/flows").contentType(MediaType.APPLICATION_JSON).content(routeFlow))
-            .andExpect(status().isBadRequest())
-            .andExpect(
-                jsonPath("$.detail").value(
-                    "A Camel route Flow is a Standalone Flow: it can only be in the Default Integration, \"" + standalone.getName() + "\"."
-                )
-            );
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.editorType").value("route"))
+            .andExpect(jsonPath("$.integrationId").value(orders.getId()));
     }
 
     private Integration integration(String name) {

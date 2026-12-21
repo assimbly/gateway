@@ -154,7 +154,6 @@ class IntegrationResourceIntTest {
     @ValueSource(
         strings = {
             "{'flows':[null]}",
-            "{'roles':[null]}",
             "{'deletedFlows':[null]}",
             "{'changedFlows':[null]}",
             "{'changedFlows':[{'id':FLOW,'steps':[null]}]}",
@@ -199,25 +198,34 @@ class IntegrationResourceIntTest {
     }
 
     @Test
-    void rolesAreSavedFromJsonAndARoleThatIsNotOneIsRefused() throws Exception {
+    void runtimeEndpointsReturnFlowSummariesAndLifecycleActionSkipsDrafts() throws Exception {
         Flow receive = flow(orders);
-        String json = "{\"flows\":[],\"changedFlows\":[],\"roles\":[{\"id\":" + receive.getId() + ",\"type\":\"%s\"}]}";
+
+        mockMvc
+            .perform(get("/api/integrations/{id}/runtime", orders.getId()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.integrationId").value(orders.getId()))
+            .andExpect(jsonPath("$.flows[0].flow.id").value(receive.getId()))
+            .andExpect(jsonPath("$.flows[0].alerts").value(0));
+
+        mockMvc
+            .perform(get("/api/integrations/runtime"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$[?(@.integrationId == " + orders.getId() + ")].flows[0].flow.id").value(receive.getId().intValue()));
 
         mockMvc
             .perform(
-                put("/api/integrations/{id}/canvas", orders.getId())
+                post("/api/integrations/{id}/start", orders.getId())
                     .contentType(MediaType.APPLICATION_JSON)
-                    .content(json.formatted("source"))
+                    .content("{\"draftFlowIds\":[" + receive.getId() + "]}")
             )
-            .andExpect(status().isNoContent());
-        mockMvc
-            .perform(
-                put("/api/integrations/{id}/canvas", orders.getId()).contentType(MediaType.APPLICATION_JSON).content(json.formatted("esb"))
-            )
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.detail").value("Flow " + receive.getId() + " needs a role of source, action or sink."));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.done").isEmpty())
+            .andExpect(jsonPath("$.failed").isEmpty())
+            .andExpect(jsonPath("$.skipped[0].id").value(receive.getId()));
 
-        assertThat(flowRepository.findById(receive.getId()).orElseThrow().getType()).isEqualTo("source");
+        mockMvc.perform(get("/api/integrations/{id}/runtime", -1L)).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/integrations/{id}/start", -1L)).andExpect(status().isNotFound());
     }
 
     @Test

@@ -1,15 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  ElementRef,
-  Injector,
-  OnInit,
-  afterNextRender,
-  computed,
-  inject,
-  signal,
-  viewChild,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
 import { NgbActiveModal, NgbModal } from '@ng-bootstrap/ng-bootstrap';
@@ -55,27 +44,6 @@ export interface AddFlowSetup {
   /** The Integration's name, which a suggested Flow name starts with; unset for the default Integration. */
   integrationName?: string;
 }
-
-interface RoleChoice {
-  role: FlowRole;
-  title: string;
-  description: string;
-}
-
-// As CONTEXT.md describes a Flow role.
-const ROLE_CHOICES: Record<FlowRole, RoleChoice> = {
-  source: {
-    role: 'source',
-    title: 'Source',
-    description: 'Takes messages in from outside Assimbly, a schedule or an API, never from another Flow.',
-  },
-  action: {
-    role: 'action',
-    title: 'Action',
-    description: 'Receives from and sends to other Flows and stays inside Assimbly; it may enrich the message from a System.',
-  },
-  sink: { role: 'sink', title: 'Sink', description: 'Receives from another Flow and delivers the message to its final destination.' },
-};
 
 /** A Flow type the dialog offers: one made on the canvas, or an API, made on the canvas as its Operation's Handler Flow. */
 export type FlowTypeOption = CanvasEditorType | 'api';
@@ -136,14 +104,11 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   integrationName?: string;
 
   readonly activeModal = inject(NgbActiveModal);
-  private readonly injector = inject(Injector);
   readonly noBrokerReason = NO_BROKER;
   readonly kindHints = CHANNEL_KIND_HINTS;
 
-  protected roleChoices: RoleChoice[] = [];
   protected readonly role = signal<FlowRole>('source');
   protected readonly name = signal('');
-  /** The user typed a name, so a change of role no longer proposes one. */
   private typed = false;
   private readonly nameField = viewChild.required<ElementRef<HTMLInputElement>>('nameField');
   protected readonly flowType = signal<FlowTypeOption>('visual');
@@ -179,7 +144,6 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   protected readonly advanced = signal(false);
 
   ngOnInit(): void {
-    this.roleChoices = this.roles.map(role => ROLE_CHOICES[role]);
     this.role.set(this.roles[0]);
     this.name.set(newFlowName(this.roles[0], this.takenNames, this.integrationName));
     const onBroker = this.kind === 'Queue' || this.kind === 'Topic';
@@ -200,26 +164,6 @@ export class AddFlowDialogComponent implements AddFlowSetup, OnInit {
   /** The kind is chosen here; with a fixed kind it is only shown. */
   protected kindAsked(): boolean {
     return this.askKind && !this.fixedKind;
-  }
-
-  protected chooseRole(role: FlowRole): void {
-    this.role.set(role);
-    if (!TYPE_CHOICES[role].some(choice => choice.type === this.flowType())) {
-      this.flowType.set('visual');
-    }
-    if (!this.typed) {
-      this.name.set(newFlowName(role, this.takenNames, this.integrationName));
-      // Only once the new suggestion is in the field, and not when the user has moved on to another field.
-      afterNextRender(
-        () => {
-          const field = this.nameField().nativeElement;
-          if (field === document.activeElement) {
-            field.select();
-          }
-        },
-        { injector: this.injector },
-      );
-    }
   }
 
   /** A suggested name is selected when the field gets focus, also from ngbAutofocus, so typing replaces it. */

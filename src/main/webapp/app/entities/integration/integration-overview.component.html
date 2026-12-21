@@ -47,7 +47,6 @@
     hint="An Integration is a business process, such as an order process: Flows joined by Channels, with the Systems at its edges."
   >
     <ng-container actions>
-      <jhi-view-toggle [(view)]="view" persistKey="integrationsView" />
       <button
         *jhiHasAnyAuthority="'ROLE_ADMIN'"
         type="button"
@@ -84,40 +83,6 @@
     <p class="text-muted" role="status">Loading the Integrations…</p>
   } @else if (!filteredIntegrations.length) {
     <p class="text-muted">No Integrations match this filter.</p>
-  } @else if (view() === 'list') {
-    <jhi-data-table [columns]="columns" [hasRows]="true" ariaLabel="Integrations">
-      @for (integration of filteredIntegrations; track integration.id) {
-        @let tile = tiles().get(integration.id!);
-        @let context = { $implicit: integration };
-        <tr data-cy="integration-row" [attr.data-integration-name]="integration.name">
-          <td class="table-fx-identity">
-            <a [routerLink]="['/integrations', integration.id]" data-cy="integration-open">{{ integration.name }}</a>
-            @if (integration.standalone) {
-              <span class="badge text-bg-secondary" data-cy="integration-standalone">Standalone Flows</span>
-            }
-          </td>
-          <td>
-            @if (integration.description) {
-              {{ integration.description }}
-            } @else if (integration.standalone) {
-              Flows that are not part of a process.
-            }
-          </td>
-          <td>
-            @if (tile) {
-              <ng-container [ngTemplateOutlet]="integrationFlows" [ngTemplateOutletContext]="context" />
-            }
-          </td>
-          <td>
-            @if (integration.systemCount; as systemCount) {
-              <span data-cy="integration-system-count">{{ systemCount + (systemCount === 1 ? ' System' : ' Systems') }}</span>
-            }
-          </td>
-          <td><ng-container [ngTemplateOutlet]="integrationStatus" [ngTemplateOutletContext]="context" /></td>
-          <td class="text-end"><ng-container [ngTemplateOutlet]="integrationActions" [ngTemplateOutletContext]="context" /></td>
-        </tr>
-      }
-    </jhi-data-table>
   } @else {
     <ul class="integration-tiles" aria-label="Integrations">
       @for (integration of filteredIntegrations; track integration.id) {
@@ -156,8 +121,7 @@
   }
 }
 
-<!-- A tile and a row draw their actions, their Flows and their status from these, so that the two views can't drift. -->
-<!-- They are handed only the Integration, so that what they read of it through tiles() and running() stays typed. -->
+<!-- Templates are handed only the Integration, so what they read through tiles() and running() stays typed. -->
 <ng-template #integrationActions let-integration>
   @let tile = tiles().get(integration.id);
   @let progress = running().get(integration.id);

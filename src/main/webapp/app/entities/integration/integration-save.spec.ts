@@ -8,7 +8,7 @@ import { IStep } from 'app/shared/model/step.model';
 
 import { ChannelEditResult, deleteChannel, drawChannel } from './integration-edit';
 import { loadIntegrationGraph } from './integration-graph';
-import { ChangedFlow, changedFlowsToSave, rolesToSave, systemsChanged, systemsToSave } from './integration-save';
+import { ChangedFlow, changedFlowsToSave, systemsChanged, systemsToSave } from './integration-save';
 
 const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
   ({ id, stepType, componentType, ...extra }) as IStep;
@@ -86,20 +86,23 @@ describe('What Save sends', () => {
     expectNoTemporaryIds([changed]);
   });
 
-  it('after a draw from a Sink: the new fan-out and Sink without ids, and its Branches by key', () => {
-    const saved = [intake, store];
+  it('after a draw from a fan-out Router: the new Sink without an id and its Branch Link by key', () => {
+    const fanOut = flow(1, 'Order intake', [
+      step(10, 'SOURCE', 'timer', { uri: 'tick', links: [outbound('1-12')] }),
+      step(12, 'ROUTER', 'link', { links: [inbound('1-12'), outbound('1-11')] }),
+      { ...fileSink(11), links: [inbound('1-11')] },
+    ]);
+    const saved = [fanOut, store];
 
-    const [changed] = toSave(saved, done(drawChannel(saved, handlers, { from: 1, wayOutId: 11, to: 2 })));
-    const router = newSteps(changed).find(s => s.step.stepType === 'ROUTER')!;
-    const sink = newSteps(changed).find(s => s.step.stepType === 'SINK')!;
+    const [changed] = toSave(saved, done(drawChannel(saved, handlers, { from: 1, wayOutId: 12, to: 2 })));
+    const [sink] = newSteps(changed);
 
-    expect(router.step.componentType).toBe('link');
     expect(sink.step.componentType).toBe('flowlink');
     expect(changed.links.map(l => [l.from, l.to])).toEqual(
       expect.arrayContaining([
-        [keyOf(changed, 10), router.key],
-        [router.key, keyOf(changed, 11)],
-        [router.key, sink.key],
+        [keyOf(changed, 10), keyOf(changed, 12)],
+        [keyOf(changed, 12), keyOf(changed, 11)],
+        [keyOf(changed, 12), sink.key],
       ]),
     );
     expect(changed.links).toHaveLength(3);
@@ -135,30 +138,30 @@ describe('What Save sends', () => {
   });
 
   it('after a draw and a delete of that same Channel: no temporary id anywhere, and nothing deleted', () => {
-    const saved = [intake, store];
-    const drawn = done(drawChannel(saved, handlers, { from: 1, wayOutId: 11, to: 2 }));
-    const channel = loadIntegrationGraph(1, drawn, handlers).channels.find(c => c.from === 1)!;
+    const saved = [check, store];
+    const drawn = done(drawChannel(saved, handlers, { from: 3, wayOutId: 30, to: 2 }));
+    const channel = loadIntegrationGraph(1, drawn, handlers).channels.find(c => c.from === 3)!;
 
     const changed = toSave(saved, done(deleteChannel(drawn, handlers, channel)));
 
-    expect(changed.map(c => c.id)).toEqual([1]);
-    expect(changed[0].steps.map(s => s.step.id)).toEqual([10, 11]);
-    expect(changed[0]).toMatchObject({ draft: false, deletedStepIds: [], links: [{ from: 'step-10', to: 'step-11', transport: 'sync' }] });
+    expect(changed.map(c => c.id)).toEqual([3]);
+    expect(changed[0].steps.map(s => s.step.id)).toEqual([30]);
+    expect(changed[0]).toMatchObject({ draft: true, deletedStepIds: [], links: [] });
     expectNoTemporaryIds(changed);
   });
 
   it('never names the error handler Step, neither to save nor to delete', () => {
     const errors = (id: number): IStep => step(id, 'ERROR', 'log', { uri: 'errors' });
-    const saved = [{ ...forward, steps: [...forward.steps!, errors(59)] }, { ...intake, steps: [...intake.steps!, errors(19)] }, store];
+    const saved = [{ ...forward, steps: [...forward.steps!, errors(59)] }, { ...check, steps: [...check.steps!, errors(39)] }, store];
 
     const afterDelete = toSave(saved, done(deleteChannel(saved, handlers, { from: 5, fromStepId: 51, to: 2 })));
-    const afterDraw = toSave(saved, done(drawChannel(saved, handlers, { from: 1, wayOutId: 11, to: 2 })));
+    const afterDraw = toSave(saved, done(drawChannel(saved, handlers, { from: 3, wayOutId: 30, to: 2 })));
 
-    expect([...afterDelete, ...afterDraw].map(c => c.id)).toEqual([5, 1]);
+    expect([...afterDelete, ...afterDraw].map(c => c.id)).toEqual([5, 3]);
     for (const changed of [...afterDelete, ...afterDraw]) {
       expect(changed.steps.map(s => s.step.stepType)).not.toContain('ERROR');
       expect(changed.deletedStepIds).not.toContain(59);
-      expect(changed.deletedStepIds).not.toContain(19);
+      expect(changed.deletedStepIds).not.toContain(39);
     }
     expect(afterDelete[0].deletedStepIds).toEqual([51]);
   });
@@ -169,7 +172,7 @@ describe('What Save sends', () => {
       step(71, 'ROUTER', 'content', {
         links: [inbound('7-71'), outbound('7-72'), outbound('7-73', { rule: 'big', language: 'simple', expression: '${body.size} > 5' })],
       }),
-      { ...fileSink(72), links: [inbound('7-72')] },
+      step(72, 'SINK', '', { links: [inbound('7-72')] }),
       { ...fileSink(73, 'big'), links: [inbound('7-73')] },
     ]);
     const saved = [routed, store];
@@ -256,26 +259,5 @@ describe('What Save sends for the Systems', () => {
 
   it('counts a System removed and placed again as changed: it has no placement id any more', () => {
     expect(systemsChanged(saved, [shop, { ...sap, id: undefined, lines: [] }])).toBe(true);
-  });
-});
-
-describe('What Save sends for the roles', () => {
-  const saved: IFlow[] = [{ ...intake, type: 'source' }, store, check];
-
-  it('sends the roles chosen that differ from the one the Flow was read with, a first role included', () => {
-    const chosen = new Map([
-      [1, 'action' as const],
-      [2, 'sink' as const],
-    ]);
-
-    expect(rolesToSave(saved, chosen)).toEqual([
-      { id: 1, type: 'action' },
-      { id: 2, type: 'sink' },
-    ]);
-  });
-
-  it('leaves out a role chosen that the Flow already has, and sends nothing when no role was chosen', () => {
-    expect(rolesToSave(saved, new Map([[1, 'source' as const]]))).toEqual([]);
-    expect(rolesToSave(saved, new Map())).toEqual([]);
   });
 });

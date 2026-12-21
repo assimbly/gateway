@@ -86,10 +86,8 @@ describe('Move a Flow here dialog', () => {
 
   describe('a Camel route Flow', () => {
     const route: IFlow = { id: 22, name: 'Invoice route', editorType: 'route', integrationId: 2 };
-    const reason = (fixture: ComponentFixture<MoveFlowHereDialogComponent>): string | undefined =>
-      fixture.nativeElement.querySelector('[data-cy="move-flow-here-route-reason"]')?.textContent.trim();
 
-    it('is shown but cannot be chosen outside the Default Integration, with why', async () => {
+    it('can be moved into any Integration', async () => {
       const fixture = await open([...flows, route]);
 
       const options = Array.from(select(fixture).options);
@@ -97,19 +95,9 @@ describe('Move a Flow here dialog', () => {
         ['Choose a Flow…', true],
         ['Book invoice · in Invoice process', false],
         ['Invoice archive · in Invoice process', false],
-        ['Invoice route · in Invoice process', true],
+        ['Invoice route · in Invoice process', false],
         ['Ship order · in Shipping process', false],
       ]);
-      expect(reason(fixture)).toBe('A Camel route Flow is a Standalone Flow: it can only be in the Default Integration.');
-    });
-
-    it('can be moved into the Default Integration', async () => {
-      const fixture = await open([...flows, route], undefined, { id: 1, name: 'Default', standalone: true });
-
-      expect(Array.from(select(fixture).options).some(option => option.disabled && option.textContent!.includes('Invoice route'))).toBe(
-        false,
-      );
-      expect(reason(fixture)).toBeUndefined();
       choose(fixture, 3);
       moveButton(fixture)!.click();
 

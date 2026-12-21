@@ -84,42 +84,9 @@
   background: var(--app-sidebar-hover);
 }
 
-.app-sidebar__mode {
-  display: flex;
-  gap: 0.25rem;
-  margin: 0.5rem 0.75rem 0;
-  padding: 0.125rem;
-  border: 1px solid var(--app-sidebar-border);
-  border-radius: 0.25rem;
-}
-
-.app-sidebar__mode-btn {
-  flex: 1;
-  padding: 0.25rem 0.5rem;
-  border: 0;
-  border-radius: 0.15rem;
-  background: transparent;
-  color: var(--app-text-muted);
-  font-size: 0.8125rem;
-}
-
-.app-sidebar__mode-btn:hover:not(:disabled) {
-  color: var(--app-text);
-  background: var(--app-sidebar-hover);
-}
-
-// As the app's other disabled buttons; the title says why.
-.app-sidebar__mode-btn:disabled,
 .app-sidebar__link:disabled {
   opacity: 0.55;
   cursor: not-allowed;
-}
-
-// As the Tiles | List switch: a faint active state would not tell which of the two is on.
-.app-sidebar__mode-btn.active {
-  color: var(--app-primary-accessible, var(--app-primary));
-  background: var(--app-sidebar-active);
-  font-weight: 600;
 }
 
 .app-sidebar__nav {

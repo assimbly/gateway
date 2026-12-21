@@ -23,14 +23,9 @@
           >
             <option [ngValue]="undefined" disabled>Choose a Flow…</option>
             @for (candidate of candidates; track candidate.flow.id) {
-              <option [ngValue]="candidate.flow.id" [disabled]="candidate.refused">
-                {{ candidate.flow.name }} · in {{ candidate.integrationName }}
-              </option>
+              <option [ngValue]="candidate.flow.id">{{ candidate.flow.name }} · in {{ candidate.integrationName }}</option>
             }
           </select>
-          @if (refusesRoutes()) {
-            <div class="form-text" data-cy="move-flow-here-route-reason">{{ noRouteReason }}</div>
-          }
         </div>
       } @else {
         <p>There is no Flow in another Integration to move into Integration '{{ integration?.name }}'.</p>

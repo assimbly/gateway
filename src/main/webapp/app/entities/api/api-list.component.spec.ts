@@ -47,7 +47,6 @@ describe('APIs → Manage', () => {
     Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(
       action => action.textContent!.trim() || action.getAttribute('aria-label'),
     );
-  const asList = { apisView: 'list' };
 
   it('explains APIs when there is none yet', () => {
     const fixture = open(of([]));
@@ -82,7 +81,7 @@ describe('APIs → Manage', () => {
     expect(localStorage.getItem('searchApiText')).toBe('cust');
   });
 
-  it('shows Tiles | List, Import, Add and Refresh in the toolbar, with Import opening the API import', () => {
+  it('shows Import, Add and Refresh in the toolbar, with Import opening the API import', () => {
     const fixture = open(of([customers]));
     const links = (selector: string): string[][] =>
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(action => [
@@ -90,7 +89,7 @@ describe('APIs → Manage', () => {
         action.getAttribute('href') ?? '',
       ]);
 
-    expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Import', 'Add', 'Refresh']);
+    expect(toolbar(fixture)).toEqual(['Import', 'Add', 'Refresh']);
     expect(links('[data-cy="import"]')).toEqual([['Import', '/rest-apis/import']]);
   });
 
@@ -111,10 +110,10 @@ describe('APIs → Manage', () => {
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(element => element.textContent!.trim());
 
     it('reads the list and exports an API, without Add, Import, Send, a link to the editor, Edit, Test or Delete', () => {
-      const fixture = open(of([customers]), new Map(), user, asList);
+      const fixture = open(of([customers]), new Map(), user);
       const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-      expect(toolbar(fixture)).toEqual(['Tiles', 'List', 'Refresh']);
+      expect(toolbar(fixture)).toEqual(['Refresh']);
       expect(texts(fixture, 'tbody .table-fx-identity')).toEqual(['Customers']);
       expect(fixture.nativeElement.querySelectorAll('tbody a').length).toBe(0);
       expect(texts(fixture, 'tbody .btn-fx-dropdown-item')).toEqual(['Export OpenAPI (YAML)', 'Export OpenAPI (JSON)']);
@@ -132,82 +131,26 @@ describe('APIs → Manage', () => {
     });
   });
 
-  describe('Tiles and List', () => {
+  it('renders APIs as table rows sorted by name and narrows them with the filter', () => {
     const orders: IApi = { id: 6, name: 'Orders', basePath: '/orders', versionLabel: 'v2', operationCount: 1 };
     const states = new Map([[80, { status: 'active', draft: false }]]);
-    const tiles = (fixture: ComponentFixture<ApiListComponent>): HTMLElement[] =>
-      Array.from(fixture.nativeElement.querySelectorAll('[data-cy="api-tile"]'));
-    const rows = (fixture: ComponentFixture<ApiListComponent>): HTMLTableRowElement[] =>
-      Array.from(fixture.nativeElement.querySelectorAll('tbody tr'));
-    /** The name of a tile or a row, where it leads, and the actions of its menu. */
-    const shown = (item: HTMLElement): (string | null | string[])[] => [
-      item.querySelector('h2, .table-fx-identity')!.textContent!.trim(),
-      item.querySelector('h2 a, .table-fx-identity a')?.getAttribute('href') ?? null,
-      Array.from<HTMLElement>(item.querySelectorAll('.btn-fx-dropdown-item')).map(action => action.textContent!.trim()),
-    ];
+    const fixture = open(of([orders, customers]), states);
+    const rows = (): HTMLTableRowElement[] => Array.from(fixture.nativeElement.querySelectorAll('tbody tr'));
 
-    it('opens as Tiles in the order of the list, each with the facts of its row', () => {
-      const fixture = open(of([orders, customers]), states);
+    expect(rows().map(row => Array.from(row.cells, cell => cell.textContent!.trim()).slice(0, 5))).toEqual([
+      ['Customers', '/customers', '—', '1 of 1 Operation running', '0'],
+      ['Orders', '/orders', 'v2', '1 of 1 Operation running', '1'],
+    ]);
 
-      expect(rows(fixture)).toEqual([]);
-      expect(fixture.nativeElement.querySelector('[data-cy="view-tiles"]').getAttribute('aria-pressed')).toBe('true');
-      expect(tiles(fixture).map(tile => tile.getAttribute('data-api-name'))).toEqual(['Customers', 'Orders']);
-      const [first, second] = tiles(fixture);
-      expect(second.querySelector('code')!.textContent).toBe('/orders');
-      expect(Array.from(second.querySelector('.record-tile__footer')!.children, fact => fact.textContent!.trim())).toEqual([
-        'v2',
-        '1 of 1 Operation running',
-        '1 Operation',
-      ]);
-      expect(first.querySelector('[data-cy="api-row-state"] .table-fx-state__dot')!.getAttribute('data-tone')).toBe('started');
-      expect(first.querySelector('.record-tile__footer')!.textContent).toContain('0 Operations');
-    });
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchApisId');
+    input.value = 'ord';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(rows().map(row => row.cells[0].textContent!.trim())).toEqual(['Orders']);
 
-    it('opens as List when List was chosen before, with the rows as before', () => {
-      const fixture = open(of([orders, customers]), states, undefined, asList);
-
-      expect(tiles(fixture)).toEqual([]);
-      expect(rows(fixture).map(row => Array.from(row.cells, cell => cell.textContent!.trim()).slice(0, 5))).toEqual([
-        ['Customers', '/customers', '—', '1 of 1 Operation running', '0'],
-        ['Orders', '/orders', 'v2', '1 of 1 Operation running', '1'],
-      ]);
-    });
-
-    it.each([
-      ['an Admin', ['ROLE_USER', 'ROLE_ADMIN']],
-      ['a user without the Admin role', ['ROLE_USER']],
-    ])('shows %s a tile with the name, the link and the menu of its row', (_, authorities) => {
-      const tileShown = tiles(open(of([customers]), new Map(), authorities)).map(shown);
-      TestBed.resetTestingModule();
-      const rowShown = rows(open(of([customers]), new Map(), authorities, asList)).map(shown);
-
-      expect(tileShown).toEqual(rowShown);
-      expect(tileShown[0][1]).toBe(authorities.includes('ROLE_ADMIN') ? '/rest-apis/5' : null);
-    });
-
-    it('narrows the tiles with the filter, and says so when none match', () => {
-      const fixture = open(of([orders, customers]));
-      const input: HTMLInputElement = fixture.nativeElement.querySelector('#searchApisId');
-
-      input.value = 'ord';
-      input.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      expect(tiles(fixture).map(tile => tile.getAttribute('data-api-name'))).toEqual(['Orders']);
-
-      input.value = 'nothing';
-      input.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-      expect(tiles(fixture)).toEqual([]);
-      expect(fixture.nativeElement.querySelector('p[role="status"]').textContent.trim()).toBe('No APIs match this filter.');
-    });
-
-    it('says in Tiles that the APIs could not be loaded', () => {
-      const fixture = open(throwError(() => new Error('down')));
-
-      expect(fixture.nativeElement.querySelector('table')).toBeNull();
-      expect(fixture.nativeElement.querySelector('p[role="status"]').textContent.trim()).toBe(
-        'The APIs could not be loaded. Click Refresh to try again.',
-      );
-    });
+    input.value = 'nothing';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('No APIs match this filter.');
   });
 });

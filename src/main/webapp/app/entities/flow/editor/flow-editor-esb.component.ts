@@ -43,7 +43,6 @@ import { LinkService } from '../../link/link.service';
 import { StepService } from '../../step/step.service';
 import { MessageService } from '../../message/message.service';
 import { IntegrationService } from '../../integration/integration.service';
-import { isRouteFlow } from '../../integration/integration-graph';
 import { QUEUE_COMPONENTS, brokersOf } from '../../integration/integration-edit';
 import { RouteService } from '../../route/route.service';
 import { ConnectionService } from '../../connection/connection.service';
@@ -506,10 +505,6 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     if (this.singleIntegration) {
       this.flow.integrationId = this.integrations[this.indexIntegration].id;
     }
-    // A Camel route Flow is a Standalone Flow (ADR 0007): its clone goes to the Default Integration, wherever the original is.
-    if (isCloning && isRouteFlow(this.flow)) {
-      this.flow.integrationId = this.defaultIntegration?.id;
-    }
 
     this.initializeForm(this.flow);
 
@@ -553,8 +548,7 @@ export class FlowEditorEsbComponent implements OnInit, OnDestroy {
     this.flow.redeliveryDelay = 3000;
     this.flow.logLevel = LogLevelType.OFF;
     // The Integration whose canvas the new Flow was added on, otherwise the Default Integration: it is a Standalone Flow.
-    // A Camel route Flow always is one (ADR 0007), whatever Integration the link names.
-    const named = isRouteFlow(this.flow) ? undefined : this.integrations.find(candidate => candidate.id === this.newFlowIntegrationId);
+    const named = this.integrations.find(candidate => candidate.id === this.newFlowIntegrationId);
     const integration = named ?? this.defaultIntegration;
     this.indexIntegration = this.integrations.indexOf(integration);
     this.flow.integrationId = integration?.id;

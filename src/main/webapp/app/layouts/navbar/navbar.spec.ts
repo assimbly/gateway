@@ -1,7 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
@@ -14,9 +13,6 @@ import { LayoutService } from 'app/layouts/main/layout.service';
 import { ProfileInfo } from 'app/layouts/profiles/profile-info.model';
 import { ProfileService } from 'app/layouts/profiles/profile.service';
 import { LoginService } from 'app/login/login.service';
-import { TutorialPanelState } from 'app/tutorials/tutorial-panel.state';
-
-import ExplorerTree from 'app/layouts/explorer/explorer-tree';
 
 import Navbar from './navbar';
 
@@ -62,15 +58,10 @@ describe('Navbar Component', () => {
   beforeEach(() => {
     stubMatchMedia(true);
     localStorage.removeItem(LayoutService.STORAGE_KEY);
-    localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
-    // these tests are about the whole menu; the simple sidebar has its own block
-    localStorage.setItem(LayoutService.SHOW_ALL_STORAGE_KEY, 'true');
     configure();
   });
 
   beforeEach(() => createNavbar());
-
-  afterEach(() => localStorage.removeItem(LayoutService.SHOW_ALL_STORAGE_KEY));
 
   function configure(): void {
     TestBed.configureTestingModule({
@@ -518,140 +509,6 @@ describe('Navbar Component', () => {
     expect(link.getAttribute('href')).toBe('/fluxygen');
   });
 
-  describe('the Menu | Explorer switch', () => {
-    const query = (selector: string): HTMLElement | null => fixture.nativeElement.querySelector(selector);
-    const pressed = (): (string | null)[] =>
-      ['sidebar-mode-menu', 'sidebar-mode-explorer'].map(cy => query(`[data-cy="${cy}"]`)!.getAttribute('aria-pressed'));
-
-    afterEach(() => localStorage.removeItem(LayoutService.MODE_STORAGE_KEY));
-
-    it('shows a signed-in user the switch under the header, the Menu chosen', () => {
-      fixture.detectChanges();
-      expect(query('[data-cy="sidebar-mode-menu"]')).toBeNull();
-
-      accountService.authenticate(account);
-      fixture.detectChanges();
-
-      const group = query('.app-sidebar__mode')!;
-      expect(group.getAttribute('role')).toBe('group');
-      expect(group.getAttribute('aria-label')).toBe('Sidebar');
-      expect(Array.from(group.querySelectorAll('button')).map(button => button.textContent?.trim())).toEqual(['Menu', 'Explorer']);
-      expect(pressed()).toEqual(['true', 'false']);
-    });
-
-    it('puts the tree in place of the categories, Manage, Administration and the Gateway REST API, and keeps Tutorials and Account', () => {
-      jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
-      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
-      fixture.detectChanges();
-
-      query('[data-cy="sidebar-mode-explorer"]')!.click();
-      fixture.detectChanges();
-
-      expect(pressed()).toEqual(['false', 'true']);
-      expect(layoutService.sidebarMode()).toBe('explorer');
-      expect(query('nav [data-cy="explorer-tree"]')).not.toBeNull();
-      const menu = [
-        '#integrations-menu',
-        '#flows-menu',
-        '#scripts-menu',
-        '[data-cy="manageMenu"]',
-        '[data-cy="adminMenu"]',
-        '[data-cy="apiMenu"]',
-      ];
-      for (const selector of menu) {
-        expect(query(selector)).toBeNull();
-      }
-      expect(query('[data-cy="fluxygen"]')).not.toBeNull();
-      expect(query('[data-cy="accountMenu"]')).not.toBeNull();
-
-      query('[data-cy="sidebar-mode-menu"]')!.click();
-      fixture.detectChanges();
-      expect(query('nav [data-cy="explorer-tree"]')).toBeNull();
-      expect(query('#integrations-menu')).not.toBeNull();
-    });
-
-    it("shows the Menu's icons when collapsed to icons, whatever the mode, and the Explorer again when expanded", () => {
-      accountService.authenticate(account);
-      layoutService.setSidebarMode('explorer');
-      layoutService.toggleCollapsed();
-      fixture.detectChanges();
-
-      expect(query('[data-cy="sidebar-mode-menu"]')).toBeNull();
-      expect(query('[data-cy="explorer-tree"]')).toBeNull();
-      expect(query('#flows-menu')!.getAttribute('aria-label')).toBe('Flows');
-
-      layoutService.toggleCollapsed();
-      fixture.detectChanges();
-      expect(query('[data-cy="explorer-tree"]')).not.toBeNull();
-      expect(query('#flows-menu')).toBeNull();
-    });
-
-    describe('while the tutorial panel is open', () => {
-      const reason = 'The tutorials follow the Menu. Close the tutorial to use the Explorer.';
-      const explorerButton = (): HTMLButtonElement => query('[data-cy="sidebar-mode-explorer"]') as HTMLButtonElement;
-      let tutorialPanel: TutorialPanelState;
-
-      beforeEach(() => {
-        tutorialPanel = TestBed.inject(TutorialPanelState);
-        tutorialPanel.show();
-      });
-
-      afterEach(() => localStorage.removeItem(TutorialPanelState.STORAGE_KEY));
-
-      it('shows the Menu in place of a chosen Explorer, keeps the Explorer stored and brings it back when the panel closes', () => {
-        jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
-        accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
-        layoutService.setSidebarMode('explorer');
-        fixture.detectChanges();
-
-        expect(query('[data-cy="explorer-tree"]')).toBeNull();
-        for (const selector of ['#integrations-menu', '#flows-menu', '[data-cy="adminMenu"]', '#api-menu']) {
-          expect(query(selector)).not.toBeNull();
-        }
-        expect(pressed()).toEqual(['true', 'false']);
-        expect(explorerButton().disabled).toBe(true);
-        expect(explorerButton().title).toBe(reason);
-        expect(layoutService.sidebarMode()).toBe('explorer');
-        expect(localStorage.getItem(LayoutService.MODE_STORAGE_KEY)).toBe('explorer');
-
-        tutorialPanel.close();
-        fixture.detectChanges();
-
-        expect(query('nav [data-cy="explorer-tree"]')).not.toBeNull();
-        expect(query('#flows-menu')).toBeNull();
-        expect(pressed()).toEqual(['false', 'true']);
-        expect(explorerButton().disabled).toBe(false);
-        expect(explorerButton().title).toBe('');
-      });
-
-      it('with the Menu chosen, changes nothing but switching the Explorer button off', () => {
-        accountService.authenticate(account);
-        fixture.detectChanges();
-
-        expect(query('[data-cy="explorer-tree"]')).toBeNull();
-        expect(query('#flows-menu')).not.toBeNull();
-        expect(pressed()).toEqual(['true', 'false']);
-        expect((query('[data-cy="sidebar-mode-menu"]') as HTMLButtonElement).disabled).toBe(false);
-        expect(explorerButton().disabled).toBe(true);
-        expect(explorerButton().title).toBe(reason);
-        expect(layoutService.sidebarMode()).toBe('menu');
-      });
-    });
-  });
-
-  it('should close the panel over the page when a page opens from the Explorer, as from a link of the Menu', () => {
-    stubMatchMedia(false);
-    accountService.authenticate(account);
-    layoutService.setSidebarMode('explorer');
-    layoutService.toggleMobile();
-    fixture.detectChanges();
-
-    fixture.debugElement.query(By.directive(ExplorerTree)).componentInstance.opened.emit();
-
-    expect(layoutService.mobileOpen()).toBe(false);
-    localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
-  });
-
   it('should render the light or dark logo as the Gateway icon', () => {
     accountService.authenticate(account);
     const theme = TestBed.inject(ThemeService);
@@ -665,101 +522,5 @@ describe('Navbar Component', () => {
     theme.setPreference('DARK');
     fixture.detectChanges();
     expect(icon.getAttribute('src')).toBe('logo_darkmode.svg');
-  });
-
-  describe('the simple sidebar', () => {
-    const query = (selector: string): HTMLElement | null => fixture.nativeElement.querySelector(selector);
-    const showAllSwitch = (): HTMLButtonElement => query('[data-cy="sidebar-show-all"]') as HTMLButtonElement;
-    const navItems = (): (string | undefined)[] =>
-      Array.from<HTMLElement>(fixture.nativeElement.querySelector('nav').children).map(
-        item => item.dataset['cy'] ?? item.textContent?.trim(),
-      );
-    const hidden = ['#flows-menu', '#steps-menu', '#apis-menu', '[data-cy="manageMenu"]', '[data-cy="adminMenu"]', '[data-cy="apiMenu"]'];
-
-    /** The Layout reads the stored choice when it is made, so the navbar is made again after the storage is set. */
-    function openAs(stored: Record<string, string>): void {
-      fixture.destroy();
-      TestBed.resetTestingModule();
-      localStorage.removeItem(LayoutService.SHOW_ALL_STORAGE_KEY);
-      Object.entries(stored).forEach(([key, value]) => localStorage.setItem(key, value));
-      configure();
-      createNavbar();
-      jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
-      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
-      fixture.detectChanges();
-    }
-
-    afterEach(() => {
-      localStorage.removeItem(LayoutService.MODE_STORAGE_KEY);
-      localStorage.removeItem(TutorialPanelState.STORAGE_KEY);
-    });
-
-    it('shows a new user only the Integrations, with Tutorials, the switch, Upgrade to Fluxygen and Account', () => {
-      openAs({});
-
-      expect(navItems()).toEqual(['Integrations']);
-      for (const selector of [...hidden, '[data-cy="sidebar-mode-menu"]', '[data-cy="sidebar-mode-explorer"]']) {
-        expect(query(selector)).toBeNull();
-      }
-      for (const cy of ['tutorials', 'fluxygen', 'accountMenu']) {
-        expect(query(`[data-cy="${cy}"]`)).not.toBeNull();
-      }
-      expect(showAllSwitch().getAttribute('role')).toBe('switch');
-      expect(showAllSwitch().getAttribute('aria-checked')).toBe('false');
-      expect(showAllSwitch().textContent?.trim()).toBe('Show all');
-    });
-
-    it('brings the whole menu back when the switch is clicked, and remembers it', () => {
-      openAs({});
-
-      showAllSwitch().click();
-      fixture.detectChanges();
-
-      expect(navItems()).toEqual(['Integrations', 'Flows', 'Steps', 'APIs', 'Mappers', 'Scripts', 'manageMenu', 'adminMenu', 'apiMenu']);
-      expect(query('[data-cy="sidebar-mode-explorer"]')).not.toBeNull();
-      expect(showAllSwitch().getAttribute('aria-checked')).toBe('true');
-      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('true');
-    });
-
-    it('shows no Explorer, and keeps the Explorer stored for when everything shows', () => {
-      openAs({ [LayoutService.SHOW_ALL_STORAGE_KEY]: 'false', [LayoutService.MODE_STORAGE_KEY]: 'explorer' });
-
-      expect(query('jhi-explorer-tree')).toBeNull();
-      expect(navItems()).toEqual(['Integrations']);
-      expect(layoutService.sidebarMode()).toBe('explorer');
-      expect(localStorage.getItem(LayoutService.MODE_STORAGE_KEY)).toBe('explorer');
-    });
-
-    it('shows the whole menu while a tutorial beyond the first track is open, without changing the choice', () => {
-      openAs({});
-      const tutorialPanel = TestBed.inject(TutorialPanelState);
-      tutorialPanel.show();
-      tutorialPanel.wholeMenu.set(true);
-      fixture.detectChanges();
-
-      for (const selector of hidden) {
-        expect(query(selector)).not.toBeNull();
-      }
-      expect(showAllSwitch().getAttribute('aria-checked')).toBe('true');
-      expect(showAllSwitch().disabled).toBe(true);
-      expect(showAllSwitch().title).toContain('Close the tutorial');
-      expect(layoutService.showAll()).toBe(false);
-      expect(localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY)).toBe('false');
-
-      tutorialPanel.close();
-      fixture.detectChanges();
-      expect(navItems()).toEqual(['Integrations']);
-      expect(showAllSwitch().disabled).toBe(false);
-    });
-
-    it('stays simple while a tutorial of the first track is open', () => {
-      openAs({});
-      TestBed.inject(TutorialPanelState).show();
-      fixture.detectChanges();
-
-      expect(navItems()).toEqual(['Integrations']);
-      expect(showAllSwitch().getAttribute('aria-checked')).toBe('false');
-      expect(showAllSwitch().disabled).toBe(false);
-    });
   });
 });

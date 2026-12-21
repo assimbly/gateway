@@ -11,8 +11,6 @@ export class TutorialPanelState {
   private readonly openState = signal(this.read());
 
   readonly open = this.openState.asReadonly();
-  /** Whether the open tutorial leads through pages the simple sidebar leaves out, so the sidebar shows them all. */
-  readonly wholeMenu = signal(false);
 
   toggle(): void {
     this.set(!this.openState());

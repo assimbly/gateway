@@ -9,8 +9,8 @@ A unit of integration logic: a tree of Steps joined by Links, starting at exactl
 _Avoid_: Route (a Route is a separate thing: a hand-written Camel route a Step can refer to)
 
 **Editor type**:
-How a Flow is built, chosen when the Flow is created. One is generic: **Visual** (Steps on the canvas, no code). The others are a Flow built around one specialized part, which has its own editor a level below the Flow: **Mapper** (a Visual Flow that starts as Source → Mapper Step → Sink), **Script** (a Visual Flow that starts as Source → code Step → Sink, low code), **API** (a Handler Flow, designed as a Visual Flow) and **Camel route** (a single Step that runs a hand-written Route, code). A Camel route Flow is always a Standalone Flow. Every Flow has exactly one editor type, and it never changes. Stored as `editorType`, in DIL under the flow's options.
-_Avoid_: Flow type (DIL's flow `type` is the Flow's role); calling a Route-type Flow "a Route"; calling an API, Mapper or Script a kind of Flow (each is a part of a Flow)
+How a Flow is built, chosen when the Flow is created. One is generic: **Visual** (Steps on the canvas, no code). The others are a Flow built around one specialized part, which has its own editor a level below the Flow: **Mapper** (a Visual Flow that starts as Source → Mapper Step → Sink), **Script** (a Visual Flow that starts as Source → code Step → Sink, low code), **API** (a Handler Flow, designed as a Visual Flow) and **Camel route** (a single Step that runs a hand-written Route, code). Every Flow has exactly one editor type, and it never changes. Stored as `editorType`, in DIL under the flow's options.
+_Avoid_: Flow type (DIL's legacy flow `type` column); calling a Route-type Flow "a Route"; calling an API, Mapper or Script a kind of Flow (each is a part of a Flow)
 
 **Flow status**:
 The runtime state of a Flow: Running, Paused, Stopped or Error (it couldn't start, or it stopped because of a failure). A Draft has no Flow status, because it can't run.
@@ -126,19 +126,19 @@ _Avoid_: Script Step
 ## Integrations
 
 **Integration**:
-A business process, such as "Order process" or "Invoice process": Flows joined by Channels, with the Systems at its edges, a name and a description. It is the highest of three levels: an Integration is made of Flows, and a Flow of Steps. Every Flow belongs to exactly one Integration. An Integration is one whole: each of its Flows is joined to the others by Channels, where the Handler Flows of one API count as joined. The Default Integration is the one exception.
+A business process, such as "Order process" or "Invoice process": Flows joined by Channels, with the Systems at its edges, a name and a description. It is the highest of three levels: an Integration is made of Flows, and a Flow of Steps. Every Flow belongs to exactly one Integration. Flows that are not joined to the rest show a non-blocking warning on the canvas and tile, without blocking Save. The Default Integration is the one exception (no connectivity warning).
 _Avoid_: Process (an Integration describes one), Gateway (older screens call an Integration that)
 
 **Default Integration**:
-The Integration that holds the Standalone Flows. It is the Gateway's oldest Integration, the one a new Gateway starts with. Its Flows need not be joined, and it can't be deleted.
+The Integration that holds the Standalone Flows. It is the Gateway's oldest Integration, the one a new Gateway starts with. Its Flows show no connectivity warning, and it can't be deleted.
 _Avoid_: Standalone Integration (it is an Integration like the others, with one rule less)
 
 **Standalone Flow**:
-A Flow of the Default Integration: one that is not part of a process. A Flow made on the Flows list is one, and so is every Camel route Flow.
+A Flow of the Default Integration: one that is not part of a process. A Flow made on the Flows list starts as one.
 _Avoid_: Loose Flow (that is a Flow of another Integration that is not joined to the rest yet)
 
 **Flow role**:
-The part a Flow plays in its Integration, chosen by the user and stored as the Flow's `type`, as a Step's type is its part in a Flow. A **Source Flow** takes messages in from outside Assimbly, a schedule or an API, never from another Flow. An **Action Flow** receives from and sends to other Flows, and stays inside Assimbly, though it may enrich the message from a System. A **Sink Flow** receives from another Flow and delivers to the final destination. A Flow without a stored role is shown with the role its Channels suggest.
+The visual badge a Flow shows on the Integration canvas, derived purely from its Channels (never stored or validated): a **Source** Flow takes messages in from outside Assimbly or an API (no inbound Channel, or a Handler Flow); an **Action** Flow receives from and sends to other Flows; a **Sink** Flow receives from another Flow and sends to no other.
 _Avoid_: Flow type (the old name of the editor type)
 
 **Gateway**:
@@ -146,7 +146,7 @@ One running Assimbly Gateway with all its Integrations. Its stage, such as Test 
 _Avoid_: Integration (a Gateway has many)
 
 **Channel**:
-A directed connection that carries messages from one Flow to another. It is made of Steps: the sending Flow hands its messages over and the receiving Flow's Source takes them in, so the Integration draws a Channel and the Flows hold it. Every receiver of the same end of a Flow gets every message.
+A directed connection that carries messages from one Flow to another. It is made of Steps: the sending Flow hands its messages over and the receiving Flow's Source takes them in, so the Integration draws a Channel and the Flows hold it.
 _Avoid_: Link (that joins two Steps inside a Flow), Flow link, block (in DIL, a part of a Step)
 
 **Channel kind**:

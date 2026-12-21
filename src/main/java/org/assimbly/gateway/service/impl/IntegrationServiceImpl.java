@@ -16,7 +16,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.assimbly.gateway.domain.DataMapping;
 import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.domain.Flow;
@@ -35,9 +34,6 @@ import org.assimbly.gateway.repository.ScriptRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.assimbly.gateway.service.ExternalSystemService;
 import org.assimbly.gateway.service.FlowService;
-import org.assimbly.gateway.service.IntegrationChannels;
-import org.assimbly.gateway.service.IntegrationChannels.ChannelFlow;
-import org.assimbly.gateway.service.IntegrationChannels.ChannelStep;
 import org.assimbly.gateway.service.IntegrationService;
 import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.api.ApiService;
@@ -47,7 +43,6 @@ import org.assimbly.gateway.service.dto.ApiOperationDTO;
 import org.assimbly.gateway.service.dto.ChangedFlowDTO;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.FlowPositionDTO;
-import org.assimbly.gateway.service.dto.FlowRoleDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
@@ -397,7 +392,6 @@ public class IntegrationServiceImpl implements IntegrationService {
         }
         List<FlowPositionDTO> positions = orEmpty(canvas.flows());
         List<ChangedFlowDTO> changes = orEmpty(canvas.changedFlows());
-        List<FlowRoleDTO> roles = orEmpty(canvas.roles());
         Set<Long> deleted = new LinkedHashSet<>(orEmpty(canvas.deletedFlows()));
         Map<Long, Flow> flows = flowRepository
             .findAllByIntegrationId(integrationId)
@@ -406,19 +400,11 @@ public class IntegrationServiceImpl implements IntegrationService {
 
         // Everything is checked before anything is written, so a refused canvas leaves every Flow as it was
         checkPositions(positions, flows);
-        checkRoles(roles, flows);
         Map<Long, Flow> changedFlows = checkChangedFlows(changes);
-        checkDeletedFlows(deleted, flows, positions, roles, changes);
+        checkDeletedFlows(deleted, flows, positions, changes);
         // A line to a Flow that goes is refused like any line to a Flow outside this Integration
         Set<Long> kept = new HashSet<>(flows.keySet());
         kept.removeAll(deleted);
-        // The Default Integration holds the Standalone Flows, so it is the one Integration that needn't be one whole
-        if (!integrationId.equals(defaultIntegrationId())) {
-            List<ChannelFlow> afterSave = keptAfterSave(kept, flows, changes, roles);
-            checkNoRouteFlows(afterSave);
-            checkOneWhole(afterSave);
-            checkEveryFlowFed(afterSave);
-        }
         // Last, because it writes its part as soon as that is checked; the positions and changed Flows are checked by now
         if (canvas.systems() != null) {
             externalSystemService.saveCanvas(integrationId, canvas.systems(), kept);
@@ -434,15 +420,6 @@ public class IntegrationServiceImpl implements IntegrationService {
             })
             .toList();
         flowRepository.saveAll(moved);
-        List<Flow> withRole = roles
-            .stream()
-            .map(role -> {
-                Flow flow = flows.get(role.id());
-                flow.setType(role.type());
-                return flow;
-            })
-            .toList();
-        flowRepository.saveAll(withRole);
         changes.forEach(change -> saveChangedFlow(changedFlows.get(change.id()), change));
         // After the changed Flows, so their hand-overs to a deleted Flow have gone first. As the Flows list deletes one:
         // with its lines to Systems and the Routes no other Flow uses.
@@ -561,130 +538,23 @@ public class IntegrationServiceImpl implements IntegrationService {
         }
     }
 
-    private static void checkRoles(List<FlowRoleDTO> roles, Map<Long, Flow> flows) {
-        for (FlowRoleDTO role : roles) {
-            if (!flows.containsKey(role.id())) {
-                throw new ApiRuleException("Flow " + role.id() + " is not in this Integration.");
-            }
-            if (role.type() == null || !Flow.ROLES.contains(role.type())) {
-                throw new ApiRuleException("Flow " + role.id() + " needs a role of source, action or sink.");
-            }
-        }
-    }
-
-    // The canvas reads a Camel route but never rewrites it, so it can't keep the route joined (ADR 0007)
-    private static void checkNoRouteFlows(List<ChannelFlow> flows) {
-        List<ChannelFlow> routes = flows.stream().filter(ChannelFlow::route).toList();
-        if (!routes.isEmpty()) {
-            String what =
-                routes.size() == 1
-                    ? " is a Camel route Flow, which is a Standalone Flow. Move it"
-                    : " are Camel route Flows, which are Standalone Flows. Move them";
-            throw new ApiRuleException(listOf(routes) + what + " to the Default Integration.");
-        }
-    }
-
-    private static void checkOneWhole(List<ChannelFlow> flows) {
-        List<ChannelFlow> loose = IntegrationChannels.looseFlows(flows);
-        if (!loose.isEmpty()) {
-            String what =
-                loose.size() == 1
-                    ? " is not connected to the other Flows of this Integration. Draw a Channel to it, or move it"
-                    : " are not connected to the other Flows of this Integration. Draw a Channel to them, or move them";
-            throw new ApiRuleException(listOf(loose) + what + " to the Default Integration.");
-        }
-    }
-
-    // An Action or Sink that no Flow sends to never gets a message, as when its Source was deleted
-    private static void checkEveryFlowFed(List<ChannelFlow> flows) {
-        List<ChannelFlow> unfed = IntegrationChannels.unfedFlows(flows);
-        if (!unfed.isEmpty()) {
-            String which = unfed.size() == 1 ? "it" : "them";
-            throw new ApiRuleException(
-                "Nothing sends to " +
-                    listOf(unfed) +
-                    ": an Action or Sink Flow needs a Flow before it. Add a Source Flow before " +
-                    which +
-                    ", or draw a Channel to " +
-                    which +
-                    "."
-            );
-        }
-    }
-
-    // As the canvas lists them: "A, B and C"
-    private static String listOf(List<ChannelFlow> flows) {
-        List<String> names = flows.stream().map(ChannelFlow::nameOrId).toList();
-        return names.size() == 1 ? names.getFirst() : String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast();
-    }
-
-    // The kept Flows of this Integration with the roles and Steps they will have once this save is written
-    private List<ChannelFlow> keptAfterSave(Set<Long> kept, Map<Long, Flow> flows, List<ChangedFlowDTO> changes, List<FlowRoleDTO> roles) {
-        Map<Long, ChangedFlowDTO> changed = changes.stream().collect(Collectors.toMap(ChangedFlowDTO::id, Function.identity()));
-        Map<Long, String> newRoles = roles.stream().collect(Collectors.toMap(FlowRoleDTO::id, FlowRoleDTO::type, (_, last) -> last));
-        Map<Long, Long> apiIds = apiIdsOfHandlerFlows(kept);
-        return kept
-            .stream()
-            .sorted()
-            .map(id -> {
-                Flow flow = flows.get(id);
-                String role = newRoles.getOrDefault(id, flow.getType());
-                return ChannelFlow.of(flow, apiIds.get(id), role, stepsAfterSave(flow, changed.get(id)));
-            })
-            .toList();
-    }
-
-    // As saveChangedFlow writes them: the stored Steps the change names in neither list stay as they are
-    private static List<ChannelStep> stepsAfterSave(Flow flow, ChangedFlowDTO change) {
-        if (change == null) {
-            return flow.getSteps().stream().map(ChannelStep::of).toList();
-        }
-        Set<Long> named = new HashSet<>(orEmpty(change.deletedStepIds()));
-        orEmpty(change.steps()).forEach(keyed -> named.add(keyed.step().getId()));
-        return Stream.concat(
-            flow
-                .getSteps()
-                .stream()
-                .filter(step -> !named.contains(step.getId()))
-                .map(ChannelStep::of),
-            orEmpty(change.steps())
-                .stream()
-                .map(keyed -> ChannelStep.of(keyed.step()))
-        ).toList();
-    }
-
-    // The API of each Handler Flow among these Flows, in one query whatever their number
-    private Map<Long, Long> apiIdsOfHandlerFlows(Set<Long> flowIds) {
-        if (flowIds.isEmpty()) {
-            return Map.of();
-        }
-        return entityManager
-            .createQuery("select o.handlerFlow.id, o.api.id from ApiOperation o where o.handlerFlow.id in :flowIds", Object[].class)
-            .setParameter("flowIds", flowIds)
-            .getResultList()
-            .stream()
-            .collect(Collectors.toMap(row -> (Long) row[0], row -> (Long) row[1]));
-    }
-
     // A Flow is deleted on its own Integration's canvas, and only while it is stopped: a running Flow would live on in
     // the runtime without its design
     private void checkDeletedFlows(
         Set<Long> deleted,
         Map<Long, Flow> flows,
         List<FlowPositionDTO> positions,
-        List<FlowRoleDTO> roles,
         List<ChangedFlowDTO> changes
     ) {
         Set<Long> written = new HashSet<>();
         positions.forEach(position -> written.add(position.id()));
-        roles.forEach(role -> written.add(role.id()));
         changes.forEach(change -> written.add(change.id()));
         for (Long id : deleted) {
             if (!flows.containsKey(id)) {
                 throw new ApiRuleException("Flow " + id + " is not in this Integration, so it can't be deleted on its canvas.");
             }
             if (written.contains(id)) {
-                throw new ApiRuleException("Flow " + id + " is deleted, so it can't also move, get a role or change.");
+                throw new ApiRuleException("Flow " + id + " is deleted, so it can't also move or change.");
             }
             apiService.checkFlowDeletable(id);
         }

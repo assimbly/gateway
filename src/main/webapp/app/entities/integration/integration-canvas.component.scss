@@ -737,6 +737,9 @@
   .integration-canvas {
     --ff-canvas-background-color: var(--app-bg);
     --ff-background-dot-color: var(--app-border);
+    --ff-node-background-color: var(--app-surface);
+    --ff-node-border-color: var(--app-border);
+    --ff-node-color: var(--app-text);
     --ff-connection-color: var(--app-text-muted);
     --ff-connection-content-background-color: transparent;
     --ff-connection-content-border-color: transparent;

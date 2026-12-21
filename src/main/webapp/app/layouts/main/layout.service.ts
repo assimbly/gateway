@@ -8,29 +8,19 @@ import { filter } from 'rxjs';
 export type MenuGroup = 'manage' | 'api' | 'admin' | 'account';
 const MENU_GROUPS: readonly MenuGroup[] = ['manage', 'api', 'admin', 'account'];
 
-/** What the open sidebar shows: the Menu of pages, or the Explorer's tree of Integrations, Flows and Steps. */
-export type SidebarMode = 'menu' | 'explorer';
-
 @Service()
 export class LayoutService {
   static readonly STORAGE_KEY = 'jhi-sidebar-collapsed';
-  static readonly MODE_STORAGE_KEY = 'jhi-sidebar-mode';
-  static readonly SHOW_ALL_STORAGE_KEY = 'jhi-sidebar-show-all';
   static readonly DESKTOP_MEDIA_QUERY = '(min-width: 992px)';
 
   private readonly document = inject(DOCUMENT);
   private readonly collapsedState = signal(this.readCollapsed());
-  private readonly sidebarModeState = signal<SidebarMode>(this.readSidebarMode());
-  private readonly showAllState = signal(this.readShowAll());
   private readonly desktopState = signal(this.readIsDesktop());
   private readonly mobileOpenState = signal(false);
   private readonly hamburgerFocusRequestedState = signal(false);
   private readonly mediaQuery = this.getMediaQuery();
 
   readonly collapsed = this.collapsedState.asReadonly();
-  readonly sidebarMode = this.sidebarModeState.asReadonly();
-  /** Whether the sidebar shows every page, or only what a first-time user needs. */
-  readonly showAll = this.showAllState.asReadonly();
   readonly isDesktop = this.desktopState.asReadonly();
   readonly mobileOpen = this.mobileOpenState.asReadonly();
   readonly hamburgerFocusRequested = this.hamburgerFocusRequestedState.asReadonly();
@@ -76,24 +66,6 @@ export class LayoutService {
     const next = !this.collapsedState();
     this.collapsedState.set(next);
     this.persistCollapsed(next);
-  }
-
-  setSidebarMode(mode: SidebarMode): void {
-    this.sidebarModeState.set(mode);
-    try {
-      localStorage.setItem(LayoutService.MODE_STORAGE_KEY, mode);
-    } catch {
-      // Ignore quota / private-mode failures.
-    }
-  }
-
-  setShowAll(showAll: boolean): void {
-    this.showAllState.set(showAll);
-    try {
-      localStorage.setItem(LayoutService.SHOW_ALL_STORAGE_KEY, String(showAll));
-    } catch {
-      // Ignore quota / private-mode failures.
-    }
   }
 
   toggleMobile(): void {
@@ -167,33 +139,6 @@ export class LayoutService {
   private readCollapsed(): boolean {
     try {
       return localStorage.getItem(LayoutService.STORAGE_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  }
-
-  private readSidebarMode(): SidebarMode {
-    try {
-      return localStorage.getItem(LayoutService.MODE_STORAGE_KEY) === 'explorer' ? 'explorer' : 'menu';
-    } catch {
-      return 'menu';
-    }
-  }
-
-  /**
-   * A browser that already stored a sidebar preference had the whole menu, so it keeps it. The first decision is
-   * stored at once, so collapsing the sidebar later doesn't make a new user's next visit show everything.
-   */
-  private readShowAll(): boolean {
-    try {
-      const stored = localStorage.getItem(LayoutService.SHOW_ALL_STORAGE_KEY);
-      if (stored === 'true' || stored === 'false') {
-        return stored === 'true';
-      }
-      const showAll =
-        localStorage.getItem(LayoutService.STORAGE_KEY) !== null || localStorage.getItem(LayoutService.MODE_STORAGE_KEY) !== null;
-      localStorage.setItem(LayoutService.SHOW_ALL_STORAGE_KEY, String(showAll));
-      return showAll;
     } catch {
       return false;
     }

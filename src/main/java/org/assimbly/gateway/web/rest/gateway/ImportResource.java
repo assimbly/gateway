@@ -1,7 +1,6 @@
 package org.assimbly.gateway.web.rest.gateway;
 
 import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.Locale;
 import org.assimbly.gateway.service.dto.FlowImportResultDTO;
@@ -55,9 +54,7 @@ public class ImportResource {
     @PostMapping(path = "/camel", consumes = { MediaType.APPLICATION_XML_VALUE, MediaType.TEXT_XML_VALUE, MediaType.TEXT_PLAIN_VALUE })
     public FlowImportResultDTO importCamel(
         @RequestBody String xml,
-        @Parameter(
-            description = "Ignored: a Camel route Flow is a Standalone Flow, so it always lands in the Default Integration"
-        ) @RequestParam(value = "integrationId", required = false) Long integrationId,
+        @RequestParam(value = "integrationId", required = false) Long integrationId,
         @RequestParam(value = "name", required = false) String name
     ) {
         return flowImportService.importCamel(integrationId, xml, name);

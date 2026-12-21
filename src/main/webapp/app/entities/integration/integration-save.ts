@@ -1,6 +1,6 @@
 import { IApiHandler } from 'app/entities/api/api.model';
 import { FlowGraph, PathRules, isDraft, loadFlowGraph, opensOnCanvas, stepsToSave } from 'app/entities/flow/designer/flow-graph';
-import { FlowRole, IFlow } from 'app/shared/model/flow.model';
+import { IFlow } from 'app/shared/model/flow.model';
 import { ISystemPlacement, LineDirection } from 'app/shared/model/integration.model';
 import { IStep, StepType } from 'app/shared/model/step.model';
 import { NodePosition } from './integration-graph';
@@ -72,17 +72,6 @@ function changedFlow(flow: IFlow, before: IFlow | undefined, graph: FlowGraph, p
       pattern,
     })),
   };
-}
-
-/** A Flow's role as `PUT /api/integrations/{id}/canvas` takes it; mirrors `FlowRoleDTO`. */
-export interface RoleToSave {
-  id: number;
-  type: FlowRole;
-}
-
-/** What Save sends for the roles chosen on the canvas: only those that differ from the role the Flow was read or saved with. */
-export function rolesToSave(saved: IFlow[], chosen: Map<number, FlowRole>): RoleToSave[] {
-  return [...chosen].filter(([id, type]) => saved.find(flow => flow.id === id)?.type !== type).map(([id, type]) => ({ id, type }));
 }
 
 /** A System on the canvas as `PUT /api/integrations/{id}/canvas` takes it; mirrors `ExternalSystemPlacementDTO`. */

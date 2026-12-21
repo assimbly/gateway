@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, OnChanges, OnDestroy, OnInit, SimpleChanges, inject, output, input } from '@angular/core';
 import { RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -17,7 +16,6 @@ import { IntegrationService } from '../integration/integration.service';
 import { AccountService } from 'app/core/auth/account.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 
-import { OverviewView } from 'app/shared/filter';
 import { OverflowActionDirective, RowActions, StatusControls, Truncate } from 'app/shared/table';
 import { FlowRowAlerts } from './flow-row-alerts.component';
 import { FlowRowStats } from './flow-row-stats.component';
@@ -70,7 +68,6 @@ enum Status {
   selector: '[jhi-flow-row]',
   templateUrl: './flow-row.component.html',
   imports: [
-    NgTemplateOutlet,
     RouterModule,
     FontAwesomeModule,
     NgbDropdownModule,
@@ -98,8 +95,6 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   readonly handler = input<IApiHandler>();
   /** The name of the Flow's Integration; undefined when the list has no Integration column, so the row has no cell for it. */
   readonly integrationName = input<string>();
-  /** Whether the host is a table row, which gets cells, or a tile of the Tiles view. */
-  readonly view = input<OverviewView>('list');
   /** The Flow's runtime state, each time it changes. */
   readonly runtimeChange = output<FlowRuntime>();
 

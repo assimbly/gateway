@@ -126,31 +126,18 @@ describe('Move to Integration dialog', () => {
       { id: 3, name: 'Shipping' },
       { id: 2, name: 'Billing' },
     ];
-    const reason = 'A Camel route Flow is a Standalone Flow: it can only be in the Default Integration.';
 
-    it('can only be moved to the Default Integration, with why', async () => {
-      const fixture = await open(withDefault, undefined, { ...rowFlow, editorType: 'route', integrationId: 3 });
-
-      expect(Array.from(select(fixture).options).map(option => [option.textContent!.trim(), option.disabled])).toEqual([
-        ['Billing', true],
-        ['Default', false],
-      ]);
-      expect(fixture.componentInstance.integrationId).toBe(1);
-      expect(fixture.nativeElement.querySelector('[data-cy="flow-move-route-reason"]').textContent.trim()).toBe(reason);
-
-      moveButton(fixture)!.click();
-      expect(flowService.moveToIntegration).toHaveBeenCalledWith(7, 1);
-    });
-
-    it("says it can't be moved and offers only Close when it is in the Default Integration", async () => {
+    it('can be moved to any other Integration', async () => {
       const fixture = await open(withDefault, undefined, { ...rowFlow, editorType: 'route', integrationId: 1 });
 
-      expect(text(fixture)).toContain(`Flow 'Orders' can't be moved. ${reason}`);
-      expect(select(fixture)).toBeNull();
-      expect(moveButton(fixture)).toBeNull();
-      expect(
-        Array.from<HTMLButtonElement>(fixture.nativeElement.querySelectorAll('.modal-footer button')).map(b => b.textContent!.trim()),
-      ).toEqual(['Close']);
+      expect(Array.from(select(fixture).options).map(option => [option.textContent!.trim(), option.disabled])).toEqual([
+        ['Billing', false],
+        ['Shipping', false],
+      ]);
+      expect(fixture.componentInstance.integrationId).toBe(2);
+
+      moveButton(fixture)!.click();
+      expect(flowService.moveToIntegration).toHaveBeenCalledWith(7, 2);
     });
   });
 

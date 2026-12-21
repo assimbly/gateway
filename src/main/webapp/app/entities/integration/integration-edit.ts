@@ -26,13 +26,11 @@ import { sourceStepOf } from 'app/entities/flow/flow-status';
 import { STARTER_FLOW, STARTER_SOURCE } from 'app/entities/flow/templates/starter-flow';
 import { IConnection } from 'app/shared/model/connection.model';
 import { IFlow } from 'app/shared/model/flow.model';
-import { ISystem, ISystemPlacement, LineDirection } from 'app/shared/model/integration.model';
 import { IStep, StepType } from 'app/shared/model/step.model';
 import {
   Channel,
   ChannelKind,
   FAN_OUT_ROUTER,
-  SystemLine,
   TOPIC_PREFIX,
   endpointOf,
   isRouteFlow,
@@ -88,34 +86,10 @@ export type ChannelDelete = Pick<Channel, 'from' | 'fromStepId' | 'to'> &
     confirmed?: boolean;
   };
 
-/** The Channel kind a receiving Flow is to take in. */
-export interface KindChange {
-  flow: number;
-  kind: SwitchableKind;
-  /** The name of the Topic to listen to, as the user typed it; only for Topic. */
-  topic?: string;
-  /** The Connection to a Broker a Queue or Topic Channel goes over, as the user picked it. */
-  connectionId?: number;
-  /** The user agreed to change how every sender sends to it, and to what sharing a Topic brings. */
-  confirmed?: boolean;
-}
-
 export type CallFlowKind = Extract<ChannelKind, 'Sync' | 'Async'>;
 
 /** The kinds a receiver is switched to: every Channel kind. A Topic also needs its name. */
 export type SwitchableKind = ChannelKind;
-
-/**
- * What each kind means, in one plain sentence for whoever picks it, as CONTEXT.md describes a Channel kind. Async says the
- * sender can go on, not that it does, as a Call Flow Action still waits for the answer; Topic says running, as a Flow that is
- * stopped misses what is published meanwhile.
- */
-export const CHANNEL_KIND_HINTS: Record<SwitchableKind, string> = {
-  Sync: 'The sending Flow waits until the receiving Flow has handled the message.',
-  Async: "The message waits in the Gateway's memory until the receiving Flow takes it, so the sending Flow can go on at once.",
-  Queue: 'The message waits in a queue on the Broker until the receiving Flow takes it.',
-  Topic: 'The message is published on a Topic on the Broker; every running Flow that listens to it gets a copy.',
-};
 
 /** Why Queue and Topic can't be chosen: no Connection exists that a queue or activemq Step can use. */
 export const NO_BROKER = 'Queue and Topic need a Connection to a Broker. Add one under Connections.';
@@ -123,35 +97,13 @@ export const NO_BROKER = 'Queue and Topic need a Connection to a Broker. Add one
 /** The Connection the Gateway makes to its own Broker at first start (GatewayConventions.BROKER_CONNECTION). */
 const GATEWAY_BROKER = 'Gateway broker';
 
-export const TOPIC_NAME_RULE = 'A Topic name has letters, digits, dots, dashes and underscores only.';
-
 /** The Connections a Queue or Topic Channel can go over: those to a Broker of type ActiveMQ or Artemis. */
 export function brokersOf<T extends IConnection>(connections: T[]): T[] {
   return connections.filter(connection => ['activemq', 'artemis'].includes(connection.type?.toLowerCase() ?? ''));
 }
 
-/** Whether a Topic can have this name: it becomes the path of `activemq` Steps, where other characters mean more. */
-export function validTopicName(name: string): boolean {
-  return /^[A-Za-z0-9._-]+$/.test(name);
-}
-
-/** The names of the Topics any Flow listens or sends to, to suggest one of; a Camel route's are read from `routes`. */
-export function topicsInUse(flows: IFlow[], routes = new Map<number, string>()): string[] {
-  const reads = readRoutes(flows, routes);
-  const names = flows.flatMap(flow => {
-    const read = reads.get(flow.id!);
-    if (read) {
-      return [...(read.receives ? [read.receives] : []), ...read.sends].map(handOver => topicOf(handOver) ?? '');
-    }
-    const source = sourceStepOf(flow.steps);
-    const listened = source && receivingKind(source) === 'Topic' ? [topicName(source)] : [];
-    return [...listened, ...(flow.steps ?? []).filter(isTopicSend).map(topicName)];
-  });
-  return [...new Set(names.filter(name => name))].sort();
-}
-
 /** How the receiver's Source has to change; a field left out stays as it is. */
-interface SourceChange {
+export interface SourceChange {
   componentType?: string;
   options?: string;
   /** The Source took no messages from Flows: it becomes a Call Flow Source without any other setting. */
@@ -159,7 +111,7 @@ interface SourceChange {
 }
 
 /** How the receiver takes the Channel in. */
-interface Receiving {
+export interface Receiving {
   kind: ChannelKind;
   source: IStep;
   /** Unset when the Source already takes this Channel in a form the runtime starts. */
@@ -174,20 +126,23 @@ interface Receiving {
  * The Call Flow component of a kind, on both ends of the Channel. The runtime's flowlink-async adds queue settings to
  * its endpoint that a Sync one does not take, so each kind has its own.
  */
-function callFlowComponent(kind: CallFlowKind): string {
+export function callFlowComponent(kind: CallFlowKind): string {
   return kind === 'Async' ? 'flowlink-async' : 'flowlink';
 }
 
-const CALL_FLOW_COMPONENTS = ['flowlink', 'flowlink-async'];
+export const CALL_FLOW_COMPONENTS = ['flowlink', 'flowlink-async'];
 export const QUEUE_COMPONENTS = ['queue', 'queue-async'];
 
-const refused = (reason: string, endpoint?: string): ChannelEditResult =>
-  endpoint ? { outcome: 'refused', reason, endpoint } : { outcome: 'refused', reason };
+export function refused(reason: string, endpoint?: string): ChannelEditResult {
+  return endpoint ? { outcome: 'refused', reason, endpoint } : { outcome: 'refused', reason };
+}
 
-const done = (flows: IFlow[], changed: Map<IFlow, IFlow>): ChannelEditResult => ({
-  outcome: 'done',
-  flows: flows.map(flow => changed.get(flow) ?? flow),
-});
+export function done(flows: IFlow[], changed: Map<IFlow, IFlow>): ChannelEditResult {
+  return {
+    outcome: 'done',
+    flows: flows.map(flow => changed.get(flow) ?? flow),
+  };
+}
 
 /**
  * Draws a Channel from a way out of one Flow to another Flow, as edits of the Flows that hold it (ADR 0006): the
@@ -402,7 +357,7 @@ function brokerRefusal(sender: IFlow, receiver: IFlow, { kind, source }: Receivi
 }
 
 /** What the receiver's Source sets (ADR 0006), and how it has to change; a string says why it can't receive. */
-function receivingEnd(receiver: IFlow, handler: IApiHandler | undefined): Receiving | string {
+export function receivingEnd(receiver: IFlow, handler: IApiHandler | undefined): Receiving | string {
   const name = nameOf(receiver);
   if (handler) {
     return `${name} is the Handler Flow of ${handler.method} ${handler.fullPath}: it receives from its Operation, not from Flows.`;
@@ -440,7 +395,7 @@ function isStarterSink(sink: DesignStep): boolean {
 }
 
 /** The options with the transport of the kind, in place of any other, and without the `dropped` ones. */
-function withTransport(options: string | undefined, kind: CallFlowKind, dropped: string[] = []): string {
+export function withTransport(options: string | undefined, kind: CallFlowKind, dropped: string[] = []): string {
   const transport = `transport=${kind.toLowerCase()}`;
   const kept = (options ?? '').split('&').filter(option => option && !dropped.some(key => option.startsWith(`${key}=`)));
   return kept.some(option => option.startsWith('transport='))
@@ -463,7 +418,7 @@ function alreadySends(
 }
 
 /** Why the Flow designer can't make this change to a Flow, starting with `what` can't be done. */
-function notEditable(flow: IFlow, graph: FlowGraph, what: string): string | undefined {
+export function notEditable(flow: IFlow, graph: FlowGraph, what: string): string | undefined {
   if (!opensOnCanvas(flow.editorType)) {
     return `${what}: ${nameOf(flow)} is not a Visual Flow, so it is changed in its own editor.`;
   }
@@ -608,7 +563,7 @@ function addHandOver(graph: FlowGraph, end: DesignStep, { componentType, ...sett
 export type HandOverSink = { componentType: string } & Partial<StepSettings>;
 
 /** The Sink that hands over to the receiver in the form the runtime takes; on the Broker its Source listens on. */
-function handOverSink({ kind, source }: Receiving, to: number): HandOverSink {
+export function handOverSink({ kind, source }: Receiving, to: number): HandOverSink {
   const connectionId = source.connectionId;
   if (kind === 'Queue') {
     // A queue-async Source listens on the same queue, named after its Flow, so a queue Sink reaches both.
@@ -643,18 +598,14 @@ function addSink(graph: FlowGraph, end: DesignStep, componentType: string): Edit
       return clearStep(graph, end.key);
     }
     // A Sink without a Component delivers nowhere yet, so it becomes the hand-over itself.
-    return end.componentType || end.uri ? fanOutBefore(graph, end) : { outcome: 'accepted', graph };
+    return end.componentType || end.uri
+      ? {
+          outcome: 'rejected',
+          reason: 'This end already delivers to a Sink. Open the Flow editor to add a Router or branch before sending to another Flow.',
+        }
+      : { outcome: 'accepted', graph };
   }
   return appendStep(graph, end.key, 'SINK', componentType);
-}
-
-/** Puts a fan-out in front of a Sink, with a second Branch that ends in a new Sink. */
-function fanOutBefore(graph: FlowGraph, sink: DesignStep): EditResult {
-  const inserted = insertStep(graph, sink.key, 'ROUTER', FAN_OUT_ROUTER);
-  if (inserted.outcome === 'rejected') {
-    return inserted;
-  }
-  return addBranch(inserted.graph, newSteps(graph, inserted.graph)[0].key);
 }
 
 /**
@@ -829,329 +780,14 @@ function otherListeners(flows: IFlow[], handlers: Record<number, IApiHandler>, c
   );
 }
 
-/**
- * Changes the Channel kind a Flow receives (story 28). All Channels into one Flow share it (ADR 0006), so its Source
- * and the hand-over Step of every sender change together; while other Flows send to it, that needs a yes first. The
- * same Call Flow kind rewrites the ends the runtime would not take in that form, which is how such a Channel is
- * repaired. A Queue or Topic Channel goes over one of the `brokers`, the Connections `brokersOf` finds. A Camel route
- * Flow, read from the XML of its Routes in `routes`, is never rewritten: its own kind can't be changed here, and a
- * route that sends to the receiver keeps sending as it does, which the yes names.
- */
-export function changeKind(
-  flows: IFlow[],
-  handlers: Record<number, IApiHandler>,
-  change: KindChange,
-  brokers: IConnection[] = [],
-  routes = new Map<number, string>(),
-): ChannelEditResult {
-  const receiver = flows.find(flow => flow.id === change.flow);
-  if (!receiver) {
-    return refused(`There is no Flow ${change.flow}.`);
-  }
-  if (isRouteFlow(receiver)) {
-    return routeKindRefusal(receiver, change);
-  }
-  const receiving = receivingEnd(receiver, handlers[change.flow]);
-  if (typeof receiving === 'string') {
-    return refused(receiving);
-  }
-  if (receiving.change?.replaced) {
-    return refused(`${nameOf(receiver)} receives from ${endpointOf(receiving.source).component}, not from Flows: it has no Channel kind.`);
-  }
-  const routeSenders = routesSendingTo(flows, handlers, receiver, routes, change);
-  if (change.kind === 'Queue' || change.kind === 'Topic' || receiving.kind === 'Queue' || receiving.kind === 'Topic') {
-    return switchBroker(
-      flows,
-      handlers,
-      { receiver, source: receiving.source, kind: receiving.kind },
-      change,
-      brokers,
-      routes,
-      routeSenders,
-    );
-  }
-  const kind = change.kind;
-  const { source } = receiving;
-  const senders = flows.filter(flow => flow !== receiver && callsTo(flow, receiver.id!).length);
-  const rewritten = rewriteFlows(flows, handlers, receiver, senders, flow => [
-    ...(flow === receiver ? endEdits(source, kind, 'concurrentConsumers') : []),
-    ...callsTo(flow, receiver.id!).flatMap(step => endEdits(step, kind, 'requestTimeout')),
-  ]);
-  if (typeof rewritten === 'string') {
-    return refused(rewritten);
-  }
-  if (!rewritten.size) {
-    return refused(`${nameOf(receiver)} already receives ${kind} messages.`);
-  }
-  // A repair may leave some senders as they are: ask only about the ones it rewrites.
-  const rewrittenSenders = senders.filter(sender => rewritten.has(sender));
-  const sentences = [
-    ...(rewrittenSenders.length ? [kindQuestion(receiver, rewrittenSenders, kind)] : []),
-    ...routeSendersSentences(routeSenders),
-  ];
-  return sentences.length && !change.confirmed ? { outcome: 'question', question: sentences.join(' ') } : done(flows, rewritten);
-}
-
-/** A Camel route receives by the `<from>` of its route, so its kind is changed there; this gives the one to use. */
-function routeKindRefusal(receiver: IFlow, { kind, topic }: KindChange): ChannelEditResult {
-  const changed = `${nameOf(receiver)} is a Camel route Flow, so the kind it receives is changed in its editor.`;
-  if (kind === 'Topic' && !validTopicName(topic ?? '')) {
-    return refused(changed);
-  }
-  return refused(
-    `${changed} To receive ${kind} messages, give it this <from>:`,
-    endpointElement('from', handOverUri(kind, receiver.id!, topic)),
-  );
-}
-
-/**
- * The Camel route Flows that send to the receiver and won't match its new kind: they keep sending as they do. A route
- * that already hands over in the new kind, on the new Topic for a Topic, matches once the kind changes.
- */
-function routesSendingTo(
-  flows: IFlow[],
-  handlers: Record<number, IApiHandler>,
-  receiver: IFlow,
-  routes: Map<number, string>,
-  { kind, topic }: KindChange,
-): IFlow[] {
-  if (!routes.size) {
-    return [];
-  }
-  const channels = loadIntegrationGraph(receiver.integrationId!, flows, handlers, [], routes).channels;
-  const target = kind === 'Topic' ? `${TOPIC_PREFIX}${topic}` : String(receiver.id);
-  const matches = (flow: IFlow): boolean => readRouteFlow(flow, routes).sends.some(send => send.kind === kind && send.target === target);
-  return flows.filter(
-    flow => flow !== receiver && isRouteFlow(flow) && channels.some(c => c.from === flow.id && c.to === receiver.id) && !matches(flow),
-  );
-}
-
-function routeSendersSentences(routeSenders: IFlow[]): string[] {
-  if (!routeSenders.length) {
-    return [];
-  }
-  const many = routeSenders.length > 1;
-  const their = many ? 'their' : 'its';
-  return [
-    `${listed(routeSenders)} ${many ? 'are Camel route Flows' : 'is a Camel route Flow'}, which the canvas doesn't change: change ${their} <to> in ${their} editor afterwards. Until then ${many ? 'their Channels are' : 'its Channel is'} flagged with the Endpoint to use.`,
-  ];
-}
-
-/** The receiving Flow, its Source and the kind that Source takes in. */
-interface ReceiverEnd {
-  receiver: IFlow;
-  source: IStep;
-  kind: ChannelKind;
-}
-
-/**
- * Switches a receiver to, from or between Queue and Topic: its Source and every sender's hand-over to it become the
- * ends of the new kind, the Sinks as drawing writes them. A Queue or Topic Channel goes over a Connection to a Broker;
- * with several, the user picks one. A Topic is shared: while other Flows listen to the Topic a receiver leaves, its
- * senders keep sending there for them and only the Source changes; a receiver that joins a Topic gets what every Flow
- * sends there.
- */
-function switchBroker(
-  flows: IFlow[],
-  handlers: Record<number, IApiHandler>,
-  end: ReceiverEnd,
-  change: KindChange,
-  brokers: IConnection[],
-  routes: Map<number, string>,
-  routeSenders: IFlow[],
-): ChannelEditResult {
-  const { receiver, source } = end;
-  const senders = flows.filter(flow => flow !== receiver && handOversInto(flow, end).length);
-  // The other Flows that listen to the Topic it leaves; the senders stay there for them.
-  const listeners = end.kind === 'Topic' ? listenersOf(flows, receiver, endpointOf(source).path, routes) : [];
-  const staying = listeners.length > 0;
-  const handOvers = (flow: IFlow): IStep[] => (staying ? [] : handOversInto(flow, end));
-  // The receiver may also send to itself.
-  const moving = [receiver, ...senders].filter(flow => handOvers(flow).length);
-  const refusal = sameEndRefusal(end, change) ?? senderRefusal(end, change, moving, handOvers);
-  if (refusal) {
-    return refused(refusal);
-  }
-  const rename = end.kind === 'Topic' && change.kind === 'Topic';
-  const onBroker = !rename && (change.kind === 'Queue' || change.kind === 'Topic');
-  const broker = onBroker ? brokerFor(change.connectionId, brokers) : undefined;
-  if (typeof broker === 'string') {
-    return refused(broker);
-  }
-  const preselected = startOfChoice(source, brokers);
-  // Written before asking, so a switch that is refused never asks first; any of the Connections will do for that.
-  const connectionId = rename ? source.connectionId : onBroker ? (broker ?? preselected ?? brokers[0].id) : undefined;
-  const newSource = receiverSource(change.kind, connectionId, change.topic);
-  // A new name changes nothing else about how the Source listens to its Topic.
-  const sourceEnd = rename ? { ...newSource, options: source.options } : newSource;
-  const sink = handOverSink({ kind: change.kind, source: newSource, asks: false }, receiver.id!);
-  const rewritten = rewriteFlows(flows, handlers, receiver, senders, flow => [
-    ...(flow === receiver ? becomes(source, sourceEnd) : []),
-    ...handOvers(flow).flatMap(step => becomes(step, sink)),
-  ]);
-  if (typeof rewritten === 'string') {
-    return refused(rewritten);
-  }
-  const choice = onBroker && broker === undefined ? { connections: brokers, preselected } : undefined;
-  const sentences = [
-    ...leaveSentences(end, change, senders, listeners),
-    ...(change.kind === 'Topic' ? joinSentences(flows, receiver, staying ? [] : senders, change.topic!, routes) : []),
-    // While other Flows listen to the Topic, the routes keep sending there for them.
-    ...(staying ? [] : routeSendersSentences(routeSenders)),
-  ];
-  return choice || (sentences.length && !change.confirmed)
-    ? brokerQuestion(receiver, change.kind, sentences, choice)
-    : done(flows, rewritten);
-}
-
-/** The Steps of a Flow that hand over to the receiver in the kind it takes in now. */
-function handOversInto(flow: IFlow, { receiver, source, kind }: ReceiverEnd): IStep[] {
-  if (kind === 'Topic') {
-    return topicSends(flow, endpointOf(source).path);
-  }
-  return kind === 'Queue' ? queuesTo(flow, receiver.id!) : callsTo(flow, receiver.id!);
-}
-
-/** Channels into one Flow that move to another Flow: every one, or only those handed over by the Steps given. */
-export interface ChannelMove {
-  /** The Flow the Channels go into now. */
-  from: number;
-  /** The Flow they go into instead, which receives the same kind; its own Channel into `from` stays. */
-  to: number;
-  /** When set, only the hand-overs by these Steps move. */
-  stepIds?: number[];
-}
-
-/** What moving Channels comes to: the Flows with each changed one replaced, the senders that moved, and why any stayed. */
-export interface ChannelMoveResult {
-  flows: IFlow[];
-  moved: IFlow[];
-  kept?: string;
-}
-
-/**
- * The senders whose Channels into a Flow can move to another Flow, and a sentence on those that keep sending to it. No
- * Topic Channel moves: its senders publish to the Topic, not to a Flow. A Camel route Flow is never rewritten, and a
- * Flow the Flow designer can't edit is changed in its own editor, so those keep sending as they do.
- */
-export function movableSenders(
-  flows: IFlow[],
-  handlers: Record<number, IApiHandler>,
-  { from, to, stepIds }: Omit<ChannelMove, 'to'> & { to?: number },
-  routes = new Map<number, string>(),
-): { senders: IFlow[]; kept?: string } {
-  const receiver = flows.find(flow => flow.id === from);
-  if (!receiver) {
-    return { senders: [] };
-  }
-  const channels = loadIntegrationGraph(receiver.integrationId!, flows, handlers, [], routes).channels.filter(
-    channel => channel.to === from && channel.from !== from && channel.from !== to && (!stepIds || stepIds.includes(channel.fromStepId)),
-  );
-  const senders = flows.filter(flow => channels.some(channel => channel.from === flow.id));
-  const name = nameOf(receiver);
-  if (channels.some(channel => channel.kind === 'Topic')) {
-    const send = senders.length > 1 ? 'send' : 'sends';
-    return { senders: [], kept: `A Topic Channel can't be moved, so ${listed(senders)} still ${send} to ${name}.` };
-  }
-  const routed = senders.filter(isRouteFlow);
-  const unedited = new Map(
-    senders
-      .filter(flow => !isRouteFlow(flow))
-      .flatMap(flow => {
-        const refusal = notEditable(flow, loadFlowGraph(flow, handlers[flow.id!]), `${nameOf(flow)} still sends to ${name}`);
-        return refusal ? [[flow, refusal] as const] : [];
-      }),
-  );
-  const kept = [...(routed.length ? [routesKeptSentence(routed, name)] : []), ...unedited.values()];
-  return {
-    senders: senders.filter(flow => !isRouteFlow(flow) && !unedited.has(flow)),
-    ...(kept.length ? { kept: kept.join(' ') } : {}),
-  };
-}
-
-function routesKeptSentence(routed: IFlow[], receiver: string): string {
-  return routed.length > 1
-    ? `${listed(routed)} are Camel route Flows, which the canvas doesn't change, so they still send to ${receiver}.`
-    : `${listed(routed)} is a Camel route Flow, which the canvas doesn't change, so it still sends to ${receiver}.`;
-}
-
-/**
- * Moves the Channels into one Flow to another that receives the same kind, as for a Flow put in front of it: each
- * sender's hand-over Step names the other Flow, or its queue for Queue, instead, and keeps everything else. A sender
- * that can't be moved keeps sending as it does, which `kept` says. Nothing is saved.
- */
-export function moveChannelsInto(
-  flows: IFlow[],
-  handlers: Record<number, IApiHandler>,
-  move: ChannelMove,
-  routes = new Map<number, string>(),
-): ChannelMoveResult {
-  const { senders, kept } = movableSenders(flows, handlers, move, routes);
-  const stayed = (why: string | undefined): ChannelMoveResult => ({ flows, moved: [], ...(why ? { kept: why } : {}) });
-  const receiver = flows.find(flow => flow.id === move.from);
-  if (!receiver || !senders.length) {
-    return stayed(kept);
-  }
-  const receiving = receivingEnd(receiver, handlers[move.from]);
-  if (typeof receiving === 'string') {
-    return stayed(receiving);
-  }
-  const end = { receiver, source: receiving.source, kind: receiving.kind };
-  const target = receiving.kind === 'Queue' ? 'targetQueueId' : 'targetFlowId';
-  const moving = (flow: IFlow): IStep[] =>
-    flow === receiver ? [] : handOversInto(flow, end).filter(step => !move.stepIds || move.stepIds.includes(step.id!));
-  const rewritten = rewriteFlows(
-    flows,
-    handlers,
-    receiver,
-    senders,
-    flow =>
-      moving(flow).map(step => (g: FlowGraph) => updateStep(g, keyOf(g, step), { options: withOption(step.options, target, move.to) })),
-    `The Channels into ${nameOf(receiver)} can't be moved`,
-  );
-  if (typeof rewritten === 'string') {
-    return stayed(rewritten);
-  }
-  const moved = senders.filter(sender => rewritten.has(sender));
-  return { flows: flows.map(flow => rewritten.get(flow) ?? flow), moved, ...(kept ? { kept } : {}) };
-}
-
-/** The options with the key set to the value in place of what it was. */
-function withOption(options: string | undefined, key: string, value: number): string {
-  return (options ?? '')
-    .split('&')
-    .map(option => (option.startsWith(`${key}=`) ? `${key}=${value}` : option))
-    .join('&');
-}
-
 /** The Flows other than the receiver that listen to the Topic on this path, Camel route Flows too. */
-function listenersOf(flows: IFlow[], receiver: IFlow, path: string, routes: Map<number, string>): IFlow[] {
+export function listenersOf(flows: IFlow[], receiver: IFlow, path: string, routes: Map<number, string>): IFlow[] {
   const reads = readRoutes(flows, routes);
   return flows.filter(flow => flow !== receiver && listens(flow, path, reads));
 }
 
-/** Why the receiver can't take the kind in: the Topic's name can't be used, or it takes that in already. */
-function sameEndRefusal({ receiver, source, kind }: ReceiverEnd, change: KindChange): string | undefined {
-  if (change.kind === 'Topic' && !validTopicName(change.topic ?? '')) {
-    return TOPIC_NAME_RULE;
-  }
-  if (change.kind === 'Topic' && kind === 'Topic' && topicName(source) === change.topic) {
-    return `${nameOf(receiver)} already listens to Topic ${change.topic}.`;
-  }
-  return kind === 'Queue' && change.kind === 'Queue' ? `${nameOf(receiver)} already receives Queue messages.` : undefined;
-}
-
-/** Why the Flows whose hand-overs move along can't: one waits for the answer, or would get its own messages back. */
-function senderRefusal(end: ReceiverEnd, change: KindChange, moving: IFlow[], handOvers: (flow: IFlow) => IStep[]): string | undefined {
-  const waiting = moving.filter(flow => handOvers(flow).some(step => step.stepType === StepType.ACTION));
-  if (waiting.length) {
-    return waitingRefusal(end, waiting, change.kind);
-  }
-  return change.kind === 'Topic' ? echoRefusal(end.receiver, moving, change.topic!) : undefined;
-}
-
 /** The Connection a Queue or Topic Channel goes over: the one picked, or the only one; undefined while there is a choice to make. */
-function brokerFor(picked: number | undefined, brokers: IConnection[]): number | string | undefined {
+export function brokerFor(picked: number | undefined, brokers: IConnection[]): number | string | undefined {
   if (!brokers.length) {
     return NO_BROKER;
   }
@@ -1162,200 +798,13 @@ function brokerFor(picked: number | undefined, brokers: IConnection[]): number |
 }
 
 /** The Connection a choice of Broker starts on: the one the Source uses, else the Gateway's own. */
-function startOfChoice(source: IStep, brokers: IConnection[]): number | undefined {
+export function startOfChoice(source: IStep, brokers: IConnection[]): number | undefined {
   const own = brokers.find(connection => connection.id === source.connectionId);
   return (own ?? brokers.find(connection => connection.name === GATEWAY_BROKER))?.id;
 }
 
-/**
- * A sender waits for the answer by an Action; a Step that sends to a Topic as an Action does so from the middle of its Flow.
- * Switching to Queue is refused while one waits because the canvas draws a waiting hand-over as Sync or Async only.
- */
-function waitingRefusal({ receiver, source, kind }: ReceiverEnd, waiting: IFlow[], to: SwitchableKind): string {
-  const many = waiting.length > 1;
-  const waits = many ? 'wait' : 'waits';
-  if (kind === 'Topic') {
-    return `${listed(waiting)} ${many ? 'send' : 'sends'} to Topic ${topicName(source)} from a Step in the middle of the Flow, so the Channel kind of ${nameOf(receiver)} is changed in the Flow editor for now.`;
-  }
-  if (to === 'Queue') {
-    return `${nameOf(receiver)} can't receive Queue messages while ${listed(waiting)} ${waits} for its answer: on the canvas a Flow waits for an answer over Sync or Async only.`;
-  }
-  if (to === 'Topic') {
-    return `${nameOf(receiver)} can't receive Topic messages while ${listed(waiting)} ${waits} for its answer: a Topic gives no answer.`;
-  }
-  return `${listed(waiting)} ${waits} for the answer of ${nameOf(receiver)} over its queue, so its Channel kind is changed in the Flow editor for now.`;
-}
-
-/** Why a Topic would bring a Flow its own messages back: it is to send to a Topic it listens to. */
-function echoRefusal(receiver: IFlow, moving: IFlow[], topic: string): string | undefined {
-  const path = `${TOPIC_PREFIX}${topic}`;
-  if (moving.includes(receiver) || topicSends(receiver, path).length) {
-    return `${nameOf(receiver)} sends to Topic ${topic} itself, so every message it sends there would come back to it.`;
-  }
-  const echoing = moving.filter(flow => listensOn(flow, path));
-  const many = echoing.length > 1;
-  return echoing.length
-    ? `${listed(echoing)} ${many ? 'listen' : 'listens'} to Topic ${topic} ${many ? 'themselves' : 'itself'}, so every message ${many ? 'they send' : 'it sends'} there would come back to ${many ? 'them' : 'it'}.`
-    : undefined;
-}
-
-/** What the switch does to the senders: they move along to the new kind, or keep sending to a Topic others listen to. */
-function leaveSentences({ receiver, source, kind }: ReceiverEnd, change: KindChange, senders: IFlow[], listeners: IFlow[]): string[] {
-  const many = senders.length > 1;
-  if (!senders.length) {
-    return [];
-  }
-  if (listeners.length) {
-    return [
-      `${listed(senders)} ${many ? 'keep' : 'keeps'} sending to Topic ${topicName(source)} for ${listed(listeners)}, so ${nameOf(receiver)} no longer receives from ${many ? 'them' : 'it'}.`,
-    ];
-  }
-  if (kind === 'Topic' && change.kind === 'Topic') {
-    return [
-      `${nameOf(receiver)} is the only Flow that listens to Topic ${topicName(source)}, so ${listed(senders)} ${many ? 'move' : 'moves'} to Topic ${change.topic} with it.`,
-    ];
-  }
-  return [kindQuestion(receiver, senders, change.kind)];
-}
-
-/** What joining a Topic brings: its listeners get what the senders moving along send, and the receiver what others send there. */
-function joinSentences(flows: IFlow[], receiver: IFlow, moving: IFlow[], topic: string, routes: Map<number, string>): string[] {
-  const path = `${TOPIC_PREFIX}${topic}`;
-  const listeners = listenersOf(flows, receiver, path, routes);
-  const reads = readRoutes(flows, routes);
-  const sending = flows.filter(
-    flow => flow !== receiver && (topicSends(flow, path).length || reads.get(flow.id!)?.sends.some(send => send.target === path)),
-  );
-  const [manyListen, manyMove, manySend] = [listeners.length > 1, moving.length > 1, sending.length > 1];
-  const shared =
-    listeners.length && moving.length
-      ? `${listed(listeners)} ${manyListen ? 'listen' : 'listens'} to Topic ${topic} too, so ${manyListen ? 'they' : 'it'} also ${manyListen ? 'receive' : 'receives'} every message ${listed(moving)} ${manyMove ? 'send' : 'sends'} there.`
-      : undefined;
-  const received = sending.length
-    ? `${listed(sending)} already ${manySend ? 'send' : 'sends'} to Topic ${topic}, so ${nameOf(receiver)} receives ${manySend ? 'their' : 'its'} messages too.`
-    : undefined;
-  return [shared, received].filter((sentence): sentence is string => !!sentence);
-}
-
-function brokerQuestion(receiver: IFlow, kind: SwitchableKind, sentences: string[], choice: BrokerChoice | undefined): ChannelEditResult {
-  const said = sentences.length ? sentences.join(' ') : `${nameOf(receiver)} is to receive ${kind} messages.`;
-  const on = kind === 'Topic' ? 'Topic' : 'queue';
-  return choice
-    ? { outcome: 'question', question: `${said} Choose the Connection to the Broker its ${on} is on.`, brokers: choice }
-    : { outcome: 'question', question: said };
-}
-
-/**
- * The Source a receiver of the kind takes Channels in with: a queue Source listens on the queue named after its Flow,
- * an activemq one on the Topic of that name. A Flow added on the canvas starts with it too (role-flow.ts).
- */
-export function receiverSource(kind: SwitchableKind, connectionId: number | undefined, topic?: string): HandOverSink {
-  if (kind === 'Queue') {
-    return { componentType: 'queue', options: undefined, connectionId };
-  }
-  if (kind === 'Topic') {
-    return { componentType: 'activemq', uri: `${TOPIC_PREFIX}${topic}`, options: undefined, connectionId };
-  }
-  return { componentType: callFlowComponent(kind), options: `transport=${kind.toLowerCase()}` };
-}
-
-/** Makes a Step the end given, in place; what the old end was set to means nothing to the new Component. */
-function becomes(step: IStep, { componentType, ...settings }: HandOverSink): Edit[] {
-  return [
-    (g: FlowGraph) => changeComponent(g, keyOf(g, step), componentType),
-    (g: FlowGraph) => updateStep(g, keyOf(g, step), { uri: undefined, connectionId: undefined, ...settings }),
-  ];
-}
-
-/**
- * Only for use inside an `Edit`, which is made after `notEditable`: the graph leaves out a Step the Flow designer can't
- * edit, such as an old FROM Source.
- */
-function keyOf(graph: FlowGraph, step: IStep): string {
-  return graph.steps.find(held => held.id === step.id)!.key;
-}
-
-/** Applies the edits each Flow needs, the receiver's first, and returns the Flows that changed; a string says why not. */
-function rewriteFlows(
-  flows: IFlow[],
-  handlers: Record<number, IApiHandler>,
-  receiver: IFlow,
-  senders: IFlow[],
-  editsOf: (flow: IFlow) => Edit[],
-  what = `The Channel kind of ${nameOf(receiver)} can't be changed`,
-): Map<IFlow, IFlow> | string {
-  const nextId = temporaryIds(flows);
-  const changed = new Map<IFlow, IFlow>();
-  // The receiver may also send to itself.
-  for (const flow of [receiver, ...senders]) {
-    const edits = editsOf(flow);
-    if (!edits.length) {
-      continue;
-    }
-    const graph = loadFlowGraph(flow, handlers[flow.id!]);
-    const refusal = notEditable(flow, graph, what);
-    if (refusal) {
-      return refusal;
-    }
-    const result = applyAll(graph, edits);
-    if (result.outcome === 'rejected') {
-      return `${what}: ${result.reason}`;
-    }
-    changed.set(flow, flowOf(flow, result.graph, nextId));
-  }
-  return changed;
-}
-
-/**
- * Makes a Step a Call Flow end of the kind: its Component and transport; every other option stays, except
- * `asyncOnly`, which only the Async Component knows. No edit when the Step already is such an end.
- */
-function endEdits(step: IStep, kind: CallFlowKind, asyncOnly: string): Edit[] {
-  const componentType = callFlowComponent(kind);
-  const options = withTransport(step.options, kind, kind === 'Sync' ? [asyncOnly] : []);
-  return [
-    ...(step.componentType === componentType ? [] : [(g: FlowGraph) => changeComponent(g, keyOf(g, step), componentType)]),
-    ...(step.options === options ? [] : [(g: FlowGraph) => updateStep(g, keyOf(g, step), { options })]),
-  ];
-}
-
-/** The Steps of a Flow that hand over to the receiver by Call Flow, as a Sink or as an Action that waits for the answer. */
-function callsTo(flow: IFlow, receiverId: number): IStep[] {
-  return handOversTo(flow, CALL_FLOW_COMPONENTS, 'targetFlowId', receiverId);
-}
-
-/** The Steps of a Flow that hand over to the receiver's queue, as a Sink or as an Action that waits for the answer. */
-function queuesTo(flow: IFlow, receiverId: number): IStep[] {
-  return handOversTo(flow, QUEUE_COMPONENTS, 'targetQueueId', receiverId);
-}
-
-/** The Steps of a Flow that send to the Topic on this path, as a Sink or from a Step in the middle of the Flow. */
-function topicSends(flow: IFlow, path: string): IStep[] {
-  return (flow.steps ?? []).filter(step => isTopicSend(step) && endpointOf(step).path === path);
-}
-
-function isTopicSend(step: IStep): boolean {
-  const { component, path } = endpointOf(step);
-  return (
-    (step.stepType === StepType.ACTION || step.stepType === StepType.SINK) && component === 'activemq' && path.startsWith(TOPIC_PREFIX)
-  );
-}
-
-function handOversTo(flow: IFlow, components: string[], target: string, receiverId: number): IStep[] {
-  return (flow.steps ?? []).filter(
-    step =>
-      (step.stepType === StepType.ACTION || step.stepType === StepType.SINK) &&
-      components.includes(endpointOf(step).component) &&
-      optionOf(step.options, target) === String(receiverId),
-  );
-}
-
-function kindQuestion(receiver: IFlow, senders: IFlow[], kind: SwitchableKind): string {
-  return `Every Channel into ${nameOf(receiver)} has the same kind. Making it ${kind} also changes how ${listed(senders)} ${senders.length > 1 ? 'send' : 'sends'} to it.`;
-}
-
 /** The Flows' names as a sentence lists them: `A`, `A and B`, `A, B and C`. */
-function listed(flows: IFlow[]): string {
+export function listed(flows: IFlow[]): string {
   const names = flows.map(nameOf);
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
 }
@@ -1381,7 +830,7 @@ function changeSource(graph: FlowGraph, sourceId: number, { componentType, optio
   return applyAll(graph, edits);
 }
 
-function applyAll(graph: FlowGraph, edits: Edit[]): EditResult {
+export function applyAll(graph: FlowGraph, edits: Edit[]): EditResult {
   return edits.reduce<EditResult>((result, edit) => (result.outcome === 'accepted' ? edit(result.graph) : result), {
     outcome: 'accepted',
     graph,
@@ -1393,7 +842,7 @@ function newSteps(before: FlowGraph, after: FlowGraph): DesignStep[] {
 }
 
 /** Ids below every Step id of every Flow, so a new Step's id is unique until the server gives it a real one. */
-function temporaryIds(flows: IFlow[]): () => number {
+export function temporaryIds(flows: IFlow[]): () => number {
   let last = Math.min(0, ...flows.flatMap(flow => (flow.steps ?? []).map(step => step.id ?? 0)));
   return () => --last;
 }
@@ -1402,7 +851,7 @@ function temporaryIds(flows: IFlow[]): () => number {
  * The Flow as `GET /api/flows` would return it with the graph's Steps and Links. The error handler, the one Step of a
  * Flow the designer edits that the graph does not hold, stays as it was.
  */
-function flowOf(flow: IFlow, graph: FlowGraph, nextId: () => number): IFlow {
+export function flowOf(flow: IFlow, graph: FlowGraph, nextId: () => number): IFlow {
   const saved = stepsToSave(graph, flow.id!);
   const ids = new Map(saved.map(({ key, step }) => [key, step.id ?? nextId()]));
   const links = linksToSave(graph, flow.id!, ids);
@@ -1411,83 +860,16 @@ function flowOf(flow: IFlow, graph: FlowGraph, nextId: () => number): IFlow {
   return { ...flow, steps: [...steps, ...kept] };
 }
 
-/** What drawing or reversing a line to a System comes to: the placements with the change, or why not. */
-export type SystemLineEditResult = { outcome: 'done'; placements: ISystemPlacement[] } | { outcome: 'refused'; reason: string };
-
-/**
- * Adds a line between a System on the canvas and a Flow. A line only documents who sends to whom, so nothing is checked
- * against the Flow's Steps; the same line twice would only be drawn on top of itself, so that is refused.
- */
-export function drawSystemLine(placements: ISystemPlacement[], line: SystemLine, flowName: string): SystemLineEditResult {
-  const already = alreadyLined(placements, line, flowName);
-  if (already) {
-    return { outcome: 'refused', reason: already };
-  }
-  return {
-    outcome: 'done',
-    placements: withLines(placements, line.systemId, lines => [...lines, { flowId: line.flowId, direction: line.direction }]),
-  };
-}
-
-/**
- * Turns a line around, unless the line the other way is there already: a System and a Flow have at most one each way.
- * A line that enriches already goes both ways, so it has no other way round.
- */
-export function reverseSystemLine(placements: ISystemPlacement[], line: SystemLine, flowName: string): SystemLineEditResult {
-  if (line.direction === 'ENRICH') {
-    return { outcome: 'refused', reason: 'A line that enriches goes both ways.' };
-  }
-  const direction: LineDirection = line.direction === 'TO_FLOW' ? 'FROM_FLOW' : 'TO_FLOW';
-  const already = alreadyLined(placements, { ...line, direction }, flowName);
-  if (already) {
-    return { outcome: 'refused', reason: already };
-  }
-  const reversed = withLines(placements, line.systemId, lines =>
-    lines.map(other => (isLine(other, line) ? { flowId: line.flowId, direction } : other)),
-  );
-  return { outcome: 'done', placements: reversed };
-}
-
-export function deleteSystemLine(placements: ISystemPlacement[], line: SystemLine): ISystemPlacement[] {
-  return withLines(placements, line.systemId, lines => lines.filter(other => !isLine(other, line)));
-}
-
-/**
- * The placement of a System put on the canvas. One taken off since the last save comes back as it was saved, with its id
- * and its lines to the Flows still drawn, so placing it again undoes taking it off. Any other starts without lines and
- * without a place, until the layout gives it one.
- */
-export function systemToPlace(system: ISystem, saved: ISystemPlacement | undefined, drawnFlowIds: Set<number>): ISystemPlacement {
-  const { name, description, url } = system;
-  if (!saved) {
-    return { systemId: system.id!, name, description, url, lines: [] };
-  }
-  return { ...saved, name, description, url, lines: saved.lines.filter(line => drawnFlowIds.has(line.flowId)) };
-}
-
-function alreadyLined(placements: ISystemPlacement[], line: SystemLine, flowName: string): string | undefined {
-  const placement = placements.find(other => other.systemId === line.systemId);
-  if (!placement?.lines.some(other => isLine(other, line))) {
-    return undefined;
-  }
-  switch (line.direction) {
-    case 'TO_FLOW':
-      return `${placement.name} already sends to ${flowName}.`;
-    case 'FROM_FLOW':
-      return `${flowName} already sends to ${placement.name}.`;
-    case 'ENRICH':
-      return `${placement.name} already enriches ${flowName}.`;
-  }
-}
-
-function isLine(saved: { flowId: number; direction: LineDirection }, line: SystemLine): boolean {
-  return saved.flowId === line.flowId && saved.direction === line.direction;
-}
-
-function withLines(
-  placements: ISystemPlacement[],
-  systemId: number,
-  change: (lines: ISystemPlacement['lines']) => ISystemPlacement['lines'],
-): ISystemPlacement[] {
-  return placements.map(placement => (placement.systemId === systemId ? { ...placement, lines: change(placement.lines) } : placement));
-}
+export {
+  CHANNEL_KIND_HINTS,
+  TOPIC_NAME_RULE,
+  changeKind,
+  movableSenders,
+  moveChannelsInto,
+  receiverSource,
+  topicsInUse,
+  validTopicName,
+} from './integration-channel-kind';
+export type { ChannelMove, ChannelMoveResult, KindChange } from './integration-channel-kind';
+export { deleteSystemLine, drawSystemLine, reverseSystemLine, systemToPlace } from './integration-system-edit';
+export type { SystemLineEditResult } from './integration-system-edit';

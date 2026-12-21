@@ -2,7 +2,7 @@ import { IFlow } from 'app/shared/model/flow.model';
 
 import { CanvasState, IntegrationHistory } from './integration-history';
 
-const state = (...flows: IFlow[]): CanvasState => ({ flows, placements: [], moves: new Map(), chosenRoles: new Map(), pinned: new Map() });
+const state = (...flows: IFlow[]): CanvasState => ({ flows, placements: [], moves: new Map(), pinned: new Map() });
 const names = (shown: CanvasState | undefined): (string | undefined)[] | undefined => shown?.flows.map(flow => flow.name);
 
 describe('Integrations → canvas history', () => {

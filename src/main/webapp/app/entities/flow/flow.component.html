@@ -24,7 +24,6 @@
         }
       </ng-container>
       <ng-container actions>
-        <jhi-view-toggle [(view)]="view" persistKey="flowsView" />
         <button
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
           type="button"
@@ -75,49 +74,25 @@
       </span>
     </jhi-empty-state>
   } @else {
-    @if (view() === 'list') {
-      <jhi-data-table
-        [columns]="columns"
-        [(sortState)]="sortState"
-        [hasRows]="!!filteredFlows.length"
-        [loading]="flowsLoading"
-        [emptyMessage]="emptyMessage"
-        ariaLabel="Flows"
-      >
-        @for (flow of filteredFlows; track flow.id) {
-          <tr
-            jhi-flow-row
-            [flow]="flow"
-            [attr.data-flow-name]="flow.name"
-            [handler]="handlers[flow.id!]"
-            [integrationName]="integrationNameOf(flow)"
-            (runtimeChange)="onRuntimeChange(flow.id!, $event)"
-          ></tr>
-        }
-      </jhi-data-table>
-    } @else if (!filteredFlows.length) {
-      @if (flowsLoading) {
-        <p class="text-muted" role="status">Loading the Flows…</p>
-      } @else {
-        <p class="text-muted" role="status">{{ emptyMessage }}</p>
+    <jhi-data-table
+      [columns]="columns"
+      [(sortState)]="sortState"
+      [hasRows]="!!filteredFlows.length"
+      [loading]="flowsLoading"
+      [emptyMessage]="emptyMessage"
+      ariaLabel="Flows"
+    >
+      @for (flow of filteredFlows; track flow.id) {
+        <tr
+          jhi-flow-row
+          [flow]="flow"
+          [attr.data-flow-name]="flow.name"
+          [handler]="handlers[flow.id!]"
+          [integrationName]="integrationNameOf(flow)"
+          (runtimeChange)="onRuntimeChange(flow.id!, $event)"
+        ></tr>
       }
-    } @else {
-      <ul class="record-tiles" aria-label="Flows">
-        @for (flow of filteredFlows; track flow.id) {
-          <li
-            jhi-flow-row
-            class="record-tile"
-            data-cy="flow-tile"
-            [view]="'tiles'"
-            [flow]="flow"
-            [attr.data-flow-name]="flow.name"
-            [handler]="handlers[flow.id!]"
-            [integrationName]="integrationNameOf(flow)"
-            (runtimeChange)="onRuntimeChange(flow.id!, $event)"
-          ></li>
-        }
-      </ul>
-    }
+    </jhi-data-table>
     @if (totalItems > flows.length) {
       <p class="small text-muted mt-2 mb-0" data-cy="flows-truncated">Showing the first {{ flows.length }} of {{ totalItems }} Flows.</p>
     }

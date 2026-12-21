@@ -35,9 +35,8 @@ You add the last Flow of the Integration. A queue joins it to _MapInvoice_.
 2. Click **+** at the right of the card _MapInvoice_. <!-- show: [aria-label="Add a Flow that receives from MapInvoice"] @ integration:Invoice -->
 3. In **Name**, type `SendInvoice`. <!-- show: #add-flow-name -->
 4. Click **Show advanced options**. <!-- show: [data-cy="add-flow-advanced"] -->
-5. Under **Role**, choose **Sink**. <!-- show: [data-cy="add-flow-role-sink"] -->
-6. Under **Channel kind**, choose **Queue**. <!-- show: [data-cy="add-flow-kind-queue"] -->
-7. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
+5. Under **Channel kind**, choose **Queue**. <!-- show: [data-cy="add-flow-kind-queue"] -->
+6. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
 
 The card _SendInvoice_ is on the canvas, with a **Queue** line from _MapInvoice_ to it. The Sink **Log Data** of _MapInvoice_ is gone: it now sends every invoice to the queue.
 
@@ -102,7 +101,7 @@ You stop _SendInvoice_, the way a system can go down, and send the invoice again
 
 The Integration still answers with the JSON. In the list, _SendInvoice_ says **Stopped**. The invoice waits on the queue.
 
-> **Where can I see the queue?** Click **Show all** at the bottom of the menu. Then go to **Manage → Broker → Queues & Topics**. One queue has 1 message. Its name is a number: the id of _SendInvoice_.
+> **Where can I see the queue?** Go to **Manage → Broker → Queues & Topics** in the sidebar. One queue has 1 message. Its name is a number: the id of _SendInvoice_.
 
 > **Why not Run for the Integration?** That **Run** starts every stopped Flow first, also _SendInvoice_. **Run** in the Tester of one Flow starts only that Flow.
 
@@ -122,12 +121,12 @@ _SendInvoice_ says **Running** and **Completed 1**: it took the invoice off the 
 
 **Done!** _Invoice_ is one Integration: it takes invoices in, maps them and delivers them through a queue.
 
-| What                 | Where                                       | What it does                                                    |
-| -------------------- | ------------------------------------------- | --------------------------------------------------------------- |
-| Flow _SendInvoice_   | **+** at the right of a card, role **Sink** | Sends every invoice to the REST API with its **HTTP** Sink.     |
-| Channel **Queue**    | The line between two cards                  | Keeps the invoices on the queue until _SendInvoice_ takes them. |
-| **Test** and **Run** | At the top of the canvas                    | Starts all Flows and sends an invoice through them.             |
-| Start and Stop       | The Tester, after a click on a card         | Starts or stops one Flow.                                       |
+| What                 | Where                               | What it does                                                    |
+| -------------------- | ----------------------------------- | --------------------------------------------------------------- |
+| Flow _SendInvoice_   | **+** at the right of a card        | Sends every invoice to the REST API with its **HTTP** Sink.     |
+| Channel **Queue**    | The line between two cards          | Keeps the invoices on the queue until _SendInvoice_ takes them. |
+| **Test** and **Run** | At the top of the canvas            | Starts all Flows and sends an invoice through them.             |
+| Start and Stop       | The Tester, after a click on a card | Starts or stops one Flow.                                       |
 
 **Clean up:**
 

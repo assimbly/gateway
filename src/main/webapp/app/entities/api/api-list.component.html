@@ -27,7 +27,6 @@
       hint="An API groups Operations, such as GET /customers/{id}, under one base path. Each Operation is answered by its own Handler Flow."
     >
       <ng-container actions>
-        <jhi-view-toggle [(view)]="view" persistKey="apisView" />
         <a
           *jhiHasAnyAuthority="'ROLE_ADMIN'"
           class="btn btn-fx btn-fx-secondary"
@@ -57,142 +56,97 @@
     </jhi-search-toolbar>
 
     @let emptyMessage = loadFailed() ? 'The APIs could not be loaded. Click Refresh to try again.' : 'No APIs match this filter.';
-    @if (view() === 'list') {
-      <jhi-data-table
-        [columns]="columns()"
-        [(sortState)]="sortState"
-        [hasRows]="!!filteredApis.length"
-        [loading]="loading()"
-        [emptyMessage]="emptyMessage"
-        ariaLabel="APIs"
-      >
-        @for (api of filteredApis; track api.id) {
-          <tr>
-            <td class="table-fx-identity">
-              @if (isAdmin()) {
-                <a [routerLink]="['/rest-apis', api.id]"><jhi-truncate [text]="api.name" /></a>
-              } @else {
-                <jhi-truncate [text]="api.name" />
-              }
-            </td>
-            <td>
-              <code>{{ api.basePath }}</code>
-            </td>
-            @if (showVersion()) {
-              <td class="text-muted">{{ api.versionLabel || '—' }}</td>
+    <jhi-data-table
+      [columns]="columns()"
+      [(sortState)]="sortState"
+      [hasRows]="!!filteredApis.length"
+      [loading]="loading()"
+      [emptyMessage]="emptyMessage"
+      ariaLabel="APIs"
+    >
+      @for (api of filteredApis; track api.id) {
+        <tr>
+          <td class="table-fx-identity">
+            @if (isAdmin()) {
+              <a [routerLink]="['/rest-apis', api.id]"><jhi-truncate [text]="api.name" /></a>
+            } @else {
+              <jhi-truncate [text]="api.name" />
             }
-            <td>
-              @if (statuses().get(api.id!); as status) {
-                <span class="table-fx-state text-nowrap" data-cy="api-row-state">
-                  <span class="table-fx-state__dot" [attr.data-tone]="status.tone" aria-hidden="true"></span>{{ status.label }}
-                </span>
-              } @else {
-                <span class="text-muted">…</span>
-              }
-            </td>
-            <td class="text-end table-fx-numeric">{{ api.operationCount ?? 0 }}</td>
-            <td class="text-end">
-              <ng-container [ngTemplateOutlet]="apiActions" [ngTemplateOutletContext]="{ $implicit: api }" />
-            </td>
-          </tr>
-        }
-      </jhi-data-table>
-    } @else if (!filteredApis.length) {
-      @if (loading()) {
-        <p class="text-muted" role="status">Loading the APIs…</p>
-      } @else {
-        <p class="text-muted" role="status">{{ emptyMessage }}</p>
+          </td>
+          <td>
+            <code>{{ api.basePath }}</code>
+          </td>
+          @if (showVersion()) {
+            <td class="text-muted">{{ api.versionLabel || '—' }}</td>
+          }
+          <td>
+            @if (statuses().get(api.id!); as status) {
+              <span class="table-fx-state text-nowrap" data-cy="api-row-state">
+                <span class="table-fx-state__dot" [attr.data-tone]="status.tone" aria-hidden="true"></span>{{ status.label }}
+              </span>
+            } @else {
+              <span class="text-muted">…</span>
+            }
+          </td>
+          <td class="text-end table-fx-numeric">{{ api.operationCount ?? 0 }}</td>
+          <td class="text-end">
+            <jhi-row-actions>
+              <!-- The actions of a Flow's row: Edit, Test and Send, for an Admin, then what only an API has. -->
+              <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/rest-apis', api.id]"
+              >
+                <fa-icon icon="pencil-alt"></fa-icon>
+                <span>Edit</span>
+              </a>
+              <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/rest-apis', api.id]"
+                [queryParams]="{ view: 'test' }"
+              >
+                <fa-icon icon="flask"></fa-icon>
+                <span>Test</span>
+              </a>
+              <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                routerLink="/rest-apis/send"
+                [queryParams]="{ apiId: api.id }"
+              >
+                <fa-icon icon="paper-plane"></fa-icon>
+                <span>Send</span>
+              </a>
+              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi(api, 'yaml')">
+                <fa-icon icon="file-export"></fa-icon>
+                <span>Export OpenAPI (YAML)</span>
+              </button>
+              <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi(api, 'json')">
+                <fa-icon icon="file-export"></fa-icon>
+                <span>Export OpenAPI (JSON)</span>
+              </button>
+              <button
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                type="button"
+                ngbDropdownItem
+                class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+                (click)="deleteApi(api)"
+              >
+                <fa-icon icon="trash"></fa-icon>
+                <span>Delete</span>
+              </button>
+            </jhi-row-actions>
+          </td>
+        </tr>
       }
-    } @else {
-      <ul class="record-tiles" aria-label="APIs">
-        @for (api of filteredApis; track api.id) {
-          <li class="record-tile" data-cy="api-tile" [attr.data-api-name]="api.name">
-            <div class="record-tile__header">
-              <h2 class="record-tile__name">
-                @if (isAdmin()) {
-                  <a [routerLink]="['/rest-apis', api.id]">{{ api.name }}</a>
-                } @else {
-                  {{ api.name }}
-                }
-              </h2>
-              <ng-container [ngTemplateOutlet]="apiActions" [ngTemplateOutletContext]="{ $implicit: api }" />
-            </div>
-            <code class="record-tile__detail">{{ api.basePath }}</code>
-            <div class="record-tile__footer">
-              @if (api.versionLabel) {
-                <span class="text-muted" title="Version">{{ api.versionLabel }}</span>
-              }
-              @if (statuses().get(api.id!); as status) {
-                <span class="table-fx-state" data-cy="api-row-state">
-                  <span class="table-fx-state__dot" [attr.data-tone]="status.tone" aria-hidden="true"></span>{{ status.label }}
-                </span>
-              } @else {
-                <span class="text-muted">…</span>
-              }
-              @let operations = api.operationCount ?? 0;
-              <span>{{ operations + (operations === 1 ? ' Operation' : ' Operations') }}</span>
-            </div>
-          </li>
-        }
-      </ul>
-    }
+    </jhi-data-table>
   }
 </div>
-
-<!-- A tile and a row draw their actions from this, so that the two views can't drift. -->
-<ng-template #apiActions let-api>
-  <jhi-row-actions>
-    <!-- The actions of a Flow's row: Edit, Test and Send, for an Admin, then what only an API has. -->
-    <a
-      *jhiHasAnyAuthority="'ROLE_ADMIN'"
-      jhiOverflowAction
-      ngbDropdownItem
-      class="btn-fx-dropdown-item"
-      [routerLink]="['/rest-apis', api.id]"
-    >
-      <fa-icon icon="pencil-alt"></fa-icon>
-      <span>Edit</span>
-    </a>
-    <a
-      *jhiHasAnyAuthority="'ROLE_ADMIN'"
-      jhiOverflowAction
-      ngbDropdownItem
-      class="btn-fx-dropdown-item"
-      [routerLink]="['/rest-apis', api.id]"
-      [queryParams]="{ view: 'test' }"
-    >
-      <fa-icon icon="flask"></fa-icon>
-      <span>Test</span>
-    </a>
-    <a
-      *jhiHasAnyAuthority="'ROLE_ADMIN'"
-      jhiOverflowAction
-      ngbDropdownItem
-      class="btn-fx-dropdown-item"
-      routerLink="/rest-apis/send"
-      [queryParams]="{ apiId: api.id }"
-    >
-      <fa-icon icon="paper-plane"></fa-icon>
-      <span>Send</span>
-    </a>
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi(api, 'yaml')">
-      <fa-icon icon="file-export"></fa-icon>
-      <span>Export OpenAPI (YAML)</span>
-    </button>
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportApi(api, 'json')">
-      <fa-icon icon="file-export"></fa-icon>
-      <span>Export OpenAPI (JSON)</span>
-    </button>
-    <button
-      *jhiHasAnyAuthority="'ROLE_ADMIN'"
-      jhiOverflowAction
-      type="button"
-      ngbDropdownItem
-      class="btn-fx-dropdown-item btn-fx-dropdown-danger"
-      (click)="deleteApi(api)"
-    >
-      <fa-icon icon="trash"></fa-icon>
-      <span>Delete</span>
-    </button>
-  </jhi-row-actions>
-</ng-template>

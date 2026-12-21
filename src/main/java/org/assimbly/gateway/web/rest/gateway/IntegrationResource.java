@@ -9,11 +9,15 @@ import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Optional;
 import org.assimbly.gateway.security.AuthoritiesConstants;
+import org.assimbly.gateway.service.IntegrationRuntimeService;
 import org.assimbly.gateway.service.IntegrationService;
 import org.assimbly.gateway.service.dto.FlowDTO;
 import org.assimbly.gateway.service.dto.GatewaySettingsDTO;
+import org.assimbly.gateway.service.dto.IntegrationActionRequestDTO;
+import org.assimbly.gateway.service.dto.IntegrationActionResultDTO;
 import org.assimbly.gateway.service.dto.IntegrationCanvasDTO;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
+import org.assimbly.gateway.service.dto.IntegrationRuntimeDTO;
 import org.assimbly.gateway.service.dto.NewApiDTO;
 import org.assimbly.gateway.service.dto.NewFlowDTO;
 import org.assimbly.gateway.web.rest.errors.BadRequestAlertException;
@@ -46,8 +50,11 @@ public class IntegrationResource {
 
     private final IntegrationService integrationService;
 
-    public IntegrationResource(IntegrationService integrationService) {
+    private final IntegrationRuntimeService integrationRuntimeService;
+
+    public IntegrationResource(IntegrationService integrationService, IntegrationRuntimeService integrationRuntimeService) {
         this.integrationService = integrationService;
+        this.integrationRuntimeService = integrationRuntimeService;
     }
 
     /**
@@ -111,6 +118,61 @@ public class IntegrationResource {
     }
 
     /**
+     * GET  /integrations/runtime : live runtime summary (Flow status and alert counts) for every integration.
+     *
+     * @return the ResponseEntity with status 200 (OK) and the list of integration runtime summaries
+     */
+    @Operation(
+        summary = "Get runtime status of all integrations",
+        description = "Returns every integration's Flows with their live runtime status and alert count in one request."
+    )
+    @GetMapping("/integrations/runtime")
+    public List<IntegrationRuntimeDTO> getAllIntegrationRuntimes() {
+        log.debug("REST request to get runtime summary of all Integrations");
+        return integrationRuntimeService.allRuntimes();
+    }
+
+    /**
+     * GET  /integrations/:id/runtime : live runtime summary (Flow status and alert counts) for one integration.
+     *
+     * @param id the id of the integration
+     * @return the ResponseEntity with status 200 (OK) and the runtime summary, or 404 (Not Found)
+     */
+    @Operation(
+        summary = "Get runtime status of an integration",
+        description = "Returns the integration's Flows with their live runtime status and alert count in one request."
+    )
+    @GetMapping("/integrations/{id}/runtime")
+    public ResponseEntity<IntegrationRuntimeDTO> getIntegrationRuntime(@PathVariable(value = "id") Long id) {
+        log.debug("REST request to get runtime summary of Integration : {}", id);
+        return ResponseUtil.wrapOrNotFound(integrationRuntimeService.runtime(id));
+    }
+
+    /**
+     * POST  /integrations/:id/:action : runs a lifecycle action (start, stop, pause, resume, restart) across an
+     * integration's Flows in channel dependency order.
+     *
+     * @param id the id of the integration
+     * @param action one of start, stop, pause, resume, restart
+     * @param request optional draft Flow ids to skip
+     * @return the ResponseEntity with status 200 (OK) and per-Flow outcome, or 404 (Not Found)
+     */
+    @Operation(
+        summary = "Run a lifecycle action on an integration",
+        description = "Executes start, stop, pause, resume or restart across the integration's Flows in channel dependency order (receivers before senders for start/resume/restart; senders before receivers for stop/pause). A failure on one Flow is recorded as an Alert and does not stop the remaining Flows."
+    )
+    @PostMapping("/integrations/{id}/{action:start|stop|pause|resume|restart}")
+    public ResponseEntity<IntegrationActionResultDTO> runIntegrationAction(
+        @PathVariable("id") Long id,
+        @PathVariable("action") String action,
+        @RequestBody(required = false) IntegrationActionRequestDTO request
+    ) {
+        log.debug("REST request to {} Integration : {}", action, id);
+        List<Long> draftFlowIds = request == null ? List.of() : request.draftFlowIds();
+        return ResponseUtil.wrapOrNotFound(integrationRuntimeService.runAction(id, action, draftFlowIds));
+    }
+
+    /**
      * GET  /integrations/:id : get the "id" integration.
      *
      * @param id the id of the integrationDTO to retrieve
@@ -159,16 +221,13 @@ public class IntegrationResource {
      *
      * @param id the id of the integration
      * @param canvas the positions of the Flows that moved and, optionally, the Steps and Links of the Flows that changed
-     * and the roles chosen for Flows of this integration
      * @return the ResponseEntity with status 204 (No Content), with status 400 (Bad Request) when a position names a
-     * Flow that is not in this integration or lacks x or y, a role names a Flow that is not in this integration or is
-     * not source, action or sink, or a changed Flow does not exist, is named twice or names a
-     * Step, deleted Step or key it does not have or a Step without a key or Step type, or the integration, unless it is the Default one, would hold a Flow that is
-     * not joined to its other Flows by Channels or a Camel route Flow, or with status 404 (Not Found) when there is no such integration
+     * Flow that is not in this integration or lacks x or y, or a changed Flow does not exist, is named twice or names a
+     * Step, deleted Step or key it does not have or a Step without a key or Step type, or with status 404 (Not Found) when there is no such integration
      */
     @Operation(
         summary = "Save an integration's canvas",
-        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type, or when a role names a Flow that is not in this integration or is not source, action or sink, or when a coordinate is not a finite number or a list has a null entry, or when the integration, unless it is the Default one, would hold a Flow that is not joined to its other Flows by Channels (the Handler Flows of one API count as joined) or a Camel route Flow. With roles, those Flows get that role. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
+        description = "Stores the positions of the Flows that moved and the Steps and Links of the Flows that changed, which may be Flows of another integration, all or nothing. Refused (400), changing nothing, when a position names a Flow that is not in this integration or lacks x or y, or when a changed Flow does not exist, is named twice, names a Step, deleted Step or key it does not have, or has a Step without a key or Step type, or when a coordinate is not a finite number or a list has a null entry. With systems, the Systems on the canvas are made to match them, all of them in one list; without, they stay as they are."
     )
     @PutMapping("/integrations/{id}/canvas")
     public ResponseEntity<Void> saveCanvas(@PathVariable("id") Long id, @RequestBody IntegrationCanvasDTO canvas) {

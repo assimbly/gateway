@@ -12,10 +12,10 @@ import { flowEditorQuery } from 'app/entities/flow/flow-path';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
-import { OverviewView, SearchToolbar, ViewToggle } from 'app/shared/filter';
+import { SearchToolbar } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
 import { IIntegration } from 'app/shared/model/integration.model';
-import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
+import { OverflowActionDirective, PrimaryActionDirective, RowActions, StatusControls } from 'app/shared/table';
 import { IntegrationService } from './integration.service';
 import { IntegrationFlowState, IntegrationFlowsService } from './integration-flows.service';
 import { integrationStatus, notConnectedTitle } from './integration-status';
@@ -48,7 +48,7 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
   };
 }
 
-/** Integrations → every Integration as a tile or a row, with its Integration status summarised from its Flows. */
+/** Integrations → every Integration as a tile, with its Integration status summarised from its Flows. */
 @Component({
   selector: 'jhi-integration-overview',
   templateUrl: './integration-overview.component.html',
@@ -62,8 +62,6 @@ function tileOf(integration: IIntegration, flows: IntegrationFlowState[]) {
     HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
-    ViewToggle,
-    DataTable,
     RowActions,
     PrimaryActionDirective,
     OverflowActionDirective,
@@ -107,16 +105,6 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
   readonly defaultDeleteBlocked = DEFAULT_DELETE_BLOCKED;
   readonly loading = signal(true);
   readonly loadFailed = signal(false);
-  readonly view = signal<OverviewView>('tiles');
-  /** No sort: the rows keep the order of the tiles, with the Default Integration first. */
-  readonly columns: DataTableColumn[] = [
-    { key: 'name', header: 'Name' },
-    { key: 'description', header: 'Description' },
-    { key: 'flows', header: 'Flows' },
-    { key: 'systems', header: 'Systems' },
-    { key: 'status', header: 'Status' },
-    { key: 'actions', header: 'Actions', align: 'end' },
-  ];
   searchText = '';
 
   /** With no Integration at all, the overview gives way to an explanation of Integrations. */
@@ -212,9 +200,9 @@ export class IntegrationOverviewComponent implements OnInit, OnDestroy {
     if (!flows || this.running().has(id)) {
       return;
     }
-    this.integrationFlows.run(action, flows).subscribe(progress => {
+    this.integrationFlows.run(action, flows, id).subscribe(progress => {
       if (!progress.outcome) {
-        this.setRunning(id, progressLabel(action, progress.done, progress.total));
+        this.setRunning(id, progressLabel(action, progress.total ? progress.done : undefined, progress.total || undefined));
         return;
       }
       this.message.set({

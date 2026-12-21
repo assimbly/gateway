@@ -11,10 +11,9 @@ An Integration is Flows joined by Channels: from any of its Flows every other ca
 
 ## Consequences
 
-- **The canvas Save refuses** an Integration that is not one whole, in the UI and on the server, and names the Flows that are not joined. So the server reads Channels from Steps too, for this check only; until now only the frontend did (ADR 0006).
-- **Elsewhere it is shown, not refused.** A Flow editor save, a Flow moved in from the Flows list or an import can leave an Integration with a Flow that is not joined. Refusing there would make every one of those paths read all Flows of the Integration. The Integration then shows "Not connected" on its tile and canvas until the Flow is joined or moved to the Default Integration.
-- **The Default Integration is the oldest Integration**, as the Gateway settings already take theirs from it. It is not stored as a flag: it can't be deleted, so which one it is never changes.
-- **A Camel route Flow is always a Standalone Flow.** The canvas reads a route but never rewrites it (ADR 0006), so it can't keep a route joined. One that already sits in another Integration keeps running and is flagged until it is moved.
-- **A Flow made on the Flows list is a Standalone Flow.** A Flow for a process is added on that Integration's canvas, where it gets its Channel.
-- Starting or stopping an Integration now acts on one process. It is still done Flow by Flow, receivers first (the spec's start order), and "Not connected" does not block it.
+- **Shown as non-blocking warnings, never refused.** An Integration with loose Flows (or an unfed Flow, or a Camel route Flow) shows a clear warning on its canvas and tile so the user sees what is disconnected, while still allowing incremental Save, Move, and Import.
+- **The Default Integration is the oldest Integration**, as the Gateway settings already take theirs from it. It is not stored as a flag: it can't be deleted, so which one it is never changes, and it shows no connectivity warnings.
+- **A Camel route Flow** can live in any Integration and its Channels are read from its XML without rewriting the route (ADR 0006).
+- **A Flow made on the Flows list starts in the Default Integration.** A Flow for a process can also be added directly on that Integration's canvas, where it gets its Channel.
+- Starting or stopping an Integration runs on the backend (`POST /api/integrations/{id}/{action}`) in receiver-first order (stopped in reverse), and connectivity warnings do not block it.
 - Nothing is stored for this rule and DIL does not change: whether an Integration is one whole is read from its Flows each time.

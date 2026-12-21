@@ -18,7 +18,6 @@ import {
   layoutSystems,
   loadIntegrationGraph,
   looseFlows,
-  misplacedRouteFlows,
   newFlowPosition,
   roleOf,
   routeChannels,
@@ -27,7 +26,6 @@ import {
   startOrder,
   systemLineHalf,
   systemSpotBeside,
-  unfedFlows,
 } from './integration-graph';
 
 const step = (id: number, stepType: string, componentType: string, extra: Partial<IStep> = {}): IStep =>
@@ -711,15 +709,12 @@ describe('Integration graph', () => {
   });
 
   describe('Roles', () => {
-    const rolesOf = (flows: IFlow[], handlers: Record<number, IApiHandler> = {}): [number, string, boolean][] => {
+    const rolesOf = (flows: IFlow[], handlers: Record<number, IApiHandler> = {}): [number, string][] => {
       const graph = graphOf(flows, handlers);
-      return graph.nodes.map(node => {
-        const { role, suggested } = roleOf(node, graph);
-        return [node.flow.id!, role, suggested];
-      });
+      return graph.nodes.map(node => [node.flow.id!, roleOf(node, graph)]);
     };
 
-    it('suggests Source for a Flow nothing sends to, Sink for one that sends to none, and Action for one in between', () => {
+    it('derives Source for a Flow nothing sends to, Sink for one that sends to none, and Action for one in between', () => {
       const flows = [
         flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
         flow(2, 'Order check', [callFlowSource(20), queue(21, 'SINK', 3)]),
@@ -727,38 +722,24 @@ describe('Integration graph', () => {
       ];
 
       expect(rolesOf(flows)).toEqual([
-        [1, 'source', true],
-        [2, 'action', true],
-        [3, 'sink', true],
+        [1, 'source'],
+        [2, 'action'],
+        [3, 'sink'],
       ]);
     });
 
-    it('suggests Source for a Handler Flow, whose Source is its Operation, also when another Flow sends to it', () => {
+    it('derives Source for a Handler Flow, whose Source is its Operation, also when another Flow sends to it', () => {
       const flows = [
         flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
         flow(2, 'Create order', [callFlowSource(20), callFlow(21, 'SINK', 3)]),
         flow(3, 'Order store', [callFlowSource(30)]),
       ];
 
-      expect(rolesOf(flows, { 2: handler })[1]).toEqual([2, 'source', true]);
+      expect(rolesOf(flows, { 2: handler })[1]).toEqual([2, 'source']);
     });
 
-    it('suggests Source for a Flow without any Channel: a process starts there', () => {
-      expect(rolesOf([flow(1, 'Order report', [timer(10)])])).toEqual([[1, 'source', true]]);
-    });
-
-    it('keeps a stored role over the one the Channels suggest, also on a Flow of another Integration', () => {
-      const flows = [
-        flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)], { type: 'action' }),
-        flow(2, 'Order store', [callFlowSource(20)], { type: 'source' }),
-        flow(3, 'Webshop feed', [timer(30), callFlow(31, 'SINK', 2)], { integrationId: 2, type: 'sink' }),
-      ];
-
-      expect(rolesOf(flows)).toEqual([
-        [1, 'action', false],
-        [2, 'source', false],
-        [3, 'sink', false],
-      ]);
+    it('derives Source for a Flow without any Channel: a process starts there', () => {
+      expect(rolesOf([flow(1, 'Order report', [timer(10)])])).toEqual([[1, 'source']]);
     });
   });
 
@@ -814,7 +795,7 @@ describe('Integration graph', () => {
       expect(looseIds(graphOf([flow(1, 'Order report', [timer(10)])]))).toEqual([]);
     });
 
-    it('leaves a Camel route Flow out of the groups, so a Channel through it joins nothing, and finds it misplaced', () => {
+    it('includes a Camel route Flow in the connectivity check via its read Channels', () => {
       const flows = [
         flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
         flow(2, 'Order route', [step(20, 'ROUTE', '', { routeId: 100 })], { editorType: 'route' }),
@@ -826,56 +807,7 @@ describe('Integration graph', () => {
         [1, 2],
         [2, 3],
       ]);
-      expect(looseIds(graph)).toEqual([3]);
-      expect(misplacedRouteFlows(graph).map(node => node.flow.id)).toEqual([2]);
-    });
-  });
-
-  describe('Fed by another Flow', () => {
-    const unfedIds = (graph: ReturnType<typeof loadIntegrationGraph>): number[] => unfedFlows(graph).map(node => node.flow.id!);
-    const source = flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)], { type: 'source' });
-    const action = flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'SINK', 3)], { type: 'action' });
-    const sink = flow(3, 'Order store', [callFlowSource(30)], { type: 'sink' });
-
-    it('finds nothing unfed when a Source sends to the Action and the Action to the Sink', () => {
-      expect(unfedIds(graphOf([source, action, sink]))).toEqual([]);
-    });
-
-    it('names the Action once its Source is deleted, though it is still joined to the Sink', () => {
-      const graph = graphOf([action, sink]);
-
-      expect(unfedIds(graph)).toEqual([2]);
-      expect(looseFlows(graph)).toEqual([]);
-    });
-
-    it('counts an Action fed only by a Flow of another Integration or by itself as unfed, in the order of the nodes', () => {
-      const webshop = flow(4, 'Webshop intake', [timer(40), callFlow(41, 'SINK', 3)], { integrationId: 2 });
-      const retry = flow(5, 'Order retry', [callFlowSource(50), callFlow(51, 'SINK', 5)], { type: 'action' });
-
-      const graph = graphOf([{ ...sink, type: 'action' }, webshop, retry]);
-
-      expect(graph.channels.map(c => [c.from, c.to])).toEqual([
-        [5, 5],
-        [4, 3],
-      ]);
-      expect(unfedIds(graph)).toEqual([3, 5]);
-    });
-
-    it('does not name a Flow without a stored role, even when only a Flow of another Integration sends to it', () => {
-      const webshop = flow(4, 'Webshop intake', [timer(40), callFlow(41, 'SINK', 3)], { integrationId: 2 });
-      const graph = graphOf([{ ...action, type: undefined }, { ...sink, type: undefined }, webshop]);
-
-      expect(roleOf(graph.nodes[0], graph)).toEqual({ role: 'source', suggested: true });
-      expect(unfedIds(graph)).toEqual([]);
-      expect(unfedIds(graphOf([{ ...sink, type: undefined }, webshop]))).toEqual([]);
-    });
-
-    it('leaves Camel route Flows out, so what a route sends feeds nothing', () => {
-      const flows = [flow(2, 'Order route', [step(20, 'ROUTE', '', { routeId: 100 })], { editorType: 'route', type: 'action' }), sink];
-      const graph = loadIntegrationGraph(1, flows, {}, [], new Map([[100, '<route><from uri="sync:2"/><to uri="sync:3"/></route>']]));
-
-      expect(graph.channels.map(c => [c.from, c.to])).toEqual([[2, 3]]);
-      expect(unfedIds(graph)).toEqual([3]);
+      expect(looseIds(graph)).toEqual([]);
     });
   });
 
@@ -978,7 +910,7 @@ describe('Integration graph', () => {
       ]);
     });
 
-    it('puts a Source Flow in the first column, also one that another Flow sends to, and the Flows after it from there', () => {
+    it('lays out a chain of Flows from left to right regardless of any stored flow.type', () => {
       const flows = [
         flow(1, 'Order intake', [timer(10), callFlow(11, 'SINK', 2)]),
         flow(2, 'Order check', [callFlowSource(20), callFlow(21, 'SINK', 3)], { type: 'source' }),
@@ -988,9 +920,9 @@ describe('Integration graph', () => {
 
       expect(cellsOf(flows)).toEqual([
         [1, 0, 0],
-        [2, 0, 1],
-        [3, 1, 0],
-        [4, 2, 0],
+        [2, 1, 0],
+        [3, 2, 0],
+        [4, 3, 0],
       ]);
     });
 

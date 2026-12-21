@@ -43,22 +43,16 @@ describe('Add a Flow dialog', () => {
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
   };
-  /** Opens the role and the Channel kind, unless they are open already. */
+  /** Opens the Channel kind options, unless they are open already. */
   const showAdvanced = (fixture: ComponentFixture<AddFlowDialogComponent>): ComponentFixture<AddFlowDialogComponent> => {
-    if (el(fixture, 'add-flow-advanced').getAttribute('aria-expanded') !== 'true') {
+    const toggle = el(fixture, 'add-flow-advanced');
+    if (toggle && toggle.getAttribute('aria-expanded') !== 'true') {
       pick(fixture, 'add-flow-advanced');
     }
     return fixture;
   };
   const name = (fixture: ComponentFixture<AddFlowDialogComponent>): string => el<HTMLInputElement>(fixture, 'add-flow-name').value;
   const submit = (fixture: ComponentFixture<AddFlowDialogComponent>): HTMLButtonElement => el(fixture, 'add-flow-submit');
-  /** Each role card as its title and what it says, `Title: description`. */
-  const roleCards = (fixture: ComponentFixture<AddFlowDialogComponent>): string[] =>
-    Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy^="add-flow-role-"]')).map(radio => {
-      const card = radio.closest('label')!;
-      const part = (selector: string): string => card.querySelector(selector)!.textContent!.trim();
-      return `${part('.add-flow-card-title')}: ${part('.add-flow-card-description')}`;
-    });
   /** Each Channel kind card as its title and what it says, `Title: description`. */
   const kindCards = (fixture: ComponentFixture<AddFlowDialogComponent>): string[] =>
     Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('input[name="kind"]')).map(radio => {
@@ -72,19 +66,14 @@ describe('Add a Flow dialog', () => {
       radio.closest('label')!.querySelector('.add-flow-card-title')!.textContent!.trim(),
     );
 
-  it('offers every role with what it does, the first preselected, and a name for it', () => {
-    const fixture = showAdvanced(open());
+  it('asks for a name and Flow type, hiding advanced options when no Channel kind applies', () => {
+    const fixture = open();
 
     expect(fixture.nativeElement.querySelector('#add-flow-title').textContent.trim()).toBe('Add a Flow');
-    expect(roleCards(fixture)).toEqual([
-      'Source: Takes messages in from outside Assimbly, a schedule or an API, never from another Flow.',
-      'Action: Receives from and sends to other Flows and stays inside Assimbly; it may enrich the message from a System.',
-      'Sink: Receives from another Flow and delivers the message to its final destination.',
-    ]);
-    expect(el<HTMLInputElement>(fixture, 'add-flow-role-source').checked).toBe(true);
     expect(name(fixture)).toBe('Source 1');
     expect(el(fixture, 'add-flow-name').hasAttribute('ngbAutofocus')).toBe(true);
     expect(fixture.nativeElement.querySelector('label[for="add-flow-name"]').textContent.trim()).toBe('Name');
+    expect(el(fixture, 'add-flow-advanced')).toBeNull();
     expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
   });
 
@@ -101,25 +90,24 @@ describe('Add a Flow dialog', () => {
 
       expect(toggle(fixture)).toEqual(['false', 'Show advanced options']);
       expect([name(fixture), typeCards(fixture)]).toEqual(['Source 1', ['Visual Flow', 'API']]);
-      expect([el(fixture, 'add-flow-role-source'), el(fixture, 'add-flow-kind-sync')]).toEqual([null, null]);
+      expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
       expect(fixture.nativeElement.querySelector('.modal-body input')).toBe(el(fixture, 'add-flow-name'));
       expect(follows(el(fixture, 'add-flow-type-visual'), el(fixture, 'add-flow-advanced'))).toBe(true);
     });
 
-    it('open and close with the toggle after the Flow type, the role and then the Channel kind below it', () => {
+    it('open and close with the toggle after the Flow type, showing the Channel kind below it', () => {
       const fixture = open({ askKind: true });
 
       pick(fixture, 'add-flow-advanced');
       expect(toggle(fixture)).toEqual(['true', 'Hide advanced options']);
-      expect(follows(el(fixture, 'add-flow-advanced'), el(fixture, 'add-flow-role-source'))).toBe(true);
-      expect(follows(el(fixture, 'add-flow-role-source'), el(fixture, 'add-flow-kind-sync'))).toBe(true);
+      expect(follows(el(fixture, 'add-flow-advanced'), el(fixture, 'add-flow-kind-sync'))).toBe(true);
 
       pick(fixture, 'add-flow-advanced');
       expect(toggle(fixture)).toEqual(['false', 'Show advanced options']);
-      expect([el(fixture, 'add-flow-role-source'), el(fixture, 'add-flow-kind-sync')]).toEqual([null, null]);
+      expect(el(fixture, 'add-flow-kind-sync')).toBeNull();
     });
 
-    it('need no visit: with only a name typed, Add closes with the first role, Visual and Sync where a Channel kind is asked', () => {
+    it('need no visit: with only a name typed, Add closes with the preset role, Visual and Sync where a Channel kind is asked', () => {
       const added = (setup: Partial<AddFlowSetup>): unknown => {
         const fixture = open(setup);
         type(fixture, 'add-flow-name', 'Order mail');
@@ -157,27 +145,16 @@ describe('Add a Flow dialog', () => {
     });
   });
 
-  it('offers Visual Flow or API for a Source, and Visual Flow or Mapper for an Action or Sink', () => {
-    const fixture = showAdvanced(open());
-    expect(typeCards(fixture)).toEqual(['Visual Flow', 'API']);
-    expect(el<HTMLInputElement>(fixture, 'add-flow-type-visual').checked).toBe(true);
+  it('offers Visual Flow or API for a Source preset, and Visual Flow or Mapper for an Action or Sink preset', () => {
+    const sourceFixture = open({ roles: ['source'] });
+    expect(typeCards(sourceFixture)).toEqual(['Visual Flow', 'API']);
+    expect(el<HTMLInputElement>(sourceFixture, 'add-flow-type-visual').checked).toBe(true);
 
-    pick(fixture, 'add-flow-role-action');
-    expect(typeCards(fixture)).toEqual(['Visual Flow', 'Mapper']);
+    const actionFixture = open({ roles: ['action'] });
+    expect(typeCards(actionFixture)).toEqual(['Visual Flow', 'Mapper']);
 
-    pick(fixture, 'add-flow-role-sink');
-    expect(typeCards(fixture)).toEqual(['Visual Flow', 'Mapper']);
-  });
-
-  it('falls back to Visual Flow when the role chosen does not offer the type chosen', () => {
-    const fixture = showAdvanced(open({ roles: ['action', 'source'] }));
-    pick(fixture, 'add-flow-type-mapper');
-
-    pick(fixture, 'add-flow-role-source');
-    expect(el<HTMLInputElement>(fixture, 'add-flow-type-visual').checked).toBe(true);
-    submit(fixture).click();
-
-    expect(activeModal.close).toHaveBeenCalledWith({ role: 'source', name: 'Source 1', editorType: 'visual' });
+    const sinkFixture = open({ roles: ['sink'] });
+    expect(typeCards(sinkFixture)).toEqual(['Visual Flow', 'Mapper']);
   });
 
   describe('an API', () => {
@@ -228,26 +205,12 @@ describe('Add a Flow dialog', () => {
     });
   });
 
-  it('offers only the roles given', () => {
-    const fixture = showAdvanced(open({ roles: ['action', 'sink'] }));
-
-    expect(roleCards(fixture).map(card => card.split(':')[0])).toEqual(['Action', 'Sink']);
-    expect(el<HTMLInputElement>(fixture, 'add-flow-role-action').checked).toBe(true);
-    expect(name(fixture)).toBe('Action 1');
-  });
-
-  it('proposes a free name after the Integration and the role chosen until the user types one', () => {
-    const fixture = showAdvanced(
-      open({ integrationName: 'Order', takenNames: ['order source 1', 'ORDER SINK 1', 'Order Sink 2 ', 'Order intake'] }),
-    );
+  it('proposes a free name after the Integration and the preset role', () => {
+    const fixture = open({ integrationName: 'Order', takenNames: ['order source 1', 'ORDER SINK 1', 'Order Sink 2 ', 'Order intake'] });
     expect(name(fixture)).toBe('Order Source 2');
 
-    pick(fixture, 'add-flow-role-sink');
-    expect(name(fixture)).toBe('Order Sink 3');
-
-    type(fixture, 'add-flow-name', 'Order store');
-    pick(fixture, 'add-flow-role-action');
-    expect(name(fixture)).toBe('Order store');
+    const sinkFixture = open({ roles: ['sink'], integrationName: 'Order', takenNames: ['ORDER SINK 1', 'Order Sink 2 '] });
+    expect(name(sinkFixture)).toBe('Order Sink 3');
   });
 
   describe('the suggested name', () => {
@@ -287,19 +250,6 @@ describe('Add a Flow dialog', () => {
       field.focus();
       expect(selection(field)).toEqual([5, 5]);
     });
-
-    it('is selected again after a role change only while the field has focus', () => {
-      const fixture = showAdvanced(open({ integrationName: 'Order' }));
-      const field = el<HTMLInputElement>(fixture, 'add-flow-name');
-      field.focus();
-
-      pick(fixture, 'add-flow-role-action');
-      expect([field.value, ...selection(field)]).toEqual(['Order Action 1', 0, 'Order Action 1'.length]);
-
-      el<HTMLInputElement>(fixture, 'add-flow-role-sink').focus();
-      pick(fixture, 'add-flow-role-sink');
-      expect([field.value, ...selection(field)]).toEqual(['Order Sink 1', 'Order Sink 1'.length, 'Order Sink 1'.length]);
-    });
   });
 
   it('refuses a name that is empty or taken, in any case', () => {
@@ -316,9 +266,8 @@ describe('Add a Flow dialog', () => {
     expect(activeModal.close).not.toHaveBeenCalled();
   });
 
-  it('closes with the role, the name and Visual, or Mapper when chosen, and without a Channel kind when none is asked', () => {
-    const fixture = showAdvanced(open());
-    pick(fixture, 'add-flow-role-action');
+  it('closes with the preset role, the name and Visual, or Mapper when chosen, and without a Channel kind when none is asked', () => {
+    const fixture = open({ roles: ['action'] });
     type(fixture, 'add-flow-name', ' Order intake ');
 
     submit(fixture).click();
