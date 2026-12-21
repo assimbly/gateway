@@ -80,6 +80,7 @@ public class OpenApiGroupsConfiguration {
                 "FlowResource",
                 "HeaderResource",
                 "IntegrationResource",
+                "ExternalSystemResource",
                 "LinkResource",
                 "RouteResource",
                 "StepResource",
@@ -89,7 +90,8 @@ public class OpenApiGroupsConfiguration {
                 "TopicResource",
                 "CertificateResource",
                 "ApiResource",
-                "MapperResource"
+                "MapperResource",
+                "ScriptResource"
             )
         ),
         OBSERVABILITY(

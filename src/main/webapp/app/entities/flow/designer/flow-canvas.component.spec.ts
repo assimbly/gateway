@@ -154,6 +154,64 @@ describe('Flow canvas', () => {
     ]);
   });
 
+  it('shows the name of the Script a code Step uses under it, as a Mapper Step shows its Mapper', () => {
+    const graph = loadFlowGraph({
+      id: 5,
+      steps: [
+        { id: 40, stepType: 'SOURCE', componentType: 'file', uri: 'in', links: [{ name: '5-41', bound: 'out' }] },
+        {
+          id: 41,
+          stepType: 'ACTION',
+          componentType: 'groovy',
+          uri: 'Shout',
+          options: 'scriptId=3',
+          links: [
+            { name: '5-41', bound: 'in' },
+            { name: '5-42', bound: 'out' },
+          ],
+        },
+        {
+          id: 42,
+          stepType: 'SINK',
+          componentType: 'mapper',
+          uri: 'Orders to JSON',
+          options: 'mapperId=2',
+          links: [{ name: '5-42', bound: 'in' }],
+        },
+      ],
+    } as IFlow);
+    fixture.componentRef.setInput('graph', graph);
+    fixture.detectChanges();
+
+    const steps: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('.flow-step'));
+    expect(
+      steps.map(s => [
+        s.querySelector('.flow-step-label')!.textContent!.trim(),
+        s.querySelector('.flow-step-caption')?.textContent!.trim(),
+      ]),
+    ).toEqual([
+      ['File', 'in'],
+      ['Groovy', 'Shout'],
+      ['Mapper', 'Orders to JSON'],
+    ]);
+  });
+
+  it('names a Step of the old type SCRIPT by its language and shows Script, not its code, under it', () => {
+    const graph = loadFlowGraph({
+      id: 6,
+      steps: [
+        { id: 50, stepType: 'SOURCE', componentType: 'file', uri: 'in', links: [{ name: '6-51', bound: 'out' }] },
+        { id: 51, stepType: 'SCRIPT', componentType: 'simple', uri: 'Hello ${body}', links: [{ name: '6-51', bound: 'in' }] },
+      ],
+    } as IFlow);
+    fixture.componentRef.setInput('graph', graph);
+    fixture.detectChanges();
+
+    const script = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.flow-step'))[1];
+    expect(script.querySelector('.flow-step-label')!.textContent!.trim()).toBe('Simple');
+    expect(script.querySelector('.flow-step-caption')!.textContent!.trim()).toBe('Script');
+  });
+
   it('shows no path under a Router', () => {
     const router = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.flow-step'))[1];
 

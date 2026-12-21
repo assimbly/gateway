@@ -1,4 +1,8 @@
 <div>
+  <div class="page-path">
+    <jhi-editor-path [parts]="path" />
+    <h1>Topics</h1>
+  </div>
   @if (showEmptyState()) {
     <jhi-endpoints-empty-state kind="topic" [brokerConfigured]="brokers().length > 0" [brokerRunning]="!!isBroker()" />
   } @else {

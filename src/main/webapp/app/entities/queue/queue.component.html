@@ -1,4 +1,8 @@
 <div>
+  <div class="page-path">
+    <jhi-editor-path [parts]="path" />
+    <h1>Queues</h1>
+  </div>
   @if (showEmptyState()) {
     <jhi-endpoints-empty-state kind="queue" [brokerConfigured]="brokers().length > 0" [brokerRunning]="!!isBroker()" />
   } @else {

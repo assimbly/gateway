@@ -2,6 +2,7 @@
   <div class="api-editor" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="saving()">
     <jhi-api-editor-header
       [nameControl]="form.controls.name"
+      [path]="path()"
       [status]="isNew ? undefined : status()"
       [isNew]="isNew"
       [mode]="mode()"

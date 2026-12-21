@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <!-- Where a Flow stands on its Integration's canvas; empty until the user has placed it -->
+    <changeSet id="20261210120000-1" author="gateway">
+        <addColumn tableName="flow">
+            <column name="coordinate_x" type="double"/>
+            <column name="coordinate_y" type="double"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

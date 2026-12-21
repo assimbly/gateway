@@ -1,0 +1,118 @@
+<div class="modal-header">
+  <h4 class="modal-title" id="place-system-title">{{ attach?.title ?? 'Place a System' }}</h4>
+  <button type="button" class="btn-close" aria-label="Close" (click)="activeModal.dismiss('cancel')"></button>
+</div>
+<div class="modal-body">
+  <p class="text-muted" data-cy="place-system-intro">A System is shown for illustration only: it does nothing at runtime.</p>
+  @if (loadFailed()) {
+    <p role="alert">The Systems could not be loaded.</p>
+  } @else if (candidates(); as candidates) {
+    @if (onCanvas().length) {
+      <ul class="list-unstyled" [class.mb-0]="!candidates.length" aria-label="On this canvas" data-cy="place-system-on-canvas">
+        <li class="h6 text-muted mb-1" aria-hidden="true">On this canvas</li>
+        @for (system of onCanvas(); track system.id) {
+          <li class="form-check py-1 mb-0" data-cy="place-system-on-canvas-option">
+            <input
+              class="form-check-input"
+              type="radio"
+              name="systemId"
+              [id]="'place-system-' + system.id"
+              [checked]="systemId() === system.id"
+              (change)="systemId.set(system.id)"
+            />
+            <label class="form-check-label" [for]="'place-system-' + system.id" data-cy="place-system-name">{{ system.name }}</label>
+          </li>
+        }
+      </ul>
+    }
+    @if (candidates.length) {
+      <ul class="list-unstyled mb-0" [attr.aria-label]="onCanvas().length ? 'Other Systems' : 'Systems'">
+        @if (onCanvas().length) {
+          <li class="h6 text-muted mb-1" aria-hidden="true">Other Systems</li>
+        }
+        @for (system of candidates; track system.id) {
+          <li class="d-flex align-items-center gap-2 py-1" data-cy="place-system-option">
+            @if (confirming() === system.id) {
+              <span class="flex-grow-1" data-cy="place-system-delete-question">Delete {{ system.name }} from the Gateway?</span>
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-secondary btn-fx-sm"
+                [disabled]="deleting()"
+                (click)="confirming.set(undefined)"
+              >
+                Keep
+              </button>
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-danger btn-fx-sm"
+                [disabled]="deleting()"
+                data-cy="place-system-delete-confirm"
+                (click)="delete(system)"
+              >
+                Delete
+              </button>
+            } @else {
+              <div class="form-check flex-grow-1 mb-0">
+                <input
+                  class="form-check-input"
+                  type="radio"
+                  name="systemId"
+                  [id]="'place-system-' + system.id"
+                  [checked]="systemId() === system.id"
+                  (change)="systemId.set(system.id)"
+                />
+                <label class="form-check-label" [for]="'place-system-' + system.id">
+                  <span data-cy="place-system-name">{{ system.name }}</span>
+                  @if (placedOn(system); as placed) {
+                    <span class="text-muted small"> · {{ placed }}</span>
+                  }
+                </label>
+              </div>
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-ghost btn-fx-icon"
+                [title]="'Delete ' + system.name"
+                [attr.aria-label]="'Delete ' + system.name"
+                [disabled]="deleting()"
+                data-cy="place-system-delete"
+                (click)="askDelete(system.id!)"
+              >
+                <fa-icon icon="trash-alt"></fa-icon>
+              </button>
+            }
+          </li>
+        }
+      </ul>
+    } @else if (onCanvas().length) {
+      <!-- Only Systems on this canvas: they are listed above. -->
+    } @else if (placedIds.length) {
+      <p data-cy="place-system-none">Every System of this Gateway is on this canvas already. Create another with New System.</p>
+    } @else {
+      <p data-cy="place-system-none">There are no Systems yet. Create one with New System.</p>
+    }
+    @if (refusal(); as message) {
+      <div class="alert alert-danger mt-3 mb-0" role="alert" data-cy="place-system-refusal">{{ message }}</div>
+    }
+  } @else {
+    <p class="text-muted" role="status">Loading Systems…</p>
+  }
+</div>
+<div class="modal-footer">
+  <button type="button" class="btn btn-fx btn-fx-secondary" (click)="activeModal.dismiss('cancel')">
+    <fa-icon icon="ban"></fa-icon><span> Cancel</span>
+  </button>
+  <button type="button" class="btn btn-fx btn-fx-secondary" [disabled]="loadFailed()" data-cy="place-system-new" (click)="newSystem()">
+    <fa-icon icon="plus"></fa-icon><span> New System…</span>
+  </button>
+  @if (candidates()?.length || onCanvas().length) {
+    <button
+      type="button"
+      class="btn btn-fx btn-fx-primary"
+      [disabled]="systemId() === undefined || deleting()"
+      data-cy="place-system-place"
+      (click)="place()"
+    >
+      <fa-icon icon="plus"></fa-icon><span> {{ attach?.action ?? 'Place' }}</span>
+    </button>
+  }
+</div>

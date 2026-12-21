@@ -1,6 +1,6 @@
-# Tutorial 1: Your first Flow
+# Your first Flow
 
-<!-- tutorial: {"id":"tutorial1","wiki":"tutorial6-your-first-flow","title":"Tutorial 1: Your first Flow","minutes":5,"track":"Get started"} -->
+<!-- tutorial: {"id":"tutorial1","wiki":"tutorial6-your-first-flow","title":"Your first Flow","minutes":5,"track":"Flows on their own"} -->
 
 **What you'll learn**
 
@@ -27,7 +27,7 @@ It takes about 5 minutes.
 You create a new Flow and give it a name.
 
 1. Go to **Flows**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /flow -->
 3. Choose **Visual**. <!-- show: a.flow-type-choice -->
 4. In _Flow name_, at the top left, type `TestFlow`. <!-- show: #field_flowName -->
 
@@ -48,7 +48,7 @@ You tell the Source which folder to read from. Then you tell the Sink which fold
 
 The Source now reads files from the `in` folder. The Sink writes them to the `out` folder.
 
-> **What is `@{messages}`?** A **Variable**. It points to the folder `messages` in your home folder. To see it, click **Variables** on the **Flows** page. You do not need to create the folders. The File component creates them when the Flow starts.
+> **What is `@{messages}`?** A **Variable**. It points to the folder `messages` in your home folder. To see it, click **Manage → Variables** in the menu. You do not need to create the folders. The File component creates them when the Flow starts.
 
 ## Step 3: Run the Flow
 
@@ -76,6 +76,6 @@ The Flow is now running. The Tester shows **Passed**, and the Sink shows a **1**
 | **Test**   | At the top of the editor     | Saves the Flow. Here you start, stop and test it.                  |
 | **Run**    | In the Tester                | Saves the Flow, starts it when needed, and sends the test message. |
 
-**Clean up:** Nothing. Keep _TestFlow_ running. Tutorial 2 uses it.
+**Clean up:** Nothing. Keep _TestFlow_ running. The next tutorial uses it.
 
-**Next:** [Tutorial 2: Debugging a Flow](https://github.com/assimbly/gateway/wiki/tutorial6-debugging-a-flow)
+**Next:** [Debugging a Flow](https://github.com/assimbly/gateway/wiki/tutorial6-debugging-a-flow)

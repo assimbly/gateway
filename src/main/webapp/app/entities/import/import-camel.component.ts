@@ -1,9 +1,9 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { errorMessage } from 'app/entities/api/api.service';
+import { EditorPath, EditorPathPart } from 'app/shared/editor';
 
 import { baseName, xmlProblem } from './import-files';
 import { ImportService } from './import.service';
@@ -15,10 +15,12 @@ import { ImportSourceComponent } from './import-source.component';
   templateUrl: './import-camel.component.html',
   styleUrl: './import.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [FormsModule, RouterLink, FontAwesomeModule, ImportSourceComponent],
+  imports: [FormsModule, FontAwesomeModule, ImportSourceComponent, EditorPath],
 })
 export class ImportCamelComponent {
   private readonly importService = inject(ImportService);
+
+  readonly path: EditorPathPart[] = [{ label: 'Import', link: '/import' }];
 
   readonly text = signal('');
   readonly fileName = signal<string | undefined>(undefined);

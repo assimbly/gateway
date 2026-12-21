@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <!-- The Flow type becomes the editor type; "type" now holds the Flow's role in its Integration -->
+    <changeSet id="20261214120000-1" author="gateway">
+        <renameColumn tableName="flow" oldColumnName="type" newColumnName="editor_type" columnDataType="varchar(255)"/>
+    </changeSet>
+
+    <changeSet id="20261214120000-2" author="gateway">
+        <!-- The checksum from before this changeset was corrected: a database that ran it then would refuse to start without this -->
+        <validCheckSum>9:b4e0c2887149316a076813a69a87b956</validCheckSum>
+        <!-- First, so the checks below hold in any case -->
+        <update tableName="flow">
+            <column name="editor_type" valueComputed="lower(editor_type)"/>
+            <where>editor_type is not null</where>
+        </update>
+        <!-- Handler Flows -->
+        <update tableName="flow">
+            <column name="editor_type" value="api"/>
+            <where>id in (select handler_flow_id from api_operation where handler_flow_id is not null)</where>
+        </update>
+        <!-- Mapper Flows: one Source, one Mapper Step, one Sink; the error handler Step doesn't count -->
+        <update tableName="flow">
+            <column name="editor_type" value="mapper"/>
+            <where>(editor_type is null or editor_type not in ('script', 'route', 'api'))
+                and (select count(*) from step s where s.flow_id = flow.id and (s.step_type is null or s.step_type &lt;&gt; 'ERROR')) = 3
+                and exists (select 1 from step s where s.flow_id = flow.id and s.step_type = 'SOURCE')
+                and exists (select 1 from step s where s.flow_id = flow.id and s.step_type = 'SINK')
+                and exists (select 1 from step s where s.flow_id = flow.id and s.step_type = 'ACTION' and lower(s.component_type) = 'mapper')</where>
+        </update>
+        <!-- Everything else (flow, esb, connector, empty) is a Visual Flow -->
+        <update tableName="flow">
+            <column name="editor_type" value="visual"/>
+            <where>editor_type is null or editor_type not in ('script', 'route', 'api', 'mapper')</where>
+        </update>
+    </changeSet>
+
+    <!-- The role: source, action or sink; empty until the user picks one -->
+    <changeSet id="20261214120000-3" author="gateway">
+        <addColumn tableName="flow">
+            <column name="type" type="varchar(16)"/>
+        </addColumn>
+    </changeSet>
+
+</databaseChangeLog>

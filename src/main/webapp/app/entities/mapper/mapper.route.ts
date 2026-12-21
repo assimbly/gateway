@@ -7,14 +7,14 @@ import type { MapperDetailComponent } from './mapper-detail.component';
 export const mapperRoute: Routes = [
   {
     path: 'mappers',
-    title: 'Mapper',
+    title: 'Mappers',
     loadComponent: () => import('./mapper-list.component').then(m => m.MapperListComponent),
     data: { authorities: ['ROLE_USER'] },
     canActivate: [userRouteAccessService],
   },
   {
     path: 'mappers/:id',
-    title: 'Data Mapper',
+    title: 'Mapper editor',
     loadComponent: () => import('./mapper-detail.component').then(m => m.MapperDetailComponent),
     data: { authorities: ['ROLE_ADMIN'] },
     canActivate: [userRouteAccessService],

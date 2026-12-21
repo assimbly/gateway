@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterModule } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
 
+import { EditorPathPart } from 'app/shared/editor';
 import SendToolbar from 'app/shared/send/send-toolbar';
 import { IApi } from './api.model';
 import { ApiService, errorMessage } from './api.service';
@@ -34,6 +35,14 @@ export class ApiSendComponent implements OnInit {
   readonly operationId = signal<number | undefined>(undefined);
   /** The page was opened from an API, which Back returns to. */
   readonly openedFromApi = signal(false);
+  private readonly fromApiId = signal<number | undefined>(undefined);
+
+  /** APIs, then the API the page was opened from once the list names it, even after the user chose another. */
+  readonly path = computed<EditorPathPart[]>(() => {
+    const from = this.apis().find(api => api.id === this.fromApiId());
+    const apis = { label: 'APIs', link: '/rest-apis' };
+    return from ? [apis, { label: from.name ?? '', link: ['/rest-apis', from.id] }] : [apis];
+  });
 
   readonly api = computed(() => this.apis().find(api => api.id === this.apiId()));
   readonly operation = computed(() => this.api()?.operations?.find(operation => operation.id === this.operationId()));
@@ -54,6 +63,7 @@ export class ApiSendComponent implements OnInit {
     const apiId = Number(params.get('apiId')) || undefined;
     const operationId = Number(params.get('operationId')) || undefined;
     this.openedFromApi.set(apiId !== undefined);
+    this.fromApiId.set(apiId);
     this.apiService.query().subscribe({
       next: apis => {
         this.apis.set(apis);

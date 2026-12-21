@@ -12,7 +12,8 @@ export class AuthoritiesService {
   readonly authoritiesParams = signal<Record<string, string | number | boolean | readonly (string | number | boolean)[]> | undefined>(
     undefined,
   );
-  readonly authoritiesResource = httpResource<IAuthority[]>(() => {
+  // The Gateway answers with the role names themselves, such as ["ROLE_ADMIN", "ROLE_USER"].
+  readonly authoritiesResource = httpResource<(IAuthority | string)[]>(() => {
     const params = this.authoritiesParams();
     if (!params) {
       return undefined;
@@ -23,7 +24,11 @@ export class AuthoritiesService {
    * This signal holds the list of authority that have been fetched. It is updated when the authoritiesResource emits a new value.
    * In case of error while fetching the authorities, the signal is set to an empty array.
    */
-  readonly authorities = computed(() => (this.authoritiesResource.hasValue() ? this.authoritiesResource.value() : []));
+  readonly authorities = computed<IAuthority[]>(() =>
+    this.authoritiesResource.hasValue()
+      ? this.authoritiesResource.value().map(authority => (typeof authority === 'string' ? { name: authority } : authority))
+      : [],
+  );
   protected readonly resourceUrl = `${serverApiUrl}api/authorities`;
 }
 

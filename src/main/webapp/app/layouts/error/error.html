@@ -1,11 +1,13 @@
 <div class="row justify-content-center">
   <div class="col-md-8">
-    <h1>Something went wrong</h1>
+    <h1>{{ heading() ?? 'Something went wrong' }}</h1>
 
-    @if (errorMessage(); as errMessage) {
-    <div class="alert alert-danger" role="alert">{{ errMessage }}</div>
+    @if (heading()) {
+    <p data-cy="error-message">{{ errorMessage() }}</p>
+    } @else if (errorMessage(); as errMessage) {
+    <div class="alert alert-danger" role="alert" data-cy="error-message">{{ errMessage }}</div>
     }
 
-    <a class="btn btn-fx btn-fx-primary" routerLink="/">Back to Flows</a>
+    <a class="btn btn-fx btn-fx-primary" routerLink="/">{{ backLabel }}</a>
   </div>
 </div>

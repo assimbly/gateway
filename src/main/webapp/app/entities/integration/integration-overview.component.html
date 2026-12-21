@@ -1,0 +1,271 @@
+@if (message(); as note) {
+  <div
+    class="alert alert-dismissible py-2"
+    [class.alert-success]="!note.failed"
+    [class.alert-danger]="note.failed"
+    data-cy="integration-message"
+  >
+    <span data-cy="integration-message-text">{{ note.text }}</span>
+    @if (note.flows.length) {
+      <ul class="mb-0 mt-1 small" data-cy="integration-message-flows">
+        @for (flow of note.flows; track flow.id) {
+          <!-- The Flow editor is for an Admin, so another user gets the name without a link to it. -->
+          <li>
+            @if (isAdmin()) {
+              <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flow.query" class="alert-link">{{ flow.name }}</a>:
+              {{ flow.reason }}
+            } @else {
+              {{ flow.name }}: {{ flow.reason }}
+            }
+          </li>
+        }
+      </ul>
+    }
+    <button type="button" class="btn-close py-2" aria-label="Close" (click)="message.set(undefined)"></button>
+  </div>
+}
+@if (showEmptyState) {
+  <jhi-empty-state
+    heading="No Integrations yet"
+    description="An Integration is a business process, such as an order process or an invoice process: Flows joined by Channels, with the Systems at its edges. Every Flow belongs to exactly one Integration."
+    [docs]="true"
+  >
+    <button primary *jhiHasAnyAuthority="'ROLE_ADMIN'" type="button" class="btn btn-fx btn-fx-primary" (click)="create()">
+      <fa-icon icon="plus"></fa-icon>
+      <span> Add an Integration</span>
+    </button>
+    <span secondary *jhiHasAnyAuthority="'ROLE_ADMIN'">
+      Or <button type="button" class="btn btn-link empty-state__link" (click)="openImport()">import</button> a backup.
+    </span>
+  </jhi-empty-state>
+} @else {
+  <jhi-search-toolbar
+    [(query)]="searchText"
+    placeholder="Filter by name or description"
+    persistKey="searchIntegrationText"
+    inputId="searchIntegrationsId"
+    hint="An Integration is a business process, such as an order process: Flows joined by Channels, with the Systems at its edges."
+  >
+    <ng-container actions>
+      <button
+        *jhiHasAnyAuthority="'ROLE_ADMIN'"
+        type="button"
+        class="btn btn-fx btn-fx-secondary"
+        (click)="openImport()"
+        aria-label="Import"
+        data-cy="import"
+      >
+        <fa-icon icon="file-import"></fa-icon>
+        <span class="d-none d-md-inline"> Import</span>
+      </button>
+      <button
+        *jhiHasAnyAuthority="'ROLE_ADMIN'"
+        class="btn btn-fx btn-fx-primary"
+        type="button"
+        (click)="create()"
+        aria-label="Add"
+        title="Add an Integration (N)"
+        aria-keyshortcuts="N"
+      >
+        <fa-icon icon="plus"></fa-icon>
+        <span class="d-none d-md-inline"> Add</span>
+      </button>
+      <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
+        <fa-icon icon="sync"></fa-icon>
+        <span class="d-none d-md-inline"> Refresh</span>
+      </button>
+    </ng-container>
+  </jhi-search-toolbar>
+
+  @if (loadFailed()) {
+    <p role="alert">The Integrations could not be loaded. Click Refresh to try again.</p>
+  } @else if (loading() && !integrations().length) {
+    <p class="text-muted" role="status">Loading the Integrations…</p>
+  } @else if (!filteredIntegrations.length) {
+    <p class="text-muted">No Integrations match this filter.</p>
+  } @else {
+    <ul class="integration-tiles" aria-label="Integrations">
+      @for (integration of filteredIntegrations; track integration.id) {
+        @let tile = tiles().get(integration.id!);
+        @let context = { $implicit: integration };
+        <li class="integration-tile" data-cy="integration-tile" [attr.data-integration-name]="integration.name">
+          <div class="integration-tile__header">
+            <h2 class="integration-tile__name">
+              <a [routerLink]="['/integrations', integration.id]" data-cy="integration-open">{{ integration.name }}</a>
+            </h2>
+            <ng-container [ngTemplateOutlet]="integrationActions" [ngTemplateOutletContext]="context" />
+          </div>
+          @if (integration.standalone) {
+            <span class="badge text-bg-secondary integration-tile__standalone" data-cy="integration-standalone">Standalone Flows</span>
+          }
+          @if (integration.description) {
+            <p class="integration-tile__description">{{ integration.description }}</p>
+          } @else if (integration.standalone) {
+            <p class="integration-tile__description">Flows that are not part of a process.</p>
+          }
+          <div class="integration-tile__footer">
+            @if (tile) {
+              <span class="integration-tile__counts">
+                <ng-container [ngTemplateOutlet]="integrationFlows" [ngTemplateOutletContext]="context" />
+                @if (integration.systemCount; as systemCount) {
+                  <span aria-hidden="true">·</span>
+                  <span data-cy="integration-system-count">{{ systemCount + (systemCount === 1 ? ' System' : ' Systems') }}</span>
+                }
+              </span>
+            }
+            <ng-container [ngTemplateOutlet]="integrationStatus" [ngTemplateOutletContext]="context" />
+          </div>
+        </li>
+      }
+    </ul>
+  }
+}
+
+<!-- Templates are handed only the Integration, so what they read through tiles() and running() stays typed. -->
+<ng-template #integrationActions let-integration>
+  @let tile = tiles().get(integration.id);
+  @let progress = running().get(integration.id);
+  <jhi-row-actions>
+    <!-- The app preserves whitespace, so a node inside @if or @for reaches its slot only through a wrapper. -->
+    <span jhiPrimaryAction [ngbTooltip]="tile?.main?.blocked ?? ''" [disableTooltip]="!tile?.main?.blocked">
+      @if (tile) {
+        <jhi-status-controls
+          [busy]="!!progress"
+          [tone]="tile.status.tone"
+          [showStart]="tile.main.action === 'start'"
+          [startDisabled]="!!tile.main.blocked"
+          [showResume]="tile.main.action === 'resume'"
+          [showStop]="tile.main.action === 'stop'"
+          (start)="run(integration, 'start')"
+          (resume)="run(integration, 'resume')"
+          (stop)="run(integration, 'stop')"
+        />
+      }
+    </span>
+    <ng-container ngProjectAs="[jhiOverflowAction]">
+      @for (action of tile?.menu ?? []; track action) {
+        <button
+          jhiOverflowAction
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [disabled]="!!progress"
+          (click)="run(integration, action)"
+        >
+          <fa-icon [icon]="menuItems[action].icon"></fa-icon>
+          <span>{{ menuItems[action].label }}</span>
+        </button>
+      }
+      @if (tile?.menu?.length) {
+        <div class="dropdown-divider"></div>
+      }
+    </ng-container>
+    <!-- Edit, Test and Delete are for an Admin only; Export stays, so the menu of a user without the Admin role is never empty. -->
+    <ng-container ngProjectAs="[jhiOverflowAction]">
+      @if (isAdmin()) {
+        <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="edit(integration)">
+          <fa-icon icon="pencil-alt"></fa-icon>
+          <span>Edit</span>
+        </button>
+        <a
+          jhiOverflowAction
+          ngbDropdownItem
+          class="btn-fx-dropdown-item"
+          [routerLink]="['/integrations', integration.id]"
+          [queryParams]="{ view: 'test' }"
+        >
+          <fa-icon icon="flask"></fa-icon>
+          <span>Test</span>
+        </a>
+      }
+    </ng-container>
+    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="exportIntegration(integration)">
+      <fa-icon icon="file-export"></fa-icon>
+      <span>Export</span>
+    </button>
+    <ng-container ngProjectAs="[jhiOverflowAction]">
+      @if (isAdmin()) {
+        <button
+          jhiOverflowAction
+          type="button"
+          ngbDropdownItem
+          class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+          [disabled]="!!integration.standalone"
+          [title]="integration.standalone ? defaultDeleteBlocked : ''"
+          (click)="delete(integration)"
+        >
+          <fa-icon icon="trash"></fa-icon>
+          <span>Delete</span>
+        </button>
+      }
+    </ng-container>
+  </jhi-row-actions>
+</ng-template>
+<ng-template #integrationFlows let-integration>
+  @let total = tiles().get(integration.id)?.status?.total ?? 0;
+  @let flowCount = total + (total === 1 ? ' Flow' : ' Flows');
+  @if (total) {
+    <a routerLink="/flow" [queryParams]="{ integration: integration.id }" data-cy="integration-flow-count">{{ flowCount }}</a>
+  } @else {
+    <span data-cy="integration-flow-count">{{ flowCount }}</span>
+  }
+</ng-template>
+<ng-template #integrationStatus let-integration>
+  @let tile = tiles().get(integration.id);
+  @let progress = running().get(integration.id);
+  @if (tile) {
+    @if (progress) {
+      <span class="text-muted" role="status" data-cy="integration-progress">{{ progress }}</span>
+    } @else {
+      <span class="table-fx-state" data-cy="integration-state">
+        <span class="table-fx-state__dot" [attr.data-tone]="tile.status.tone" aria-hidden="true"></span>{{ tile.status.label }}
+      </span>
+    }
+    @if (tile.alertFlows.length === 1) {
+      <button
+        type="button"
+        class="badge border-0 bg-warning text-dark"
+        title="Show the alerts"
+        data-cy="integration-alerts"
+        (click)="openAlerts(integration, tile.alertFlows[0])"
+      >
+        <fa-icon icon="exclamation-triangle"></fa-icon> Alerts · {{ tile.alerts }}
+      </button>
+    } @else if (tile.alertFlows.length) {
+      <!-- Several Flows have Alerts, and the drawer shows those of one: pick which. -->
+      <span ngbDropdown container="body">
+        <button
+          type="button"
+          ngbDropdownToggle
+          class="badge border-0 bg-warning text-dark"
+          title="Show the alerts of a Flow"
+          data-cy="integration-alerts"
+        >
+          <fa-icon icon="exclamation-triangle"></fa-icon> Alerts · {{ tile.alerts }}
+        </button>
+        <span ngbDropdownMenu>
+          @for (flow of tile.alertFlows; track flow.id) {
+            <button
+              type="button"
+              ngbDropdownItem
+              class="btn-fx-dropdown-item"
+              data-cy="integration-alerts-flow"
+              (click)="openAlerts(integration, flow)"
+            >
+              {{ flow.name }} · {{ flow.alerts }}
+            </button>
+          }
+        </span>
+      </span>
+    }
+    @if (tile.notConnected; as notConnected) {
+      <span class="badge bg-warning text-dark" tabindex="0" [ngbTooltip]="notConnected" data-cy="integration-not-connected"
+        >Not connected</span
+      >
+    }
+  } @else if (tile === null) {
+    <span class="text-danger" data-cy="integration-unread">Its Flows could not be read. Click Refresh to try again.</span>
+  } @else {
+    <span class="text-muted">…</span>
+  }
+</ng-template>

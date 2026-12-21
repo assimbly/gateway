@@ -1,135 +1,192 @@
-# Advanced tutorial 3: Running scripts
+# Advanced tutorial 3: A route with queues and a split
 
-<!-- tutorial: {"id":"advanced3","wiki":"tutorial6-running-scripts","title":"Advanced tutorial 3: Running scripts","minutes":10,"track":"Advanced"} -->
+<!-- tutorial: {"id":"advanced3","wiki":"tutorial6-routes-with-split","title":"Advanced tutorial 3: A route with queues and a split","minutes":15,"track":"Advanced"} -->
 
 **What you'll learn**
 
-- Create a Script Flow
-- Write scripts in Simple and in Groovy
-- Run two scripts one after the other
+- Put three routes in one Flow
+- Read from a queue and send to a queue in a route
+- Split one message into several messages
 
 **What you build**
 
-A **Script** Flow runs your own scripts. Use it when a few lines of code are quicker than a Flow with many Steps. You build a small clock, _Clock_. Every 10 seconds the first script writes a greeting with the current time. The second script saves the greeting in a file.
+The Flow _SplitNames_ reads a list of names from a queue. It splits the list into one message for each name. Then it sends each name to another queue. The Flow has three routes:
 
-**Scheduler (Source)** → **Simple (Script)** → **Groovy (Script)** → **Log Data (Sink)**
+- **InboundXML:** queue _NamesIn_ → `direct:split`
+- **SplitXML:** `direct:split` → one message for each `<name>` → `direct:outbound`
+- **OutboundXML:** `direct:outbound` → queue _NamesOut_
 
-> **What are the parts of a Script Flow?**
->
-> - The **Source** starts the Flow, as in a visual Flow.
-> - A **Script** runs your script. The result of the script becomes the message. When there are more Scripts, each Script gets the message that the Script before it made.
-> - The **Sink** gets the result of the last Script. A new Script Flow has the Sink **Log Data**. It writes each result to the log.
-> - The **Error handler** handles a message when a script fails. A new Script Flow writes the error to the Gateway log.
+> **What is `direct:`?** An endpoint that connects routes inside the same Gateway. One route sends a message to it, and another route reads from it.
 
-> **Which languages can I use?** Simple (the language of Camel), Groovy, JavaScript, Python, JSLT and XSLT.
+> **Why three routes and not one?** Each route stays small. And you can use a route, such as _SplitXML_, from other routes too.
 
-It takes about 10 minutes.
+It takes about 15 minutes.
 
 <!-- web-only -->
 
 > You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
-## Step 1: Create a Script Flow
+## Before you start
 
-<!-- step: {"check":"route:editor=script"} -->
+- [Advanced tutorial 2](https://github.com/assimbly/gateway/wiki/tutorial6-simple-route). It shows how the route editor works.
+- The built-in broker is running. Its Connection has the name _Gateway broker_.
 
-You create a Flow of the type **Script**.
+## Step 1: Create the Flow
+
+<!-- step: {"check":"route:editor=route"} -->
+
+You create a Camel route Flow and give the Flow and its first route a name.
 
 1. Go to **Flows**.
-2. Click **Add**. <!-- show: [aria-label="Add"] @ / -->
-3. Choose **Script**. <!-- show: a.flow-type-choice[href*="editor=script"] -->
+2. Click **Add**. <!-- show: [aria-label="Add"] @ /flow -->
+3. Choose **Camel route**. <!-- show: a.flow-type-choice[href*="editor=route"] -->
+4. In _Flow name_, at the top left, type `SplitNames`. <!-- show: #field_flowName -->
+5. In **Route name**, type `InboundXML`. <!-- show: [formcontrolname="routeName"] -->
 
-The script editor opens on the **Scripts** tab. The other tabs are **Source & result**, **Error handler** and **Notes**.
+The route editor shows one route, with the name _InboundXML_.
 
-![Add a Script Flow](01-add-flow.png)
+## Step 2: Write the inbound route
 
-## Step 2: Set the Source
+The first route reads each message from the queue _NamesIn_. It passes the message on to `direct:split`.
 
-A new Script Flow runs once, when it starts. You change the Source to a Scheduler, so the Flow runs every 10 seconds.
+1. In the **Camel route** field, replace the example with this route: <!-- show: [data-tour="route-content"] -->
 
-1. In _Flow name_, at the top left, type `Clock`. <!-- show: #field_flowName -->
-2. Click the **Source & result** tab. <!-- show: [data-cy="script-tab-source"] -->
-3. Under **Source**, in **Component**, choose **Scheduler**. <!-- show: [formcontrolname="componentType"] -->
-4. In **Name**, type `clock`. <!-- show: [formcontrolname="uri"] -->
-5. Under **Options**, choose **Delay**. <!-- show: .option-row -->
-6. In **Delay**, type `10000`.
-
-The Source is now a Scheduler with a delay of 10000.
-
-![The Source](02-source.png)
-
-> **Why 10000?** The delay is in milliseconds. 10000 milliseconds is 10 seconds. So the scripts run every 10 seconds.
-
-## Step 3: Write a script in Simple
-
-The first script makes a greeting with the current time.
-
-1. Click the **Scripts** tab. <!-- show: [data-cy="script-tab-scripts"] -->
-2. In **Language**, choose **Simple**.
-3. In the **Script** field, replace the example with this text: <!-- show: [data-tour="script-content"] -->
-
-   ```
-   Hello, Assimbly! The time is ${date:now:HH:mm:ss}
+   ```xml
+   <route>
+       <from uri="sjms:NamesIn"/>
+       <log message="Received a list of names"/>
+       <to uri="direct:split"/>
+   </route>
    ```
 
-4. Click **Try it**. <!-- show: [data-tour="script-try"] -->
+2. Click **+ Connection** under the route. <!-- show: [data-tour="step-add-connection"] -->
+3. In **Connection**, choose _Gateway broker_. <!-- show: [formcontrolname="connection"] -->
 
-**Resulting body** shows what the script makes, for example `Hello, Assimbly! The time is 14:05:10`.
+The route now has a Connection to the broker.
 
-> **How does Simple work?** [Simple](https://camel.apache.org/components/latest/languages/simple-language.html) is a small language that comes with Camel. It copies your text as it is, and it replaces every `${...}`. For example, it replaces `${date:now:HH:mm:ss}` with the current time.
+![The inbound route](02-inbound-route.png)
 
-> **Does Try it start the Flow?** No. It only runs this script, so you can check it first.
+> **Which endpoints use the Connection?** The JMS endpoints of the route: `sjms:`, `sjms2:`, `jms:` and `activemq:`. Does an endpoint need another Connection? Then name it in the URI, with `connectionFactory=#<id>`. The **Edit connection** icon above the **Connection** field shows the id of a Connection.
 
-## Step 4: Add a script in Groovy
+## Step 3: Write the split route
 
-The second script saves the greeting in a file.
+The second route splits the list into one message for each name.
 
-1. Click **Add script** under the script.
-2. In the **Script** field of the new Script, type this code:
+1. Click **Add route** under _InboundXML_. <!-- show: [data-tour="step-add"] -->
+2. In **Route name** of the new route, type `SplitXML`.
+3. In its **Camel route** field, paste this route:
 
-   ```groovy
-   new File("@{messages}/out/clock.txt").text = body
-   body
+   ```xml
+   <route>
+       <from uri="direct:split"/>
+       <split>
+           <xpath>//names/name</xpath>
+           <to uri="direct:outbound"/>
+       </split>
+   </route>
    ```
 
-The Flow now has two Scripts. The new Script has the language **Groovy**.
+The Flow now has two routes.
 
-![The two scripts](03-scripts.png)
+> **How does the split work?** The [XPath](https://camel.apache.org/components/latest/languages/xpath-language.html) expression `//names/name` finds every `<name>` element in the message. Each element becomes a message of its own. That message goes to `direct:outbound`.
 
-> **What does this script do?** In a script, `body` is the message. Here it is the greeting that the Simple script made. The first line writes the greeting to the file `clock.txt` in `@{messages}/out`. The second line, `body`, is the result of the script. So the message stays the same.
+## Step 4: Write the outbound route
 
-## Step 5: Run the Flow and read the result
+<!-- step: {"check":"flowStatus:SplitNames:started"} -->
 
-<!-- step: {"check":"flowCompleted:Clock"} -->
+The third route sends each name to the queue _NamesOut_. Then you run the Flow with an empty list of names.
 
-You run the Flow. Then you look at what the two scripts made.
+1. Click **Add route** under _SplitXML_.
+2. In **Route name** of the new route, type `OutboundXML`.
+3. In its **Camel route** field, paste this route:
 
-1. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ flow:Clock -->
-2. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:Clock:test -->
-3. Click the **Stats** tab. <!-- show: [data-cy="test-view-stats"] @ flow:Clock:test -->
-4. Open the file `clock.txt` in the folder `@{messages}/out`.
-5. Click the **Log** tab. <!-- show: [data-cy="test-view-log"] @ flow:Clock:test -->
+   ```xml
+   <route>
+       <from uri="direct:outbound"/>
+       <log message="Sending one name"/>
+       <to uri="sjms:NamesOut"/>
+   </route>
+   ```
 
-The Flow starts, and **Run** sends one test message through the scripts. After that the scripts run every 10 seconds. The **Stats** tab counts each run under **Completed**. The file `clock.txt` holds the greeting. When you open it again a little later, the time is different. The log shows each greeting after `Body:`.
+4. Click **+ Connection** under _OutboundXML_.
+5. In **Connection**, choose _Gateway broker_.
+6. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] -->
+7. Under **In**, in **Body**, type `<names/>`. <!-- show: [data-cy="test-in"] @ flow:SplitNames:test -->
+8. Click **Run** in the Tester. <!-- show: [data-cy="test-run"] @ flow:SplitNames:test -->
 
-![The Flow is running](04-flow-running.png)
+The Flow has three routes, and it is running. The Tester shows **Passed**. The test message is a list without names, so no name goes to _NamesOut_ yet.
+
+![The split and outbound routes](03-split-outbound.png)
+
+> **Do I need to create the queues?** No. The broker creates _NamesIn_ and _NamesOut_ the first time a route uses them.
+
+## Step 5: Send a list of names
+
+<!-- step: {"check":"queueMessages:NamesOut"} -->
+
+You send one message with three names to the queue _NamesIn_.
+
+1. Go to **Manage → Broker → Queues & Topics**.
+2. In the row of _NamesIn_, click **Send**. <!-- show: tr[data-endpoint-name="NamesIn"] [aria-label="Send"] @ /queue -->
+3. In **Body**, paste this XML: <!-- show: .body-codemirror -->
+
+   ```xml
+   <names>
+       <name>
+          <firstname>John</firstname>
+          <lastname>Doe</lastname>
+       </name>
+       <name>
+          <firstname>Michael</firstname>
+          <lastname>Kay</lastname>
+       </name>
+       <name>
+          <firstname>Jane</firstname>
+          <lastname>Smith</lastname>
+       </name>
+   </names>
+   ```
+
+4. Click **Send** at the top right. <!-- show: [title="Send (Ctrl+Enter)"] -->
+
+A notification says: _Message sent to queue NamesIn_.
+
+![Send the list of names](04-send-names.png)
+
+> **Tip: is NamesIn not in the list?** The filter box keeps the text that you typed before. Click **×** to clear it.
+
+## Step 6: See the result
+
+<!-- step: {"check":"route:endpointName=NamesOut"} -->
+
+You look at the two queues to see what the Flow did.
+
+1. Go to **Manage → Broker → Queues & Topics**.
+2. In the filter box, type `Names`.
+3. Click **NamesOut**. <!-- show: tr[data-endpoint-name="NamesOut"] td a @ /queue -->
+
+Your message is gone from _NamesIn_. _NamesOut_ has 3 new messages, one for each name. Each message holds one `<name>`.
+
+![One message in, three messages out](05-queues.png)
+
+![The split messages](06-browse-names.png)
 
 ## Summary
 
-**Done!** You ran your own scripts in a Script Flow.
+**Done!** You built a Flow with three routes, two queues and a split.
 
-| Step   | Language      | What it does                                                              |
-| ------ | ------------- | ------------------------------------------------------------------------- |
-| Source | **Scheduler** | Starts the Flow every 10 seconds (**Delay** `10000`).                     |
-| Script | **Simple**    | Makes the greeting with the current time. The result becomes the message. |
-| Script | **Groovy**    | Writes the message (`body`) to `clock.txt` and keeps it as the result.    |
-| Sink   | **Log Data**  | Writes each result to the log.                                            |
+| Route         | Reads from        | Does                     | Writes to                        |
+| ------------- | ----------------- | ------------------------ | -------------------------------- |
+| _InboundXML_  | queue _NamesIn_   | Logs a line              | `direct:split`                   |
+| _SplitXML_    | `direct:split`    | Splits on `//names/name` | `direct:outbound`, once per name |
+| _OutboundXML_ | `direct:outbound` | Logs a line              | queue _NamesOut_                 |
 
 **Clean up:**
 
-1. Click the **Scripts** tab.
-2. Click **■** (Stop) in the **Test** panel. <!-- show: [data-tour="flow-status-controls"] @ flow:Clock:test -->
+1. Go to **Flows**.
+2. On the tile _SplitNames_, click **■** (Stop). <!-- show: [data-flow-name="SplitNames"] [aria-label="Stop"] @ /flow -->
+3. Go to **Manage → Broker → Queues & Topics**.
+4. In the row of _NamesOut_, click **⋮**.
+5. Choose **Clear**. This removes the test messages.
 
-If you do not stop the Flow, it keeps writing the file every 10 seconds.
-
-**Next:** [Advanced tutorial 4: Using the API](https://github.com/assimbly/gateway/wiki/tutorial6-using-the-api)
+**Next:** [Advanced tutorial 4: Running scripts](https://github.com/assimbly/gateway/wiki/tutorial6-running-scripts)

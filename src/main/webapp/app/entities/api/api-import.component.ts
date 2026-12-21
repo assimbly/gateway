@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
+import { EditorPath, EditorPathPart } from 'app/shared/editor';
+
 import { IApiImportResult } from './api.model';
 import { ApiService, errorMessage } from './api.service';
 
@@ -15,10 +17,12 @@ import { ApiService, errorMessage } from './api.service';
   templateUrl: './api-import.component.html',
   styleUrl: './api.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [FormsModule, RouterModule, FontAwesomeModule],
+  imports: [FormsModule, RouterModule, FontAwesomeModule, EditorPath],
 })
 export class ApiImportComponent {
   private readonly apiService = inject(ApiService);
+
+  readonly path: EditorPathPart[] = [{ label: 'APIs', link: '/rest-apis' }];
 
   document = '';
   fileName?: string;

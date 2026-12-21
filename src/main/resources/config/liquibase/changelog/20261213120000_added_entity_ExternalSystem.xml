@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-3.6.xsd">
+
+    <!-- A System is an outside application, such as SAP: defined once, placed on any Integration's canvas -->
+    <changeSet id="20261213120000-1" author="gateway">
+        <createTable tableName="external_system">
+            <column name="id" type="bigint"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="name" type="varchar(255)">
+                <constraints nullable="false" unique="true" uniqueConstraintName="ux_external_system_name"/>
+            </column>
+            <column name="description" type="varchar(2000)"/>
+        </createTable>
+        <createTable tableName="external_system_placement">
+            <column name="id" type="bigint"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="system_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="integration_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="coordinate_x" type="double"/>
+            <column name="coordinate_y" type="double"/>
+        </createTable>
+        <addUniqueConstraint tableName="external_system_placement" columnNames="system_id, integration_id"
+                             constraintName="ux_external_system_placement"/>
+        <createTable tableName="external_system_line">
+            <column name="id" type="bigint"><constraints primaryKey="true" nullable="false"/></column>
+            <column name="placement_id" type="bigint"><constraints nullable="false"/></column>
+            <column name="flow_id" type="bigint"><constraints nullable="false"/></column>
+            <!-- TO_FLOW: the System sends to the Flow; FROM_FLOW: the Flow sends to the System -->
+            <column name="direction" type="varchar(16)"><constraints nullable="false"/></column>
+        </createTable>
+        <addUniqueConstraint tableName="external_system_line" columnNames="placement_id, flow_id, direction"
+                             constraintName="ux_external_system_line"/>
+    </changeSet>
+
+    <changeSet id="20261213120000-2" author="gateway">
+        <addForeignKeyConstraint baseTableName="external_system_placement" baseColumnNames="system_id"
+                                 constraintName="fk_external_system_placement_system_id"
+                                 referencedTableName="external_system" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="external_system_placement" baseColumnNames="integration_id"
+                                 constraintName="fk_external_system_placement_integration_id"
+                                 referencedTableName="integration" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="external_system_line" baseColumnNames="placement_id"
+                                 constraintName="fk_external_system_line_placement_id"
+                                 referencedTableName="external_system_placement" referencedColumnNames="id"/>
+        <addForeignKeyConstraint baseTableName="external_system_line" baseColumnNames="flow_id"
+                                 constraintName="fk_external_system_line_flow_id"
+                                 referencedTableName="flow" referencedColumnNames="id"/>
+    </changeSet>
+
+</databaseChangeLog>

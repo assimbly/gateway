@@ -21,8 +21,10 @@ import {
   faCodeBranch,
   faCopy,
   faCogs,
+  faCubes,
   faDatabase,
   faDesktop,
+  faDiagramProject,
   faDownload,
   faEdit,
   faEllipsisVertical,
@@ -74,7 +76,9 @@ import {
   faTachometerAlt,
   faTasks,
   faTrash,
+  faThLarge,
   faThList,
+  faToolbox,
   faTimes,
   faTrashAlt,
   faUpload,
@@ -91,6 +95,8 @@ import {
   faArrowUpRightFromSquare,
   faUpRightAndDownLeftFromCenter,
   faDownLeftAndUpRightToCenter,
+  faToggleOff,
+  faToggleOn,
   // jhipster-needle-add-icon-import
 } from '@fortawesome/free-solid-svg-icons';
 
@@ -117,8 +123,10 @@ export const fontAwesomeIcons = [
   faCodeBranch,
   faCopy,
   faCogs,
+  faCubes,
   faDatabase,
   faDesktop,
+  faDiagramProject,
   faDownload,
   faEdit,
   faEllipsisVertical,
@@ -170,7 +178,9 @@ export const fontAwesomeIcons = [
   faTachometerAlt,
   faTasks,
   faTrash,
+  faThLarge,
   faThList,
+  faToolbox,
   faTimes,
   faTrashAlt,
   faUpload,
@@ -187,5 +197,7 @@ export const fontAwesomeIcons = [
   faArrowUpRightFromSquare,
   faUpRightAndDownLeftFromCenter,
   faDownLeftAndUpRightToCenter,
+  faToggleOff,
+  faToggleOn,
   // jhipster-needle-add-icon-import
 ];

@@ -1,4 +1,4 @@
-import { computed, signal } from '@angular/core';
+import { WritableSignal, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, UrlTree, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -21,10 +21,19 @@ jest.mock('./tutorial-highlight', () => {
   return { ...actual, highlight: jest.fn((selector: string) => Promise.resolve(actual.isVisible(selector))) };
 });
 
+/** The introduction as the parser folds it. */
+const INTRO = `<details class="tutorial-more tutorial-intro"><summary>What you'll learn</summary><p>Intro</p></details>`;
+
 describe('Tutorial panel', () => {
   let fixture: ComponentFixture<TutorialPanelComponent>;
   const stepIndex = signal(1);
-  let service: { previous: jest.Mock; next: jest.Mock };
+  let service: {
+    previous: jest.Mock;
+    next: jest.Mock;
+    missingFlow: WritableSignal<string | undefined>;
+    notDoneWarning: WritableSignal<boolean>;
+    nextTutorial: WritableSignal<TutorialSummary | undefined>;
+  };
   let panel: { close: jest.Mock };
   let router: Router;
   const pages = { url: jest.fn(), isCurrent: jest.fn() };
@@ -42,8 +51,9 @@ describe('Tutorial panel', () => {
       minutes: 10,
       fixtures: {},
       steps: [
-        { title: 'Tutorial 2', html: '<p>Intro</p>' },
+        { title: 'Tutorial 2', html: INTRO },
         { title: 'Read the reply', html: stepHtml, ...(summary ? { summary: true } : {}), ...(check ? { check } : {}) },
+        { title: 'Clean up', html: '<p>Delete the Flow.</p>' },
       ],
     };
     const tutorials = {
@@ -53,11 +63,15 @@ describe('Tutorial panel', () => {
       step: computed(() => tutorial.steps[stepIndex()]),
       stepDone: signal(false),
       checking: signal(false),
+      missingFlow: signal<string | undefined>(undefined),
+      notDoneWarning: signal(false),
       missingFixtures: signal([]),
       addingFixture: signal(undefined),
       error: signal(undefined),
       isLast: signal(true),
       numberedSteps: signal(1),
+      firstStep: signal(1),
+      nextTutorial: signal<TutorialSummary | undefined>(undefined),
       previous: jest.fn(() => stepIndex.update(index => index - 1)),
       next: jest.fn(() => stepIndex.update(index => index + 1)),
       load: jest.fn(),
@@ -156,31 +170,55 @@ describe('Tutorial panel', () => {
 
   it('goes back and on with the arrow keys while focus is in the panel', () => {
     open('<p>Click <strong>Start</strong>.</p>');
+    stepIndex.set(2);
+    fixture.detectChanges();
 
     press(element('.tutorial-panel__body'), 'ArrowLeft');
     expect(service.previous).toHaveBeenCalledTimes(1);
-    expect(stepIndex()).toBe(0);
+    expect(stepIndex()).toBe(1);
 
     press(element('.tutorial-panel__body'), 'ArrowRight');
     expect(service.next).toHaveBeenCalledTimes(1);
-    expect(stepIndex()).toBe(1);
+    expect(stepIndex()).toBe(2);
   });
 
-  it('has no step before the overview to go back to', () => {
+  it('has no step before the first one to go back to', () => {
     open('<p>Click <strong>Start</strong>.</p>');
-    stepIndex.set(0);
-    fixture.detectChanges();
 
     press(element('.tutorial-panel__body'), 'ArrowLeft');
 
     expect(service.previous).not.toHaveBeenCalled();
+    expect(element<HTMLButtonElement>('.tutorial-panel__nav button').disabled).toBe(true);
+  });
+
+  it('opens on the first step with the introduction folded above it, and no page of its own', () => {
+    open('<p>Click <strong>Start</strong>.</p>');
+
+    const body = element('.tutorial-panel__body');
+    expect(body.firstElementChild?.matches('details.tutorial-intro')).toBe(true);
+    expect(body.firstElementChild?.hasAttribute('open')).toBe(false);
+    expect(body.textContent).toContain('Click Start.');
+    expect(element('.tutorial-panel__step-count').textContent).toBe('Step 1 of 1');
+    expect(fixture.nativeElement.textContent).not.toContain('Overview');
+    // the bar runs over the pages there are: this step and the one after it
+    expect(element('.tutorial-panel__progress').getAttribute('aria-valuenow')).toBe('1');
+    expect(element('.tutorial-panel__progress').getAttribute('aria-valuemax')).toBe('2');
+  });
+
+  it('leaves the introduction out of the steps after the first', () => {
+    open('<p>Click <strong>Start</strong>.</p>');
+    stepIndex.set(2);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.tutorial-panel__body .tutorial-intro')).toBeNull();
+    expect(element('.tutorial-panel__body').textContent).toBe('Delete the Flow.');
   });
 
   it('gives focus to the step title when the focused element goes with the step', async () => {
     open('<p>Set it to <code data-tour-copy tabindex="0">www.dneonline.com</code>.</p>');
     element('.tutorial-panel__body [data-tour-copy]').focus();
 
-    press(element('.tutorial-panel__body [data-tour-copy]'), 'ArrowLeft');
+    press(element('.tutorial-panel__body [data-tour-copy]'), 'ArrowRight');
     await fixture.whenStable();
 
     expect(document.activeElement).toBe(element('.tutorial-panel__step-title'));
@@ -443,12 +481,39 @@ describe('Tutorial panel', () => {
     expect(element('.tutorial-panel__status').textContent?.trim()).toBe('');
   });
 
-  it('asks to start on the overview', () => {
-    open('<p>Click <strong>Start</strong>.</p>');
-    stepIndex.set(0);
-    fixture.detectChanges();
+  describe('step that is not done', () => {
+    beforeEach(() => open('<p>Click <strong>Start</strong>.</p>', undefined, false, 'flowStep:MapInvoice:queue'));
 
-    expect(element('.tutorial-panel__status').textContent?.trim()).toBe('Click Start to begin');
+    it('says when the Gateway has no Flow with the name the check uses', () => {
+      service.missingFlow.set('MapInvoice');
+      fixture.detectChanges();
+
+      expect(element('.tutorial-panel__content .tutorial-panel__missing-flow').textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'The Gateway has no Flow named MapInvoice yet. If you gave it another name, rename it to MapInvoice. Otherwise do the steps before this one first.',
+      );
+      expect(element('.tutorial-panel__status').textContent?.trim()).toBe('');
+    });
+
+    it('warns after one click on Next, with the name of the missing Flow above it', () => {
+      service.missingFlow.set('MapInvoice');
+      service.notDoneWarning.set(true);
+      fixture.detectChanges();
+
+      const status = element('.tutorial-panel__status');
+      expect(status.querySelector('.tutorial-panel__missing-flow')?.textContent).toContain('no Flow named MapInvoice yet');
+      expect(status.querySelector('.tutorial-panel__not-done')?.textContent?.trim()).toBe(
+        "This step isn't done yet. Click Finish again to go on anyway.",
+      );
+      // said once, in the footer
+      expect(fixture.nativeElement.querySelector('.tutorial-panel__content .tutorial-panel__missing-flow')).toBeNull();
+    });
+
+    it('warns without a Flow name when the Flow is there', () => {
+      service.notDoneWarning.set(true);
+      fixture.detectChanges();
+
+      expect(element('.tutorial-panel__status').textContent?.trim()).toBe("This step isn't done yet. Click Finish again to go on anyway.");
+    });
   });
 
   it('says the tutorial is completed on its Summary', () => {
@@ -457,6 +522,17 @@ describe('Tutorial panel', () => {
     expect(element('.tutorial-panel__step-count').textContent?.trim()).toBe('Completed');
     expect(element('.tutorial-panel__status').textContent?.trim()).toBe('Tutorial completed');
     expect(element('.tutorial-panel__nav .btn-fx-primary').textContent?.trim()).toBe('Finish');
+  });
+
+  it('leads on from the Summary to the next tutorial of the track', () => {
+    open('<p><strong>Done!</strong> You read the reply.</p>', undefined, true);
+    service.nextTutorial.set({ id: 'tutorial3', title: 'Tutorial 3', minutes: 10, fixtures: {} });
+    fixture.detectChanges();
+
+    const onward = element('.tutorial-panel__nav .btn-fx-primary');
+    expect(onward.textContent?.trim()).toBe('Next tutorial');
+    onward.click();
+    expect(service.next).toHaveBeenCalled();
   });
 
   it('enlarges a screenshot that is clicked, until a click closes it', () => {

@@ -1,8 +1,10 @@
 import { IFlow } from 'app/shared/model/flow.model';
 import { ILink } from 'app/shared/model/link.model';
-import { IStep } from 'app/shared/model/step.model';
+import { IStep, StepType } from 'app/shared/model/step.model';
 import { PathRule, missingPathParts } from 'app/shared/camel/endpoint';
 import { responseSettings } from './response';
+import { codeStepLanguage, ownCodeLanguage, scriptIdOption } from '../editor/code-step';
+import { scriptLanguageLabel } from 'app/entities/script/script-language';
 
 export type StepKind = 'SOURCE' | 'ACTION' | 'ROUTER' | 'SINK';
 
@@ -13,6 +15,11 @@ export interface DesignStep {
   /** What the user named the Step; unnamed Steps are known by their component. */
   name?: string;
   kind: StepKind;
+  /**
+   * Set on a Step of the old type `SCRIPT`: the canvas shows it as an Action that holds its own code, and it is saved
+   * back as a `SCRIPT` Step, so it runs as before, until it is moved to a Script.
+   */
+  stepType?: StepType.SCRIPT;
   componentType?: string;
   uri?: string;
   options?: string;
@@ -58,9 +65,22 @@ export interface FlowGraph {
 
 const KINDS: StepKind[] = ['SOURCE', 'ACTION', 'ROUTER', 'SINK'];
 
-/** Script and Route Flows are edited with forms; every other kind of Flow is designed on the canvas. */
-export function opensOnCanvas(flowType: string | undefined): boolean {
-  return flowType !== 'script' && flowType !== 'route';
+/** Camel route Flows are edited with forms; every other kind of Flow, a Script Flow too, is designed on the canvas. */
+export function opensOnCanvas(editorType: string | null | undefined): boolean {
+  return editorType !== 'route';
+}
+
+/** The editors with a Design (or Code) and a Test mode: the visual editor and the Route editor. */
+export function hasModes(editor: string | undefined): boolean {
+  return opensOnCanvas(editor) || editor === 'route';
+}
+
+/**
+ * The `editor` query parameter that opens a Flow of this editor type. It names the editor screen, not the stored type:
+ * bookmarks and `returnTo` links keep `flow` for every Flow designed on the canvas.
+ */
+export function editorParam(editorType: string | null | undefined): 'flow' | 'route' {
+  return editorType === 'route' ? editorType : 'flow';
 }
 
 /**
@@ -166,7 +186,7 @@ export function routerShape(step: Pick<DesignStep, 'componentType' | 'uri'>): Ro
 /** Loads a Flow; with `handler`, as the Handler Flow of that Operation. */
 export function loadFlowGraph(flow: IFlow, handler?: HandlerInfo): FlowGraph {
   const flowSteps = flow.steps ?? [];
-  const savedSteps: DesignStep[] = flowSteps.filter(s => KINDS.includes(s.stepType as StepKind)).map(toDesignStep);
+  const savedSteps: DesignStep[] = flowSteps.filter(s => isDesignedType(s.stepType)).map(toDesignStep);
   const errorStep = flowSteps.find(s => s.stepType === 'ERROR');
 
   const readOnlyReason = unsupportedReason(flowSteps);
@@ -236,9 +256,7 @@ function withFixedSlotBranches(graph: FlowGraph): FlowGraph {
 
 /** Why the designer can only show this Flow, if it can't edit it. */
 function unsupportedReason(flowSteps: IStep[]): string | undefined {
-  const unsupportedTypes = [
-    ...new Set(flowSteps.map(s => s.stepType as string).filter(t => !KINDS.includes(t as StepKind) && t !== 'ERROR')),
-  ];
+  const unsupportedTypes = [...new Set(flowSteps.map(s => s.stepType as string).filter(t => !isDesignedType(t) && t !== 'ERROR'))];
   if (unsupportedTypes.length) {
     return `This Flow uses Step types the designer can't edit: ${unsupportedTypes.join(', ')}.`;
   }
@@ -257,6 +275,16 @@ function hasAmbiguousBranches(flowSteps: IStep[]): boolean {
     branchSettings.set(link.name!, settings);
   }
   return [...branchSettings.values()].some(settings => settings.size > 1);
+}
+
+/** The Step types the canvas shows as Steps: its kinds, and the old `SCRIPT` type as an Action. */
+function isDesignedType(stepType: string | undefined): boolean {
+  return KINDS.includes(stepType as StepKind) || stepType === StepType.SCRIPT;
+}
+
+/** The type a Step is saved with: its kind, or the old type it still has. */
+function savedType(step: DesignStep): string {
+  return step.stepType ?? step.kind;
 }
 
 /** A new Flow laid out from ready-made Steps and Links, such as an Example Flow's; it has no id until it is saved. */
@@ -310,11 +338,13 @@ function chainInStepOrder(steps: DesignStep[]): DesignLink[] {
 }
 
 function toDesignStep(step: IStep): DesignStep {
+  const oldScript = step.stepType === StepType.SCRIPT;
   return {
     key: `step-${step.id}`,
     id: step.id,
     name: step.name || undefined,
-    kind: step.stepType as StepKind,
+    kind: oldScript ? 'ACTION' : (step.stepType as StepKind),
+    ...(oldScript ? { stepType: StepType.SCRIPT } : {}),
     componentType: step.componentType,
     uri: step.uri,
     options: step.options,
@@ -643,6 +673,25 @@ export function updateStep(graph: FlowGraph, key: string, settings: Partial<Step
   return target ? accepted(replaceStep(graph, { ...target, ...settings })) : rejected('There is no such Step.');
 }
 
+/**
+ * Takes everything a Step was set to away, its name too, so its Component is still to be chosen, as a new Branch's
+ * Sink starts. It keeps its place in the Flow. A Router keeps its kind, because its Branches depend on it.
+ */
+export function clearStep(graph: FlowGraph, key: string): EditResult {
+  const target = graph.steps.find(s => s.key === key);
+  if (!target) {
+    return rejected('There is no such Step.');
+  }
+  if (target.kind === 'ROUTER') {
+    return rejected('A Router keeps its kind: its Branches depend on it.');
+  }
+  if (isLockedSource(graph, key)) {
+    return rejected(LOCKED_SOURCE);
+  }
+  const { id, kind, x, y } = target;
+  return accepted(replaceStep(graph, { key, id, kind, x, y }));
+}
+
 /** The picker's entry for a Response; it is stored as a setmessage Sink (see response.ts). */
 export const RESPONSE_COMPONENT = 'response';
 export const RESPONSE_STEP_COMPONENT = 'setmessage';
@@ -707,6 +756,10 @@ export function stepLabel(graph: FlowGraph, step: DesignStep, titles: ReadonlyMa
   }
   if (step.componentType?.toLowerCase() === 'mapper') {
     return 'Mapper';
+  }
+  if (step.stepType === StepType.SCRIPT) {
+    // Named by its language: not every one of them, such as Simple, is a Component with a title.
+    return scriptLanguageLabel(step.componentType);
   }
   if (step.kind === 'ROUTER') {
     return routerTitle(step);
@@ -828,6 +881,7 @@ export const COMPONENTS_WITH_CONNECTION: readonly string[] = [
   'ibmmq',
   'spring-rabbitmq',
   'queue',
+  'queue-async',
   'rabbitmq',
   'rabbitmqenrich',
 ];
@@ -836,7 +890,11 @@ export function needsConnection(componentType: string | undefined): boolean {
   return !!componentType && COMPONENTS_WITH_CONNECTION.includes(componentType.toLowerCase());
 }
 
-export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
+/**
+ * What keeps the Flow a Draft. With `scriptIds`, the ids of the Scripts there are, a code Step whose Script no longer
+ * exists is one of them too.
+ */
+export function problems(graph: FlowGraph, pathRules?: PathRules, scriptIds?: ReadonlySet<string>): Problem[] {
   if (graph.readOnlyReason) {
     return [];
   }
@@ -845,10 +903,15 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     .map(s => ({ stepKey: s.key, message: 'Choose a component for this Step.' }));
 
   // The Operation Source of a Handler Flow has its method and path as options, written from the Operation.
-  // A Mapper step picks a saved Data Mapping rather than typing a Camel endpoint path.
+  // A Mapper step picks a saved Data Mapping, and a code Step a Script, rather than typing a Camel endpoint path; a Step
+  // that holds its own code has that code as its path.
   const pathProblems: Problem[] = graph.steps.flatMap(s => {
     const rule =
-      s.componentType && s.componentType.toLowerCase() !== 'mapper' && !isLockedSource(graph, s.key)
+      s.componentType &&
+      s.componentType.toLowerCase() !== 'mapper' &&
+      !codeStepLanguage(savedType(s), s) &&
+      !ownCodeLanguage(savedType(s), s) &&
+      !isLockedSource(graph, s.key)
         ? pathRules?.(s.componentType)
         : undefined;
     const missing = rule ? missingPathParts(rule, s.uri) : [];
@@ -859,7 +922,10 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     .filter(s => needsConnection(s.componentType) && !s.connectionId)
     .map(s => ({ stepKey: s.key, message: 'Choose a Connection for this Step.' }));
 
-  const openEndProblems: Problem[] = openEnds(graph).map(s => ({ stepKey: s.key, message: 'Add the next Step: the Flow ends in a Sink.' }));
+  // A Script Flow from before could end in its last script, without a Sink, and keeps running that way.
+  const openEndProblems: Problem[] = openEnds(graph)
+    .filter(s => s.stepType !== StepType.SCRIPT)
+    .map(s => ({ stepKey: s.key, message: 'Add the next Step: the Flow ends in a Sink.' }));
 
   const linkProblems: Problem[] = graph.links
     .filter(l => !l.expression && takesCondition(graph, l.to))
@@ -879,6 +945,10 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     .filter(s => s.componentType?.toLowerCase() === 'mapper' && !s.uri?.trim() && !hasOption(s.options, 'mapperId'))
     .map(s => ({ stepKey: s.key, message: 'Choose a mapping for this Mapper step.' }));
 
+  const scriptProblems: Problem[] = graph.steps
+    .filter(s => codeStepLanguage(savedType(s), s) && !usesKnownScript(s.options, scriptIds))
+    .map(s => ({ stepKey: s.key, message: 'Choose a Script for this Step.' }));
+
   return [
     ...stepProblems,
     ...pathProblems,
@@ -888,7 +958,13 @@ export function problems(graph: FlowGraph, pathRules?: PathRules): Problem[] {
     ...responseProblems,
     ...statusProblems,
     ...mapperProblems,
+    ...scriptProblems,
   ];
+}
+
+function usesKnownScript(options: string | undefined, scriptIds: ReadonlySet<string> | undefined): boolean {
+  const id = scriptIdOption(options);
+  return !!id && (!scriptIds || scriptIds.has(id));
 }
 
 function hasOption(options: string | undefined, key: string): boolean {
@@ -947,8 +1023,8 @@ export function problemPlace(graph: FlowGraph, problem: Problem): string {
 }
 
 /** A Flow is a Draft while anything in it is incomplete. A Draft can be saved but not started. */
-export function isDraft(graph: FlowGraph, pathRules?: PathRules): boolean {
-  return problems(graph, pathRules).length > 0;
+export function isDraft(graph: FlowGraph, pathRules?: PathRules, scriptIds?: ReadonlySet<string>): boolean {
+  return problems(graph, pathRules, scriptIds).length > 0;
 }
 
 /** The Steps to create or update, keyed so their new ids can be matched back for `linksToSave`. */
@@ -958,7 +1034,7 @@ export function stepsToSave(graph: FlowGraph, flowId: number): { key: string; st
     step: {
       id: s.id,
       name: s.name,
-      stepType: s.kind as IStep['stepType'],
+      stepType: savedType(s) as IStep['stepType'],
       componentType: s.componentType,
       uri: s.uri,
       options: s.kind === 'ROUTER' && conditionBranch(s) ? withoutCondition(s.options) : s.options,

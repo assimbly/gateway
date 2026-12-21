@@ -1,5 +1,10 @@
 package org.assimbly.gateway.service.api;
 
+import java.time.Instant;
+import java.util.LinkedHashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import org.assimbly.gateway.config.ApplicationProperties;
 import org.assimbly.gateway.domain.ApiOperation;
 import org.assimbly.gateway.domain.Flow;
@@ -13,12 +18,6 @@ import org.assimbly.gateway.repository.LinkRepository;
 import org.assimbly.gateway.repository.StepRepository;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-
 /**
  * Builds the Handler Flow of an Operation and keeps its Source in line with the Operation (ADR 0003).
  * The Source is a DIL {@code rest} Source: the runtime serves it as {@code rest:<method>:<path>}.
@@ -31,8 +30,12 @@ public class HandlerFlows {
     private final LinkRepository linkRepository;
     private final ApplicationProperties applicationProperties;
 
-    public HandlerFlows(FlowRepository flowRepository, StepRepository stepRepository, LinkRepository linkRepository,
-                        ApplicationProperties applicationProperties) {
+    public HandlerFlows(
+        FlowRepository flowRepository,
+        StepRepository stepRepository,
+        LinkRepository linkRepository,
+        ApplicationProperties applicationProperties
+    ) {
         this.flowRepository = flowRepository;
         this.stepRepository = stepRepository;
         this.linkRepository = linkRepository;
@@ -48,7 +51,7 @@ public class HandlerFlows {
 
         Flow flow = new Flow();
         flow.setName(uniqueName(defaultName(operation)));
-        flow.setType("flow");
+        flow.setEditorType("api");
         flow.setIntegration(integration);
         flow.setAutoStart(false);
         flow.setParallelProcessing(false);
@@ -65,7 +68,15 @@ public class HandlerFlows {
         writeSource(source, operation);
         source = stepRepository.save(source);
 
-        Step errorHandler = newStep(flow, StepType.ERROR, "log", flow.getName() + "/" + flow.getId(), "level=ERROR&showAll=true", null, null);
+        Step errorHandler = newStep(
+            flow,
+            StepType.ERROR,
+            "log",
+            flow.getName() + "/" + flow.getId(),
+            "level=ERROR&showAll=true",
+            null,
+            null
+        );
         stepRepository.save(errorHandler);
 
         if (withResponse) {
@@ -78,10 +89,26 @@ public class HandlerFlows {
         return flow;
     }
 
+    /** Gives a new Handler Flow another name, with its error handler logging under it as {@link #create} has it log. */
+    public void rename(Flow flow, String name) {
+        flow.setName(name);
+        flow.getSteps()
+            .stream()
+            .filter(step -> step.getStepType() == StepType.ERROR)
+            .forEach(step -> {
+                step.setUri(name + "/" + flow.getId());
+                stepRepository.save(step);
+            });
+    }
+
     /** Rewrites the Handler Flow's Source to serve the Operation's method and full path. */
     public void syncSource(ApiOperation operation) {
         Flow flow = operation.getHandlerFlow();
-        Optional<Step> source = flow.getSteps().stream().filter(step -> step.getStepType() == StepType.SOURCE).findFirst();
+        Optional<Step> source = flow
+            .getSteps()
+            .stream()
+            .filter(step -> step.getStepType() == StepType.SOURCE)
+            .findFirst();
         Step step = source.orElseGet(() -> newStep(flow, StepType.SOURCE, "rest", null, null, 0d, 0d));
         writeSource(step, operation);
         stepRepository.save(step);
@@ -93,13 +120,18 @@ public class HandlerFlows {
      */
     public void dropDerivedContentType(ApiOperation operation) {
         for (Step step : operation.getHandlerFlow().getSteps()) {
-            if (step.getStepType() != StepType.SINK || !"setmessage".equalsIgnoreCase(step.getComponentType()) || step.getMessage() != null) {
+            if (
+                step.getStepType() != StepType.SINK || !"setmessage".equalsIgnoreCase(step.getComponentType()) || step.getMessage() != null
+            ) {
                 continue;
             }
             ResponseSettings response = ResponseSettings.of(step.getUri(), step.getOptions());
             Map<String, String> headers = new LinkedHashMap<>(response.headers());
-            boolean derived = headers.entrySet().removeIf(header ->
-                header.getKey().equalsIgnoreCase("Content-Type") && header.getValue().equals(operation.getResponseMediaType()));
+            boolean derived = headers
+                .entrySet()
+                .removeIf(
+                    header -> header.getKey().equalsIgnoreCase("Content-Type") && header.getValue().equals(operation.getResponseMediaType())
+                );
             if (derived) {
                 step.setOptions(new ResponseSettings(response.status(), response.body(), response.language(), headers).toOptions());
                 stepRepository.save(step);
@@ -109,16 +141,18 @@ public class HandlerFlows {
 
     /** The path the runtime serves the Operation on, with the tenant's prefix when there is one. */
     public String runtimePath(ApiOperation operation) {
-        return ApiPaths.runtimePath(applicationProperties.getGateway().getTenant(),
-            ApiPaths.fullPath(operation.getApi().getBasePath(), operation.getPath()));
+        return ApiPaths.runtimePath(
+            applicationProperties.getGateway().getTenant(),
+            ApiPaths.fullPath(operation.getApi().getBasePath(), operation.getPath())
+        );
     }
 
     private void writeSource(Step source, ApiOperation operation) {
         source.setComponentType("rest");
         source.setUri(null);
-        source.setOptions("method=" + operation.getMethod().toLowerCase(Locale.ROOT)
-            + "&path=" + runtimePath(operation)
-            + "&exchangePattern=InOut");
+        source.setOptions(
+            "method=" + operation.getMethod().toLowerCase(Locale.ROOT) + "&path=" + runtimePath(operation) + "&exchangePattern=InOut"
+        );
     }
 
     /** The operationId, or the method and path such as {@code delete-customers-id}. */

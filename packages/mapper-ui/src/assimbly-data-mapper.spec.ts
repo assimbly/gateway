@@ -85,6 +85,40 @@ describe('<assimbly-data-mapper> Web Component', () => {
     expect(el.mapping.mappings.find(m => m.targetPath === 'orderId')?.expression).toBe('std.asciiUpper(payload.Order["@id"])');
   });
 
+  it('starts with the drawer closed, opens it on the Link Editor when a line is selected, and keeps it closed once the user closes it', () => {
+    const el = document.createElement(ASSIMBLY_DATA_MAPPER_TAG) as AssimblyDataMapperElement;
+    document.body.appendChild(el);
+    el.mapping = createSampleMapping();
+
+    const shadow = el.shadowRoot!;
+    expect(shadow.querySelector('.inspector--collapsed')).not.toBeNull();
+    expect(shadow.querySelector('.inspector__body')).toBeNull();
+    expect(shadow.querySelector('.inspector__tab--active')).toBeNull();
+
+    shadow.querySelector<HTMLElement>('.tree-row[data-side="target"][data-path="orderId"]')!.click();
+    expect(shadow.querySelector('.inspector--collapsed')).toBeNull();
+    expect(shadow.querySelector('.inspector__tab--active')?.textContent).toBe('Link Editor');
+
+    Array.from(shadow.querySelectorAll<HTMLButtonElement>('.inspector button'))
+      .find(b => b.textContent?.includes('Collapse'))!
+      .click();
+    expect(shadow.querySelector('.inspector--collapsed')).not.toBeNull();
+    el.mapping = { ...createSampleMapping(), mappings: [] };
+    expect(shadow.querySelector('.inspector--collapsed')).not.toBeNull();
+  });
+
+  it('labels the load button and the empty trees in plain words', () => {
+    const el = document.createElement(ASSIMBLY_DATA_MAPPER_TAG) as AssimblyDataMapperElement;
+    document.body.appendChild(el);
+
+    const shadow = el.shadowRoot!;
+    expect(shadow.querySelector('[data-action="load-source"]')?.textContent).toBe('Load sample');
+    const empties = Array.from(shadow.querySelectorAll('.tree-empty')).map(e => e.textContent);
+    expect(empties).toHaveLength(2);
+    expect(empties[0]).toContain('a message that comes in');
+    expect(empties[1]).toContain('the message you want to send out');
+  });
+
   it('clears a selected mapping with the Delete key, but ignores Delete while typing in an input', () => {
     const el = document.createElement(ASSIMBLY_DATA_MAPPER_TAG) as AssimblyDataMapperElement;
     document.body.appendChild(el);

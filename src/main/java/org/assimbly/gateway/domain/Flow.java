@@ -2,10 +2,6 @@ package org.assimbly.gateway.domain;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
-import org.assimbly.gateway.domain.enumeration.LogLevelType;
-import org.hibernate.annotations.Cache;
-import org.hibernate.annotations.CacheConcurrencyStrategy;
-
 import java.io.Serial;
 import java.io.Serializable;
 import java.time.Instant;
@@ -14,6 +10,9 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.assimbly.gateway.domain.enumeration.LogLevelType;
+import org.hibernate.annotations.Cache;
+import org.hibernate.annotations.CacheConcurrencyStrategy;
 
 /**
  * A Flow.
@@ -25,6 +24,9 @@ public class Flow implements Serializable {
 
     @Serial
     private static final long serialVersionUID = 1L;
+
+    /** The roles a Flow can have in its Integration, stored as its type. */
+    public static final Set<String> ROLES = Set.of("source", "action", "sink");
 
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "sequenceGenerator")
@@ -44,6 +46,11 @@ public class Flow implements Serializable {
     @Column(name = "redelivery_delay")
     private Integer redeliveryDelay;
 
+    /** The editor the Flow is built in: visual, mapper, route, script or api. */
+    @Column(name = "editor_type")
+    private String editorType;
+
+    /** The Flow's role in its Integration: source, action or sink; null until the user picks one. */
     @Column(name = "type")
     private String type;
 
@@ -71,11 +78,18 @@ public class Flow implements Serializable {
     @Column(name = "last_modified")
     private Instant lastModified;
 
+    /** Where the Flow stands on its Integration's canvas; null until the user has placed it there. */
+    @Column(name = "coordinate_x")
+    private Double coordinateX;
+
+    @Column(name = "coordinate_y")
+    private Double coordinateY;
+
     @ManyToOne
     @JsonIgnoreProperties("flows")
     private Integration integration;
 
-    @OneToMany(fetch = FetchType.EAGER, mappedBy = "flow",cascade = {CascadeType.REMOVE, CascadeType.MERGE, CascadeType.REFRESH})
+    @OneToMany(fetch = FetchType.EAGER, mappedBy = "flow", cascade = { CascadeType.REMOVE, CascadeType.MERGE, CascadeType.REFRESH })
     private Set<Step> steps = new HashSet<>();
 
     /** The Variables of this Flow by key; its Steps refer to them as @{key}, before a global Variable with that key. */
@@ -185,6 +199,19 @@ public class Flow implements Serializable {
         this.type = type;
     }
 
+    public String getEditorType() {
+        return editorType;
+    }
+
+    public Flow editorType(String editorType) {
+        this.editorType = editorType;
+        return this;
+    }
+
+    public void setEditorType(String editorType) {
+        this.editorType = editorType;
+    }
+
     public Boolean isLoadBalancing() {
         return loadBalancing;
     }
@@ -263,6 +290,22 @@ public class Flow implements Serializable {
         this.lastModified = lastModified;
     }
 
+    public Double getCoordinateX() {
+        return coordinateX;
+    }
+
+    public void setCoordinateX(Double coordinateX) {
+        this.coordinateX = coordinateX;
+    }
+
+    public Double getCoordinateY() {
+        return coordinateY;
+    }
+
+    public void setCoordinateY(Double coordinateY) {
+        this.coordinateY = coordinateY;
+    }
+
     public Integration getIntegration() {
         return integration;
     }
@@ -284,7 +327,6 @@ public class Flow implements Serializable {
         this.steps = steps;
         return this;
     }
-
 
     public Flow addStep(Step step) {
         this.steps.add(step);
@@ -309,6 +351,7 @@ public class Flow implements Serializable {
     public void setVariables(Map<String, String> variables) {
         this.variables = variables;
     }
+
     // jhipster-needle-entity-add-getters-setters - JHipster will add getters and setters here, do not remove
 
     @Override
@@ -333,16 +376,35 @@ public class Flow implements Serializable {
 
     @Override
     public String toString() {
-        return "Flow{" +
-            "id=" + getId() +
-            ", name='" + getName() + "'" +
-            ", autoStart='" + isAutoStart() + "'" +
-            ", maximumRedeliveries=" + getMaximumRedeliveries() +
-            ", redeliveryDelay=" + getRedeliveryDelay() +
-            ", type='" + getType() + "'" +
-            ", loadBalancing='" + isLoadBalancing() + "'" +
-            ", parallelProcessing='" + isParallelProcessing() + "'" +
-            ", instances=" + getInstances() +
-            "}";
+        return (
+            "Flow{" +
+            "id=" +
+            getId() +
+            ", name='" +
+            getName() +
+            "'" +
+            ", autoStart='" +
+            isAutoStart() +
+            "'" +
+            ", maximumRedeliveries=" +
+            getMaximumRedeliveries() +
+            ", redeliveryDelay=" +
+            getRedeliveryDelay() +
+            ", editorType='" +
+            getEditorType() +
+            "'" +
+            ", type='" +
+            getType() +
+            "'" +
+            ", loadBalancing='" +
+            isLoadBalancing() +
+            "'" +
+            ", parallelProcessing='" +
+            isParallelProcessing() +
+            "'" +
+            ", instances=" +
+            getInstances() +
+            "}"
+        );
     }
 }

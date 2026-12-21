@@ -16,11 +16,16 @@ import org.assimbly.gateway.repository.ApiOperationRepository;
 import org.assimbly.gateway.repository.ApiRepository;
 import org.assimbly.gateway.repository.DataMappingRepository;
 import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
+import org.assimbly.gateway.repository.ExternalSystemLineRepository;
+import org.assimbly.gateway.repository.ExternalSystemPlacementRepository;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.repository.RouteRepository;
+import org.assimbly.gateway.repository.ScriptRepository;
 import org.assimbly.gateway.service.api.ApiPaths;
+import org.assimbly.gateway.service.api.ApiRuleException;
 import org.assimbly.gateway.service.api.ResponseSettings;
+import org.assimbly.gateway.service.script.ScriptService;
 import org.assimbly.util.IntegrationUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -81,6 +86,17 @@ public class ExportXML {
     @Autowired(required = false)
     private DataMappingRepository dataMappingRepository;
 
+    @Autowired
+    private ScriptRepository scriptRepository;
+
+    @Autowired
+    private ExternalSystemPlacementRepository externalSystemPlacementRepository;
+
+    @Autowired
+    private ExternalSystemLineRepository externalSystemLineRepository;
+
+    // The DIL being built lives in the fields below, and there is one ExportXML for all requests. So the methods that
+    // start an export are synchronized: without that, two Flows started at the same moment got each other's DIL.
     private String xmlConfiguration;
 
     private Document doc;
@@ -100,9 +116,7 @@ public class ExportXML {
 
     private String integrationId;
     private String routeConfigurationId;
-    private String logLevelAsString = "OFF";
-    private String flowTypeAsString;
-    private String flowNameAsString;
+    private String editorTypeAsString;
 
     private List<String> connectionsList;
     private List<String> messagesList;
@@ -119,8 +133,9 @@ public class ExportXML {
         this.applicationProperties = applicationProperties;
     }
 
-    public String getXMLConfiguration(Long integrationId) throws Exception {
+    public synchronized String getXMLConfiguration(Long integrationId) throws Exception {
         setGeneralProperties(integrationId);
+        setCanvas(integrationId);
 
         List<Flow> flowsList = flowRepository.findAllByIntegrationId(integrationId);
 
@@ -187,7 +202,7 @@ public class ExportXML {
         }
     }
 
-    public String getXMLConfigurationByIds(Long integrationId, String ids) throws Exception {
+    public synchronized String getXMLConfigurationByIds(Long integrationId, String ids) throws Exception {
         setGeneralProperties(integrationId);
 
         List<String> idsList = Arrays.asList(ids.split(","));
@@ -217,7 +232,7 @@ public class ExportXML {
      * The DIL of one Flow, with each secret replaced by what {@code secretMapper} makes of it: a Connection's password
      * or encrypted key, and the value of an encrypted Variable. The secrets are encrypted with this Gateway's key.
      */
-    public String getXMLFlowConfiguration(Long id, UnaryOperator<String> secretMapper) throws Exception {
+    public synchronized String getXMLFlowConfiguration(Long id, UnaryOperator<String> secretMapper) throws Exception {
         this.secretMapper = secretMapper;
         try {
             return flowConfiguration(id);
@@ -309,13 +324,66 @@ public class ExportXML {
         flows = setElement("flows", null, integrationElement);
     }
 
+    /**
+     * What only the Integration's canvas shows: its description as notes and its Systems as properties. The runtime
+     * reads neither, so they are written for the whole Integration only, not into the DIL a Flow is started with.
+     */
+    private void setCanvas(Long integrationIdLong) {
+        Element integrationElement = (Element) flows.getParentNode();
+        Integration integration = integrationRepository.findById(integrationIdLong).orElseThrow();
+
+        String description = integration.getDescription();
+        if (description != null && !description.isEmpty()) {
+            integrationElement.insertBefore(setElement("notes", description, integrationElement), flows);
+        }
+
+        List<ExternalSystemPlacement> placements = externalSystemPlacementRepository.findAllByIntegrationIdOrderBySystemNameAsc(
+            integrationIdLong
+        );
+        if (placements.isEmpty()) {
+            return;
+        }
+        Element properties = setElement("properties", null, integrationElement);
+        integrationElement.insertBefore(properties, flows);
+        Element systems = setElement("systems", null, properties);
+        for (ExternalSystemPlacement placement : placements) {
+            setSystem(systems, placement);
+        }
+    }
+
+    /** A placed System; its lines name each Flow by the Flow's id in this export. */
+    private void setSystem(Element systems, ExternalSystemPlacement placement) {
+        Element system = setElement("system", null, systems);
+        setElement("name", placement.getSystem().getName(), system);
+        setOptionalElement("description", placement.getSystem().getDescription(), system);
+        setOptionalElement("url", placement.getSystem().getUrl(), system);
+        setCoordinates(placement.getCoordinateX(), placement.getCoordinateY(), system);
+
+        List<ExternalSystemLine> linesDB = new ArrayList<>(
+            externalSystemLineRepository.findAllByPlacementIdOrderByIdAsc(placement.getId())
+        );
+        if (linesDB.isEmpty()) {
+            return;
+        }
+        linesDB.sort(
+            Comparator.comparing((ExternalSystemLine line) -> line.getFlow().getId()).thenComparing(ExternalSystemLine::getDirection)
+        );
+        Element lines = setElement("lines", null, system);
+        for (ExternalSystemLine lineDB : linesDB) {
+            Element line = setElement("line", null, lines);
+            setElement("flow", lineDB.getFlow().getId().toString(), line);
+            setElement("direction", lineDB.getDirection().name(), line);
+        }
+    }
+
     public void setFlows(Flow flowDB) throws Exception {
         flow = setElement("flow", null, flows);
 
         //general
         setElement("id", flowDB.getId().toString(), flow);
         setElement("name", flowDB.getName(), flow);
-        setElement("type", flowDB.getType(), flow);
+        // The Flow's role in its Integration (source, action or sink), only once the user has picked one
+        setOptionalElement("type", flowDB.getType(), flow);
         setElement("version", flowDB.getVersion().toString(), flow);
 
         //options
@@ -325,13 +393,12 @@ public class ExportXML {
         setElement("lastModified", flowDB.getLastModified().toString(), options);
         setElement("autostart", flowDB.isAutoStart().toString(), options);
         setElement("logLevel", flowDB.getLogLevel().toString(), options);
+        setOptionalElement("editorType", flowDB.getEditorType(), options);
         setElement("failureProcessor", "true", options);
 
         setFlowVariables(flowDB);
 
-        flowNameAsString = flowDB.getName();
-        flowTypeAsString = flowDB.getType();
-        logLevelAsString = flowDB.getLogLevel().toString();
+        editorTypeAsString = flowDB.getEditorType();
 
         handledOperation = apiOperationRepository.findByHandlerFlowId(flowDB.getId()).orElse(null);
 
@@ -340,6 +407,8 @@ public class ExportXML {
         if (flowNotes != null) {
             setElement("notes", flowNotes, flow);
         }
+
+        setCoordinates(flowDB.getCoordinateX(), flowDB.getCoordinateY(), flow);
 
         // set components
         setDependencies(stepsDB);
@@ -371,7 +440,9 @@ public class ExportXML {
         Element dependencies = setElement("dependencies", null, flow);
 
         for (Step stepDB : stepsDB) {
-            String dependency = stepDB.getComponentType();
+            Script script = scriptOf(stepDB);
+            // The runtime runs a Script as its language, as it ran a Script Flow's Script
+            String dependency = script != null ? script.getLanguage() : stepDB.getComponentType();
 
             if (!dependenciesList.contains(dependency)) {
                 dependenciesList.add(dependency);
@@ -399,7 +470,9 @@ public class ExportXML {
     public void setStep(Element steps, Step stepDB) throws Exception {
         String confId = Long.toString(stepDB.getId());
         String confUri = stepDB.getUri();
-        String confStepType = stepDB.getStepType().getStep();
+        Script script = scriptOf(stepDB);
+        // The runtime knows no Script: it gets DIL's script Step with the code in its uri, as a Script Flow wrote it
+        String confStepType = script != null ? StepType.SCRIPT.getStep() : stepDB.getStepType().getStep();
         String confComponentType = stepDB.getComponentType();
         String confOptions = withFlowlinkPattern(stepDB);
         Message confMessage = stepDB.getMessage();
@@ -413,7 +486,11 @@ public class ExportXML {
         setElement("type", confStepType, step);
 
         ResponseSettings response = isResponse(stepDB) ? ResponseSettings.of(stepDB.getUri(), stepDB.getOptions()) : null;
-        if (response != null) {
+        if (script != null) {
+            confUri = createUri(script.getContent(), script.getLanguage(), null, StepType.SCRIPT);
+            // scriptId means nothing to the runtime, and the script Kamelets take no options
+            confOptions = null;
+        } else if (response != null) {
             // A Response's settings go into a message; with no body, setheaders leaves the body as it is.
             confUri = (response.keepsBody() ? "setheaders" : "setmessage") + ":message:" + responseMessageName(stepDB);
             confOptions = null;
@@ -431,7 +508,7 @@ public class ExportXML {
             } else {
                 confUri = createUri(confUri, confComponentType, confMessage, stepDB.getStepType());
             }
-        } else if (holdsContent(stepDB) && !"script".equalsIgnoreCase(flowTypeAsString)) {
+        } else if (holdsContent(stepDB) && !"script".equalsIgnoreCase(editorTypeAsString)) {
             // A Script Flow's Sink has a one-line Path, not content. The runtime binds resources in one registry for
             // all Flows; Step ids are unique across them.
             String resourceId = "resource-" + confId;
@@ -669,10 +746,14 @@ public class ExportXML {
     }
 
     public void setCoordinates(Step stepDB, Element step) {
-        if (stepDB.getCoordinateX() != null && stepDB.getCoordinateY() != null) {
-            Element coordinates = setElement("coordinates", null, step);
-            setElement("x", formatCoordinate(stepDB.getCoordinateX()), coordinates);
-            setElement("y", formatCoordinate(stepDB.getCoordinateY()), coordinates);
+        setCoordinates(stepDB.getCoordinateX(), stepDB.getCoordinateY(), step);
+    }
+
+    private void setCoordinates(Double x, Double y, Element parent) {
+        if (x != null && y != null) {
+            Element coordinates = setElement("coordinates", null, parent);
+            setElement("x", formatCoordinate(x), coordinates);
+            setElement("y", formatCoordinate(y), coordinates);
         }
     }
 
@@ -741,6 +822,32 @@ public class ExportXML {
         return null;
     }
 
+    /**
+     * The Script a Step uses through {@code scriptId} in its Options, or null when it uses none. It is found by id
+     * only, since the Script's name in the Step's uri is a label that a rename leaves behind.
+     *
+     * @throws ApiRuleException when the Script no longer exists: the uri is only a name, and must not run as code
+     */
+    private Script scriptOf(Step stepDB) {
+        Long scriptId = ScriptService.scriptId(stepDB.getOptions());
+        if (scriptId == null) {
+            return null;
+        }
+        return scriptRepository
+            .findById(scriptId)
+            .orElseThrow(() ->
+                new ApiRuleException(
+                    "The Step \"" +
+                        StringUtils.firstNonBlank(stepDB.getName(), stepDB.getUri(), String.valueOf(stepDB.getId())) +
+                        "\" of the Flow \"" +
+                        stepDB.getFlow().getName() +
+                        "\" uses a Script that no longer exists (id " +
+                        scriptId +
+                        "). Choose another Script for this Step."
+                )
+            );
+    }
+
     private void addResource(String id, String name, String content) {
         if (resourcesList == null) {
             resourcesList = new HashSet<>();
@@ -792,8 +899,6 @@ public class ExportXML {
                 String routeContent = route.getContent();
 
                 routeContent = routeContent.replace("&", "&amp;");
-
-                routeContent = createLogLines(routeContent);
 
                 if (IntegrationUtil.isXML(routeContent)) {
                     Document routeDocument = getRouteDocument(routeContent, stepId);
@@ -960,18 +1065,6 @@ public class ExportXML {
         }
 
         return confUri;
-    }
-
-    private String createLogLines(String route) {
-        if (!logLevelAsString.equalsIgnoreCase("OFF") && flowTypeAsString.equalsIgnoreCase("ESB")) {
-            String logLine =
-                "<to uri=\"log:" + flowNameAsString + "?showAll=true&amp;multiline=true&amp;level=" + logLevelAsString + "\"/>";
-
-            route = route.replace("<from(.*)/>", "<from$1/>\n" + logLine);
-            route = route.replace("</route>", logLine + "\n</route>");
-        }
-
-        return route;
     }
 
     private String setDefaultComponentType(String componentType, StepType stepType) {

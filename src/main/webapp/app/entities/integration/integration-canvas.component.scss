@@ -1,0 +1,841 @@
+// Under the header's border, as far from it as the canvas below is from the description.
+.integration-canvas-header__description {
+  margin: 0 0 0.5rem;
+  color: var(--app-text-muted);
+  font-size: 0.875rem;
+}
+
+.integration-canvas-warnings {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+// The canvas reaches down to about the bottom of the window, as a Flow's stats page does. A Flow's side panel takes its
+// right side.
+.integration-canvas-body {
+  display: flex;
+  height: max(30rem, calc(100vh - 12rem));
+  border: 1px solid var(--app-border, #d0d5dd);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.integration-canvas-area {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+// Every side panel has one frame, spaced 0.75rem apart: a header, the facts, then a divider with the actions.
+.integration-flow-panel {
+  display: flex;
+  flex: 0 0 16rem;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  overflow-y: auto;
+  border-left: 1px solid var(--app-border, #d0d5dd);
+  background: var(--app-surface, #fff);
+}
+
+.integration-flow-panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.integration-flow-panel-name {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+// The name of a Flow or System wraps to two lines at most; its title has the whole name.
+.integration-flow-panel-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// A Flow's status bar: the status with its badges and Start or Stop, left of the close button.
+.integration-flow-panel-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  min-width: 0;
+  min-height: var(--app-btn-height);
+  font-size: 0.875rem;
+}
+
+// The name with the notes under it, as a heading with its description.
+.integration-flow-panel-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.integration-flow-panel-rename {
+  min-width: 0;
+}
+
+.integration-flow-panel-rename-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+// Plain text: its line breaks are kept.
+.integration-flow-panel-notes {
+  min-width: 0;
+  color: var(--app-text-muted, #667085);
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+// The pencil sits right of the notes.
+.integration-flow-panel-notes-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.integration-flow-panel-add-notes {
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+// Each label above its value, small, uppercase and muted, as the sections of a Flow's stats.
+.integration-flow-panel-facts {
+  margin: 0;
+  font-size: 0.875rem;
+
+  dt {
+    margin-bottom: 0.25rem;
+    color: var(--app-text-muted, #667085);
+    font-size: 0.68rem;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  dd {
+    margin-bottom: 0.75rem;
+    overflow-wrap: anywhere;
+
+    &:last-child {
+      margin-bottom: 0;
+    }
+  }
+}
+
+// The actions of the Stats tab's panel.
+.integration-flow-panel-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+// A divider the width of the panel, then the primary action left and the More actions menu right.
+.integration-flow-panel-footer {
+  margin-inline: -0.75rem;
+  padding: 0.75rem 0.75rem 0;
+  border-top: 1px solid var(--app-border, #d0d5dd);
+}
+
+// jhi-row-actions lays out the actions of a table row; across a panel its menu goes to the right, also without a primary action.
+:host ::ng-deep .integration-flow-panel-footer {
+  .table-fx-actions {
+    width: 100%;
+  }
+
+  .table-fx-overflow {
+    margin-left: auto;
+  }
+}
+
+// Test's sidebar: its tabs, as above the Flow editor's Test, then the Tester or the Stats, which scroll below them. The
+// Tester is as wide as the Flow editor's.
+.integration-test-sidebar {
+  display: flex;
+  flex: 0 0 16rem;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--app-border, #d0d5dd);
+  background: var(--app-surface, #fff);
+
+  > .integration-flow-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    border-left: 0;
+  }
+}
+
+.integration-test-sidebar--tester {
+  flex-basis: 24rem;
+}
+
+.integration-test-tabs {
+  padding: 0.5rem 0.75rem 0;
+  border-bottom: 1px solid var(--app-border, #d0d5dd);
+}
+
+// A Flow in the Stats tab's list, which a click selects to show all its stats.
+.integration-stats-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  width: 100%;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 0.875rem;
+  text-align: left;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--app-hover);
+  }
+}
+
+// The back button comes first, so the name takes the rest of the row.
+.integration-stats-flow-name {
+  flex: 1;
+  align-self: center;
+}
+
+.integration-stats-name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+// Nothing is drawn in Test: the dots a line is drawn from are hidden, but kept for the lines that end on them.
+.integration-canvas-test .integration-connector-out:not(.integration-connector-call) {
+  visibility: hidden;
+
+  .integration-way-out {
+    visibility: visible;
+  }
+}
+
+.integration-canvas {
+  display: block;
+  height: 100%;
+  // Foblex pans with transforms; a scrolled host would draw every Channel off by the scrolled distance.
+  overflow: clip !important;
+  background: var(--app-bg, #f8f9fb);
+}
+
+.integration-canvas-zoom {
+  position: absolute;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--app-border, #d0d5dd);
+  border-radius: 8px;
+  background: var(--app-surface, #fff);
+}
+
+.integration-node {
+  // Fixed, so the Flows line up on the layout's grid. Keep in step with LAYOUT_COLUMN_WIDTH and LAYOUT_ROW_HEIGHT in
+  // integration-graph.ts.
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 220px;
+  height: 96px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--app-border, #d0d5dd);
+  border-left: 4px solid var(--app-primary, #2e90fa);
+  background: var(--app-surface, #fff);
+  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.12);
+  color: var(--app-text, #101828);
+  user-select: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--app-focus, #2e90fa);
+    outline-offset: 2px;
+  }
+}
+
+// The Flow whose side panel is open; a ring, so it shows on a faded Flow of another Integration too.
+.integration-node-selected {
+  border-color: var(--app-primary, #2e90fa);
+  box-shadow: 0 0 0 2px var(--app-primary, #2e90fa);
+}
+
+// A Flow of another Integration is part of the picture, but not of this Integration.
+.integration-node-foreign {
+  border-style: dashed;
+  border-left-color: var(--app-border, #d0d5dd);
+  opacity: 0.6;
+}
+
+// The accent of a Flow's role, on its card's left edge and its role badge. A suggested role is dashed until the user
+// picks one. A Flow of another Integration keeps its faded edge.
+.integration-node {
+  &[data-role='source'] {
+    --integration-role: var(--app-success, #198754);
+  }
+
+  &[data-role='action'] {
+    --integration-role: var(--app-primary, #2e90fa);
+  }
+
+  &[data-role='sink'] {
+    --integration-role: var(--app-warning, #b58105);
+  }
+
+  &[data-role]:not(.integration-node-foreign) {
+    border-left-color: var(--integration-role);
+  }
+
+  &[data-suggested] {
+    border-left-style: dashed;
+  }
+}
+
+// Small and on the name's line, like the restart badge, so the card keeps its size.
+.integration-node-role {
+  flex: none;
+  margin-left: auto;
+  padding: 0 0.375rem;
+  border: 1px solid var(--integration-role);
+  border-radius: 999px;
+  color: var(--integration-role);
+  font-size: 0.625rem;
+  font-weight: 600;
+
+  &[data-suggested] {
+    border-style: dashed;
+    color: var(--app-text-muted, #667085);
+  }
+}
+
+.integration-role .btn[data-suggested] {
+  border-style: dashed;
+}
+
+.integration-node-head {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+// Small and on the name's line, so a card with a status, a Draft badge, an Operation and an Integration still fits.
+.integration-node-restart {
+  flex: none;
+  font-size: 0.625rem;
+}
+
+// Right after the name, so it stays in view when a long name is cut.
+.integration-node-notes {
+  flex: none;
+  font-size: 0.75rem;
+  color: var(--app-text-muted, #667085);
+}
+
+.integration-node-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.integration-node-line {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.75rem;
+  color: var(--app-text-muted, #667085);
+}
+
+// A Flow's editor type: its icon before its name, on the card and in the panel.
+.integration-flow-type {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+// On the card the type gives way first, so the badges after it, such as Alerts, stay in view; the panel shows it whole.
+.integration-node-line > .integration-flow-type {
+  min-width: 0;
+
+  > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+.integration-node-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.integration-node-operation {
+  font-family: var(--bs-font-monospace);
+  font-weight: 600;
+}
+
+.integration-connector {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+}
+
+.integration-connector-in {
+  top: 50%;
+  left: -6px;
+  // Kept for Foblex to end the Channel on, but not drawn: the arrowhead marks where a Channel comes in.
+  visibility: hidden;
+}
+
+// A way out: a dot to grab and drag to another Flow, with a ring that sets it off the card's border.
+.integration-connector-out {
+  right: -7px;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--app-primary, #2e90fa);
+  box-shadow: 0 0 0 2px var(--app-surface, #fff);
+  cursor: crosshair;
+
+  // More to grab than the dot itself.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+  }
+
+  &:hover {
+    box-shadow:
+      0 0 0 2px var(--app-surface, #fff),
+      0 0 0 4px var(--app-primary, #2e90fa);
+  }
+
+  &.f-connector-disabled {
+    cursor: inherit;
+  }
+}
+
+// A Step in the middle of the Flow that calls another Flow: its Channel leaves here, but nothing is drawn from it.
+.integration-connector-call {
+  right: -6px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  background: var(--app-text-muted, #667085);
+
+  &::before {
+    content: none;
+  }
+
+  &:hover {
+    box-shadow: 0 0 0 2px var(--app-surface, #fff);
+  }
+}
+
+// Where the lines to Systems end: the whole node, so a line meets the middle of the side its route uses, as
+// integration-graph.ts assumes. Not drawn; the pointer goes through to the node and its ways out. Foblex's theme gives
+// every connector a fixed size, so the doubled class outranks it; otherwise the lines end in the node's corner.
+.integration-connector-lines.f-connector {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+// A System and a Flow with a line each way: one line ends on the top halves, the other on the bottom halves.
+.integration-connector-lines-top.f-connector {
+  inset: 0 0 50% 0;
+}
+
+.integration-connector-lines-bottom.f-connector {
+  inset: 50% 0 0 0;
+}
+
+// A + beside a Flow's card adds a Flow joined to it: after a way out, at its height, or before the card. Outside the
+// card and clear of a way out's grab area, so a Channel is still dragged from the way out; the card keeps its size.
+.integration-node-add {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-top: -10px;
+  padding: 0;
+  border: 1px solid var(--app-border, #d0d5dd);
+  border-radius: 50%;
+  background: var(--app-surface, #fff);
+  color: var(--app-primary, #2e90fa);
+  font-size: 0.625rem;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--app-primary, #2e90fa);
+    background: var(--app-primary, #2e90fa);
+    color: var(--app-surface, #fff);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-focus, #2e90fa);
+    outline-offset: 2px;
+    opacity: 1;
+  }
+}
+
+.integration-node-add-after {
+  right: -36px;
+}
+
+.integration-node-add-before {
+  top: 50%;
+  left: -32px;
+}
+
+// On the bottom edge, clear of the middle where a line to an enrich System leaves and of the way-out names on the left.
+.integration-node-add-system {
+  top: 100%;
+  right: 24px;
+}
+
+// Where a Channel already leaves or arrives the + would lie on its line, so it shows only on the card pointed at, in
+// use or selected. Still there to point at, so moving onto it keeps it shown.
+.integration-node-add-quiet {
+  opacity: 0;
+}
+
+.integration-node:hover,
+.integration-node:focus-within,
+.integration-node-selected {
+  .integration-node-add-quiet {
+    opacity: 1;
+  }
+}
+
+// In the middle of an Integration without Flows; only the button takes the pointer, so the canvas still pans around it.
+.integration-canvas-add-first {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  pointer-events: none;
+}
+
+.integration-canvas-add-first-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 96px;
+  height: 96px;
+  border: 2px dashed var(--app-primary, #2e90fa);
+  border-radius: 50%;
+  background: var(--app-surface, #fff);
+  color: var(--app-primary, #2e90fa);
+  font-size: 2.5rem;
+  pointer-events: auto;
+  cursor: pointer;
+
+  &:hover:not(:disabled) {
+    border-style: solid;
+    background: var(--app-primary, #2e90fa);
+    color: var(--app-surface, #fff);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-focus, #2e90fa);
+    outline-offset: 4px;
+  }
+
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+}
+
+.integration-canvas-add-first-caption {
+  font-weight: 600;
+  color: var(--app-text-muted, #667085);
+}
+
+// A System's dot to draw a line to a Flow from, like a Flow's way out.
+.integration-system-connector {
+  top: 50%;
+}
+
+// A System: an application outside Assimbly, so a pill rather than a Flow's card. Fixed in size; keep in step with
+// SYSTEM_WIDTH and SYSTEM_HEIGHT in integration-graph.ts.
+.integration-system {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 180px;
+  height: 56px;
+  padding: 4px 20px;
+  border-radius: 28px;
+  border: 2px solid var(--app-text-muted, #667085);
+  background: var(--app-bg, #f8f9fb);
+  color: var(--app-text, #101828);
+  user-select: none;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--app-focus, #2e90fa);
+    outline-offset: 2px;
+  }
+}
+
+.integration-system-selected {
+  border-color: var(--app-primary, #2e90fa);
+  box-shadow: 0 0 0 2px var(--app-primary, #2e90fa);
+}
+
+.integration-system-kind {
+  font-size: 0.625rem;
+  line-height: 1.2;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--app-text-muted, #667085);
+}
+
+.integration-system-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+// A System and its lines do nothing at runtime; a third line, so the fixed-size card stays as it is.
+.integration-system-illustrative {
+  font-size: 0.625rem;
+  line-height: 1.2;
+  font-style: italic;
+  color: var(--app-text-muted, #667085);
+}
+
+// Bootstrap takes the pointer from a disabled item, which would hide the title that says why it is disabled.
+.integration-canvas-move-here:disabled,
+.integration-receives .btn:disabled {
+  pointer-events: auto;
+  cursor: not-allowed;
+}
+
+.integration-receives-topic {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+
+// Over the top of the canvas, so the cards don't move on screen when it appears.
+.integration-canvas-refusal {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  margin: 0;
+}
+
+// The name of a way out, just right of its connector and above the Channels that leave from it.
+.integration-way-out {
+  position: absolute;
+  bottom: 8px;
+  left: 12px;
+  // Narrower than the room integration-graph.ts leaves before a Channel that goes around the cards turns down.
+  max-width: 100px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--app-text-muted, #667085);
+}
+
+.integration-channel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 160px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--app-border, #d0d5dd);
+  background: var(--app-surface, #fff);
+  font-size: 0.75rem;
+  // Low enough to fit a lane of a Channel that goes around the cards; integration-graph.ts keeps lanes 20px apart.
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--app-text, #344054);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--app-focus, #2e90fa);
+    outline-offset: 2px;
+  }
+}
+
+// An Endpoint to put in a Camel route, with its Copy button; a long uri wraps rather than widening the panel or alert.
+.integration-endpoint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-left: 0.25rem;
+
+  code {
+    word-break: break-all;
+  }
+}
+
+.integration-channel-panel-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--app-text-muted, #667085);
+}
+
+.integration-channel-reply {
+  font-variant-emoji: text;
+}
+
+:host ::ng-deep {
+  // Foblex Flow's default theme, mapped onto the app's light and dark theme colours, as on the Flow canvas.
+  .integration-canvas {
+    --ff-canvas-background-color: var(--app-bg);
+    --ff-background-dot-color: var(--app-border);
+    --ff-node-background-color: var(--app-surface);
+    --ff-node-border-color: var(--app-border);
+    --ff-node-color: var(--app-text);
+    --ff-connection-color: var(--app-text-muted);
+    --ff-connection-content-background-color: transparent;
+    --ff-connection-content-border-color: transparent;
+    --ff-connection-content-color: var(--app-text);
+
+    .f-canvas,
+    .f-connection-content {
+      background: transparent;
+    }
+
+    .integration-connector.f-connector {
+      border: none;
+    }
+
+    .f-connection-drag-handle {
+      display: none;
+    }
+
+    .integration-channel-new .f-connection-path {
+      stroke: var(--app-primary, #2e90fa);
+      stroke-dasharray: 6 4;
+    }
+
+    // Dotted, so a line to a System never reads as a Channel, which carries messages between Flows.
+    .integration-system-line .f-connection-path {
+      stroke-dasharray: 2 4;
+      stroke-linecap: round;
+    }
+  }
+
+  .integration-channel-loop {
+    .f-connection-path {
+      stroke: var(--app-warning, #f79009);
+    }
+
+    .integration-channel-label {
+      border-color: var(--app-warning, #f79009);
+    }
+  }
+
+  .integration-channel-problem {
+    .f-connection-path {
+      stroke: var(--app-danger, #f04438);
+    }
+
+    .integration-channel-label {
+      border-color: var(--app-danger, #f04438);
+      color: var(--app-danger, #f04438);
+    }
+  }
+
+  // After the loop and problem colours, so the Channel whose side panel is open shows as a selected Flow does.
+  .integration-channel-selected {
+    .f-connection-path {
+      stroke: var(--app-primary, #2e90fa);
+    }
+
+    .f-marker {
+      color: var(--app-primary, #2e90fa);
+    }
+
+    .integration-channel-label {
+      border-color: var(--app-primary, #2e90fa);
+      box-shadow: 0 0 0 1px var(--app-primary, #2e90fa);
+    }
+  }
+
+  // A line to a System has no label to take the focus ring, so the line itself shows it, as it shows being selected.
+  .integration-system-line {
+    &:focus-visible {
+      outline: none;
+
+      .f-connection-path {
+        stroke-width: 3px;
+      }
+    }
+
+    &:focus-visible,
+    &.integration-system-line-selected {
+      .f-connection-path {
+        stroke: var(--app-primary, #2e90fa);
+      }
+
+      .f-marker {
+        color: var(--app-primary, #2e90fa);
+      }
+    }
+  }
+}
+
+// A Flow's notes on hover of its card. The tooltip is put in the body, outside this component, so the rule is global.
+::ng-deep .integration-notes-tooltip .tooltip-inner {
+  max-width: 20rem;
+  max-height: 15rem;
+  overflow: hidden;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-align: left;
+}

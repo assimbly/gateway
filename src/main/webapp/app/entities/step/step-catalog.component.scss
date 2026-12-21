@@ -1,0 +1,100 @@
+@use 'main/webapp/content/scss/tiles';
+
+.step-catalog__filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0.5rem 0 1rem;
+}
+
+.step-catalog__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+// The chips of the step picker, so that a category looks the same in both.
+.step-catalog__chip {
+  padding: 0.05rem 0.5rem;
+  border: 1px solid var(--app-border, #d0d5dd);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 0.75rem;
+  color: var(--app-text, #344054);
+
+  &.active {
+    border-color: var(--app-primary, #2e90fa);
+    background: var(--app-primary, #2e90fa);
+    color: var(--app-primary-contrast, #fff);
+  }
+}
+
+.step-catalog__chip--more {
+  border-style: dashed;
+}
+
+// Apart from the categories, as it narrows by use and not by kind.
+.step-catalog__chip--in-use {
+  margin-right: 0.5rem;
+}
+
+.step-catalog__count {
+  margin-left: 0.25rem;
+  opacity: 0.75;
+}
+
+.step-tiles {
+  @include tiles.grid;
+}
+
+.step-tile {
+  @include tiles.tile;
+}
+
+.step-tile__header {
+  @include tiles.header;
+  align-items: baseline;
+}
+
+.step-tile__name {
+  @include tiles.name;
+}
+
+.step-tile__id {
+  color: var(--app-text-muted);
+  font-family: var(--bs-font-monospace);
+  font-size: 0.75rem;
+}
+
+.step-tile__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.step-tile__support {
+  color: var(--app-text-muted);
+  font-size: 0.75rem;
+}
+
+.step-tile__description {
+  @include tiles.description;
+}
+
+.step-tile__uses {
+  font-size: 0.875rem;
+}
+
+.step-tile__footer {
+  @include tiles.footer;
+  gap: 0.25rem;
+}
+
+.step-tile__label {
+  padding: 0 0.4rem;
+  border: 1px solid var(--app-border);
+  border-radius: 999px;
+  color: var(--app-text-muted);
+  font-size: 0.7rem;
+}

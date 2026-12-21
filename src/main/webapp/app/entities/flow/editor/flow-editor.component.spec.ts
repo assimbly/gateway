@@ -1,14 +1,23 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 
+import flowRoute from '../flow.route';
 import { FlowEditorComponent } from './flow-editor.component';
 import { FlowEditorEsbComponent } from './flow-editor-esb.component';
 
 describe('Leaving the Flow editor', () => {
   /** The editor page whose dialog answers with `choice`, around an editor that has unsaved changes or not. */
-  function page(choice: string | undefined, unsaved = true): { component: FlowEditorComponent; open: jest.Mock; saveBeforeLeaving: jest.Mock } {
-    const open = jest.fn(() => ({ componentInstance: {}, result: choice === undefined ? Promise.reject('dismissed') : Promise.resolve(choice) }));
+  function page(
+    choice: string | undefined,
+    unsaved = true,
+  ): { component: FlowEditorComponent; open: jest.Mock; saveBeforeLeaving: jest.Mock } {
+    const open = jest.fn(() => ({
+      componentInstance: {},
+      result: choice === undefined ? Promise.reject('dismissed') : Promise.resolve(choice),
+    }));
     TestBed.configureTestingModule({
       providers: [
         { provide: NgbModal, useValue: { open } },
@@ -50,5 +59,29 @@ describe('Leaving the Flow editor', () => {
 
     saveBeforeLeaving.mockResolvedValue(false);
     expect(await component.canDeactivate()).toBe(false);
+  });
+
+  it("doesn't ask when only the query changes, as when Back or the path leaves the Step editor", async () => {
+    @Component({ template: '' })
+    class EditorStub {
+      canDeactivate = jest.fn().mockResolvedValue(true);
+    }
+    const editorRoute = flowRoute.find(route => route.path === 'flow/editor/:id')!;
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'flow/editor/:id', component: EditorStub, canDeactivate: editorRoute.canDeactivate },
+          { path: 'flow', component: EditorStub },
+        ]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    const editor = await harness.navigateByUrl('/flow/editor/7?mode=edit&editor=flow&id=7&step=12', EditorStub);
+
+    await harness.navigateByUrl('/flow/editor/7?mode=edit&editor=flow&id=7');
+    expect(editor.canDeactivate).not.toHaveBeenCalled();
+
+    await harness.navigateByUrl('/flow');
+    expect(editor.canDeactivate).toHaveBeenCalled();
   });
 });

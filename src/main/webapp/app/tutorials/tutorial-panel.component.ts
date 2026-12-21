@@ -59,8 +59,14 @@ export class TutorialPanelComponent implements OnInit, OnDestroy {
   readonly advancedTrack = ADVANCED_TRACK;
   /** Whether the list shows the Advanced tutorials: not until the user asks for them, or opens one of them. */
   readonly showAdvanced = signal(false);
+  /** The open step as HTML; the first one has the folded introduction above it, as the introduction has no page of its own. */
+  private readonly stepHtml = computed(() => {
+    const steps = this.tutorials.tutorial()?.steps ?? [];
+    const html = this.tutorials.step()?.html ?? '';
+    return this.tutorials.stepIndex() === 1 ? `${steps[0]?.html ?? ''}${html}` : html;
+  });
   // trusted: first-party Markdown bundled from content/tutorials/; its Show me buttons need their data attribute
-  readonly html = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.tutorials.step()?.html ?? ''));
+  readonly html = computed(() => this.sanitizer.bypassSecurityTrustHtml(this.stepHtml()));
   /**
    * Why the last Show me found nothing: the element is in the Test view of the editor the user is in (`test`), in a
    * Flow or API they haven't made yet (`missing`), or just not on the screen (`absent`). Gone once the user moves to
@@ -75,7 +81,7 @@ export class TutorialPanelComponent implements OnInit, OnDestroy {
   /** Where the Variable `messages` points: the folder the tutorials keep their files in, or undefined when unknown. */
   readonly messagesFolder = toSignal(this.variables.values().pipe(map(values => values?.['messages'] || undefined)));
   /** Whether the open step is about files in the messages folder, so the panel says where that folder is. */
-  readonly mentionsMessagesFolder = computed(() => /@\{messages\}|messages folder/.test(this.tutorials.step()?.html ?? ''));
+  readonly mentionsMessagesFolder = computed(() => /@\{messages\}|messages folder/.test(this.stepHtml()));
   /** The latest look at where the Show me buttons lead; an older look that is still asking the Gateway gives way. */
   private labelRun = 0;
 
@@ -143,7 +149,7 @@ export class TutorialPanelComponent implements OnInit, OnDestroy {
     }
     event.preventDefault();
     if (event.key === 'ArrowLeft') {
-      if (this.tutorials.stepIndex() === 0) {
+      if (this.tutorials.stepIndex() <= this.tutorials.firstStep()) {
         return;
       }
       this.tutorials.previous();

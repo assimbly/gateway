@@ -86,6 +86,36 @@ describe('APIs → Send', () => {
     expect(fixture.nativeElement.querySelector('[data-cy="try-send"]')).toBeNull();
   });
 
+  const pathOf = (fixture: ComponentFixture<ApiSendComponent>): string[][] =>
+    Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')).map(link => [
+      link.textContent!.trim(),
+      link.getAttribute('href')!,
+    ]);
+
+  it('leads up to APIs, followed by the title Send', () => {
+    const fixture = open([customers, orders]);
+
+    expect(pathOf(fixture)).toEqual([['APIs', '/rest-apis']]);
+    expect(fixture.nativeElement.querySelector('jhi-send-toolbar h1').textContent).toBe('Send');
+  });
+
+  it('leads up to the API it was opened from, also after the user chose another', () => {
+    const fixture = open([customers, orders], { apiId: '5' });
+
+    expect(pathOf(fixture)).toEqual([
+      ['APIs', '/rest-apis'],
+      ['Customers', '/rest-apis/5'],
+    ]);
+
+    fixture.componentInstance.chooseApi(6);
+    fixture.detectChanges();
+
+    expect(pathOf(fixture)).toEqual([
+      ['APIs', '/rest-apis'],
+      ['Customers', '/rest-apis/5'],
+    ]);
+  });
+
   it('chooses the only API there is, and says so when there is none', () => {
     expect(open([orders]).componentInstance.api()).toBe(orders);
 

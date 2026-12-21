@@ -199,8 +199,8 @@
             type="button"
             class="btn btn-fx btn-fx-ghost btn-fx-icon btn-fx-sm step-card__drag"
             cdkDragHandle
-            [title]="dragLabel"
-            [attr.aria-label]="dragLabel"
+            title="Drag to move this Route"
+            aria-label="Drag to move this Route"
           >
             <fa-icon icon="grip-vertical"></fa-icon>
           </button>
@@ -288,6 +288,7 @@
               [items]="componentChoices"
               bindValue="name"
               bindLabel="label"
+              groupBy="group"
               [clearable]="false"
               [searchFn]="matchesComponent"
               (search)="onComponentSearch($event.term, componentSelect)"
@@ -296,6 +297,7 @@
               labelForId="field_component_type"
               (change)="onComponentTypeChange($event?.name)"
             >
+              <ng-template ng-optgroup-tmp let-item="item">{{ item.group }}</ng-template>
               <ng-template ng-option-tmp let-item="item">
                 <div [title]="item.reason ?? item.description ?? ''">
                   <span class="fw-semibold">{{ item.label }}</span>
@@ -346,6 +348,27 @@
             <small class="step-field__hint">{{ contentHint }}</small>
             @if (formSubmitted() && uriErrors?.required) {
               <div class="invalid-field-message">*{{ content.label }} is required.</div>
+            }
+          </div>
+        } @else if (queueSource) {
+          <div class="step-field">
+            <div class="step-field__head">
+              <span class="step-field__label">Queue</span>
+            </div>
+            @if (flowId(); as flowId) {
+              <p class="step-field__queue">
+                Listens on queue
+                <a
+                  class="font-monospace"
+                  routerLink="/broker/browser/message-browser"
+                  [queryParams]="{ endpointName: flowId, endpointType: 'queue' }"
+                  target="_blank"
+                  rel="noopener"
+                  title="Show the messages on this queue on the Broker page"
+                  >{{ flowId }}</a>, named after this Flow. Other Flows send to it with a queue Sink.
+              </p>
+            } @else {
+              <p class="step-field__queue">Listens on a queue named after this Flow, once the Flow is saved.</p>
             }
           </div>
         } @else {
@@ -690,6 +713,21 @@
             </div>
           }
         </div>
+
+        @if (offersSimpleScript) {
+          <div class="step-field" data-cy="setbody-script">
+            <label class="step-field__hint" for="field_script_{{ index() }}">Or run a Simple Script in place of the expression</label>
+            <jhi-script-picker
+              language="simple"
+              placeholder="Use a Script…"
+              [selectId]="'field_script_' + index()"
+              [scripts]="scripts()"
+              [flowName]="flowName()"
+              (created)="scriptCreated.emit($event)"
+              (selectionChange)="scriptChange.emit($event)"
+            />
+          </div>
+        }
 
         @if (unknownVariablesWarning; as warning) {
           <div class="alert alert-warning py-1 px-2 small text-start mb-0" role="status">{{ warning }}</div>

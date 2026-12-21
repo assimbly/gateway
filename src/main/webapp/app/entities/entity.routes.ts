@@ -12,6 +12,8 @@ import { mapperRoute } from './mapper/mapper.route';
 import { messageRoute } from './message/message.route';
 import { queueRoute } from './queue/queue.route';
 import { routeRoute } from './route/route.route';
+import { scriptRoute } from './script/script.route';
+import { stepRoute } from './step/step.route';
 import { topicRoute } from './topic/topic.route';
 
 const routes: Routes = [
@@ -33,8 +35,10 @@ const routes: Routes = [
   ...queueRoute,
   ...topicRoute,
   ...flowRoute,
+  ...stepRoute,
   ...apiRoute,
   ...mapperRoute,
+  ...scriptRoute,
   ...importRoute,
   ...connectionRoute,
   ...messageRoute,

@@ -1,5 +1,6 @@
 import 'app/config/dayjs';
 
+import { signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -9,14 +10,17 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbActiveOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
 
 import { parseAlert } from './flow-alerts';
 import { FlowAlertsDrawerComponent } from './flow-alerts-drawer.component';
 
 describe('Flow alerts drawer', () => {
   let fixture: ComponentFixture<FlowAlertsDrawerComponent>;
+  const authorities = signal(['ROLE_USER', 'ROLE_ADMIN']);
 
   beforeEach(() => {
+    authorities.set(['ROLE_USER', 'ROLE_ADMIN']);
     TestBed.configureTestingModule({
       imports: [FlowAlertsDrawerComponent],
       providers: [
@@ -24,6 +28,13 @@ describe('Flow alerts drawer', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: NgbActiveOffcanvas, useValue: { dismiss: jest.fn() } },
+        {
+          provide: AccountService,
+          useValue: {
+            account: () => ({ authorities: authorities() }),
+            hasAnyAuthority: (role: string) => authorities().includes(role),
+          },
+        },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -54,5 +65,18 @@ describe('Flow alerts drawer', () => {
 
     expect(alert.querySelector('.flow-alerts-drawer__meaning')).toBeNull();
     expect(alert.querySelector<HTMLDetailsElement>('details')!.open).toBe(true);
+  });
+
+  it('offers Open Flow to an Admin only, and Clear to everyone', () => {
+    const buttons = (): string[] =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.flow-alerts-drawer__actions button')].map(button =>
+        button.textContent!.trim(),
+      );
+    fixture.detectChanges();
+    expect(buttons()).toEqual(['Open Flow', 'Clear']);
+
+    authorities.set(['ROLE_USER']);
+    fixture.detectChanges();
+    expect(buttons()).toEqual(['Clear']);
   });
 });

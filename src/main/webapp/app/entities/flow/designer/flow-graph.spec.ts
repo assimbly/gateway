@@ -9,12 +9,15 @@ import {
   autoArrange,
   canDeleteStep,
   changeComponent,
+  clearStep,
+  editorParam,
   deleteStep,
   deleteSteps,
   EditResult,
   endsRequest,
   FlowGraph,
   HandlerInfo,
+  hasModes,
   insertStep,
   isDraft,
   isLockedSource,
@@ -25,12 +28,14 @@ import {
   moveSteps,
   needsConnection,
   openEnds,
+  opensOnCanvas,
   problemPlace,
   problems,
   RESPONSE_COMPONENT,
   ROUTER_KINDS,
   routerShape,
   routerTitle,
+  stepLabel,
   stepsToSave,
   renameStep,
   shownName,
@@ -79,6 +84,22 @@ const contentRouterFlow = (): FlowGraph =>
   );
 
 describe('Flow graph', () => {
+  it.each([
+    ['script', 'flow', true],
+    ['route', 'route', false],
+    ['visual', 'flow', true],
+    ['mapper', 'flow', true],
+    ['api', 'flow', true],
+    [undefined, 'flow', true],
+  ])('opens a Flow of editor type %s with editor=%s, on the canvas: %s', (editorType, param, canvas) => {
+    expect(editorParam(editorType)).toBe(param);
+    expect(opensOnCanvas(editorType)).toBe(canvas);
+  });
+
+  it.each(['flow', 'route'])('gives the %s editor a Design and a Test mode', editor => {
+    expect(hasModes(editor)).toBe(true);
+  });
+
   describe('loading a Flow', () => {
     it('loads a straight-line Flow as Source → Action → Sink, with the Error Step kept aside', () => {
       const graph = loadFlowGraph(
@@ -206,6 +227,99 @@ describe('Flow graph', () => {
       const graph = loadFlowGraph(flow([step(9, 'ERROR'), step(10, 'SOURCE', [outbound('1-11')]), step(11, 'SINK', [inbound('1-11')])]));
 
       expect(graph.readOnlyReason).toBeUndefined();
+    });
+
+    describe('a Script Flow with Steps of the old type SCRIPT', () => {
+      const scriptStep = (id: number, componentType: string, uri: string, links: ILink[] = []): IStep =>
+        step(id, 'SCRIPT', links, { componentType, uri, options: '' });
+      const scriptFlow = (): IFlow =>
+        flow([
+          step(9, 'ERROR'),
+          step(14, 'SINK', [], { options: 'showBody=true' }),
+          scriptStep(12, 'simple', 'Hello ${body}'),
+          step(10, 'SOURCE', [], { componentType: 'once', uri: 'hello' }),
+          scriptStep(11, 'python', 'body.upper()'),
+        ]);
+
+      it('shows them as Actions between Source and Sink, in the order they were stored, even without Links', () => {
+        const graph = loadFlowGraph(scriptFlow());
+
+        expect(graph.readOnlyReason).toBeUndefined();
+        expect(graph.steps.map(s => [s.id, s.kind, s.stepType])).toEqual([
+          [14, 'SINK', undefined],
+          [12, 'ACTION', 'SCRIPT'],
+          [10, 'SOURCE', undefined],
+          [11, 'ACTION', 'SCRIPT'],
+        ]);
+        expect(linkIds(graph)).toEqual([
+          [10, 11],
+          [11, 12],
+          [12, 14],
+        ]);
+      });
+
+      it('follows their Links when they have them', () => {
+        const graph = loadFlowGraph(
+          flow([
+            step(10, 'SOURCE', [outbound('1-10')]),
+            scriptStep(12, 'groovy', 'body', [inbound('1-10'), outbound('1-12')]),
+            scriptStep(11, 'jactl', 'body', [inbound('1-12'), outbound('1-11')]),
+            step(13, 'SINK', [inbound('1-11')]),
+          ]),
+        );
+
+        expect(graph.repaired).toBe(false);
+        expect(linkIds(graph)).toEqual([
+          [10, 12],
+          [11, 13],
+          [12, 11],
+        ]);
+      });
+
+      it('keeps the Flow from being a Draft: they hold their code, which is no path to fill in, and need no Script', () => {
+        const twoParts = pathRule('any:first:second', [
+          { name: 'first', kind: 'path', displayName: 'First', required: true },
+          { name: 'second', kind: 'path', displayName: 'Second', required: true },
+        ]);
+
+        expect(
+          problems(loadFlowGraph(scriptFlow()), component => (['simple', 'python'].includes(component) ? twoParts : undefined), new Set()),
+        ).toEqual([]);
+      });
+
+      it('is no Draft when it ends in its last script, without a Sink, as a Script Flow could before', () => {
+        const graph = loadFlowGraph(
+          flow([step(10, 'SOURCE', [], { componentType: 'once', uri: 'hello' }), scriptStep(11, 'groovy', 'body')]),
+        );
+
+        expect(problems(graph)).toEqual([]);
+        expect(openEnds(graph).map(s => s.id)).toEqual([11]);
+      });
+
+      it('names them by their language, as Simple is no Component', () => {
+        const graph = loadFlowGraph(scriptFlow());
+        const labels = graph.steps.filter(s => s.stepType).map(s => stepLabel(graph, s, new Map([['python', 'Python component']])));
+
+        expect(labels).toEqual(['Simple', 'Python']);
+      });
+
+      it('saves them back unchanged, as Steps of the old type SCRIPT', () => {
+        const saved = stepsToSave(loadFlowGraph(scriptFlow()), 1).map(({ step: s }) => [
+          s.id,
+          s.stepType,
+          s.componentType,
+          s.uri,
+          s.options,
+        ]);
+
+        expect(saved).toEqual(
+          expect.arrayContaining([
+            [11, 'SCRIPT', 'python', 'body.upper()', ''],
+            [12, 'SCRIPT', 'simple', 'Hello ${body}', ''],
+          ]),
+        );
+        expect(saved.filter(([, stepType]) => stepType === 'ACTION')).toEqual([]);
+      });
     });
 
     it('opens a Flow without a Source like a new Flow: only a placeholder Source, for the user to add Steps after', () => {
@@ -652,6 +766,30 @@ describe('Flow graph', () => {
     });
   });
 
+  describe('clearing a Step', () => {
+    it('takes away everything the Step was set to, keeping its id, place and Links, so the Flow is a Draft', () => {
+      const set = edited(updateStep(sourceToSink(), 'step-11', { options: 'fileExist=Append', connectionId: 3, messageId: 4 }));
+      const named = edited(renameStep(set, 'step-11', 'Write orders'));
+      const before = named.steps.find(s => s.key === 'step-11')!;
+
+      const graph = edited(clearStep(named, 'step-11'));
+
+      expect(graph.steps.find(s => s.key === 'step-11')).toEqual({ key: 'step-11', id: 11, kind: 'SINK', x: before.x, y: before.y });
+      expect(graph.links).toEqual(named.links);
+      expect(problems(graph)).toEqual([{ stepKey: 'step-11', message: 'Choose a component for this Step.' }]);
+      expect(isDraft(graph)).toBe(true);
+    });
+
+    it('refuses a Router, the Operation Source of a Handler Flow, and an unknown Step', () => {
+      const handler: HandlerInfo = { method: 'GET', fullPath: '/orders', declaredStatuses: [] };
+      const handlerFlow = loadFlowGraph(flow([step(10, 'SOURCE', [outbound('1-11')]), step(11, 'SINK', [inbound('1-11')])]), handler);
+
+      expect(clearStep(contentRouterFlow(), 'step-11')).toEqual({ outcome: 'rejected', reason: expect.stringContaining('Router') });
+      expect(clearStep(handlerFlow, 'step-10')).toEqual({ outcome: 'rejected', reason: expect.stringContaining('Operation') });
+      expect(clearStep(sourceToSink(), 'step-99')).toEqual({ outcome: 'rejected', reason: 'There is no such Step.' });
+    });
+  });
+
   describe('editing Steps and Links', () => {
     it("edits a Step's settings", () => {
       const graph = edited(updateStep(sourceToSink(), 'step-10', { uri: 'tick', options: 'period=1000' }));
@@ -808,6 +946,58 @@ describe('Flow graph', () => {
         expect(isDraft(withSink(3))).toBe(false);
       },
     );
+
+    describe('a code Step', () => {
+      const withAction = (extra: Partial<IStep>): FlowGraph =>
+        loadFlowGraph(
+          flow([
+            step(10, 'SOURCE', [outbound('1-11')]),
+            step(11, 'ACTION', [inbound('1-11'), outbound('1-12')], extra),
+            step(12, 'SINK', [inbound('1-12')]),
+          ]),
+        );
+      const noScript = [{ stepKey: 'step-11', message: 'Choose a Script for this Step.' }];
+
+      it('is a Draft while it has no Script', () => {
+        expect(problems(withAction({ componentType: 'python', uri: '' }))).toEqual(noScript);
+        expect(problems(withAction({ componentType: 'groovy', uri: undefined, options: 'scriptId=abc' }))).toEqual(noScript);
+        expect(isDraft(withAction({ componentType: 'python', uri: 'Shout', options: 'scriptId=3' }))).toBe(false);
+      });
+
+      it('is a Draft while the Script it uses no longer exists', () => {
+        const usesThree = withAction({ componentType: 'xslt', uri: 'Orders to XML', options: 'scriptId=3' });
+
+        expect(problems(usesThree, undefined, new Set(['4']))).toEqual(noScript);
+        expect(isDraft(usesThree, undefined, new Set(['4']))).toBe(true);
+        expect(isDraft(usesThree, undefined, new Set(['3', '4']))).toBe(false);
+      });
+
+      it('asks for no path, which is its Script’s name', () => {
+        const xsltPath = pathRule('xslt:resourceUri', [{ name: 'resourceUri', kind: 'path', displayName: 'Resource Uri', required: true }]);
+
+        expect(problems(withAction({ componentType: 'xslt', uri: '' }), () => xsltPath)).toEqual(noScript);
+      });
+
+      it('leaves a Step that holds its own code as it is', () => {
+        expect(problems(withAction({ componentType: 'groovy', uri: 'body' }))).toEqual([]);
+        expect(problems(withAction({ componentType: 'jslt', uri: '{ "a": .b }' }), undefined, new Set())).toEqual([]);
+        expect(problems(withAction({ componentType: 'jolt', uri: '[]' }), undefined, new Set())).toEqual([]);
+      });
+
+      it('is a new JOLT Step, which picks a Script', () => {
+        expect(problems(withAction({ componentType: 'jolt', uri: '' }))).toEqual(noScript);
+      });
+
+      it('is a Set body Step with a Script, which must still exist', () => {
+        const usesFour = withAction({ componentType: 'setbody', uri: 'Greeting', options: 'scriptId=4' });
+
+        expect(problems(usesFour, undefined, new Set(['3']))).toEqual(noScript);
+        expect(isDraft(usesFour, undefined, new Set(['4']))).toBe(false);
+        expect(problems(withAction({ componentType: 'setbody', options: 'language=simple&expression=hi' }), undefined, new Set())).toEqual(
+          [],
+        );
+      });
+    });
 
     it('names where a problem is: the Step by its kind and Component, a Branch by its name', () => {
       const graph = edited(addBranch(contentRouterFlow(), 'step-11'));

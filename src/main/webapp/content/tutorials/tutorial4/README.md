@@ -1,16 +1,18 @@
-# Tutorial 4: Creating a REST API
+# Tutorial 2: Map the invoice
 
-<!-- tutorial: {"id":"tutorial4","wiki":"tutorial6-creating-a-rest-api","title":"Tutorial 4: Creating a REST API","minutes":10,"track":"Connect systems"} -->
+<!-- tutorial: {"id":"tutorial4","wiki":"tutorial6-map-the-invoice","title":"Tutorial 2: Map the invoice","minutes":10,"track":"Get started"} -->
 
 **What you'll learn**
 
-- Create a REST API that others can call
-- Add an Operation and answer it with a Flow
-- Call your API
+- Add a Flow that receives from another Flow
+- Map the fields of an XML invoice to JSON with the **Mapper**
+- Send an invoice through both Flows
 
 **What you build**
 
-The API _Greetings_ says hello to everyone who calls it. For example, `GET /greetings/Assimbly` answers `Hello, Assimbly!`.
+The Flow _MapInvoice_, after the API _Invoices_. Its mapping turns an invoice in XML into JSON:
+
+**Invoices (API)** → **MapInvoice (Mapper)**
 
 It takes about 10 minutes.
 
@@ -18,124 +20,140 @@ It takes about 10 minutes.
 
 > You can also follow this tutorial inside the Gateway. Click **Tutorials** in the menu. The Gateway then shows each step next to the screen you work in.
 
-## Step 1: Create the API
+## Before you start
 
-<!-- step: {"check":"apiExists:Greetings"} -->
+- The Integration _Invoice_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-integration).
 
-You create the API and give it a name.
+## Step 1: Add the Mapper Flow
 
-1. Go to **APIs**.
-2. Click **Add**. <!-- show: a[href="/rest-apis/new"] @ /rest-apis -->
-3. In _API name_, at the top left, type `Greetings`. <!-- show: #api-name @ /rest-apis/new -->
-4. Click **Save** next to the name. <!-- show: [data-tour="api-save"] @ /rest-apis/new -->
+<!-- step: {"check":"flowStep:Invoices:flowlink"} -->
 
-The Gateway creates the API _Greetings_. Its base path is `/greetings`.
+You add a Flow that receives every invoice from _Invoices_.
 
-![Create the API](01-new-api.png)
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+2. Click **+** at the right of the card _Invoices_. <!-- show: [aria-label="Add a Flow that receives from Invoices"] @ integration:Invoice -->
+3. In **Name**, type `MapInvoice`. Type it exactly: Tutorial 3 finds the Flow by this name. <!-- show: #add-flow-name -->
+4. Under **Flow type**, choose **Mapper**. <!-- show: [data-cy="add-flow-type-mapper"] -->
+5. Click **Add**. <!-- show: [data-cy="add-flow-submit"] -->
 
-> **Where does the base path come from?** The Gateway makes it from the name. You change it on the **Settings** tab.
+The card _MapInvoice_ is on the canvas, with a line from _Invoices_ to it. The line is a **Channel**.
 
-> **What are APIs, Operations and Handler Flows?**
+> **What is a Channel?** It carries messages from one Flow to the next. Its kind says how:
 >
-> - An **API** is a group of Operations under one base path, such as `/greetings`.
-> - An **Operation** is one method and path that others can call, such as `GET /greetings/{name}`.
-> - A **Handler Flow** answers an Operation. The Gateway creates it when you add the Operation.
+> - **Sync**: the sending Flow waits for the answer and carries on with it. The dialog chose this kind.
+> - **Async**: the same, through a queue in memory.
+> - **Queue** and **Topic**: through the broker. Tutorial 3 uses a Queue.
 >
-> In Tutorial 3 the Gateway called the API of someone else. Now others call your API.
+> _Invoices_ waits for the answer of _MapInvoice_, so the caller of the API gets the mapped invoice back.
 
-## Step 2: Add an Operation
+> **Why does the card say Draft?** _MapInvoice_ has no mapping yet. You give it one in Step 2. Until Tutorial 3 adds a next Flow, its Sink **Log Data** writes each mapped invoice to the log, and the API answers with the JSON.
 
-<!-- step: {"check":"flowExists:sayHello"} -->
+## Step 2: Open the mapping
 
-You add one Operation to the API. It answers a `GET` request that has a name in its path.
+<!-- step: {"check":"mappingExists:MapInvoice Mapper"} -->
 
-1. Click **Add Operation**. <!-- show: [data-tour="api-new-operation"] @ api:Greetings -->
-2. In **Operation name**, at the top of the Operation, type `sayHello`. <!-- show: #operation-id -->
-3. Leave **Method** on `GET`.
-4. In **Path**, next to `/greetings`, type `/{name}`. <!-- show: #operation-path -->
-5. In **Summary**, type `Say hello`.
-6. Click **Save** next to the name of the API. <!-- show: [data-tour="api-save"] @ api:Greetings -->
+1. Click the card _MapInvoice_. <!-- show: [aria-label="Flow MapInvoice"] @ integration:Invoice -->
+2. Click **Open mapper** in the panel on the right. <!-- show: aside[aria-label="Flow MapInvoice"] [data-cy="panel-create-mapper"], aside[aria-label="Flow MapInvoice"] [data-cy="panel-open-mapper"] @ integration:Invoice -->
 
-The Operation is in the list, and it stays open next to the list. In the list you see its Handler Flow, _sayHello_. It has the name of the Operation.
+The Gateway creates the mapping _MapInvoice Mapper_ and opens it. It is still empty.
 
-![The API with its Operation](03-api-operation.png)
+> **What is a mapping?** A mapping says which field of a message goes to which field of a new message. The Gateway turns it into a [DataSonnet](https://datasonnet.github.io/datasonnet-mapper/) script. A mapping works with JSON, XML, CSV and YAML.
 
-> **What is `{name}`?** A _path parameter_. It stands for the text that the caller puts in that part of the path. The Gateway adds it under **Parameters** for you.
+## Step 3: Load a sample invoice and the JSON
 
-## Step 3: Build the Handler Flow
+You show the Mapper what comes in and what must come out.
 
-<!-- step: {"check":"flowStep:sayHello:setbody"} -->
+1. Click **Load sample** above **Source**, on the left. <!-- show: [data-cy="mapper-canvas-host"] -->
+2. In the box, paste the invoice of Tutorial 1:
 
-The Handler Flow already has two Steps. The **Operation** receives the request and the **Response** sends the answer. You add a Step between them that writes the answer.
-
-1. Click **sayHello** in the **Handler Flow** column. <!-- show: [data-tour="operation-handler-flow"] @ api:Greetings -->
-2. Click the **+** on the line between the Operation and the Response. <!-- show: [aria-label="Insert a Step here"] @ flow:sayHello -->
-3. In the search box, type `body`.
-4. Choose **Set body**.
-5. Under **Options**, in **Expression**, type this text: <!-- show: .option-row -->
-
-   ```
-   {"message": "Hello, ${header.name}!"}
+   ```xml
+   <Invoice number="INV-1001">
+     <Date>2026-12-15</Date>
+     <Customer>
+       <Name>Acme Corp</Name>
+     </Customer>
+     <Total>250.00</Total>
+   </Invoice>
    ```
 
-6. Click **Save** next to the name of the Flow. <!-- show: [data-tour="flow-save"] @ flow:sayHello -->
+3. Click **Apply**.
+4. Click **Load sample** above **Target**, on the right.
+5. Paste this JSON:
 
-The Flow now has three Steps. You start it and test it from the API in the next step.
+   ```json
+   { "invoiceNumber": "INV-1001", "customer": "Acme Corp", "amount": 250.0 }
+   ```
 
-![Configure the Set body Action](05-set-body.png)
+6. Click **Apply**.
 
-> **What does `${header.name}` do?** The Gateway puts every path parameter in a header with the same name. `${header.name}` reads the header `name`.
+**Source** shows the fields of the invoice. **Target** shows `invoiceNumber`, `customer` and `amount`.
 
-## Step 4: Call your API
+## Step 4: Draw the lines
 
-<!-- step: {"check":"flowCompleted:sayHello"} -->
+You drag each field of the invoice to the field of the JSON that gets its value.
 
-You go back to the API. There you start the Handler Flow, call the API and look at the answer.
+1. Drag **@number** on the left to **invoiceNumber** on the right. <!-- show: [data-cy="mapper-canvas-host"] -->
+2. Drag **Name** (under **Customer**) to **customer**.
+3. Drag **Total** to **amount**.
+4. Click **Save** (the disk) next to the name. <!-- show: [data-cy="mapper-save"] -->
 
-1. Click **←** (_Back to API 'Greetings'_), left of the name of the Flow. <!-- show: [data-cy="back-to-api"] @ flow:sayHello -->
-2. Click **Test** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Greetings -->
-3. In the row of `GET /greetings/{name}`, click **▶** (Start). <!-- show: [data-cy="handler-controls"] [aria-label="Start"] @ api:Greetings:test -->
-4. In the **Test** panel next to the list, in **name**, type `Assimbly`.
-5. Click **Send**. <!-- show: [data-tour="api-try-send"] @ api:Greetings:test -->
+The canvas shows three lines:
 
-The Handler Flow _sayHello_ is running. The answer has status `200` and this text:
+| Source (XML)            | Target (JSON)   |
+| ----------------------- | --------------- |
+| `Invoice/@number`       | `invoiceNumber` |
+| `Invoice/Customer/Name` | `customer`      |
+| `Invoice/Total`         | `amount`        |
+
+> **How do I remove a line?** Click the field on the right, then **Clear Mapping** under **Output**.
+
+## Step 5: Send an invoice through both Flows
+
+<!-- step: {"check":"flowCompleted:MapInvoice"} -->
+
+You send the invoice into the Integration again. This time it comes back as JSON.
+
+1. Go to **Integrations** and click **Invoice** on its tile. <!-- show: [data-integration-name="Invoice"] [data-cy="integration-open"] @ /integrations -->
+2. Click **Test** at the top of the canvas. <!-- show: [data-cy="mode-toggle"] @ integration:Invoice -->
+3. Click **Run**. <!-- show: [data-cy="tester-run"] @ integration:Invoice:test -->
+
+**Body** still holds the invoice that you sent in Tutorial 1.
+
+The Tester shows **Passed**. **Out of Invoices** shows the invoice as JSON:
 
 ```json
-{ "message": "Hello, Assimbly!" }
+{ "invoiceNumber": "INV-1001", "customer": "Acme Corp", "amount": 250 }
 ```
 
-![The API is running](06-api-running.png)
+Below it, _Invoices_ and _MapInvoice_ each have a completed message.
 
-> **Forgot to start it?** Then **Send** starts the Handler Flow first. You stop it with **■** in the same row.
+> **Is Body empty?** Paste this invoice in **Body**. Then click **Run**.
+>
+> ```xml
+> <Invoice number="INV-1001">
+>   <Date>2026-12-15</Date>
+>   <Customer>
+>     <Name>Acme Corp</Name>
+>   </Customer>
+>   <Total>250.00</Total>
+> </Invoice>
+> ```
 
-> **No ← next to the name?** Then you opened _sayHello_ another way. Go to **APIs** and click **Greetings**.
+> **Did you get _Unable to evaluate DataSonnet expression_?** Then the body was not an XML invoice. The mapping of _MapInvoice_ reads XML. Paste the invoice of the note above.
 
-> **Tip: call any API** **APIs → Send** calls an Operation of any of your APIs, with headers of your own.
-
-## Step 5: Export the API as an OpenAPI file
-
-An OpenAPI file describes your API. You give it to the people who call your API.
-
-1. Click **Design** at the top of the editor. <!-- show: [data-cy="mode-toggle"] @ api:Greetings:test -->
-2. Click **Export OpenAPI** above the list of Operations. <!-- show: #export-openapi @ api:Greetings -->
-3. Choose **Export as YAML**.
-
-Your browser downloads the file `Greetings-openapi.yaml`.
+> **Can I test the mapping on its own?** Yes. Open the mapping, click **Test** at the top of the editor and click **Run**.
 
 ## Summary
 
-**Done!** You created a REST API, answered it with a Flow and called it.
+**Done!** You added a Flow that maps every invoice to JSON.
 
-| What                    | Where                        | What it does                                                                                    |
-| ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------- |
-| API _Greetings_         | **APIs → Add**               | Groups the Operations under the base path `/greetings`.                                         |
-| Operation `GET /{name}` | **Add Operation**            | Defines what others can call, and creates the Handler Flow.                                     |
-| Handler Flow _sayHello_ | Flow editor                  | **Operation** receives the request, **Set body** writes the answer, **Response** sends it back. |
-| **Test**                | At the top of the API editor | Starts and stops the Handler Flows, and calls an Operation in the **Test** panel.               |
+| What                        | Where                               | What it does                                                         |
+| --------------------------- | ----------------------------------- | -------------------------------------------------------------------- |
+| Flow _MapInvoice_           | **+** at the right of a card        | Receives from _Invoices_ and runs the mapping on every invoice.      |
+| Channel                     | The line between two cards          | _Invoices_ waits for the answer of _MapInvoice_.                     |
+| Mapping _MapInvoice Mapper_ | **Open mapper** in the Flow's panel | Says which field of the XML invoice goes to which field of the JSON. |
+| **Test** and **Run**        | At the top of the canvas            | Sends an invoice through both Flows and shows the answer.            |
 
-**Clean up:**
+**Clean up:** Nothing. Keep the Integration _Invoice_. Tutorial 3 builds on it.
 
-1. Go to **Flows**.
-2. In the row of _sayHello_, click **■** (Stop). <!-- show: tr[data-flow-name="sayHello"] [aria-label="Stop"] @ / -->
-
-**Next:** [Tutorial 5: Mapping data](https://github.com/assimbly/gateway/wiki/tutorial6-mapping-data)
+**Next:** [Tutorial 3: Deliver the invoice through a queue](https://github.com/assimbly/gateway/wiki/tutorial6-deliver-through-a-queue)

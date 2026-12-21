@@ -1,0 +1,105 @@
+@if (selectedStats(); as stats) {
+  <!-- The selected Flow's stats as the stats popover of the Flows list shows them; Esc goes back to every Flow. -->
+  @let flow = stats.node;
+  <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
+    <div class="integration-flow-panel-head">
+      <button
+        type="button"
+        class="btn btn-fx btn-fx-ghost btn-fx-icon"
+        aria-label="Back to all Flows"
+        title="Back to all Flows (Esc)"
+        data-cy="stats-back"
+        (click)="closePanel.emit()"
+      >
+        <fa-icon icon="arrow-left"></fa-icon>
+      </button>
+      <h2
+        class="integration-flow-panel-name integration-stats-flow-name"
+        id="stats-panel-title"
+        [title]="flow.name"
+        data-cy="stats-flow-name"
+      >
+        {{ flow.name }}
+      </h2>
+    </div>
+    @if (statuses().get(flow.id); as status) {
+      @let shownStatus = statusView(status);
+      <span class="integration-node-status" data-cy="stats-flow-status">
+        <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span>{{ shownStatus.label }}
+      </span>
+    }
+    <div data-cy="stats-flow">
+      <jhi-flow-stats-sections
+        [loading]="stats.loading"
+        [empty]="stats.empty"
+        [emptyMessage]="stats.emptyMessage"
+        [sections]="stats.sections"
+      />
+      @if (stats.detailsLink && !stats.loading && !stats.empty) {
+        <a class="flow-stats-details" [routerLink]="stats.detailsLink" data-cy="stats-details"
+          >Show details <fa-icon icon="arrow-right"></fa-icon
+        ></a>
+      }
+    </div>
+    @if (isAdmin()) {
+      <div class="integration-flow-panel-actions">
+        <a
+          class="btn btn-fx btn-fx-primary"
+          [routerLink]="['/flow/editor', flow.id]"
+          [queryParams]="stats.testQuery"
+          [class.disabled]="saving()"
+          [attr.aria-disabled]="saving() || null"
+          data-cy="stats-open-test"
+        >
+          <fa-icon icon="flask"></fa-icon> Open in Test mode
+        </a>
+      </div>
+    }
+  </aside>
+} @else {
+  <aside class="integration-flow-panel" aria-labelledby="stats-panel-title" data-cy="stats-panel">
+    <div class="integration-flow-panel-head">
+      <h2 class="integration-flow-panel-name" id="stats-panel-title">Stats</h2>
+      @if (statsLoading()) {
+        <span class="text-muted small" role="status" data-cy="stats-loading">Loading…</span>
+      }
+    </div>
+    @if (statsRows().length === 0) {
+      <p class="text-muted mb-0" data-cy="stats-empty">No statistics available yet.</p>
+    }
+    <ul class="list-unstyled mb-0">
+      @for (row of statsRows(); track row.id) {
+        <li>
+          <button
+            type="button"
+            class="integration-stats-row"
+            [title]="'Show the stats of ' + row.name"
+            data-cy="stats-row"
+            (click)="selectFlow.emit(row.id)"
+          >
+            <span class="integration-stats-name" data-cy="stats-name">{{ row.name }}</span>
+            @if (statuses().get(row.id); as status) {
+              @let shownStatus = statusView(status);
+              <span class="integration-node-status" data-cy="stats-status">
+                <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span>{{ shownStatus.label }}
+              </span>
+            }
+            @if (row.counts; as counts) {
+              <span data-cy="stats-counts"
+                >Completed {{ counts.completed }} · Failed {{ counts.failed }} · Pending {{ counts.pending }}</span
+              >
+              @if (counts.lastCompleted) {
+                <span data-cy="stats-last-completed">Last completed {{ counts.lastCompleted }}</span>
+              }
+              @if (counts.lastFailed) {
+                <span data-cy="stats-last-failed">Last failed {{ counts.lastFailed }}</span>
+              }
+            } @else if (row.note) {
+              <span class="text-muted" data-cy="stats-note">{{ row.note }}</span>
+            }
+          </button>
+        </li>
+      }
+    </ul>
+  </aside>
+}

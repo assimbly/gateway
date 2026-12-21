@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
@@ -42,6 +42,7 @@ export class ConnectionUpdateComponent implements OnInit {
   protected alertService = inject(AlertService);
   protected activatedRoute = inject(ActivatedRoute);
   protected router = inject(Router);
+  private cdr = inject(ChangeDetectorRef);
 
   connection!: IConnection;
   isSaving!: boolean;
@@ -68,6 +69,7 @@ export class ConnectionUpdateComponent implements OnInit {
     this.connectionService.query().subscribe(
       res => {
         this.connectionNames = res.body!.map(s => s.name!);
+        this.cdr.markForCheck();
       },
       res => this.onError(res.body),
     );
@@ -213,6 +215,8 @@ export class ConnectionUpdateComponent implements OnInit {
         this.connectionKeys = res.body!.filter(sk => sk.connectionId === this.connection.id);
         this.changeType(cloneHeader);
         this.connection.id = cloneHeader ? null! : this.connection.id;
+        // The page is OnPush, so the keys that arrive from the server only show once it is marked for check.
+        this.cdr.markForCheck();
       });
     } else if (this.connection.type) {
       this.changeType(cloneHeader);

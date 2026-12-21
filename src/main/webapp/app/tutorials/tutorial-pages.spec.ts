@@ -1,10 +1,14 @@
 import { Location } from '@angular/common';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { firstValueFrom } from 'rxjs';
+
+import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
 
 import { TutorialPages, pageName } from './tutorial-pages';
 import { splitShow } from './tutorial-parser';
@@ -23,15 +27,41 @@ describe('TutorialPages', () => {
     expect(pageName('flow:TestFlow')).toBe('TestFlow');
     expect(pageName('flow:TestFlow:test')).toBe('TestFlow');
     expect(pageName('api:Greetings:test')).toBe('Greetings');
+    expect(pageName('integration:Invoice:stats')).toBe('Invoice');
   });
 
   it('names a route as the user knows it', () => {
-    expect(pageName('/')).toBe('Flows');
+    expect(pageName('/flow')).toBe('Flows');
     expect(pageName('/queue')).toBe('Queues');
+    expect(pageName('/integrations')).toBe('Integrations');
+  });
+
+  it("opens the canvas of the Integration with the name, in any case, and in Test or on Test's Stats tab when asked", async () => {
+    const http = TestBed.inject(HttpTestingController);
+    const design = firstValueFrom(pages.url('integration:Invoice'));
+    const request = http.expectOne(req => req.url.endsWith('api/integrations'));
+    expect(request.request.context.get(HANDLES_OWN_ERRORS)).toBe(true);
+    request.flush([{ id: 3, name: 'invoice' }]);
+    expect(router.serializeUrl((await design)!)).toBe('/integrations/3');
+
+    const stats = firstValueFrom(pages.url('integration:Invoice:stats'));
+    http.expectOne(req => req.url.endsWith('api/integrations')).flush([{ id: 3, name: 'Invoice' }]);
+    expect(router.serializeUrl((await stats)!)).toBe('/integrations/3?view=test&tab=stats');
+
+    const test = firstValueFrom(pages.url('integration:Invoice:test'));
+    http.expectOne(req => req.url.endsWith('api/integrations')).flush([{ id: 3, name: 'Invoice' }]);
+    expect(router.serializeUrl((await test)!)).toBe('/integrations/3?view=test');
+
+    const missing = firstValueFrom(pages.url('integration:Invoice'));
+    http.expectOne(req => req.url.endsWith('api/integrations')).flush([]);
+    expect(await missing).toBeUndefined();
+    http.verify();
   });
 
   it('has no name for a page it does not know', () => {
     expect(pageName('/certificates')).toBeUndefined();
+    // The start page, which opens the Integrations rather than the Flows
+    expect(pageName('/')).toBeUndefined();
     expect(pageName('flow:')).toBeUndefined();
     expect(pageName('broker:main')).toBeUndefined();
   });

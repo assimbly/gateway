@@ -1,0 +1,37 @@
+@use 'main/webapp/content/scss/tiles';
+
+.integration-tiles {
+  @include tiles.grid;
+}
+
+.integration-tile {
+  @include tiles.tile;
+}
+
+// The name, then the tile's actions at its right.
+.integration-tile__header {
+  @include tiles.header;
+}
+
+.integration-tile__name {
+  @include tiles.name;
+}
+
+// As wide as its text, not the tile.
+.integration-tile__standalone {
+  align-self: flex-start;
+}
+
+.integration-tile__description {
+  @include tiles.description;
+}
+
+// "5 Flows · 2 Systems" stays together; the footer's own gap is wider.
+.integration-tile__counts {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.integration-tile__footer {
+  @include tiles.footer;
+}

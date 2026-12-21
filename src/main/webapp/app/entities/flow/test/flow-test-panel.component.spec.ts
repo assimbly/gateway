@@ -12,7 +12,7 @@ import { IFlow } from 'app/shared/model/flow.model';
 import { IStep } from 'app/shared/model/step.model';
 
 import { loadFlowGraph } from '../designer/flow-graph';
-import { FlowTestPanelComponent } from './flow-test-panel.component';
+import { FlowTestPanelComponent, MAX_STORED_BODY, readMessage, writeMessage } from './flow-test-panel.component';
 import { FlowTestRun, TestMessage } from './flow-test-run';
 
 const flow: IFlow = {
@@ -162,7 +162,7 @@ describe('Flow test panel', () => {
     expect(text('[data-cy="test-error"]')).toContain('Multiple consumers for the same endpoint is not allowed');
     expect(fixture.nativeElement.querySelector('.flow-test__io [data-cy="test-error"]')).toBeNull();
     expect(fixture.nativeElement.textContent.replace(/\s+/g, ' ')).toContain('Click a Step on the Visual flow to see its In and Out.');
-    expect(runButton().textContent).toContain('Run again');
+    expect(runButton().textContent?.trim()).toBe('Run');
   });
 
   it('puts Run under the message to send', () => {
@@ -351,6 +351,49 @@ describe('Flow test panel', () => {
     expect(runButton().disabled).toBe(false);
   });
 
+  it('tells that Run starts a stopped or failed Flow, or resumes a paused one, and leaves it running', () => {
+    fixture.componentRef.setInput('running', false);
+    for (const [status, notice] of [
+      ['inactive', 'Run starts this Flow and leaves it running.'],
+      ['inactiveError', 'Run starts this Flow and leaves it running.'],
+      ['paused', 'Run resumes this Flow and leaves it running.'],
+    ]) {
+      fixture.componentRef.setInput('status', status);
+      fixture.detectChanges();
+
+      expect(text('[data-cy="test-starts"]')).toBe(notice);
+    }
+  });
+
+  it("doesn't say Run starts a Flow that runs, or whose status isn't known yet", () => {
+    fixture.componentRef.setInput('status', 'active');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+
+    fixture.componentRef.setInput('running', false);
+    fixture.componentRef.setInput('status', undefined);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+  });
+
+  it('says only why Run is blocked, or that it restarts a paused Flow saved since it started', () => {
+    fixture.componentRef.setInput('running', false);
+    fixture.componentRef.setInput('status', 'inactive');
+    fixture.componentRef.setInput('draftReason', 'The Sink has no Component yet.');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="test-blocked"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+
+    fixture.componentRef.setInput('draftReason', null);
+    fixture.componentRef.setInput('status', 'paused');
+    fixture.componentRef.setInput('outdated', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="test-outdated"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="test-starts"]')).toBeNull();
+  });
+
   it('remembers the message last sent to the Flow, for the next time the Tester opens', () => {
     fixture.detectChanges();
     fixture.componentInstance.body.set('<order/>');
@@ -375,6 +418,18 @@ describe('Flow test panel', () => {
     expect(other.componentInstance.body()).toBe('');
   });
 
+  it("doesn't replace a message being typed, nor keep one too long for browser storage", () => {
+    writeMessage(7, { body: '<order/>', headers: [], bodyMode: 'xml' });
+    fixture.componentInstance.body.set('x'.repeat(MAX_STORED_BODY + 1));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.body()).toHaveLength(MAX_STORED_BODY + 1);
+
+    runButton().click();
+    http.expectOne('api/flows/7/test-runs').flush(FAILED_RUN);
+
+    expect(readMessage(7)).toBeUndefined();
+  });
+
   it('starts with an empty message when what was stored is not a message', () => {
     localStorage.setItem('flowTestMessage.7', '{"body": 5}');
     fixture.detectChanges();
@@ -397,6 +452,80 @@ describe('Flow test panel', () => {
     fixture.detectChanges();
 
     expect(text('[role="alert"]')).toBe('Start the Flow first');
+  });
+
+  describe('in the Step editor', () => {
+    /** The Step editor shows its Step as the selected one, and tests it. */
+    function underTest(key: string): void {
+      fixture.componentRef.setInput('selectedKey', key);
+      fixture.componentRef.setInput('stepUnderTest', key);
+    }
+
+    it('sends the test message in at its Step, and says the Steps after it run too', () => {
+      underTest('step-12');
+      fixture.detectChanges();
+
+      expect(text('[data-cy="step-test-note"]')).toBe(
+        'The test message goes in at this Step. The Steps after it run too, so a Sink may deliver.',
+      );
+      runButton().click();
+
+      expect(http.expectOne('api/flows/7/test-runs').request.body).toEqual({ entryStepId: '12', body: '', headers: {} });
+    });
+
+    it("shows its Step's In, Out and time after a run", () => {
+      underTest('step-11');
+      fixture.componentRef.setInput('run', FAILED_RUN);
+      fixture.detectChanges();
+
+      expect(text('[data-cy="test-step"]')).toContain('Completed');
+      expect(text('[data-cy="test-step"]')).toContain('3 ms in this Step');
+      expect(shownMessage('test-in')).toEqual(FAILED_RUN.steps[0].in);
+      expect(shownMessage('test-out')).toEqual(FAILED_RUN.steps[0].out);
+    });
+
+    it('says the message goes in at this Step behind the info icons', () => {
+      underTest('step-12');
+      fixture.detectChanges();
+      levelButton('flow').click();
+      fixture.detectChanges();
+
+      expect(infos()).toContain('from this Step');
+      expect(infos()).toContain('the message that goes into this Step');
+    });
+
+    it("starts at the Flow's entry for the Source, which gives the test message, and says so", () => {
+      underTest('step-10');
+      fixture.detectChanges();
+
+      expect(text('[data-cy="step-test-note"]')).toBe('A Source gives the test message; the run starts at the Step after it.');
+      expect(infos()).not.toContain('from this Step');
+      levelButton('flow').click();
+      fixture.detectChanges();
+      runButton().click();
+
+      expect(http.expectOne('api/flows/7/test-runs').request.body).toEqual({ entryStepId: '11', body: '', headers: {} });
+    });
+
+    it('asks to save the Flow while its Step has no id yet', () => {
+      const graph = loadFlowGraph(flow);
+      fixture.componentRef.setInput('graph', {
+        ...graph,
+        steps: graph.steps.map(s => (s.key === 'step-12' ? { ...s, id: undefined } : s)),
+      });
+      underTest('step-12');
+      fixture.detectChanges();
+
+      expect(text('[data-cy="test-blocked"]')).toBe('Save the Flow first.');
+      expect(runButton().disabled).toBe(true);
+    });
+
+    it("has no such line in the Flow's Test", () => {
+      fixture.componentRef.setInput('selectedKey', 'step-12');
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('[data-cy="step-test-note"]')).toBeNull();
+    });
   });
 
   describe('of a Route Flow', () => {
@@ -426,42 +555,6 @@ describe('Flow test panel', () => {
     });
 
     it('asks to save a Route that has no id yet', () => {
-      fixture.componentRef.setInput('entryStepId', undefined);
-      fixture.detectChanges();
-
-      expect(text('[data-cy="test-blocked"]')).toBe('Save the Flow first.');
-    });
-  });
-
-  describe('of a Script Flow', () => {
-    beforeEach(() => {
-      fixture.componentRef.setInput('graph', undefined);
-      fixture.componentRef.setInput('entryStepId', '31');
-      fixture.componentRef.setInput('entryKind', 'script');
-    });
-
-    it('runs the message into the first Script', () => {
-      fixture.detectChanges();
-
-      runButton().click();
-
-      expect(http.expectOne('api/flows/7/test-runs').request.body).toEqual({ entryStepId: '31', body: '', headers: {} });
-    });
-
-    it('shows the response and counts the Step runs, leaving each Script to the editor', () => {
-      fixture.componentRef.setInput('run', FAILED_RUN);
-      fixture.detectChanges();
-
-      const content = fixture.nativeElement.textContent;
-      expect(infos()).toContain('into the first Script');
-      expect(text('[data-cy="test-summary"]')).toContain('Step runs completed');
-      expect(content).toContain('Each Script shows its Out on the Scripts tab.');
-      expect(content).not.toContain('Click a Step on the Visual flow');
-      expect(fixture.nativeElement.querySelector('[data-cy="test-level-step"]')).toBeNull();
-      expect(content).toContain("Send to the Source's endpoint instead");
-    });
-
-    it('asks to save a Script that has no id yet', () => {
       fixture.componentRef.setInput('entryStepId', undefined);
       fixture.detectChanges();
 

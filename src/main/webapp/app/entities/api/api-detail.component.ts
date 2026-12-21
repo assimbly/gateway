@@ -14,13 +14,15 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-bootstrap';
-import { Observable, finalize, firstValueFrom, forkJoin, of, tap } from 'rxjs';
+import { Observable, distinctUntilChanged, filter, finalize, firstValueFrom, forkJoin, map, of, switchMap, tap } from 'rxjs';
 
 import { confirmChoice, confirmOnProduction } from 'app/entities/flow/editor/confirm-dialog.component';
+import { flowParam, flowPath, flowPathReader, pathMenus } from 'app/entities/flow/flow-path';
 import { FlowStatusView, failureOfError, flowFailureOf, flowStatusView } from 'app/entities/flow/flow-status';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
@@ -28,7 +30,7 @@ import { EditorMode } from 'app/shared/editor';
 import { SaveShortcutDirective } from 'app/shared/keyboard';
 import { StatusControls } from 'app/shared/table';
 import { ApiEditorHeaderComponent } from './api-editor-header.component';
-import { IApi, IApiHandler, IApiOperation, handlerFlowQueryParams } from './api.model';
+import { IApi, IApiHandler, IApiOperation, basePathOf, handlerFlowQueryParams } from './api.model';
 import { ApiService, errorMessage } from './api.service';
 import { ApiStatus, apiStatus } from './api-status';
 import { HandlerFlowState, HandlerFlowsService } from './handler-flows.service';
@@ -74,11 +76,29 @@ export class ApiDetailComponent implements OnInit {
   private readonly flowService = inject(FlowService);
   private readonly gatewayStage = inject(GatewayStageService);
   private readonly location = inject(Location);
+  private readonly readPath = flowPathReader();
+  private readonly menus = pathMenus();
   private readonly header = viewChild(ApiEditorHeaderComponent);
   private readonly panel = viewChild(OperationPanelComponent);
   private readonly layoutBody = viewChild<ElementRef<HTMLElement>>('layoutBody');
+  /** The Flow the designer was opened from, such as a Handler Flow on the canvas; its path then leads back to it. */
+  private fromFlow?: number;
 
   readonly api = signal<IApi | undefined>(undefined);
+  /**
+   * Integrations / <Integration>, with / <Flow> after it when the designer was opened from one. Read once per
+   * Integration: the API is read again after every save.
+   */
+  readonly path = toSignal(
+    toObservable(this.api).pipe(
+      filter(api => api !== undefined),
+      map(api => api.integrationId),
+      distinctUntilChanged(),
+      switchMap(integrationId => this.readPath(this.fromFlow, integrationId)),
+      map(({ integration, flow }) => flowPath(integration, flow, this.menus)),
+    ),
+    { initialValue: [] },
+  );
   readonly states = signal<Map<number, HandlerFlowState>>(new Map());
   readonly status = signal<ApiStatus | undefined>(undefined);
   /** The Operation beside the list; `new` while one is being added. */
@@ -144,6 +164,7 @@ export class ApiDetailComponent implements OnInit {
   }
 
   ngOnInit(): void {
+    this.fromFlow = flowParam(this.router.parseUrl(this.location.path()).queryParams);
     this.route.paramMap.subscribe(params => {
       const id = params.get('id');
       if (id && id !== 'new') {
@@ -155,8 +176,10 @@ export class ApiDetailComponent implements OnInit {
         const operationId = Number(queryParams['operationId']);
         this.load(Number(id), true, Number.isInteger(operationId) ? operationId : undefined);
       } else {
+        // The name typed when the API was added from the Add a Flow dialog, if any.
+        const name = this.router.parseUrl(this.location.path()).queryParams['name'] ?? '';
         this.api.set({ name: '', basePath: '/', operations: [] });
-        this.form.reset({ name: '', basePath: '/', versionLabel: '1.0', description: '' });
+        this.form.reset({ name, basePath: basePathOf(name), versionLabel: '1.0', description: '' });
         this.mode.set('design');
         // a new API starts with its name; the field is there once the API is rendered
         afterNextRender(() => this.header()?.focusName(), { injector: this.injector });
@@ -236,7 +259,8 @@ export class ApiDetailComponent implements OnInit {
       next: ([api, operation]) => {
         if (isNew) {
           // In place of /rest-apis/new, as the Flow editor does: Back leaves the editor instead of offering a second new API.
-          this.router.navigate(['/rest-apis', api!.id], { replaceUrl: true });
+          // The path keeps the Flow it was opened from.
+          this.router.navigate(['/rest-apis', api!.id], { replaceUrl: true, queryParams: { flow: this.fromFlow } });
           return;
         }
         if (pathChanged) {
@@ -545,12 +569,3 @@ export class ApiDetailComponent implements OnInit {
 
 /** As low as the Flow editor's canvas gets, so a short window still shows a few Operations. */
 const LAYOUT_MIN_HEIGHT = 400;
-
-/** The base path a new API starts with, from its name: `/customer-orders` for "Customer orders". */
-export function basePathOf(name: string): string {
-  const words = name
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(word => word);
-  return '/' + words.join('-');
-}

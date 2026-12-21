@@ -12,4 +12,6 @@ import { FlowTypeChoicesComponent } from './flow-type-choices.component';
 })
 export class NewFlowDialogComponent {
   readonly activeModal = inject(NgbActiveModal);
+  /** Where the editor of the new Flow leads back to; none from the Flows list. */
+  returnTo?: string;
 }

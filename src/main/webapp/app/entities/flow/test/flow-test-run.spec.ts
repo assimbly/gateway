@@ -2,13 +2,31 @@ import { IFlow } from 'app/shared/model/flow.model';
 import { IStep } from 'app/shared/model/step.model';
 
 import { loadFlowGraph } from '../designer/flow-graph';
-import { FlowTestRun, StepRun, entryStepOf, graphShape, headersOf, runResultsByStepKey, shortDuration, stepRunsById } from './flow-test-run';
+import {
+  FlowTestRun,
+  StepRun,
+  entryStepAt,
+  entryStepOf,
+  graphShape,
+  headersOf,
+  runResultsByStepKey,
+  shortDuration,
+  stepRunsById,
+} from './flow-test-run';
 
 const flow: IFlow = {
   id: 1,
   steps: [
     { id: 10, stepType: 'SOURCE', componentType: 'file', uri: 'in', links: [{ name: '1-11', bound: 'out' }] },
-    { id: 11, stepType: 'ACTION', componentType: 'setbody', links: [{ name: '1-11', bound: 'in' }, { name: '1-12', bound: 'out' }] },
+    {
+      id: 11,
+      stepType: 'ACTION',
+      componentType: 'setbody',
+      links: [
+        { name: '1-11', bound: 'in' },
+        { name: '1-12', bound: 'out' },
+      ],
+    },
     { id: 12, stepType: 'SINK', componentType: 'file', uri: 'out', links: [{ name: '1-12', bound: 'in' }] },
   ] as IStep[],
 };
@@ -16,7 +34,15 @@ const flow: IFlow = {
 const message = { body: 'Hello', headers: {}, truncated: false };
 
 function stepRun(stepId: string, status: StepRun['status'] = 'completed'): StepRun {
-  return { stepId, status, startedAt: '2026-10-23T10:00:00Z', ownMillis: 2, totalMillis: 5, in: message, out: status === 'completed' ? message : null };
+  return {
+    stepId,
+    status,
+    startedAt: '2026-10-23T10:00:00Z',
+    ownMillis: 2,
+    totalMillis: 5,
+    in: message,
+    out: status === 'completed' ? message : null,
+  };
 }
 
 function run(steps: StepRun[]): FlowTestRun {
@@ -34,6 +60,31 @@ describe('Flow test run', () => {
 
     expect(entryStepOf(graph)).toBeUndefined();
     expect(entryStepOf(loadFlowGraph({ id: 2, steps: [] }))).toBeUndefined();
+  });
+
+  describe('from a Step of the Step editor', () => {
+    const graph = loadFlowGraph(flow);
+    const [source, action, sink] = graph.steps;
+
+    it('starts at that Step', () => {
+      expect(entryStepAt(graph, action.key)).toBe('11');
+      expect(entryStepAt(graph, sink.key)).toBe('12');
+    });
+
+    it('starts at the Step the Source links to for the Source, which gives the test message', () => {
+      expect(entryStepAt(graph, source.key)).toBe('11');
+    });
+
+    it("starts where the Flow's Test does without a Step, or with one the Flow doesn't have", () => {
+      expect(entryStepAt(graph, undefined)).toBe('11');
+      expect(entryStepAt(graph, 'gone')).toBe('11');
+    });
+
+    it('has no place to start while that Step is not saved', () => {
+      const unsaved = { ...graph, steps: graph.steps.map(step => (step.key === sink.key ? { ...step, id: undefined } : step)) };
+
+      expect(entryStepAt(unsaved, sink.key)).toBeUndefined();
+    });
   });
 
   it('marks the Source as the test input, each Step that ran, and the Steps the message never reached', () => {

@@ -9,6 +9,7 @@ import { saveAs } from 'app/shared/util/save-as';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { IFlow } from 'app/shared/model/flow.model';
+import { IStep } from 'app/shared/model/step.model';
 
 import { FluxygenExportDialogComponent, fluxygenExportProblem } from './fluxygen-export-dialog.component';
 import { attachmentName } from './flow.service';
@@ -18,9 +19,9 @@ jest.mock('app/shared/util/save-as', () => ({ saveAs: jest.fn() }));
 const PASSPHRASE = 'correct horse battery';
 
 const FLOWS: IFlow[] = [
-  { id: 3, name: 'Orders in', type: 'flow', steps: [] },
-  { id: 5, name: 'Invoice script', type: 'script', steps: [] },
-  { id: 8, name: 'Camel route', type: 'route', steps: [] },
+  { id: 3, name: 'Orders in', editorType: 'visual', steps: [] },
+  { id: 5, name: 'Invoice script', editorType: 'script', steps: [] },
+  { id: 8, name: 'Camel route', editorType: 'route', steps: [] },
 ];
 
 describe('Export for Fluxygen dialog', () => {
@@ -33,7 +34,12 @@ describe('Export for Fluxygen dialog', () => {
     activeModal = { close: jest.fn(), dismiss: jest.fn() };
     TestBed.configureTestingModule({
       imports: [FluxygenExportDialogComponent],
-      providers: [provideRouter([{ path: 'fluxygen', children: [] }]), provideHttpClient(), provideHttpClientTesting(), { provide: NgbActiveModal, useValue: activeModal }],
+      providers: [
+        provideRouter([{ path: 'fluxygen', children: [] }]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: NgbActiveModal, useValue: activeModal },
+      ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     http = TestBed.inject(HttpTestingController);
@@ -80,7 +86,7 @@ describe('Export for Fluxygen dialog', () => {
     return element('.fluxygen-export__problem')?.textContent?.trim();
   }
 
-  it('lists every Flow, all chosen, and marks the unfinished Visual Flow as a Draft', () => {
+  it('lists every Flow, all chosen, and marks the unfinished Flows designed on the canvas, a Script Flow too, as Drafts', () => {
     const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.fluxygen-export__flows label'));
 
     expect(labels.map(label => label.textContent?.replace('Draft', '').replace(/\s+/g, ' ').trim())).toEqual([
@@ -88,12 +94,27 @@ describe('Export for Fluxygen dialog', () => {
       'Invoice script · Script',
       'Camel route · Camel route',
     ]);
-    expect(labels.map(label => !!label.querySelector('.fluxygen-export__draft'))).toEqual([true, false, false]);
+    expect(labels.map(label => !!label.querySelector('.fluxygen-export__draft'))).toEqual([true, true, false]);
     expect(FLOWS.every(flow => flowCheckbox(flow.id!).checked)).toBe(true);
     expect(element<HTMLInputElement>('#fluxygen-export-all').checked).toBe(true);
   });
 
-  it('says what is and isn\'t included, the groupless group and that Fluxygen asks for the passphrase', () => {
+  it('marks a Flow with an empty required path as a Draft', () => {
+    const steps = ['SOURCE', 'SINK'].map((stepType, id) => ({ id, stepType, componentType: 'file', uri: id ? '' : 'in' })) as IStep[];
+    const directoryName = { kind: 'path', displayName: 'Directory Name', required: true };
+
+    fixture.componentInstance.load();
+    http
+      .expectOne(request => request.url === 'api/flows/byintegrationid/7')
+      .flush([{ id: 9, name: 'Archive', editorType: 'visual', steps }]);
+    http
+      .expectOne(request => request.url.endsWith('/flow/schema/file'))
+      .flush({ component: { syntax: 'file:directoryName' }, properties: { directoryName } });
+
+    expect(fixture.componentInstance.flows().map(flow => flow.draft)).toEqual([true]);
+  });
+
+  it("says what is and isn't included, the groupless group and that Fluxygen asks for the passphrase", () => {
     const text = fixture.nativeElement.textContent.replace(/\s+/g, ' ');
 
     expect(text).toContain('groupless');
@@ -176,7 +197,7 @@ describe('Export for Fluxygen dialog', () => {
     submit();
     http
       .expectOne('api/environment/7/fluxygen-export')
-      .flush(new Blob(['A secret could not be decrypted with this Gateway\'s key.'], { type: 'text/plain' }), {
+      .flush(new Blob(["A secret could not be decrypted with this Gateway's key."], { type: 'text/plain' }), {
         status: 400,
         statusText: 'Bad Request',
       });

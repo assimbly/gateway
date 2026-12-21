@@ -41,6 +41,24 @@ describe('TutorialChecks', () => {
     });
   });
 
+  it('names the Flow a check is about, but not the one a flowExists step makes', () => {
+    for (const check of [
+      'flowStep:MapInvoice:queue',
+      'flowStatus:MapInvoice:started',
+      'flowCompleted:MapInvoice',
+      'flowFailed:MapInvoice',
+      'flowAlerts:MapInvoice',
+      'flowAlerts:MapInvoice:Failed to start',
+      'flowLog:MapInvoice:Cannot store file: out2',
+      'flowQueueMessages:MapInvoice',
+    ]) {
+      expect(TutorialChecks.flowNamed(check)).toBe('MapInvoice');
+    }
+    for (const check of ['flowExists:MapInvoice', 'queueMessages:MapInvoice', 'brokerStatus:started', 'route:flow', 'flowStatus']) {
+      expect(TutorialChecks.flowNamed(check)).toBeUndefined();
+    }
+  });
+
   it('passes flowExists when there is a Flow with the name', async () => {
     const present = firstValueFrom(checks.passes('flowExists:ExampleFlow'));
     flow('ExampleFlow', 7);
@@ -48,6 +66,18 @@ describe('TutorialChecks', () => {
 
     const missing = firstValueFrom(checks.passes('flowExists:TestFlow'));
     flow('TestFlow');
+    expect(await missing).toBe(false);
+  });
+
+  it('passes integrationExists when there is an Integration with the name, in any case', async () => {
+    const present = firstValueFrom(checks.passes('integrationExists:Invoice'));
+    const request = http.expectOne(req => req.url.endsWith('api/integrations'));
+    expect(request.request.context.get(HANDLES_OWN_ERRORS)).toBe(true);
+    request.flush([{ id: 3, name: 'invoice' }]);
+    expect(await present).toBe(true);
+
+    const missing = firstValueFrom(checks.passes('integrationExists:Invoice'));
+    http.expectOne(req => req.url.endsWith('api/integrations')).flush([{ id: 1, name: 'default' }]);
     expect(await missing).toBe(false);
   });
 
@@ -226,6 +256,27 @@ describe('TutorialChecks', () => {
     const more = firstValueFrom(checks.passes('queueMessages:HelloQueue', 2));
     queues([{ name: 'HelloQueue', numberOfMessages: 3 }]);
     expect(await more).toBe(true);
+  });
+
+  it('passes flowQueueMessages once the queue named after the Flow has more messages than when the step opened', async () => {
+    const baseline = firstValueFrom(checks.baseline('flowQueueMessages:SendInvoice'));
+    flow('SendInvoice', 42);
+    queues([{ name: '42', numberOfMessages: 0 }]);
+    expect(await baseline).toBe(0);
+
+    const waiting = firstValueFrom(checks.passes('flowQueueMessages:SendInvoice', 0));
+    flow('SendInvoice', 42);
+    queues([
+      { name: 'SendInvoice', numberOfMessages: 0 },
+      { name: '42', numberOfMessages: 1 },
+    ]);
+    expect(await waiting).toBe(true);
+  });
+
+  it('does not pass flowQueueMessages while the Flow is not there', async () => {
+    const missing = firstValueFrom(checks.passes('flowQueueMessages:SendInvoice', 0));
+    flow('SendInvoice');
+    expect(await missing).toBe(false);
   });
 
   it('passes route when the address of the page contains the text', async () => {

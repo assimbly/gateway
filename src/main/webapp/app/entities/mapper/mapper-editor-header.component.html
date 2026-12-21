@@ -1,6 +1,7 @@
 <header class="flow-editor-header flow-editor-header--modes">
   <div class="flow-editor-header__left">
     <div class="flow-editor-header__title">
+      <jhi-editor-path [parts]="path()" />
       <jhi-editor-name
         [control]="nameControl()"
         inputId="mapper-name"
@@ -42,7 +43,8 @@
     </div>
   </div>
 
-  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
-
   <div class="flow-editor-header__actions"></div>
+
+  <!-- Far right: where the user is, in the same place in every editor. -->
+  <jhi-mode-toggle [mode]="mode()" [blocked]="toggleBlocked()" (modeChange)="modeChange.emit($event)" />
 </header>

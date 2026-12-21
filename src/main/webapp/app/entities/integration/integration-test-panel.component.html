@@ -1,0 +1,263 @@
+<section class="d-flex flex-column gap-3" [attr.aria-label]="operateOnly() ? 'Flows' : 'Tester'" data-cy="integration-test-panel">
+  <!-- Each level has its own Test header with its own Start, Stop and the rest, so one header shows at a time. -->
+  @if (!operateOnly()) {
+    <div class="btn-group btn-group-sm align-self-start" role="group" aria-label="What the Tester shows">
+      <button
+        type="button"
+        class="btn btn-outline-secondary"
+        data-cy="test-level-integration"
+        title="The Flows of this Integration and how they run"
+        [class.active]="level() === 'integration'"
+        [attr.aria-pressed]="level() === 'integration'"
+        (click)="level.set('integration')"
+      >
+        Integration
+      </button>
+      <button
+        type="button"
+        class="btn btn-outline-secondary"
+        data-cy="test-level-flow"
+        title="The message into and out of the Flow selected on the canvas"
+        [class.active]="level() === 'flow'"
+        [attr.aria-pressed]="level() === 'flow'"
+        (click)="level.set('flow')"
+      >
+        Flow
+      </button>
+    </div>
+  }
+
+  @if (shownLevel() === 'integration') {
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <h5 id="integration-test-title" class="mb-0">
+        @if (operateOnly()) {
+          <fa-icon icon="exchange-alt"></fa-icon> Flows
+        } @else {
+          <fa-icon icon="flask"></fa-icon> Test
+        }
+      </h5>
+      <!-- The Integration's own actions, as its tile has them: the same to each of its Flows. -->
+      @if (lifecycle(); as summary) {
+        @if (runProgress(); as progress) {
+          <span class="text-muted small" role="status" data-cy="tester-progress">{{ progress }}</span>
+        }
+        @if (summary.status.total) {
+          @let reason = runBlocked() ?? summary.main.blocked ?? '';
+          <!-- Disabled buttons get no pointer events or focus, so the reason sits on a wrapper that takes the focus instead. -->
+          <span
+            class="d-inline-block"
+            [attr.tabindex]="reason ? 0 : null"
+            [ngbTooltip]="reason"
+            [disableTooltip]="!reason"
+            data-cy="integration-actions"
+          >
+            <jhi-row-actions>
+              <span jhiPrimaryAction>
+                <jhi-status-controls
+                  [busy]="runBusy() || !!runBlocked()"
+                  [tone]="summary.status.tone"
+                  [showStart]="summary.main.action === 'start'"
+                  [startDisabled]="!!summary.main.blocked"
+                  [showResume]="summary.main.action === 'resume'"
+                  [showStop]="summary.main.action === 'stop'"
+                  (start)="runIntegration.emit('start')"
+                  (resume)="runIntegration.emit('resume')"
+                  (stop)="runIntegration.emit('stop')"
+                />
+              </span>
+              <ng-container ngProjectAs="[jhiOverflowAction]">
+                @for (action of summary.menu; track action) {
+                  <button
+                    jhiOverflowAction
+                    type="button"
+                    ngbDropdownItem
+                    class="btn-fx-dropdown-item"
+                    [disabled]="runBusy() || !!runBlocked()"
+                    [title]="runBlocked() ?? ''"
+                    [attr.data-cy]="'integration-' + action"
+                    (click)="runIntegration.emit(action)"
+                  >
+                    <fa-icon [icon]="menuItems[action].icon"></fa-icon>
+                    <span>{{ menuItems[action].label }}</span>
+                  </button>
+                }
+              </ng-container>
+            </jhi-row-actions>
+          </span>
+        }
+      }
+    </div>
+
+    <!-- A message into the Integration: it goes into a Source Flow, and the counts below follow it through the Flows. -->
+    @if (!operateOnly()) {
+      <section class="d-flex flex-column gap-2" aria-labelledby="integration-test-into" data-cy="tester-message">
+        @if (source(); as flow) {
+          @if (sources().length > 1) {
+            <label id="integration-test-into" for="integration-test-source" class="form-label mb-0 fw-semibold">Into</label>
+            <select
+              id="integration-test-source"
+              class="form-select form-select-sm"
+              data-cy="tester-source"
+              (change)="chooseSource($any($event.target).value)"
+            >
+              @for (option of sources(); track option.id) {
+                <option [value]="option.id" [selected]="option.id === flow.id">{{ option.name }}</option>
+              }
+            </select>
+          } @else {
+            <h6 id="integration-test-into" class="mb-0" data-cy="tester-source-name">Into {{ flow.name }}</h6>
+          }
+          @if (flow.graph) {
+            @if (sourceBlocked(); as reason) {
+              <div class="alert alert-secondary py-2 mb-0 small" data-cy="tester-source-blocked">{{ reason }}</div>
+            } @else if (startBlocked(); as reason) {
+              <div class="alert alert-secondary py-2 mb-0 small" data-cy="tester-start-blocked">{{ reason }}</div>
+            } @else if (flow.outdated) {
+              <div class="alert alert-secondary py-2 mb-0 small">The running Flow is older than the saved one. Run restarts it.</div>
+            } @else if (startsFirst()) {
+              <div class="alert alert-secondary py-2 mb-0 small" data-cy="tester-starts">{{ startsNotice }}</div>
+            }
+            <jhi-send-message-editor [(body)]="body" [(headers)]="headers" [(bodyMode)]="bodyMode" [compact]="true" />
+            @let busy = sourceBusy(flow);
+            <button
+              type="button"
+              class="btn btn-fx btn-fx-primary align-self-start"
+              data-cy="tester-run"
+              [disabled]="!!sourceBlocked() || !!startBlocked() || busy"
+              (click)="runSource()"
+            >
+              <fa-icon [icon]="busy ? 'sync' : 'play'" [animation]="busy ? 'spin' : undefined"></fa-icon
+              ><span>{{ sending() ? 'Running…' : 'Run' }}</span>
+            </button>
+            @if (runs().get(flow.id); as result) {
+              <div class="d-flex flex-wrap align-items-center gap-2" data-cy="tester-summary">
+                <span
+                  class="badge"
+                  [class.text-bg-success]="result.status === 'completed'"
+                  [class.text-bg-danger]="result.status === 'failed'"
+                >
+                  {{ result.status === 'failed' ? 'Failed' : 'Passed' }}
+                </span>
+                <span class="small text-muted">{{ duration(result.durationMillis) }} in {{ flow.name }}</span>
+              </div>
+              @if (result.error; as error) {
+                <div class="alert alert-danger py-2 mb-0 small" role="alert" data-cy="tester-error">
+                  @if (explain(error); as explanation) {
+                    <p class="mb-1">
+                      <b>{{ explanation.meaning }}</b> {{ explanation.fix }}
+                    </p>
+                  }
+                  <p class="mb-0 integration-test-error">{{ error }}</p>
+                </div>
+              }
+            }
+            @if (sendFailure(); as error) {
+              <div class="alert alert-danger py-2 mb-0 small" role="alert" data-cy="tester-send-failure">{{ error }}</div>
+            }
+            <!-- What came back from the Source Flow, as the Flow editor's Tester shows the Out of its Flow. -->
+            <section class="d-flex flex-column gap-2" aria-labelledby="integration-test-out" data-cy="tester-out">
+              <h6 id="integration-test-out" class="mb-0">Out of {{ flow.name }}</h6>
+              @let outRun = runs().get(flow.id);
+              <jhi-test-message
+                [message]="outRun?.response"
+                [placeholder]="outRun ? 'Nothing came back.' : 'Run the test to see what comes back from ' + flow.name + '.'"
+              />
+              @if (outRun) {
+                <p class="text-muted small mb-0" data-cy="tester-out-info">
+                  What {{ flow.name }} gave back: the answer when its Channel waits for one, else the message as it left the Flow. The
+                  counts below show how far the message got through the other Flows.
+                </p>
+              }
+            </section>
+          } @else {
+            <p class="mb-0" data-cy="tester-source-other-editor">{{ flow.name }} is tested in its own editor.</p>
+            <a
+              class="btn btn-fx btn-fx-primary align-self-start"
+              [routerLink]="['/flow/editor', flow.id]"
+              [queryParams]="flow.testQuery"
+              data-cy="tester-source-open-test"
+            >
+              <fa-icon icon="flask"></fa-icon> Open in Test mode
+            </a>
+          }
+        } @else {
+          <p class="text-muted mb-0" data-cy="tester-no-source">This Integration has no Source Flow to send a message into.</p>
+        }
+      </section>
+    }
+
+    <ul class="list-unstyled mb-0" data-cy="tester-flows">
+      @for (flow of flows(); track flow.id) {
+        <li>
+          <button
+            type="button"
+            class="integration-test-flow"
+            [title]="(operateOnly() ? 'Show ' : 'Test ') + flow.name"
+            data-cy="tester-flow"
+            (click)="selectFlow.emit(flow.id)"
+          >
+            <span class="integration-test-flow-name" data-cy="tester-flow-name">{{ flow.name }}</span>
+            <span class="integration-test-flow-state">
+              @if (statuses().get(flow.id); as status) {
+                @let shownStatus = statusView(status);
+                <span class="integration-test-flow-status" data-cy="tester-flow-status">
+                  <span class="table-fx-state__dot" [attr.data-tone]="shownStatus.tone" aria-hidden="true"></span>{{ shownStatus.label }}
+                </span>
+              }
+              @if (counts().get(flow.id); as count) {
+                <span class="text-muted" data-cy="tester-flow-counts"
+                  >Completed {{ count.completed }} · Failed {{ count.failed }} · Pending {{ count.pending }}</span
+                >
+              }
+            </span>
+          </button>
+        </li>
+      } @empty {
+        <li class="text-muted" data-cy="tester-no-flows">This Integration has no Flows yet.</li>
+      }
+    </ul>
+  } @else if (selected(); as flow) {
+    @if (failures().get(flow.id); as failure) {
+      <div class="alert alert-danger py-2 mb-0" role="alert" data-cy="tester-failure">
+        <div>{{ failure.summary }}</div>
+        @for (step of failure.steps; track $index) {
+          <div class="small">{{ step.uri ? step.uri + ': ' : '' }}{{ step.message }}</div>
+        }
+      </div>
+    }
+    @if (flow.graph) {
+      <!-- A Tester per Flow, so a message typed for one Flow is never sent to another. -->
+      @for (tested of [flow]; track tested.id) {
+        <jhi-flow-test-panel
+          [flowId]="tested.id"
+          [flowName]="tested.name"
+          [graph]="tested.graph"
+          [status]="statuses().get(tested.id)"
+          [busy]="flowBusy(tested.id) || !statuses().has(tested.id)"
+          [draftReason]="tested.draftReason"
+          [outdated]="tested.outdated"
+          [run]="runs().get(tested.id)"
+          (ran)="ran(tested.id, $event)"
+          (runRequested)="runFlow(tested)"
+          (start)="act(tested.id, 'start')"
+          (pause)="act(tested.id, 'pause')"
+          (resume)="act(tested.id, 'resume')"
+          (stop)="act(tested.id, 'stop')"
+          (restart)="act(tested.id, 'restart')"
+        />
+      }
+    } @else {
+      <p class="mb-0" data-cy="tester-other-editor">{{ flow.name }} is tested in its own editor.</p>
+      <a
+        class="btn btn-fx btn-fx-primary align-self-start"
+        [routerLink]="['/flow/editor', flow.id]"
+        [queryParams]="flow.testQuery"
+        data-cy="tester-open-test"
+      >
+        <fa-icon icon="flask"></fa-icon> Open in Test mode
+      </a>
+    }
+  } @else {
+    <p class="text-muted mb-0" data-cy="tester-no-flow">Click a Flow on the canvas to test it.</p>
+  }
+</section>

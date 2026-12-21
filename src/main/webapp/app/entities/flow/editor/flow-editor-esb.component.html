@@ -125,7 +125,10 @@
           [nameControl]="nameControl"
           [returnTo]="returnPath"
           [returnName]="handler?.apiName"
+          [integration]="flowIntegration"
           [flowId]="flow?.id"
+          [stepName]="stepPageName"
+          [flowQuery]="flowQuery"
           [draftReason]="draftReason"
           [draftProblems]="draftProblems"
           [draftWarnings]="draftWarnings"
@@ -180,15 +183,20 @@
             [enableMessage]="enableMessage[index]"
             [enableConnection]="enableConnection[index]"
             [filterConnection]="filterConnection[index]"
+            [flowId]="flow?.id"
             [connectionType]="connectionType[index]"
             [errorHandlerPopoverMessage]="errorHandlerPopoverMessage"
             [optionsPopoverMessage]="optionsPopoverMessage"
             [customOptions]="customOptions"
+            [scripts]="availableScripts"
+            [flowName]="nameControl.value"
             (removeStep)="onDeleteStep(stepKeys[$event.index])"
             (editBranch)="editConditionBranch()"
+            (scriptCreated)="onScriptCreated($event)"
+            (scriptChange)="onScriptStepChange(index, $event)"
             (addConnection)="addConnection($event.step, $event.index)"
             (removeConnection)="removeConnection($event.step, $event.index)"
-            (componentTypeChange)="setTypeLinks($event.step, $event.index, $event.componentType)"
+            (componentTypeChange)="onComponentTypeChange($event.step, $event.index, $event.componentType)"
             (schemeChange)="setTypeLinks($event.step, $event.index)"
             (createOrEditRoute)="createOrEditRoute($event.step, $event.form)"
             (createOrEditMessage)="createOrEditMessage($event.step, $event.control)"
@@ -196,7 +204,7 @@
           ></jhi-flow-editor-step>
         </ng-template>
 
-        <!-- A Route or Script, or another Step, in the lists of the Route and Script editors. -->
+        <!-- A Route, or the Error handler, in the list of the Route editor. -->
         <ng-template #listStepEditor let-index>
           <jhi-flow-editor-step
             [attr.id]="'step-card-' + index"
@@ -210,7 +218,6 @@
             [sourceComponentsNames]="sourceComponentsNames"
             [sinkComponentsNames]="sinkComponentsNames"
             [actionComponentsNames]="actionComponentsNames"
-            [languageComponentsNames]="languageComponentsNames"
             [messages]="messages"
             [flowVariables]="flowVariables"
             [connections]="connections"
@@ -227,6 +234,7 @@
             [enableMessage]="enableMessage[index]"
             [enableConnection]="enableConnection[index]"
             [filterConnection]="filterConnection[index]"
+            [flowId]="flow?.id"
             [connectionType]="connectionType[index]"
             [errorHandlerPopoverMessage]="errorHandlerPopoverMessage"
             [optionsPopoverMessage]="optionsPopoverMessage"
@@ -234,7 +242,7 @@
             (removeStep)="removeStep($event.step, $event.index)"
             (addConnection)="addConnection($event.step, $event.index)"
             (removeConnection)="removeConnection($event.step, $event.index)"
-            (componentTypeChange)="setTypeLinks($event.step, $event.index, $event.componentType)"
+            (componentTypeChange)="onComponentTypeChange($event.step, $event.index, $event.componentType)"
             (schemeChange)="setTypeLinks($event.step, $event.index)"
             (createOrEditRoute)="createOrEditRoute($event.step, $event.form)"
             (createOrEditMessage)="createOrEditMessage($event.step, $event.control)"
@@ -249,7 +257,7 @@
           </div>
         </ng-template>
 
-        <!-- The errors of the last save, above the Code, or the Routes or Scripts in Test, of the Route and Script editors. -->
+        <!-- The errors of the last save, above the Code, or the Routes in Test, of the Route editor. -->
         <ng-template #codeSaveAlerts>
           @if (savingFlowFailed || invalidUriMessage || notUniqueUriMessage) {
             <div class="code-flow-alerts">
@@ -282,19 +290,19 @@
         </ng-template>
 
         <!--
-        The Tester beside the Visual flow (or the Routes or Scripts), and the Stats tab, of every editor in Test. Hidden rather
+        The Tester beside the Visual flow (or the Routes), and the Stats tab, of every editor in Test. Hidden rather
         than removed behind the other tabs, and never moved between full page and the side panel: the Tester keeps the message
         typed in it, and the stats keep the counts on the canvas current.
       -->
-        <ng-template #testerAndStats let-entryStepId="entryStepId" let-entryKind="entryKind">
+        <ng-template #testerAndStats let-entryStepId="entryStepId">
           <div class="code-flow-pane" [class.d-none]="testView !== 'flow'" data-cy="test-tester">
             <jhi-flow-test-panel
               [flowId]="flow?.id"
               [flowName]="flow?.name"
               [graph]="canvasGraph"
               [entryStepId]="entryStepId"
-              [entryKind]="entryKind ?? 'route'"
-              [selectedKey]="selectedStepKey"
+              [selectedKey]="stepPageKey ?? selectedStepKey"
+              [stepUnderTest]="stepPageKey"
               [running]="editorHeader.running()"
               [status]="editorHeader.status()"
               [busy]="editorHeader.busy()"
@@ -336,15 +344,7 @@
                   type="button"
                   role="tab"
                   class="btn btn-fx btn-fx-ghost"
-                  [attr.data-cy]="
-                    (viewMode === 'test'
-                      ? 'test-view-'
-                      : useCanvas
-                        ? 'design-tab-'
-                        : activeEditor === 'script'
-                          ? 'script-tab-'
-                          : 'route-tab-') + tab.id
-                  "
+                  [attr.data-cy]="(viewMode === 'test' ? 'test-view-' : useCanvas ? 'design-tab-' : 'route-tab-') + tab.id"
                   [class.active]="activeTab === tab.id"
                   [attr.aria-selected]="activeTab === tab.id"
                   (click)="showTab(tab.id)"
@@ -443,12 +443,13 @@
               }
               @case ('callFlow') {
                 <jhi-call-flow-editor
+                  [componentType]="stepFormAt(selectedStepIndex).value.componentType"
                   [options]="steps[selectedStepIndex].options"
                   [kind]="$any(steps[selectedStepIndex].stepType)"
                   [flows]="callableFlows"
                   [problem]="selectedProblem"
                   [deletable]="selectedStepDeletable"
-                  (optionsChange)="onCallFlowChange(selectedStepIndex, $event)"
+                  (stepChange)="onCallFlowChange(selectedStepIndex, $event)"
                   (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
                 />
               }
@@ -459,7 +460,26 @@
                   [mappings]="availableMappings"
                   [problem]="selectedProblem"
                   [deletable]="selectedStepDeletable"
+                  [flowId]="flow?.id"
                   (selectionChange)="onMapperStepChange(selectedStepIndex, $event)"
+                  (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
+                />
+              }
+              @case ('script') {
+                <jhi-script-step-editor
+                  [language]="scriptLanguageAt(selectedStepIndex)"
+                  [uri]="stepFormAt(selectedStepIndex).value.uri"
+                  [options]="steps[selectedStepIndex].options"
+                  [holdsOwnCode]="holdsOwnCodeAt(selectedStepIndex)"
+                  [stepName]="selectedStepName"
+                  [scripts]="availableScripts"
+                  [scriptsLoaded]="scriptsLoaded"
+                  [flowName]="nameControl.value"
+                  [flowId]="flow?.id"
+                  [problem]="selectedProblem"
+                  [deletable]="selectedStepDeletable"
+                  (created)="onScriptCreated($event)"
+                  (selectionChange)="onScriptStepChange(selectedStepIndex, $event)"
                   (remove)="onDeleteStep(stepKeys[selectedStepIndex])"
                 />
               }
@@ -622,9 +642,7 @@
               <h5 class="border-bottom">API</h5>
               <p class="small text-muted mb-0">
                 This Flow handles an API Operation. Design its method, path or parameters on the API
-                <a [routerLink]="['/rest-apis', handler?.apiId]" [queryParams]="{ operationId: handler?.operationId }">{{
-                  handler?.apiName
-                }}</a>
+                <a [routerLink]="['/rest-apis', handler?.apiId]" [queryParams]="apiQuery">{{ handler?.apiName }}</a>
                 page.
               </p>
             </div>
@@ -827,209 +845,7 @@
                   (keydown.escape)="onPanelEscape($event)"
                 >
                   <ng-container *ngTemplateOutlet="codeTestViews"></ng-container>
-                  <ng-container
-                    *ngTemplateOutlet="testerAndStats; context: { entryStepId: routeEntryStepId, entryKind: 'route' }"
-                  ></ng-container>
-                </div>
-              }
-            </div>
-          </div>
-        } @else if (activeEditor === 'script') {
-          <div class="flow-designer code-flow" [class.flow-designer--test]="viewMode === 'test'">
-            <ng-container *ngTemplateOutlet="editorToolbar"></ng-container>
-
-            <div class="flow-designer-body" #designerBody>
-              @if (viewMode === 'design') {
-                <div class="code-flow-pane" [class.d-none]="!canvasShown" data-cy="script-list">
-                  <ng-container *ngTemplateOutlet="codeSaveAlerts"></ng-container>
-                  @let summary = scriptSummary;
-                  <p class="script-flow-summary small text-muted mb-0" data-cy="script-summary">
-                    @if (summary.source; as source) {
-                      <span
-                        >Starts:
-                        <button
-                          type="button"
-                          class="btn btn-link btn-sm p-0 align-baseline"
-                          [class.text-danger]="summaryItemInvalid(source.index)"
-                          (click)="showSummaryStep(source.index)"
-                          title="Show this Step on its tab"
-                        >
-                          {{ source.text }}
-                        </button>
-                      </span>
-                    }
-                    @if (summary.result; as result) {
-                      <span
-                        >Result:
-                        <button
-                          type="button"
-                          class="btn btn-link btn-sm p-0 align-baseline"
-                          [class.text-danger]="summaryItemInvalid(result.index)"
-                          (click)="showSummaryStep(result.index)"
-                          title="Show this Step on its tab"
-                        >
-                          {{ result.text }}
-                        </button>
-                      </span>
-                    } @else {
-                      <span
-                        >Result: not logged —
-                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" (click)="addResultLog()">Log it</button>
-                      </span>
-                    }
-                    @if (summary.errors; as errors) {
-                      <span
-                        >Errors:
-                        <button
-                          type="button"
-                          class="btn btn-link btn-sm p-0 align-baseline"
-                          [class.text-danger]="summaryItemInvalid(errors.index)"
-                          (click)="showSummaryStep(errors.index)"
-                          title="Show this Step on its tab"
-                        >
-                          {{ errors.text }}
-                        </button>
-                      </span>
-                    }
-                  </p>
-                  <div
-                    class="code-flow-list"
-                    cdkDropList
-                    cdkDropListLockAxis="y"
-                    [cdkDropListDisabled]="scriptCount < 2"
-                    (cdkDropListDropped)="moveScript($event.previousIndex, $event.currentIndex)"
-                  >
-                    @for (index of scriptIndices; track steps[index]) {
-                      <div class="code-flow-item" cdkDrag>
-                        <div class="code-flow-item__placeholder" *cdkDragPlaceholder></div>
-                        <ng-container *ngTemplateOutlet="listStepEditor; context: { $implicit: index }"></ng-container>
-                      </div>
-                    }
-                  </div>
-                  <div class="code-flow-add">
-                    <button
-                      type="button"
-                      class="btn btn-fx btn-fx-secondary"
-                      data-cy="script-add"
-                      data-tour="step-add"
-                      (click)="addScript()"
-                    >
-                      <fa-icon icon="plus"></fa-icon><span>Add script</span>
-                    </button>
-                  </div>
-                </div>
-                <div
-                  class="flow-designer-tab"
-                  [class.flow-designer-tab--panel]="tabLayout === 'panel'"
-                  [class.d-none]="!tabShown"
-                  (keydown.escape)="onPanelEscape($event)"
-                >
-                  <div class="code-flow-pane">
-                    @if (!canvasShown) {
-                      <ng-container *ngTemplateOutlet="codeSaveAlerts"></ng-container>
-                    }
-                    @switch (scriptTab) {
-                      @case ('source') {
-                        <p class="text-muted small code-flow-intro">
-                          The Source starts the Flow. Its message goes through the Scripts, one after the other, and the Sink gets the
-                          result of the last one.
-                        </p>
-                        @for (index of scriptEndIndices; track steps[index]) {
-                          <ng-container *ngTemplateOutlet="listStepEditor; context: { $implicit: index }"></ng-container>
-                        }
-                        @if (!hasResultStep) {
-                          <div class="code-flow-add">
-                            <button type="button" class="btn btn-fx btn-fx-secondary" data-cy="script-add-log" (click)="addResultLog()">
-                              <fa-icon icon="plus"></fa-icon><span>Log the result</span>
-                            </button>
-                          </div>
-                        }
-                      }
-                      @case ('errorHandler') {
-                        <p class="text-muted small code-flow-intro">
-                          A message that fails in this Flow goes to its Error handler. By default it logs the error, with all its details.
-                        </p>
-                        @for (step of steps; track step; let index = $index) {
-                          @if (step.stepType === 'ERROR') {
-                            <ng-container *ngTemplateOutlet="listStepEditor; context: { $implicit: index }"></ng-container>
-                          }
-                        }
-                      }
-                      @case ('notes') {
-                        <ng-container *ngTemplateOutlet="codeNotes"></ng-container>
-                      }
-                    }
-                  </div>
-                </div>
-              } @else {
-                <!-- Hidden rather than removed behind a full-page tab. -->
-                <div class="code-flow-pane" [class.d-none]="!canvasShown" data-cy="test-scripts">
-                  <ng-container *ngTemplateOutlet="codeSaveAlerts"></ng-container>
-                  @if (hasUnsavedChanges) {
-                    <ng-container *ngTemplateOutlet="testUnsaved"></ng-container>
-                  }
-                  @for (index of scriptIndices; track steps[index]; let n = $index) {
-                    @let run = scriptRun(index);
-                    <section class="card bg-light code-flow-read-only" data-cy="test-script">
-                      <div class="card-body">
-                        <h6 class="code-flow-read-only__name">
-                          <span>Script {{ n + 1 }} · {{ scriptLanguage(index) }}</span>
-                          @if (steps[index].id != null && scriptEntryStepId === '' + steps[index].id) {
-                            <span class="badge text-bg-secondary" title="A test message goes into this Script">Test input</span>
-                          }
-                          @if (run) {
-                            <span
-                              class="badge"
-                              [class.text-bg-success]="run.status === 'completed'"
-                              [class.text-bg-danger]="run.status === 'failed'"
-                              [class.text-bg-secondary]="run.status === 'running'"
-                              data-cy="test-script-status"
-                              >{{ run.status }}</span
-                            >
-                            <span class="small text-muted fw-normal" title="This Script alone">{{ duration(run.ownMillis) }}</span>
-                          }
-                        </h6>
-                        <ngx-codemirror
-                          class="script-codemirror"
-                          [formControl]="$any(stepFormAt(index).controls['uri'])"
-                          [options]="readOnlyScriptOptions(stepFormAt(index).value.componentType)"
-                          (codeMirrorLoaded)="refreshCodeMirror($event)"
-                        >
-                        </ngx-codemirror>
-                        @if (run) {
-                          <div class="code-flow-run" data-cy="test-script-result">
-                            @if (run.error; as error) {
-                              <div class="small text-danger">The script failed</div>
-                              <pre class="border border-danger rounded p-2 mb-0 text-danger text-wrap">{{ error }}</pre>
-                            } @else if (run.out?.body) {
-                              <div class="small text-muted">Out</div>
-                              <pre class="border rounded p-2 mb-0 text-wrap">{{ run.out?.body }}</pre>
-                              @if (run.out?.truncated) {
-                                <div class="small text-muted">The body is cut short.</div>
-                              }
-                            } @else if (run.status === 'completed') {
-                              <div class="small fst-italic">The script left the body empty.</div>
-                            }
-                          </div>
-                        } @else if (scriptUnreached(index)) {
-                          <p class="small text-muted mb-0 mt-2" data-cy="test-script-unreached">The message didn't reach this Script.</p>
-                        }
-                      </div>
-                    </section>
-                  } @empty {
-                    <p class="text-muted small mb-0">This Flow has no Scripts yet.</p>
-                  }
-                </div>
-                <div
-                  class="flow-designer-tab"
-                  [class.flow-designer-tab--panel]="tabLayout === 'panel'"
-                  [class.d-none]="!tabShown"
-                  (keydown.escape)="onPanelEscape($event)"
-                >
-                  <ng-container *ngTemplateOutlet="codeTestViews"></ng-container>
-                  <ng-container
-                    *ngTemplateOutlet="testerAndStats; context: { entryStepId: scriptEntryStepId, entryKind: 'script' }"
-                  ></ng-container>
+                  <ng-container *ngTemplateOutlet="testerAndStats; context: { entryStepId: routeEntryStepId }"></ng-container>
                 </div>
               }
             </div>

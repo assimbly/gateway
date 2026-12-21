@@ -1,0 +1,29 @@
+@if (languageScripts().length) {
+  <select
+    class="form-select"
+    data-cy="script-step-select"
+    [id]="selectId()"
+    [class.is-invalid]="required() && !selectedScript()"
+    (change)="choose($any($event.target).value)"
+  >
+    <option value="" [selected]="!selectedScript()">{{ placeholder() }}</option>
+    @for (script of languageScripts(); track script.id) {
+      <option [value]="'' + script.id" [selected]="script === selectedScript()">{{ script.name }}</option>
+    }
+  </select>
+} @else {
+  <p class="small mb-2">No {{ languageLabel() }} Scripts yet.</p>
+}
+<button
+  type="button"
+  class="btn btn-fx btn-fx-secondary btn-fx-sm"
+  [class.mt-2]="languageScripts().length > 0"
+  [disabled]="creating()"
+  (click)="newScript()"
+  data-cy="new-script"
+>
+  <fa-icon icon="plus"></fa-icon> New script
+</button>
+@if (createError(); as error) {
+  <div class="alert alert-danger py-1 small mt-2" data-cy="new-script-error">{{ error }}</div>
+}

@@ -168,8 +168,8 @@ export function renderSchemaTree(container: HTMLElement, opts: TreeRenderOptions
     empty.className = 'tree-empty';
     empty.textContent =
       opts.side === 'source'
-        ? 'No source schema loaded yet. Click "Load Schema" to paste a JSON, XML, XSD, CSV, or YAML sample.'
-        : 'No target schema loaded yet. Click "Load Schema" to paste a JSON, XML, XSD, CSV, or YAML sample.';
+        ? 'Nothing loaded yet. Click Load sample and paste a message that comes in, such as JSON or XML.'
+        : 'Nothing loaded yet. Click Load sample and paste the message you want to send out, such as JSON or XML.';
     container.appendChild(empty);
     return;
   }

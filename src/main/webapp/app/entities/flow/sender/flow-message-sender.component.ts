@@ -32,7 +32,10 @@ import { SendHeader, filledHeaders, headersToTemplateJson } from 'app/shared/sen
 import { SendState, sendErrorText } from 'app/shared/send/send-state';
 import { BodyMode, SendMessage, UploadedMessages, detectResponseMode } from 'app/shared/send/send-upload';
 
+import { EditorPathPart } from 'app/shared/editor';
+
 import { ApiService } from 'app/entities/api/api.service';
+import { flowPath, flowPathReader, pathMenus } from '../flow-path';
 import { FlowService } from '../flow.service';
 import { RouteService } from 'app/entities/route/route.service';
 import { firstRouteStepOf, routeSourceOf, sourceStepOf } from '../flow-status';
@@ -81,8 +84,12 @@ export class FlowMessageSenderComponent implements OnInit, OnDestroy {
   private readonly components = inject(Components);
   private readonly connectionsList = inject(Connections);
   readonly themeService = inject(ThemeService);
+  private readonly readFlowPath = flowPathReader();
+  private readonly menus = pathMenus();
 
   readonly state = new SendState();
+  /** Up from the Flow the page was opened from, as its editor's path; else the Flows overview. */
+  readonly path = signal<EditorPathPart[]>([{ label: 'Flows', link: '/flow' }]);
 
   // the message
   readonly body = signal('');
@@ -172,6 +179,7 @@ export class FlowMessageSenderComponent implements OnInit, OnDestroy {
         if (flowId) {
           this.openedFromFlow = true;
           this.prefillFromFlowSource(flowId);
+          this.readFlowPath(flowId).subscribe(({ integration, flow }) => this.path.set(flowPath(integration, flow, this.menus)));
         }
 
         this.finished = true;

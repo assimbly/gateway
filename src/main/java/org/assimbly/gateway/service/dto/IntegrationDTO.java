@@ -1,11 +1,10 @@
 package org.assimbly.gateway.service.dto;
 
+import java.io.Serializable;
+import java.util.Objects;
 import org.assimbly.gateway.domain.enumeration.ConnectorType;
 import org.assimbly.gateway.domain.enumeration.EnvironmentType;
 import org.assimbly.gateway.domain.enumeration.GatewayType;
-
-import java.io.Serializable;
-import java.util.Objects;
 
 /**
  * A DTO for the Integration entity.
@@ -15,6 +14,8 @@ public class IntegrationDTO implements Serializable {
     private Long id;
 
     private String name;
+
+    private String description;
 
     private GatewayType type;
 
@@ -28,7 +29,13 @@ public class IntegrationDTO implements Serializable {
 
     private String defaultErrorComponentType;
 
-	private ConnectorType connectorType;
+    private ConnectorType connectorType;
+
+    /** The number of Systems on its canvas; read-only, a save ignores it. */
+    private long systemCount;
+
+    /** Whether it is the Default Integration, which holds the Standalone Flows; read-only, a save ignores it. */
+    private boolean standalone;
 
     public Long getId() {
         return id;
@@ -44,6 +51,14 @@ public class IntegrationDTO implements Serializable {
 
     public void setName(String name) {
         this.name = name;
+    }
+
+    public String getDescription() {
+        return description;
+    }
+
+    public void setDescription(String description) {
+        this.description = description;
     }
 
     public GatewayType getType() {
@@ -102,6 +117,22 @@ public class IntegrationDTO implements Serializable {
         this.defaultErrorComponentType = defaultErrorComponentType;
     }
 
+    public long getSystemCount() {
+        return systemCount;
+    }
+
+    public void setSystemCount(long systemCount) {
+        this.systemCount = systemCount;
+    }
+
+    public boolean isStandalone() {
+        return standalone;
+    }
+
+    public void setStandalone(boolean standalone) {
+        this.standalone = standalone;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) {
@@ -125,16 +156,35 @@ public class IntegrationDTO implements Serializable {
 
     @Override
     public String toString() {
-        return "IntegrationDTO{" +
-            "id=" + getId() +
-            ", name='" + getName() + "'" +
-            ", type='" + getType() + "'" +
-            ", environmentName='" + getEnvironmentName() + "'" +
-            ", stage='" + getStage() + "'" +
-            ", connectorType='" + getConnectorType() + "'" +
-            ", defaultFromComponentType='" + getDefaultFromComponentType() + "'" +
-            ", defaultToComponentType='" + getDefaultToComponentType() + "'" +
-            ", defaultErrorComponentType='" + getDefaultErrorComponentType() + "'" +
-            "}";
+        return (
+            "IntegrationDTO{" +
+            "id=" +
+            getId() +
+            ", name='" +
+            getName() +
+            "'" +
+            ", type='" +
+            getType() +
+            "'" +
+            ", environmentName='" +
+            getEnvironmentName() +
+            "'" +
+            ", stage='" +
+            getStage() +
+            "'" +
+            ", connectorType='" +
+            getConnectorType() +
+            "'" +
+            ", defaultFromComponentType='" +
+            getDefaultFromComponentType() +
+            "'" +
+            ", defaultToComponentType='" +
+            getDefaultToComponentType() +
+            "'" +
+            ", defaultErrorComponentType='" +
+            getDefaultErrorComponentType() +
+            "'" +
+            "}"
+        );
     }
 }

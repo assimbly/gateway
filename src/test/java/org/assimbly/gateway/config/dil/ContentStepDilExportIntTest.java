@@ -109,6 +109,22 @@ class ContentStepDilExportIntTest {
     }
 
     @Test
+    void aJoltStepWithoutAScriptKeepsItsSpecificationOrLocation() throws Exception {
+        String spec = "[{\"operation\":\"shift\",\"spec\":{\"name\":\"customer.name\"}}]";
+        Flow flow = flow("JoltContentFlow", "flow");
+        Step inline = step(flow, StepType.ACTION, "jolt", spec);
+        Step location = step(flow, StepType.ACTION, "jolt", "file:/data/customer.json");
+
+        Document dil = parse(export(flow));
+
+        String resourceId = "resource-" + inline.getId();
+        assertThat(xPath.evaluate("//flow/steps/step[id='" + inline.getId() + "']/type", dil)).isEqualTo("action");
+        assertThat(xPath.evaluate("//flow/steps/step[id='" + inline.getId() + "']/uri", dil)).isEqualTo("jolt:ref:" + resourceId);
+        assertThat(xPath.evaluate("/dil/core/resources/resource[id='" + resourceId + "']/content", dil)).isEqualTo(spec);
+        assertThat(xPath.evaluate("//flow/steps/step[id='" + location.getId() + "']/uri", dil)).isEqualTo("jolt:file:/data/customer.json");
+    }
+
+    @Test
     void aScriptFlowKeepsItsScriptInTheUri() throws Exception {
         Flow flow = flow("ScriptsFlow", "script");
         step(flow, StepType.SCRIPT, "groovy", SCRIPT);

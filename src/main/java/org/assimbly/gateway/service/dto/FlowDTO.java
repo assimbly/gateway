@@ -1,12 +1,11 @@
 package org.assimbly.gateway.service.dto;
 
-import org.assimbly.gateway.domain.enumeration.LogLevelType;
-
 import java.io.Serializable;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.assimbly.gateway.domain.enumeration.LogLevelType;
 
 /**
  * A DTO for the Flow entity.
@@ -25,6 +24,10 @@ public class FlowDTO implements Serializable {
 
     private Integer redeliveryDelay;
 
+    /** The editor the Flow is built in: visual, mapper, route, script or api. */
+    private String editorType;
+
+    /** The Flow's role in its Integration: source, action or sink; null until the user picks one. */
     private String type;
 
     private Boolean loadBalancing;
@@ -40,6 +43,11 @@ public class FlowDTO implements Serializable {
     private Instant created;
 
     private Instant lastModified;
+
+    /** Where the Flow stands on its Integration's canvas; only that canvas writes it, a Flow save ignores it. */
+    private Double coordinateX;
+
+    private Double coordinateY;
 
     private Long integrationId;
 
@@ -94,6 +102,14 @@ public class FlowDTO implements Serializable {
 
     public void setRedeliveryDelay(Integer redeliveryDelay) {
         this.redeliveryDelay = redeliveryDelay;
+    }
+
+    public String getEditorType() {
+        return editorType;
+    }
+
+    public void setEditorType(String editorType) {
+        this.editorType = editorType;
     }
 
     public String getType() {
@@ -160,9 +176,29 @@ public class FlowDTO implements Serializable {
         this.lastModified = lastModified;
     }
 
-    public Long getIntegrationId() { return integrationId;  }
+    public Double getCoordinateX() {
+        return coordinateX;
+    }
 
-    public void setIntegrationId(Long integrationId) { this.integrationId = integrationId; }
+    public void setCoordinateX(Double coordinateX) {
+        this.coordinateX = coordinateX;
+    }
+
+    public Double getCoordinateY() {
+        return coordinateY;
+    }
+
+    public void setCoordinateY(Double coordinateY) {
+        this.coordinateY = coordinateY;
+    }
+
+    public Long getIntegrationId() {
+        return integrationId;
+    }
+
+    public void setIntegrationId(Long integrationId) {
+        this.integrationId = integrationId;
+    }
 
     public Set<StepDTO> getSteps() {
         return steps;
@@ -203,20 +239,42 @@ public class FlowDTO implements Serializable {
 
     @Override
     public String toString() {
-        return "FlowDTO{" +
-            "id=" + getId() +
-            ", name='" + getName() + "'" +
-            ", autoStart='" + isAutoStart() + "'" +
-            ", maximumRedeliveries=" + getMaximumRedeliveries() +
-            ", redeliveryDelay=" + getRedeliveryDelay() +
-            ", type='" + getType() + "'" +
-            ", loadBalancing='" + isLoadBalancing() + "'" +
-            ", parallelProcessing='" + isParallelProcessing() + "'" +
-            ", logLevel='" + getLogLevel() + "'" +
-            ", instances=" + getInstances() +
-            ", integration=" + getIntegrationId() +
-            ", steps=" + getSteps() +
-            "}";
+        return (
+            "FlowDTO{" +
+            "id=" +
+            getId() +
+            ", name='" +
+            getName() +
+            "'" +
+            ", autoStart='" +
+            isAutoStart() +
+            "'" +
+            ", maximumRedeliveries=" +
+            getMaximumRedeliveries() +
+            ", redeliveryDelay=" +
+            getRedeliveryDelay() +
+            ", editorType='" +
+            getEditorType() +
+            "'" +
+            ", type='" +
+            getType() +
+            "'" +
+            ", loadBalancing='" +
+            isLoadBalancing() +
+            "'" +
+            ", parallelProcessing='" +
+            isParallelProcessing() +
+            "'" +
+            ", logLevel='" +
+            getLogLevel() +
+            "'" +
+            ", instances=" +
+            getInstances() +
+            ", integration=" +
+            getIntegrationId() +
+            ", steps=" +
+            getSteps() +
+            "}"
+        );
     }
-
 }

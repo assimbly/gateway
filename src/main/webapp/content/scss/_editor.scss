@@ -4,15 +4,102 @@
 // The header's own width decides its layout, not the window's: the sidebar and panels take a varying share.
 jhi-flow-editor-header,
 jhi-api-editor-header,
-jhi-mapper-editor-header {
+jhi-mapper-editor-header,
+.integration-canvas-header {
   display: block;
   container-type: inline-size;
 }
 
-// The name field and the mode toggle are components of their own; their boxes take part in the header's layout.
+// The path, the name field and the mode toggle are components of their own; their boxes take part in the header's layout.
+jhi-editor-path,
 jhi-editor-name,
+jhi-path-menu,
 jhi-mode-toggle {
   display: contents;
+}
+
+// The arrow after a part of the path, or after the page's name, that opens what is under it. Smaller than an icon button,
+// so the path keeps its height and room.
+.path-menu {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.btn.btn-fx.path-menu__toggle {
+  width: 1.25rem;
+  min-width: 1.25rem;
+  height: 1.5rem;
+  min-height: 1.5rem;
+  margin-left: 0.125rem;
+}
+
+// Opens in the body, so its rules stand on their own. A long list scrolls; a long name is cut short, its full name in the tooltip.
+.path-menu__items {
+  max-width: 20rem;
+  max-height: min(24rem, 60vh);
+  overflow-y: auto;
+}
+
+// Keeps its width while the editor's name field gives way; a shrinking path would cut a short Integration name as soon
+// as the row is a pixel too wide. Only in a title too narrow for both does it give way, leaving room for the name field at
+// its least (10rem), the Save button and the gaps between them: 13rem, and no more, or a path that fits is cut all the
+// same once the name field is at its least. A part longer than 8rem is always cut short (its full name is in the
+// tooltip): the editor's name, which the user edits here, keeps the room.
+.flow-editor-header__breadcrumb {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: calc(100% - 13rem);
+
+  .breadcrumb {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .breadcrumb-item {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+
+    &:first-child {
+      flex-shrink: 0;
+    }
+  }
+
+  .breadcrumb-item a {
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  // The divider before the editor's name field, which is the last part.
+  .breadcrumb-item:last-child::after {
+    padding-left: var(--bs-breadcrumb-item-padding-x);
+    color: var(--bs-breadcrumb-divider-color);
+    content: var(--bs-breadcrumb-divider, '/');
+  }
+}
+
+// A page below an overview that is not an editor, such as an import page or Send: its path, then its title where an
+// editor has its name field, `Import / Import a Flow (DIL)`. A title too long for the row goes to a line of its own.
+.page-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  min-width: 0;
+  margin-bottom: 0.25rem;
+
+  // Only a title shares the row, not a name field and a Save button: the path may take the whole row.
+  .flow-editor-header__breadcrumb {
+    max-width: 100%;
+  }
+
+  > h1,
+  > h2 {
+    margin-bottom: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+  }
 }
 
 .flow-editor-header {
@@ -25,17 +112,19 @@ jhi-mode-toggle {
   border-bottom: 1px solid var(--app-border);
 }
 
-// The visual editor's header when it is wide enough: who and what on the left, the mode switch in the centre, the mode's
-// actions on the right, on one row, so it keeps its height when "Unsaved changes" or the Draft badge appears: the name
-// gives way first. The switch is centred whenever the left side leaves room for it. Narrower headers wrap.
+// A header with modes ends in the mode switch, after the page's actions, so the switch is in the same place in every
+// editor. A row that wraps keeps the switch at the right edge, also on a line of its own.
+.flow-editor-header--modes {
+  justify-content: flex-end;
+}
+
+// The header with modes when it is wide enough: who and what on the left, which takes the room that is left, then the
+// page's actions and the mode switch, on one row, so it keeps its height when "Unsaved changes" or the Draft badge
+// appears: the name gives way first. Narrower headers wrap.
 @container (min-width: 64rem) {
   .flow-editor-header--modes {
     display: grid;
-    grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr);
-
-    .flow-editor-header__actions {
-      justify-self: end;
-    }
+    grid-template-columns: minmax(min-content, 1fr) auto auto;
 
     .flow-editor-header__left,
     .flow-editor-header__status,
@@ -72,6 +161,12 @@ jhi-mode-toggle {
   flex: 1 1 18rem;
   min-width: 0;
   max-width: 32rem;
+}
+
+// A path down to a Flow, as in the API designer and the Mapper editor, has a part more: the title gets the room of that
+// part at its longest, or two names of an ordinary length are cut short in a header with room to spare.
+.flow-editor-header__title:has(.breadcrumb-item:nth-child(3)) {
+  max-width: 41.5rem;
 }
 
 .flow-editor-header__name-field {

@@ -1,9 +1,9 @@
-import { Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpResponse } from '@angular/common/http';
 import { FormControl } from '@angular/forms';
-import { NgClass } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { Location, NgClass } from '@angular/common';
+import { Params, Router, RouterLink } from '@angular/router';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { IconProp } from '@fortawesome/fontawesome-svg-core';
@@ -11,12 +11,15 @@ import { NgbDropdownModule, NgbModal, NgbOffcanvas, NgbTooltip } from '@ng-boots
 import { EMPTY, Observable, Subject, catchError, forkJoin, map, merge, of, switchMap, timer } from 'rxjs';
 
 import { Components } from 'app/shared/camel/component-type';
-import { EditorMode, EditorName, ModeToggle } from 'app/shared/editor';
+import { EditorMode, EditorName, EditorPath, ModeToggle, PathMenu } from 'app/shared/editor';
 import { isRunShortcut, isStopShortcut } from 'app/shared/keyboard';
 import { StatusControlsTone } from 'app/shared/table';
+import { IIntegration } from 'app/shared/model/integration.model';
 
 import { DesignerSelection } from '../designer/flow-canvas.component';
 import { FlowService } from '../flow.service';
+import { opensOnCanvas } from '../designer/flow-graph';
+import { integrationPath, pathMenus } from '../flow-path';
 import {
   FlowAction,
   FlowFailure,
@@ -36,6 +39,7 @@ import { FlowLogDrawerComponent } from '../flow-log-drawer.component';
 import { CamelRouteDrawerComponent } from '../camel-route-drawer.component';
 import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
 import { confirmOnProduction } from './confirm-dialog.component';
+import { stepParam } from './step-page';
 
 const POLL_INTERVAL = 10000;
 
@@ -67,13 +71,30 @@ const TONE_CLASS: Record<StatusControlsTone, string> = {
  * elsewhere. The Flows page when there is none.
  */
 export function returnPath(param: string | null | undefined): string {
-  return param?.startsWith('/') && !param.startsWith('//') && !param.includes('\\') ? param : '/';
+  return param?.startsWith('/') && !param.startsWith('//') && !param.includes('\\') ? param : '/flow';
+}
+
+/** The id of the Integration whose canvas `path` is, in any view, or null for any other page. */
+export function integrationCanvasOf(path: string): number | null {
+  const match = /^\/integrations\/(\d+)$/.exec(path.split('?')[0]);
+  return match ? Number(match[1]) : null;
 }
 
 @Component({
   selector: 'jhi-flow-editor-header',
   templateUrl: './flow-editor-header.component.html',
-  imports: [NgClass, RouterLink, FontAwesomeModule, NgbDropdownModule, NgbTooltip, FlowRowAlerts, EditorName, ModeToggle],
+  imports: [
+    NgClass,
+    RouterLink,
+    FontAwesomeModule,
+    NgbDropdownModule,
+    NgbTooltip,
+    FlowRowAlerts,
+    EditorName,
+    EditorPath,
+    ModeToggle,
+    PathMenu,
+  ],
   host: {
     '(document:keydown)': 'onKeydown($event)',
   },
@@ -81,23 +102,56 @@ export function returnPath(param: string | null | undefined): string {
 export class FlowEditorHeaderComponent {
   readonly nameControl = input.required<FormControl<string>>();
   /**
-   * Where the back arrow leads: the page the editor was opened from, such as an API, or else the Flows. Only a page
-   * other than the Flows gets the arrow; the sidebar already leads to the Flows.
+   * The page the editor was opened from: the Flows, an Integration's canvas or an API. Only an API gets a back arrow;
+   * the breadcrumb already leads to the Integration and the sidebar to the Flows.
    */
-  readonly returnTo = input('/');
-  /** The name of the API the Flow handles an Operation of, to say where the back arrow goes. */
+  readonly returnTo = input('/flow');
+  /** The name of the API `returnTo` is, which the Flow handles an Operation of. */
   readonly returnName = input<string | undefined>();
+  /**
+   * The Integration the Flow belongs to, or a new Flow goes to, which the breadcrumb leads to. The breadcrumb shows once
+   * its name is known.
+   */
+  readonly integration = input<IIntegration | undefined>();
+  readonly backToApi = computed(() => this.returnTo() !== '/flow' && integrationCanvasOf(this.returnTo()) === null);
   readonly backLabel = computed(() => {
-    if (this.returnTo() === '/') {
-      return 'Back to Flows';
-    }
     const name = this.returnName();
     return name ? `Back to API '${name}'` : 'Back to the API';
   });
   /** The return path with its query, such as the Operation to open, as a link. */
   readonly backLink = computed(() => this.router.parseUrl(this.returnTo()));
+  /** Opened from this Integration's canvas, the breadcrumb leads back to the view it was opened from, such as Test's Stats tab. */
+  readonly integrationQuery = computed(() =>
+    integrationCanvasOf(this.returnTo()) === this.integration()?.id ? this.backLink().queryParams : {},
+  );
+  /**
+   * Integrations / <Integration> before the Flow's name, once the Integration's name is known. In the Step editor the
+   * Flow is a level up too: a link back to its canvas, before the Step's name. Each part has a menu of what is under it.
+   */
+  readonly path = computed(() => {
+    const integration = this.integration();
+    const flowId = this.flowId() ?? undefined;
+    const open = flowId ? { id: flowId, query: this.flowQuery() } : undefined;
+    const path = integration?.name ? integrationPath(integration, this.integrationQuery(), this.menus, open) : [];
+    if (path.length && flowId && this.stepName() !== undefined) {
+      const name = this.nameControl().value;
+      const steps = this.menus.steps(flowId, name, this.flowQuery(), () => this.openStep());
+      path.push({ label: name, link: ['/flow/editor', flowId], queryParams: this.flowQuery(), children: steps });
+    }
+    return path;
+  });
+  /** The Steps after the Flow's name while the canvas shows, a level down; a Camel route Flow has none. */
+  readonly stepsMenu = computed(() => {
+    const flowId = this.flowId();
+    const onCanvas = this.stepName() === undefined && opensOnCanvas(this.flowQuery()['editor']);
+    return flowId && onCanvas ? this.menus.steps(flowId, 'this Flow', this.flowQuery()) : undefined;
+  });
   /** The saved Flow's id; a new Flow has none until it is saved. */
   readonly flowId = input<number | null | undefined>();
+  /** The name of the Step open in the Step editor, which stands where the Flow's name does; undefined on the canvas. */
+  readonly stepName = input<string | undefined>();
+  /** The query of the Flow's own address, which the Flow in the path leads to. */
+  readonly flowQuery = input<Params>({});
   /** Why the Flow is a Draft, or null when it is complete enough to run. */
   readonly draftReason = input<string | null>(null);
   /** Everything that keeps a visual Flow a Draft, listed behind the Draft badge. */
@@ -147,6 +201,12 @@ export class FlowEditorHeaderComponent {
   readonly failure = signal<FlowFailure | null>(null);
   /** The Flow was saved since this editor last started it. */
   private readonly savedSinceStart = signal(false);
+
+  /**
+   * A save finished with nothing left unsaved, and nothing changed since: the header says Saved until the next change.
+   * A save that failed leaves the changes unsaved, so it never says Saved.
+   */
+  readonly justSaved = signal(false);
 
   readonly state = computed(() => flowStatusView(this.status(), this.draftReason() !== null));
   readonly toneClass = computed(() => (this.flowId() ? TONE_CLASS[this.state().tone] : 'btn-fx-secondary'));
@@ -222,6 +282,8 @@ export class FlowEditorHeaderComponent {
   private readonly flowService = inject(FlowService);
   private readonly components = inject(Components);
   private readonly router = inject(Router);
+  private readonly location = inject(Location);
+  private readonly menus = pathMenus();
   private readonly offcanvas = inject(NgbOffcanvas);
   private readonly modals = inject(NgbModal);
   private readonly gatewayStage = inject(GatewayStageService);
@@ -235,6 +297,19 @@ export class FlowEditorHeaderComponent {
         takeUntilDestroyed(),
       )
       .subscribe();
+    // Followed on every change rather than when shown, as Saving… hides it while a save runs.
+    let wasSaving = false;
+    effect(() => {
+      const saving = this.saving();
+      const unsaved = this.unsaved();
+      this.justSaved.update(saved => !saving && !unsaved && (wasSaving || saved));
+      wasSaving = saving;
+    });
+  }
+
+  /** The Step open in the Step editor, from the address, which the Flow editor writes without the router. */
+  private openStep(): string | undefined {
+    return stepParam(this.router.parseUrl(this.location.path()).queryParams);
   }
 
   focusName(): void {

@@ -2,6 +2,7 @@
   <div class="mapper-editor" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="saving()">
     <jhi-mapper-editor-header
       [nameControl]="form.controls.name"
+      [path]="path()"
       [mappingMode]="mappingIr().mode"
       [mode]="mode()"
       [saving]="saving()"
@@ -58,7 +59,7 @@
             <fa-icon icon="code"></fa-icon><span> {{ showCompiledScript() ? 'Hide' : 'Show' }} .ds Script</span>
           </button>
           <button type="button" class="btn btn-fx btn-fx-primary" [disabled]="testing()" (click)="runTest()">
-            <fa-icon icon="play"></fa-icon><span> {{ testing() ? 'Running…' : 'Run Transform' }}</span>
+            <fa-icon icon="play"></fa-icon><span> {{ testing() ? 'Running…' : 'Run' }}</span>
           </button>
         </div>
       }
@@ -182,7 +183,7 @@
               <div class="alert alert-danger mb-0 mapper-test-output">{{ err }}</div>
             } @else {
               <pre class="mapper-test-output">{{
-                testResult()?.output ?? 'Click "Run Transform" to execute this DataSonnet mapping on the Assimbly backend.'
+                testResult()?.output ?? 'Click Run to see what the mapping makes of the input payload.'
               }}</pre>
             }
           </div>

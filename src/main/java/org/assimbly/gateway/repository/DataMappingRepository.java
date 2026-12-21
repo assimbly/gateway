@@ -11,4 +11,6 @@ public interface DataMappingRepository extends JpaRepository<DataMapping, Long> 
     List<DataMapping> findAllByOrderByNameAsc();
 
     Optional<DataMapping> findByNameIgnoreCase(String name);
+
+    List<DataMapping> findAllByIntegrationId(Long integrationId);
 }

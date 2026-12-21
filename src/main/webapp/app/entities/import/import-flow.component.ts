@@ -1,10 +1,10 @@
 import { Component, ViewEncapsulation, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
 import { errorMessage } from 'app/entities/api/api.service';
 import { FlowService } from 'app/entities/flow/flow.service';
+import { EditorPath, EditorPathPart } from 'app/shared/editor';
 
 import { flowInExport } from './import-files';
 import { ImportConflict } from './import.model';
@@ -17,11 +17,13 @@ import { ImportSourceComponent } from './import-source.component';
   templateUrl: './import-flow.component.html',
   styleUrl: './import.scss',
   encapsulation: ViewEncapsulation.None,
-  imports: [RouterLink, FontAwesomeModule, ImportSourceComponent],
+  imports: [FontAwesomeModule, ImportSourceComponent, EditorPath],
 })
 export class ImportFlowComponent {
   private readonly importService = inject(ImportService);
   private readonly flowService = inject(FlowService);
+
+  readonly path: EditorPathPart[] = [{ label: 'Import', link: '/import' }];
 
   readonly text = signal('');
   readonly fileName = signal<string | undefined>(undefined);

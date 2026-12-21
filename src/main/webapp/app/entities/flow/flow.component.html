@@ -7,17 +7,36 @@
       inputId="searchTextId"
       hint="A Flow receives messages from a Source, processes them in Steps and delivers them to a Sink."
     >
+      <!-- The app preserves whitespace, so a node inside @if reaches its slot only through a wrapper. -->
+      <ng-container ngProjectAs="[extras]">
+        @if (showIntegrations) {
+          <select
+            class="form-select w-auto"
+            aria-label="Filter by Integration"
+            data-cy="flow-integration-filter"
+            (change)="onIntegrationFilterChange($event)"
+          >
+            <option value="" [selected]="integrationFilter === undefined">All Integrations</option>
+            @for (option of integrationOptions; track option.id) {
+              <option [value]="option.id" [selected]="option.id === integrationFilter">{{ option.name }}</option>
+            }
+          </select>
+        }
+      </ng-container>
       <ng-container actions>
-        <a *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-secondary" routerLink="/flow/message-sender" aria-label="Send">
-          <fa-icon icon="paper-plane"></fa-icon>
-          <span class="d-none d-md-inline"> Send</span>
-        </a>
-        <a class="btn btn-fx btn-fx-secondary" routerLink="/environment-variables" aria-label="Variables">
-          <fa-icon icon="sliders"></fa-icon>
-          <span class="d-none d-md-inline"> Variables</span>
-        </a>
-        <div class="vr"></div>
         <button
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          type="button"
+          class="btn btn-fx btn-fx-secondary"
+          (click)="openImport()"
+          aria-label="Import"
+          data-cy="import"
+        >
+          <fa-icon icon="file-import"></fa-icon>
+          <span class="d-none d-md-inline"> Import</span>
+        </button>
+        <button
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
           type="button"
           class="btn btn-fx btn-fx-primary"
           (click)="openNewFlow()"
@@ -27,10 +46,6 @@
         >
           <fa-icon icon="plus"></fa-icon>
           <span class="d-none d-md-inline"> Add</span>
-        </button>
-        <button type="button" class="btn btn-fx btn-fx-secondary" (click)="openImport()" aria-label="Import">
-          <fa-icon icon="file-import"></fa-icon>
-          <span class="d-none d-md-inline"> Import</span>
         </button>
         <button class="btn btn-fx btn-fx-secondary" type="button" (click)="reset()" aria-label="Refresh">
           <fa-icon icon="sync"></fa-icon>
@@ -42,12 +57,15 @@
 
   @if (showEmptyState) {
     <jhi-empty-state
-      heading="Add your first Flow"
-      description="A Flow receives messages from a Source, processes them in Steps and delivers them to a Sink. How do you want to build it?"
+      [heading]="isAdmin ? 'Add your first Flow' : 'No Flows yet'"
+      [description]="
+        'A Flow receives messages from a Source, processes them in Steps and delivers them to a Sink.' +
+        (isAdmin ? ' How do you want to build it?' : '')
+      "
       [docs]="true"
     >
-      <jhi-flow-type-choices />
-      <span secondary>
+      <jhi-flow-type-choices *jhiHasAnyAuthority="'ROLE_ADMIN'" />
+      <span secondary *jhiHasAnyAuthority="'ROLE_ADMIN'">
         Or <button type="button" class="btn btn-link empty-state__link" (click)="openImport()">import</button> a Flow, Camel XML, a script
         or an OpenAPI document. New here?
         <button type="button" class="btn btn-link empty-state__link" data-cy="empty-state-tutorials" (click)="tutorialPanel.show()">
@@ -61,7 +79,7 @@
       [(sortState)]="sortState"
       [hasRows]="!!filteredFlows.length"
       [loading]="flowsLoading"
-      [emptyMessage]="flowsLoadFailed ? 'The Flows could not be loaded. Click Refresh to try again.' : 'No Flows match this filter.'"
+      [emptyMessage]="emptyMessage"
       ariaLabel="Flows"
     >
       @for (flow of filteredFlows; track flow.id) {
@@ -70,6 +88,7 @@
           [flow]="flow"
           [attr.data-flow-name]="flow.name"
           [handler]="handlers[flow.id!]"
+          [integrationName]="integrationNameOf(flow)"
           (runtimeChange)="onRuntimeChange(flow.id!, $event)"
         ></tr>
       }

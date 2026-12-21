@@ -8,15 +8,15 @@
 
   @if (showEmptyState) {
     <jhi-empty-state
-      heading="Design your first API"
+      [heading]="isAdmin() ? 'Design your first API' : 'No APIs yet'"
       description="An API groups Operations, such as GET /customers/{id}, under one base path. Each Operation is answered by its own Handler Flow."
       [docs]="true"
     >
-      <a primary class="btn btn-fx btn-fx-primary" routerLink="/rest-apis/new">
+      <a primary *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-primary" routerLink="/rest-apis/new">
         <fa-icon icon="plus"></fa-icon>
         <span> Add</span>
       </a>
-      <span secondary>Or <a routerLink="/rest-apis/import">import an OpenAPI document</a>.</span>
+      <span secondary *jhiHasAnyAuthority="'ROLE_ADMIN'">Or <a routerLink="/rest-apis/import">import an OpenAPI document</a>.</span>
     </jhi-empty-state>
   } @else {
     <jhi-search-toolbar
@@ -27,20 +27,26 @@
       hint="An API groups Operations, such as GET /customers/{id}, under one base path. Each Operation is answered by its own Handler Flow."
     >
       <ng-container actions>
-        <ng-container *jhiHasAnyAuthority="'ROLE_ADMIN'">
-          <a class="btn btn-fx btn-fx-secondary" routerLink="/rest-apis/send" aria-label="Send">
-            <fa-icon icon="paper-plane"></fa-icon>
-            <span class="d-none d-md-inline"> Send</span>
-          </a>
-          <div class="vr"></div>
-        </ng-container>
-        <a class="btn btn-fx btn-fx-primary" routerLink="/rest-apis/new" aria-label="Add" title="Add an API (N)" aria-keyshortcuts="N">
-          <fa-icon icon="plus"></fa-icon>
-          <span class="d-none d-md-inline"> Add</span>
-        </a>
-        <a class="btn btn-fx btn-fx-secondary" routerLink="/rest-apis/import" aria-label="Import">
+        <a
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          class="btn btn-fx btn-fx-secondary"
+          routerLink="/rest-apis/import"
+          aria-label="Import"
+          data-cy="import"
+        >
           <fa-icon icon="file-import"></fa-icon>
           <span class="d-none d-md-inline"> Import</span>
+        </a>
+        <a
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          class="btn btn-fx btn-fx-primary"
+          routerLink="/rest-apis/new"
+          aria-label="Add"
+          title="Add an API (N)"
+          aria-keyshortcuts="N"
+        >
+          <fa-icon icon="plus"></fa-icon>
+          <span class="d-none d-md-inline"> Add</span>
         </a>
         <button class="btn btn-fx btn-fx-secondary" type="button" (click)="load()" aria-label="Refresh">
           <fa-icon icon="sync"></fa-icon>
@@ -49,18 +55,23 @@
       </ng-container>
     </jhi-search-toolbar>
 
+    @let emptyMessage = loadFailed() ? 'The APIs could not be loaded. Click Refresh to try again.' : 'No APIs match this filter.';
     <jhi-data-table
       [columns]="columns()"
       [(sortState)]="sortState"
       [hasRows]="!!filteredApis.length"
       [loading]="loading()"
-      [emptyMessage]="loadFailed() ? 'The APIs could not be loaded. Click Refresh to try again.' : 'No APIs match this filter.'"
+      [emptyMessage]="emptyMessage"
       ariaLabel="APIs"
     >
       @for (api of filteredApis; track api.id) {
         <tr>
           <td class="table-fx-identity">
-            <a [routerLink]="['/rest-apis', api.id]"><jhi-truncate [text]="api.name" /></a>
+            @if (isAdmin()) {
+              <a [routerLink]="['/rest-apis', api.id]"><jhi-truncate [text]="api.name" /></a>
+            } @else {
+              <jhi-truncate [text]="api.name" />
+            }
           </td>
           <td>
             <code>{{ api.basePath }}</code>
@@ -80,12 +91,19 @@
           <td class="text-end table-fx-numeric">{{ api.operationCount ?? 0 }}</td>
           <td class="text-end">
             <jhi-row-actions>
-              <!-- The actions of a Flow's row: Edit, Test and Send, then what only an API has. -->
-              <a jhiOverflowAction ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="['/rest-apis', api.id]">
+              <!-- The actions of a Flow's row: Edit, Test and Send, for an Admin, then what only an API has. -->
+              <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/rest-apis', api.id]"
+              >
                 <fa-icon icon="pencil-alt"></fa-icon>
                 <span>Edit</span>
               </a>
               <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 ngbDropdownItem
                 class="btn-fx-dropdown-item"
@@ -96,6 +114,7 @@
                 <span>Test</span>
               </a>
               <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 ngbDropdownItem
                 class="btn-fx-dropdown-item"
@@ -114,6 +133,7 @@
                 <span>Export OpenAPI (JSON)</span>
               </button>
               <button
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 type="button"
                 ngbDropdownItem

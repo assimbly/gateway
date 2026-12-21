@@ -5,7 +5,7 @@ import { FormControl } from '@angular/forms';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbTooltip } from '@ng-bootstrap/ng-bootstrap';
 
-import { EditorMode, EditorName, ModeToggle } from 'app/shared/editor';
+import { EditorMode, EditorName, EditorPath, EditorPathPart, ModeToggle } from 'app/shared/editor';
 import { ApiStatus } from './api-status';
 
 /**
@@ -15,10 +15,12 @@ import { ApiStatus } from './api-status';
 @Component({
   selector: 'jhi-api-editor-header',
   templateUrl: './api-editor-header.component.html',
-  imports: [NgClass, FontAwesomeModule, NgbTooltip, EditorName, ModeToggle],
+  imports: [NgClass, FontAwesomeModule, NgbTooltip, EditorName, EditorPath, ModeToggle],
 })
 export class ApiEditorHeaderComponent {
   readonly nameControl = input.required<FormControl<string>>();
+  /** The levels above the API before its name: its Integration, and the Flow it was opened from. */
+  readonly path = input<EditorPathPart[]>([]);
   /** A summary of the Handler Flows' statuses; a new API has none yet. */
   readonly status = input<ApiStatus>();
   /** The API isn't saved yet: it has nothing to test. */

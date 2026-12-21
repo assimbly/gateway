@@ -1492,6 +1492,11 @@ jhi-route-dialog {
   box-shadow: 0 0 0 0.15rem color-mix(in srgb, var(--app-focus) 25%, transparent);
 }
 
+// Bootstrap shows a tooltip at 90%, so the text and icons under it show through.
+.tooltip {
+  --bs-tooltip-opacity: 1;
+}
+
 .tooltip-inner {
   background-color: var(--app-text);
   color: var(--app-surface);
@@ -1546,6 +1551,23 @@ input:-webkit-autofill:focus {
   background-color: var(--app-surface-elevated);
   border-color: var(--app-border);
   color: var(--app-text);
+}
+
+// A dialog or drawer opens beside the Tutorials panel and not over it: the panel says what to choose in it. The width
+// is the panel's own, from the page width on at which it stands beside the page (tutorial-panel.component.scss).
+@media (min-width: 992px) {
+  body:has(jhi-tutorial-panel) {
+    .modal,
+    .modal-backdrop,
+    .offcanvas-backdrop {
+      right: 24rem;
+      width: auto;
+    }
+
+    .offcanvas.offcanvas-end {
+      right: 24rem;
+    }
+  }
 }
 
 // A Flow's log needs room for the log lines; the drawer is wider than the Alerts drawer.

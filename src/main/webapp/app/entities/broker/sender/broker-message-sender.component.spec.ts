@@ -230,6 +230,53 @@ describe('BrokerMessageSenderComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Back');
   });
 
+  describe('path', () => {
+    const path = () =>
+      Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')).map(link => [
+        link.textContent!.trim(),
+        link.getAttribute('href'),
+      ]);
+
+    it('leads up to Broker, followed by the title Send, when opened from the sidebar', () => {
+      create();
+
+      expect(path()).toEqual([['Broker', '/broker']]);
+      expect(fixture.nativeElement.querySelector('jhi-send-toolbar h1').textContent).toBe('Send');
+    });
+
+    it('leads up to the Queues or the Topics it was opened from', () => {
+      create({ endpointName: 'orders', endpointType: 'queue', brokerType: 'artemis' });
+      expect(path()).toEqual([
+        ['Broker', '/broker'],
+        ['Queues', '/queue'],
+      ]);
+
+      queryParams.next({ endpointName: 'news', endpointType: 'topic', brokerType: 'artemis' });
+      fixture.detectChanges();
+      expect(path()).toEqual([
+        ['Broker', '/broker'],
+        ['Topics', '/topic'],
+      ]);
+    });
+
+    it("marks, in the Broker's menu, the list it was opened from", () => {
+      create({ endpointName: 'news', endpointType: 'topic', brokerType: 'artemis' });
+
+      let marked: string[] = [];
+      comp
+        .path()[0]
+        .children!.read()
+        .subscribe(list => (marked = list.filter(item => item.current).map(item => item.label)));
+      expect(marked).toEqual(['Topics']);
+    });
+
+    it('stays at Broker when the link does not say which kind the endpoint is', () => {
+      create({ endpointName: 'orders' });
+
+      expect(path()).toEqual([['Broker', '/broker']]);
+    });
+  });
+
   it('offers the existing endpoints and the filled in name as options', () => {
     create({ endpointName: 'NewQ', endpointType: 'queue', brokerType: 'artemis' });
 

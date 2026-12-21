@@ -8,11 +8,11 @@
 
   @if (showEmptyState) {
     <jhi-empty-state
-      heading="Create your first data mapping"
+      [heading]="isAdmin() ? 'Create your first data mapping' : 'No data mappings yet'"
       description="Visually map fields between JSON, XML, CSV, and YAML and compile clean DataSonnet (.ds) transformations for Apache Camel."
       [docs]="false"
     >
-      <a primary class="btn btn-fx btn-fx-primary" routerLink="/mappers/new">
+      <a primary *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-primary" routerLink="/mappers/new">
         <fa-icon icon="plus"></fa-icon>
         <span> Add</span>
       </a>
@@ -26,7 +26,25 @@
       hint="A mapping transforms payloads between JSON, XML, CSV, and YAML by compiling to DataSonnet (.ds)."
     >
       <ng-container actions>
-        <a class="btn btn-fx btn-fx-primary" routerLink="/mappers/new" aria-label="Add" title="Add a mapping (N)" aria-keyshortcuts="N">
+        <button
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          type="button"
+          class="btn btn-fx btn-fx-secondary"
+          (click)="openImport()"
+          aria-label="Import"
+          data-cy="import"
+        >
+          <fa-icon icon="file-import"></fa-icon>
+          <span class="d-none d-md-inline"> Import</span>
+        </button>
+        <a
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          class="btn btn-fx btn-fx-primary"
+          routerLink="/mappers/new"
+          aria-label="Add"
+          title="Add a mapping (N)"
+          aria-keyshortcuts="N"
+        >
           <fa-icon icon="plus"></fa-icon>
           <span class="d-none d-md-inline"> Add</span>
         </a>
@@ -37,18 +55,23 @@
       </ng-container>
     </jhi-search-toolbar>
 
+    @let emptyMessage = loadFailed() ? 'The mappings could not be loaded. Click Refresh to try again.' : 'No mappings match this filter.';
     <jhi-data-table
       [columns]="columns"
       [(sortState)]="sortState"
       [hasRows]="!!filteredMappings.length"
       [loading]="loading()"
-      [emptyMessage]="loadFailed() ? 'The mappings could not be loaded. Click Refresh to try again.' : 'No mappings match this filter.'"
+      [emptyMessage]="emptyMessage"
       ariaLabel="Data mappings"
     >
       @for (item of filteredMappings; track item.id) {
         <tr>
           <td class="table-fx-identity">
-            <a [routerLink]="['/mappers', item.id]"><jhi-truncate [text]="item.name" /></a>
+            @if (isAdmin()) {
+              <a [routerLink]="['/mappers', item.id]"><jhi-truncate [text]="item.name" /></a>
+            } @else {
+              <jhi-truncate [text]="item.name" />
+            }
           </td>
           <td>
             <span [class]="formatBadgeClass(item.sourceMimeType)">{{ formatBadge(item.sourceMimeType) }}</span>
@@ -66,11 +89,18 @@
           <td class="text-end table-fx-numeric">{{ item.mappingCount ?? 0 }}</td>
           <td class="text-end">
             <jhi-row-actions>
-              <a jhiOverflowAction ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="['/mappers', item.id]">
+              <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/mappers', item.id]"
+              >
                 <fa-icon icon="pencil-alt"></fa-icon>
                 <span>Edit</span>
               </a>
               <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 ngbDropdownItem
                 class="btn-fx-dropdown-item"
@@ -89,6 +119,7 @@
                 <span>Export Mapping IR (.json)</span>
               </button>
               <button
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 type="button"
                 ngbDropdownItem

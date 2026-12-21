@@ -11,9 +11,13 @@ import { BrokerService } from 'app/entities/broker/broker.service';
 import { ConnectionService } from 'app/entities/connection/connection.service';
 import { FlowService } from 'app/entities/flow/flow.service';
 import { runtimeStatusOf } from 'app/entities/flow/flow-status';
+import { IntegrationService } from 'app/entities/integration/integration.service';
 import { MapperService } from 'app/entities/mapper/mapper.service';
 import { QueueService } from 'app/entities/queue/queue.service';
 import { IAddress } from 'app/shared/model/address.model';
+
+/** The checks about a Flow made in an earlier step, which can't pass while the Gateway has no Flow with that name. */
+const FLOW_CHECKS = new Set(['flowStep', 'flowStatus', 'flowCompleted', 'flowFailed', 'flowAlerts', 'flowLog', 'flowQueueMessages']);
 
 /** A check runs every few seconds, and a Flow that isn't there (yet) is an answer, not an error to show. */
 const QUIET = new HttpContext().set(HANDLES_OWN_ERRORS, true);
@@ -29,6 +33,7 @@ const ALERTS_PAGE = 10;
  * as `kind:arguments`:
  *
  * - `flowExists:<name>`: there is a Flow with this name
+ * - `integrationExists:<name>`: there is an Integration with this name, in any case
  * - `apiExists:<name>`: there is an API with this name, in any case
  * - `connectionExists:<name>`: there is a Connection with this name
  * - `mappingExists:<name>`: there is a data mapping (Mapper) with this name, in any case
@@ -40,6 +45,8 @@ const ALERTS_PAGE = 10;
  * - `brokerStatus:<status>`: the Gateway's broker is started or stopped
  * - `queueExists:<name>`: the broker has a queue with this name
  * - `queueMessages:<name>`: the number of messages on the queue went up since the step opened
+ * - `flowQueueMessages:<name>`: the same for the queue of a Queue Channel into the Flow, which the broker names after
+ *   the Flow's id, so a tutorial can't name it
  * - `route:<text>`: the address of the page contains the text
  *
  * A check the panel doesn't know never passes, so the user moves on themselves.
@@ -50,16 +57,29 @@ export class TutorialChecks {
   private readonly brokerService = inject(BrokerService);
   private readonly connectionService = inject(ConnectionService);
   private readonly flowService = inject(FlowService);
+  private readonly integrationService = inject(IntegrationService);
   private readonly mapperService = inject(MapperService);
   private readonly queueService = inject(QueueService);
   private readonly logViewerService = inject(LogViewerService);
   private readonly router = inject(Router);
+
+  /**
+   * The Flow a check is about, which has to be there for the check to pass: a user who named it otherwise in an earlier
+   * step waits on the check for nothing. A flowExists check names the Flow the step itself makes, so it has none.
+   */
+  static flowNamed(check: string): string | undefined {
+    const { kind, name } = parseCheck(check);
+    return FLOW_CHECKS.has(kind) && name ? name : undefined;
+  }
 
   /** What a counting check compares with: the count when the step opened, or 0 when the Flow isn't there yet. */
   baseline(check: string): Observable<number> {
     const { kind, name } = parseCheck(check);
     if (kind === 'queueMessages') {
       return this.queueMessages(name);
+    }
+    if (kind === 'flowQueueMessages') {
+      return this.flowQueueMessages(name);
     }
     return kind === 'flowCompleted' || kind === 'flowFailed' || kind === 'flowAlerts' ? this.count(kind, name) : of(0);
   }
@@ -69,6 +89,11 @@ export class TutorialChecks {
     switch (kind) {
       case 'flowExists':
         return this.flowId(name).pipe(map(id => id !== undefined));
+      case 'integrationExists':
+        return this.integrationService.query(undefined, QUIET).pipe(
+          map(response => (response.body ?? []).some(integration => integration.name?.toLowerCase() === name.toLowerCase())),
+          catchError(() => of(false)),
+        );
       case 'apiExists':
         return this.apiService.query(QUIET).pipe(
           map(apis => apis.some(api => api.name?.toLowerCase() === name.toLowerCase())),
@@ -119,6 +144,8 @@ export class TutorialChecks {
         return this.queues().pipe(map(queues => queues.some(queue => queue.name === name)));
       case 'queueMessages':
         return this.queueMessages(name).pipe(map(count => count > baseline));
+      case 'flowQueueMessages':
+        return this.flowQueueMessages(name).pipe(map(count => count > baseline));
       case 'route':
         return of(this.router.url.includes(name));
       default:
@@ -158,6 +185,10 @@ export class TutorialChecks {
 
   private queueMessages(name: string): Observable<number> {
     return this.queues().pipe(map(queues => queues.find(queue => queue.name === name)?.numberOfMessages ?? 0));
+  }
+
+  private flowQueueMessages(name: string): Observable<number> {
+    return this.flowId(name).pipe(switchMap(id => (id === undefined ? of(0) : this.queueMessages(String(id)))));
   }
 
   /** The queues on the broker of this Gateway, or none when it has no broker or the broker is stopped. */

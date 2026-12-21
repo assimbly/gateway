@@ -1,3 +1,5 @@
+import { IconName } from '@fortawesome/fontawesome-svg-core';
+
 import { IStep, StepType } from 'app/shared/model/step.model';
 import { StatusControlsTone } from 'app/shared/table';
 
@@ -87,16 +89,34 @@ export function countLabel(count: number | null | undefined, ran: boolean): stri
   return ran ? String(count ?? 0) : '—';
 }
 
-/** The Flow type as the UI names it. */
-export function flowTypeLabel(type: string | undefined): 'Visual' | 'Script' | 'Camel route' {
-  switch (type) {
+/** A Flow's editor type as the UI names it; a Flow without a known one is Visual. */
+export function flowTypeLabel(editorType: string | null | undefined): 'Visual' | 'Mapper' | 'Script' | 'Camel route' | 'API' {
+  switch (editorType) {
+    case 'mapper':
+      return 'Mapper';
     case 'script':
       return 'Script';
     case 'route':
       return 'Camel route';
+    case 'api':
+      return 'API';
     default:
       return 'Visual';
   }
+}
+
+/** The icons of the Flow types, as the cards for a new Flow show them. */
+const FLOW_TYPE_ICONS: Record<ReturnType<typeof flowTypeLabel>, IconName> = {
+  Visual: 'sitemap',
+  Mapper: 'wand-magic-sparkles',
+  'Camel route': 'code',
+  Script: 'file-alt',
+  API: 'plug',
+};
+
+/** The icon of a Flow's editor type; a Flow without a known one is Visual, as in `flowTypeLabel`. */
+export function flowTypeIcon(editorType: string | null | undefined): IconName {
+  return FLOW_TYPE_ICONS[flowTypeLabel(editorType)];
 }
 
 /** A Flow's Source Step; older Flows call it FROM. A Route Flow has none. */
@@ -145,6 +165,14 @@ export function testMessageBlocked(
     return `A message can't be sent to a ${source.title ?? source.name} Source.`;
   }
   return null;
+}
+
+/** Why Move to Integration is unavailable: the Gateway has only the Flow's own Integration. */
+export const MOVE_BLOCKED = 'Add a second Integration to move this Flow to.';
+
+/** Why a Handler Flow can't be deleted on its own: it is deleted with its Operation. */
+export function handlerDeleteBlocked(handler: { method: string; fullPath: string; apiName: string }): string {
+  return `This Flow handles ${handler.method} ${handler.fullPath} of the API ${handler.apiName}. Delete that Operation instead; its Handler Flow goes with it.`;
 }
 
 /** Why a Flow didn't start: a one-line summary and, per failed Step, its id, Endpoint and the runtime's message. */

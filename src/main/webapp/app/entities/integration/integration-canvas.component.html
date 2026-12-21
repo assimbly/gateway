@@ -1,0 +1,748 @@
+<!-- The editors' header, in a box of its own for its width to decide the layout. Ctrl+S saves wherever the focus is. -->
+<div class="integration-canvas-header" (jhiSaveShortcut)="save()" [saveShortcutDisabled]="storing()">
+  <header class="flow-editor-header flow-editor-header--modes">
+    <div class="flow-editor-header__left">
+      <!-- The hint of a missing name sits under the field. -->
+      <div class="flow-editor-header__title">
+        <jhi-editor-path [parts]="path()" />
+        @if (integration() && isAdmin()) {
+          <jhi-editor-name
+            [control]="nameControl"
+            inputId="field_integrationName"
+            label="Integration name"
+            placeholder="Integration name, e.g. Order process"
+            [invalid]="nameInvalid()"
+          />
+          @if (flowsMenu(); as flows) {
+            <jhi-path-menu [children]="flows" />
+          }
+        }
+        <!-- In Test too: the canvas can't change there, but the name can. A user without the Admin role reads the name and has nothing to save. -->
+        @if (isAdmin()) {
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-icon flow-editor-header__save"
+            [class.btn-fx-primary]="unsaved()"
+            [class.btn-fx-secondary]="!unsaved()"
+            data-cy="canvas-save"
+            [disabled]="storing()"
+            (click)="save()"
+            aria-label="Save"
+            aria-keyshortcuts="Control+S"
+            ngbTooltip="Save (Ctrl+S)"
+          >
+            <fa-icon icon="save" />
+          </button>
+        } @else {
+          <h1 class="flow-editor-header__name mb-0 text-truncate" [title]="integration()?.name ?? ''" data-cy="integration-name">
+            {{ integration()?.name }}
+          </h1>
+        }
+        @if (nameInvalid()) {
+          <small id="field_integrationName_hint" class="flow-editor-header__hint text-danger">Name the Integration to save it.</small>
+        }
+      </div>
+
+      <!-- As the Flow editor shows a Flow's status; Test's Tester starts and stops the Integration. -->
+      <div class="flow-editor-header__status">
+        @if (integrationSummary(); as summary) {
+          @if (runProgress(); as progress) {
+            <span role="status" data-cy="integration-progress">{{ progress }}</span>
+          } @else {
+            <span class="flow-editor-header__state" data-cy="integration-state">
+              <span class="flow-editor-header__state-dot" [attr.data-tone]="summary.status.tone" aria-hidden="true"></span
+              >{{ summary.status.label }}
+            </span>
+          }
+        }
+        <span class="flow-editor-header__save-state" role="status" data-cy="canvas-save-state">
+          @if (saving()) {
+            Saving…
+          } @else if (unsaved()) {
+            <span class="flow-editor-header__unsaved-dot" aria-hidden="true"></span>Unsaved changes
+          }
+        </span>
+      </div>
+    </div>
+
+    <div class="flow-editor-header__actions">
+      <!-- Not [hidden]: d-inline-block's display would win over it. -->
+      <div ngbDropdown [class.d-inline-block]="!testMode()" [class.d-none]="testMode()" placement="bottom-end">
+        <button
+          type="button"
+          class="btn btn-fx btn-fx-secondary"
+          id="canvas-add"
+          ngbDropdownToggle
+          [disabled]="!integration()"
+          aria-label="Add"
+          data-cy="canvas-add"
+        >
+          <fa-icon icon="plus"></fa-icon>
+          <span class="d-none d-md-inline"> Add</span>
+        </button>
+        <div ngbDropdownMenu aria-labelledby="canvas-add">
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item"
+            [disabled]="saving() || adding()"
+            data-cy="canvas-new-flow"
+            (click)="openNewFlow()"
+          >
+            <fa-icon icon="plus"></fa-icon>
+            <span>New Flow</span>
+          </button>
+          <!-- A direct child of the menu, so the arrow keys reach it. -->
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item integration-canvas-move-here"
+            [disabled]="lostOnReload()"
+            [title]="
+              lostOnReload() ? 'Save or discard the Channel and System changes first: moving a Flow here reads every Flow again.' : ''
+            "
+            data-cy="canvas-move-flow-here"
+            (click)="openMoveFlowHere()"
+          >
+            <fa-icon icon="exchange-alt"></fa-icon>
+            <span>Move a Flow here</span>
+          </button>
+          <div class="dropdown-divider"></div>
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item"
+            [disabled]="saving()"
+            data-cy="canvas-new-system"
+            (click)="openNewSystem()"
+          >
+            <fa-icon icon="desktop"></fa-icon>
+            <span>New System…</span>
+          </button>
+          <button
+            type="button"
+            ngbDropdownItem
+            class="btn-fx-dropdown-item"
+            [disabled]="saving()"
+            data-cy="canvas-place-system"
+            (click)="openPlaceSystem()"
+          >
+            <fa-icon icon="desktop"></fa-icon>
+            <span>Place a System…</span>
+          </button>
+        </div>
+      </div>
+      <button
+        class="btn btn-fx btn-fx-secondary"
+        type="button"
+        [disabled]="storing()"
+        (click)="refresh()"
+        aria-label="Refresh"
+        data-cy="refresh"
+      >
+        <fa-icon icon="sync"></fa-icon>
+        <span class="d-none d-md-inline"> Refresh</span>
+      </button>
+    </div>
+
+    <!-- Far right, as in the editors. Test is the same canvas, read-only, with the Tester or the Stats beside it. -->
+    @if (isAdmin()) {
+      <jhi-mode-toggle [mode]="testMode() ? 'test' : 'design'" [blocked]="storing() ? 'Saving…' : null" (modeChange)="setMode($event)" />
+    }
+  </header>
+</div>
+@if (integration()?.description; as description) {
+  <p class="integration-canvas-header__description">{{ description }}</p>
+}
+
+<!-- The Endpoint a Camel route needs, which the user puts in the route in its editor; the canvas never rewrites one. -->
+<ng-template #endpointToCopy let-endpoint>
+  <span class="integration-endpoint">
+    <code data-cy="endpoint">{{ endpoint }}</code>
+    <button
+      type="button"
+      class="btn btn-fx btn-fx-secondary btn-fx-sm"
+      [attr.aria-label]="'Copy ' + endpoint"
+      data-cy="endpoint-copy"
+      (click)="copy(endpoint)"
+    >
+      <fa-icon icon="copy"></fa-icon> {{ copied() === endpoint ? 'Copied' : 'Copy' }}
+    </button>
+  </span>
+</ng-template>
+
+@if (saveError(); as error) {
+  <p class="alert alert-danger py-2" role="alert" data-cy="canvas-save-error">{{ error }}</p>
+}
+@if (runMessage(); as note) {
+  <div
+    class="alert alert-dismissible py-2"
+    [class.alert-success]="!note.failed"
+    [class.alert-danger]="note.failed"
+    [attr.role]="note.failed ? 'alert' : 'status'"
+    data-cy="integration-message"
+  >
+    <span data-cy="integration-message-text">{{ note.text }}</span>
+    @if (note.flows.length) {
+      <ul class="mb-0 mt-1 small" data-cy="integration-message-flows">
+        @for (flow of note.flows; track flow.id) {
+          <!-- The Flow editor is for an Admin, so another user gets the name without a link to it. -->
+          <li>
+            @if (isAdmin()) {
+              <a [routerLink]="['/flow/editor', flow.id]" [queryParams]="flow.query" class="alert-link">{{ flow.name }}</a>:
+              {{ flow.reason }}
+            } @else {
+              {{ flow.name }}: {{ flow.reason }}
+            }
+          </li>
+        }
+      </ul>
+    }
+    <button type="button" class="btn-close py-2" aria-label="Close" (click)="runMessage.set(undefined)"></button>
+  </div>
+}
+
+@if (notFound()) {
+  <p role="alert">There is no Integration with this id. <a routerLink="/integrations">Back to the Integrations</a></p>
+} @else if (loadFailed()) {
+  <p role="alert">The Integration could not be loaded. Click Refresh to try again.</p>
+} @else if (!graph()) {
+  <p class="text-muted" role="status">Loading the Integration…</p>
+} @else {
+  @if (warnings().length) {
+    <div class="alert alert-warning py-2" role="status" data-cy="integration-warnings">
+      <ul class="integration-canvas-warnings">
+        @for (warning of warnings(); track $index) {
+          <li [attr.data-cy]="'warning-' + warning.kind">
+            <span data-cy="warning-text">{{ warning.text }}</span>
+            @if (warning.endpoint; as endpoint) {
+              <ng-container *ngTemplateOutlet="endpointToCopy; context: { $implicit: endpoint }"></ng-container>
+            }
+          </li>
+        }
+      </ul>
+    </div>
+  }
+  <!-- The second click of a double click on a Flow or System can land on the panel its first click opened, or on the background. -->
+  <div
+    class="integration-canvas-body"
+    [class.integration-canvas-test]="testMode()"
+    (click)="onBodyClick($event)"
+    (dblclick)="onDoubleClick()"
+  >
+    <div #area class="integration-canvas-area">
+      @if (refusal(); as shownRefusal) {
+        <div class="alert alert-warning alert-dismissible py-2 integration-canvas-refusal" role="alert" data-cy="canvas-refusal">
+          <span data-cy="canvas-refusal-reason">{{ shownRefusal.reason }}</span>
+          @if (shownRefusal.endpoint; as endpoint) {
+            <ng-container *ngTemplateOutlet="endpointToCopy; context: { $implicit: endpoint }"></ng-container>
+          }
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Close"
+            data-cy="canvas-refusal-close"
+            (click)="refusal.set(undefined)"
+          ></button>
+        </div>
+      }
+      <f-flow
+        fDraggable
+        fInitialView
+        class="integration-canvas"
+        (pointerdown)="onCanvasPress($event)"
+        (fFullRendered)="onFullRendered()"
+        (fMoveNodes)="onMoveNodes($event)"
+        (fCreateConnection)="onCreateConnection($event)"
+        (fSelectionChange)="onSelectionChange($event)"
+      >
+        <f-background>
+          <f-circle-pattern></f-circle-pattern>
+        </f-background>
+        <f-canvas fZoom (fCanvasChange)="onViewMoved()">
+          <!-- The line that follows the pointer while the user draws a Channel. -->
+          <f-connection-for-create class="integration-channel-new">
+            <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
+          </f-connection-for-create>
+          <ng-container ngProjectAs="[fConnections]">
+            @for (channel of channels(); track channel.key) {
+              <f-connection
+                [fConnectionId]="'channel-' + channel.key"
+                [fSourceId]="channel.from"
+                [fTargetId]="channel.to"
+                fType="segment"
+                fBehavior="fixed"
+                [fRadius]="12"
+                [fReassignDisabled]="true"
+                class="integration-channel"
+                [class.integration-channel-problem]="!!channel.problem"
+                [class.integration-channel-loop]="channel.inLoop"
+                [class.integration-channel-selected]="channel.key === selectedChannelKey()"
+              >
+                <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
+                <!-- Always there, so it reaches its slot; without waypoints Foblex draws the Channel as before. -->
+                <f-connection-waypoints [waypoints]="channel.waypoints" [visibility]="false"></f-connection-waypoints>
+                <div fConnectionContent [position]="channel.labelAt">
+                  <button
+                    type="button"
+                    class="integration-channel-label"
+                    data-cy="channel-label"
+                    [title]="channel.problem ?? (channel.inLoop ? 'Part of a loop of Sync Channels' : '')"
+                    [attr.aria-label]="'Channel ' + channel.label + ' from ' + channel.fromName + ' to ' + channel.toName"
+                    (click)="selectChannel(channel.key)"
+                  >
+                    @if (channel.problem || channel.inLoop) {
+                      <fa-icon icon="exclamation-triangle"></fa-icon>
+                    }
+                    <span data-cy="channel-kind">{{ channel.label }}</span>
+                    @if (channel.reply) {
+                      <!-- U+FE0E asks for the text form of the arrow; without it Windows draws a colour emoji. -->
+                      <span
+                        class="integration-channel-reply"
+                        data-cy="channel-reply"
+                        title="The sending Flow waits for the answer and carries on with it."
+                        >&#x21A9;&#xFE0E;</span
+                      >
+                    }
+                  </button>
+                </div>
+              </f-connection>
+            }
+            <!-- Lines to Systems take the sides and bends the model routed around the boxes. They have no label, so the line itself takes the focus. -->
+            @for (line of systemLines(); track line.key) {
+              <f-connection
+                [fConnectionId]="'system-line-' + line.key"
+                [fSourceId]="line.from"
+                [fTargetId]="line.to"
+                fType="segment"
+                fBehavior="fixed"
+                [fSourceSide]="line.sourceSide"
+                [fTargetSide]="line.targetSide"
+                [fRadius]="12"
+                [fReassignDisabled]="true"
+                class="integration-system-line"
+                [class.integration-system-line-selected]="line.key === selectedLineKey()"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="line.label"
+                data-cy="system-line"
+                (keydown.enter)="selectLine(line.key)"
+                (keydown.space)="$event.preventDefault(); selectLine(line.key)"
+              >
+                <f-connection-marker-arrow [type]="endMarker"></f-connection-marker-arrow>
+                <!-- On a line that enriches, the arrow of f-connection-marker-arrow turned back at the start: the Flow asks and the System answers. -->
+                @if (line.enrich) {
+                  <ng-container ngProjectAs="svg[fMarker]">
+                    <svg
+                      fMarker
+                      [type]="startMarker"
+                      orient="auto-start-reverse"
+                      [width]="6"
+                      [height]="7"
+                      [refX]="5.5"
+                      [refY]="3.5"
+                      viewBox="0 0 6 6"
+                      data-cy="system-line-start-marker"
+                    >
+                      <path d="M0,0 L6,3 0,6Z" />
+                    </svg>
+                  </ng-container>
+                }
+                <f-connection-waypoints [waypoints]="line.waypoints" [visibility]="false"></f-connection-waypoints>
+              </f-connection>
+            }
+          </ng-container>
+
+          <ng-container ngProjectAs="[fNodes]">
+            @for (node of nodes(); track node.id) {
+              <!-- The notes tooltip closes on pointerdown, which also cancels one still waiting to open, so it never covers a drag. -->
+              <div
+                #card
+                fNode
+                fDragHandle
+                [fNodeId]="'flow-' + node.id"
+                [fNodePosition]="node.position"
+                [fNodeDraggingDisabled]="node.foreign || saving() || testMode()"
+                [fNodeSelectionDisabled]="true"
+                class="integration-node"
+                [class.integration-node-foreign]="node.foreign"
+                [class.integration-node-selected]="node.id === selectedId()"
+                [attr.data-role]="node.role"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="'Flow ' + node.name"
+                data-cy="integration-node"
+                [ngbTooltip]="node.notesTooltip"
+                [disableTooltip]="!node.notesTooltip"
+                triggers="mouseenter:mouseleave mouseenter:pointerdown"
+                [openDelay]="500"
+                container="body"
+                tooltipClass="integration-notes-tooltip"
+                (pointerdown)="onPress($event)"
+                (click)="onClick($event, node.id, card)"
+                (keydown.enter)="select(node.id, card)"
+                (keydown.space)="$event.preventDefault(); select(node.id, card)"
+              >
+                <!-- Foblex also gives a drop anywhere on the card to this connector, so a Channel is drawn onto the whole Flow. -->
+                <div
+                  fConnector
+                  fConnectorType="target"
+                  [fConnectorId]="'in-' + node.id"
+                  class="integration-connector integration-connector-in"
+                ></div>
+                <!-- The + buttons beside the card add a Flow; they neither drag nor select the card, nor open its editor. -->
+                @if (addsBefore(node) && !saving() && !testMode()) {
+                  <button
+                    type="button"
+                    fDragBlocker
+                    class="integration-node-add integration-node-add-before"
+                    [class.integration-node-add-quiet]="joinedConnectors().has('in-' + node.id)"
+                    [attr.aria-label]="'Add a Flow that sends to ' + node.name"
+                    [title]="'Add a Flow that sends to ' + node.name"
+                    data-cy="node-add-before"
+                    (pointerdown)="$event.stopPropagation()"
+                    (click)="$event.stopPropagation(); addBefore(node)"
+                    (dblclick)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()"
+                  >
+                    <fa-icon icon="plus"></fa-icon>
+                  </button>
+                }
+                @for (half of lineHalves; track half) {
+                  <div
+                    fConnector
+                    [fConnectorId]="flowLinesConnectorId(node.id) + half"
+                    [fConnectorDisabled]="true"
+                    class="integration-connector-lines"
+                    [class]="'integration-connector-lines' + half"
+                  ></div>
+                }
+                <!-- The badges take room from the name, which has its title, so the card keeps its size. -->
+                <div class="integration-node-head">
+                  <div class="integration-node-name" [title]="node.name" data-cy="node-name">{{ node.name }}</div>
+                  @if (node.notes) {
+                    <span class="integration-node-notes" data-cy="node-notes">
+                      <fa-icon icon="file-alt" aria-hidden="true"></fa-icon><span class="visually-hidden">Has notes</span>
+                    </span>
+                  }
+                  <span
+                    class="integration-node-role"
+                    [attr.data-role]="node.role"
+                    [title]="roleLabels[node.role] + ' Flow'"
+                    data-cy="node-role"
+                    >{{ roleLabels[node.role] }}</span
+                  >
+                  @if (restartNeeded().has(node.id)) {
+                    <span class="badge text-bg-warning integration-node-restart" [title]="restartTitle" data-cy="node-restart"
+                      >Restart to apply</span
+                    >
+                  }
+                </div>
+                <div class="integration-node-line">
+                  <span class="integration-flow-type">
+                    <fa-icon [icon]="node.typeIcon" aria-hidden="true" data-cy="node-type-icon"></fa-icon>
+                    <span data-cy="node-type">{{ node.type }}</span>
+                  </span>
+                  @if (statuses().get(node.id); as status) {
+                    @let view = statusView(status);
+                    <span class="integration-node-status" data-cy="node-status">
+                      <span class="table-fx-state__dot" [attr.data-tone]="view.tone" aria-hidden="true"></span>{{ view.label }}
+                    </span>
+                  }
+                  <!-- Opens the Flow's Alerts; like the + buttons it neither drags nor selects the card. -->
+                  @if (!node.foreign) {
+                    <jhi-flow-row-alerts
+                      fDragBlocker
+                      data-cy="node-alerts"
+                      [failed]="statuses().get(node.id) === 'inactiveError'"
+                      [numberOfAlerts]="alerts().get(node.id) ?? 0"
+                      (alertsOpen)="openAlerts(node)"
+                      (pointerdown)="$event.stopPropagation()"
+                      (click)="$event.stopPropagation()"
+                      (dblclick)="$event.stopPropagation()"
+                      (keydown.enter)="$event.stopPropagation()"
+                      (keydown.space)="$event.stopPropagation()"
+                    ></jhi-flow-row-alerts>
+                  }
+                  @if (node.draft) {
+                    <span class="badge text-bg-secondary" title="This Flow is a Draft. Finish its design to start it." data-cy="node-draft"
+                      >Draft</span
+                    >
+                  }
+                  @if (node.notConnected; as notConnectedTitle) {
+                    <span class="badge text-bg-warning" [title]="notConnectedTitle" data-cy="node-loose">Not connected</span>
+                  }
+                </div>
+                @if (node.handler; as handler) {
+                  <div
+                    class="integration-node-line"
+                    [title]="'Serves ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
+                    data-cy="node-operation"
+                  >
+                    <span class="integration-node-operation">{{ handler.method }} {{ handler.fullPath }}</span> · {{ handler.apiName }}
+                  </div>
+                }
+                @if (node.foreign) {
+                  <div class="integration-node-line" [title]="'in ' + node.integrationName" data-cy="node-integration">
+                    in {{ node.integrationName }}
+                  </div>
+                }
+                <!-- Attaches a System by the Flow's role; like the + buttons it neither drags nor selects the card. -->
+                @if (!node.foreign && !saving() && !testMode()) {
+                  @let attachLabel = systemByRole[node.role].label + ' to ' + node.name;
+                  <button
+                    type="button"
+                    fDragBlocker
+                    class="integration-node-add integration-node-add-system integration-node-add-quiet"
+                    [attr.aria-label]="attachLabel"
+                    [title]="attachLabel"
+                    data-cy="node-add-system"
+                    (pointerdown)="$event.stopPropagation()"
+                    (click)="$event.stopPropagation(); attachSystem(node)"
+                    (dblclick)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                    (keydown.space)="$event.stopPropagation()"
+                  >
+                    <fa-icon icon="desktop"></fa-icon>
+                  </button>
+                }
+                <!-- Not self-connectable: a line dropped back on its own Flow is no drop, as a Flow can't send to itself. -->
+                @for (connector of node.connectors; track connector.id) {
+                  @let wayOut = connector.wayOutId !== undefined;
+                  <div
+                    fConnector
+                    fConnectorType="source"
+                    [fConnectorId]="connector.id"
+                    [fConnectorMultiple]="true"
+                    [fConnectorSelfConnectable]="false"
+                    [fConnectorDisabled]="!connector.drawable || saving() || testMode()"
+                    class="integration-connector integration-connector-out"
+                    [class.integration-connector-call]="!wayOut"
+                    [style.top.%]="connector.top"
+                    [title]="connector.title"
+                    [attr.data-cy]="wayOut ? 'way-out-connector' : 'call-connector'"
+                  >
+                    @if (connector.name) {
+                      <span class="integration-way-out" [title]="'Way out: ' + connector.name" data-cy="way-out">{{ connector.name }}</span>
+                    }
+                  </div>
+                  @if (wayOut && addsAfter(node, connector) && !saving() && !testMode()) {
+                    @let addLabel = 'Add a Flow that receives from ' + node.name + (connector.name ? ', way out ' + connector.name : '');
+                    <button
+                      type="button"
+                      fDragBlocker
+                      class="integration-node-add integration-node-add-after"
+                      [class.integration-node-add-quiet]="joinedConnectors().has(connector.id)"
+                      [style.top.%]="connector.top"
+                      [attr.aria-label]="addLabel"
+                      [title]="addLabel"
+                      data-cy="node-add-after"
+                      (pointerdown)="$event.stopPropagation()"
+                      (click)="$event.stopPropagation(); addAfter(node, connector)"
+                      (dblclick)="$event.stopPropagation()"
+                      (keydown.enter)="$event.stopPropagation()"
+                      (keydown.space)="$event.stopPropagation()"
+                    >
+                      <fa-icon icon="plus"></fa-icon>
+                    </button>
+                  }
+                }
+              </div>
+            }
+            @for (system of systems(); track system.id) {
+              <div
+                #systemCard
+                fNode
+                fDragHandle
+                [fNodeId]="'system-' + system.id"
+                [fNodePosition]="system.position"
+                [fNodeDraggingDisabled]="saving() || testMode()"
+                [fNodeSelectionDisabled]="true"
+                class="integration-system"
+                [class.integration-system-selected]="system.id === selectedSystemId()"
+                tabindex="0"
+                role="button"
+                [attr.aria-label]="'System ' + system.name"
+                data-cy="system-node"
+                (pointerdown)="onPress($event)"
+                (click)="onSystemClick($event, system.id, systemCard)"
+                (keydown.enter)="selectSystem(system.id, systemCard)"
+                (keydown.space)="$event.preventDefault(); selectSystem(system.id, systemCard)"
+              >
+                @for (half of lineHalves; track half) {
+                  <div
+                    fConnector
+                    [fConnectorId]="system.connectorId + half"
+                    [fConnectorDisabled]="true"
+                    class="integration-connector-lines"
+                    [class]="'integration-connector-lines' + half"
+                  ></div>
+                }
+                <!-- Foblex also gives a drop anywhere on the node to this connector, so a line from a Flow is drawn onto the whole System. -->
+                <div
+                  fConnector
+                  fConnectorType="target"
+                  [fConnectorId]="system.inConnectorId"
+                  class="integration-connector integration-connector-in"
+                ></div>
+                <!-- Not self-connectable, so a line dropped back on its own System is no drop. -->
+                <div
+                  fConnector
+                  fConnectorType="source"
+                  [fConnectorId]="system.outConnectorId"
+                  [fConnectorMultiple]="true"
+                  [fConnectorSelfConnectable]="false"
+                  [fConnectorDisabled]="saving() || testMode()"
+                  class="integration-connector integration-connector-out integration-system-connector"
+                  title="Drag to a Flow to draw a line: this System sends to it"
+                  data-cy="system-connector"
+                ></div>
+                <span class="integration-system-kind"><fa-icon icon="desktop"></fa-icon> System</span>
+                <span
+                  class="integration-system-name"
+                  [title]="system.url ? system.name + ' · Double-click to open its website' : system.name"
+                  data-cy="system-name"
+                  >{{ system.name }}</span
+                >
+                <span class="integration-system-illustrative" data-cy="system-illustrative">Illustration only</span>
+              </div>
+            }
+          </ng-container>
+        </f-canvas>
+      </f-flow>
+
+      <!-- Over the canvas of an Integration without Flows, whose Systems are still drawn, so they can be moved, edited or taken off. -->
+      @if (!nodes().length && !testMode()) {
+        <div class="integration-canvas-add-first">
+          <button
+            type="button"
+            class="integration-canvas-add-first-button"
+            aria-label="Add a Flow"
+            aria-describedby="canvas-add-first-caption"
+            [disabled]="saving() || adding()"
+            data-cy="canvas-add-first"
+            (click)="openNewFlow()"
+          >
+            <fa-icon icon="plus"></fa-icon>
+          </button>
+          <span class="integration-canvas-add-first-caption" id="canvas-add-first-caption">Add the first Flow</span>
+        </div>
+      }
+
+      <div class="integration-canvas-zoom">
+        <button type="button" class="btn btn-fx btn-fx-ghost" title="Zoom in" aria-label="Zoom in" (click)="zoomIn()">
+          <fa-icon icon="plus"></fa-icon>
+        </button>
+        <button type="button" class="btn btn-fx btn-fx-ghost" title="Zoom out" aria-label="Zoom out" (click)="zoomOut()">
+          <fa-icon icon="minus"></fa-icon>
+        </button>
+        <button type="button" class="btn btn-fx btn-fx-ghost" title="Fit the picture into view" aria-label="Fit" (click)="fit()">
+          <fa-icon icon="up-right-and-down-left-from-center"></fa-icon>
+        </button>
+      </div>
+    </div>
+
+    @if (testMode()) {
+      <!-- Test's tabs above its sidebar, as above the Flow editor's Test. -->
+      <div class="integration-test-sidebar" [class.integration-test-sidebar--tester]="!statsTab()">
+        <div
+          class="flow-designer-tabs integration-test-tabs"
+          role="tablist"
+          [attr.aria-label]="isAdmin() ? 'What Test shows' : 'What the side panel shows'"
+        >
+          @for (shownTab of testTabs(); track shownTab.id) {
+            <button
+              type="button"
+              role="tab"
+              class="btn btn-fx btn-fx-ghost"
+              [attr.data-cy]="'test-view-' + shownTab.id"
+              [class.active]="(shownTab.id === 'stats') === statsTab()"
+              [attr.aria-selected]="(shownTab.id === 'stats') === statsTab()"
+              (click)="setTab(shownTab.id)"
+            >
+              <fa-icon [icon]="shownTab.icon"></fa-icon><span>{{ shownTab.label }}</span>
+            </button>
+          }
+        </div>
+        @if (!statsTab()) {
+          <jhi-integration-test-panel
+            class="integration-flow-panel"
+            [lifecycle]="integrationSummary()"
+            [runBlocked]="runBlocked()"
+            [runBusy]="runBusy()"
+            [runProgress]="runProgress()"
+            [flows]="testFlows()"
+            [statuses]="statuses()"
+            [acting]="acting()"
+            [failures]="failures()"
+            [selected]="testedFlow()"
+            [sources]="testSources()"
+            [counts]="testCounts()"
+            [operateOnly]="!isAdmin()"
+            (runIntegration)="runIntegration($event)"
+            (runAll)="runIntegration('start', $event)"
+            (selectFlow)="select($event)"
+            (flowAction)="act($event.id, $event.action, $event.then)"
+            (tested)="readStats()"
+          />
+        } @else {
+          <jhi-integration-stats-panel
+            [selectedStats]="selectedStats()"
+            [statsRows]="statsRows()"
+            [statsLoading]="statsLoading()"
+            [statuses]="statuses()"
+            [isAdmin]="isAdmin()"
+            [saving]="saving()"
+            (closePanel)="closePanel()"
+            (selectFlow)="select($event)"
+          />
+        }
+      </div>
+    }
+    <jhi-integration-inspector-panel
+      [testMode]="testMode()"
+      [selected]="selected()"
+      [selectedSystem]="selectedSystem()"
+      [selectedLine]="selectedLine()"
+      [selectedChannel]="selectedChannel()"
+      [statuses]="statuses()"
+      [acting]="acting()"
+      [failures]="failures()"
+      [restartNeeded]="restartNeeded()"
+      [renaming]="renaming()"
+      [renameProblem]="renameProblem()"
+      [storingName]="storingName()"
+      [editingNotes]="editingNotes()"
+      [storingNotes]="storingNotes()"
+      [storing]="storing()"
+      [saving]="saving()"
+      [noBroker]="noBroker()"
+      [flowDeleteRefusal]="flowDeleteRefusal()"
+      [alsoOn]="alsoOn()"
+      [reverseRefusal]="reverseRefusal()"
+      [deleteRefusal]="deleteRefusal()"
+      [copied]="copied()"
+      (closePanel)="closePanel()"
+      (renameChange)="onRenameChange($event)"
+      (renameSave)="renameFlow()"
+      (renameCancel)="cancelRename()"
+      (notesChange)="onNotesChange($event)"
+      (notesSave)="storeNotes()"
+      (notesCancel)="cancelNotes()"
+      (startNotes)="startNotes($event)"
+      (chooseKind)="chooseKind($event.flow, $event.kind)"
+      (renameTopic)="renameTopic($event)"
+      (createMapper)="createMapper($event)"
+      (attachSystem)="attachSystem($event)"
+      (startRename)="startRename($event)"
+      (deleteSelectedFlow)="deleteSelectedFlow()"
+      (editSystem)="editSystem($event)"
+      (removeSystem)="removeSystem($event)"
+      (reverseSelectedLine)="reverseSelectedLine()"
+      (deleteSelectedLine)="deleteSelectedLine()"
+      (deleteSelectedChannel)="deleteSelectedChannel()"
+      (copyEndpoint)="copy($event)"
+    />
+  </div>
+}

@@ -38,15 +38,17 @@
         >
           <fa-icon icon="sync" [animation]="loading() ? 'spin' : undefined" /><span class="flow-log-drawer__label">Refresh</span>
         </button>
-        <button
-          type="button"
-          class="btn btn-fx btn-fx-ghost btn-fx-icon"
-          title="Open in Log viewer"
-          aria-label="Open in Log viewer"
-          (click)="openInLogViewer()"
-        >
-          <fa-icon icon="arrow-up-right-from-square" />
-        </button>
+        @if (isAdmin()) {
+          <button
+            type="button"
+            class="btn btn-fx btn-fx-ghost btn-fx-icon"
+            title="Open in Log viewer"
+            aria-label="Open in Log viewer"
+            (click)="openInLogViewer()"
+          >
+            <fa-icon icon="arrow-up-right-from-square" />
+          </button>
+        }
       </div>
     </div>
   </jhi-search-toolbar>
@@ -62,8 +64,10 @@
     <p class="text-muted mb-0" role="status">Loading the log…</p>
   } @else if (!failed()) {
     <p class="text-muted mb-0">
-      No log entries for this Flow yet. Entries appear when it runs. Steps log at their own level, so check the level of
-      <code>org.assimbly.runtime</code> under Logs.
+      No log entries for this Flow yet. Entries appear when it runs.
+      @if (isAdmin()) {
+        Steps log at their own level, so check the level of <code>org.assimbly.runtime</code> under Logs.
+      }
     </p>
   }
 </div>

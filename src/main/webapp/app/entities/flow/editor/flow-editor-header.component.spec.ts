@@ -1,3 +1,4 @@
+import { Location } from '@angular/common';
 import { HttpErrorResponse, HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
@@ -11,9 +12,11 @@ import { NgbModal, NgbModalRef } from '@ng-bootstrap/ng-bootstrap';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { GatewayStageService } from 'app/entities/integration/gateway-stage.service';
 import { EnvironmentType } from 'app/shared/model/integration.model';
+import { IFlow } from 'app/shared/model/flow.model';
+import { IStep } from 'app/shared/model/step.model';
 
 import { FlowService } from '../flow.service';
-import { DraftProblem, FlowEditorHeaderComponent, returnPath } from './flow-editor-header.component';
+import { DraftProblem, FlowEditorHeaderComponent, integrationCanvasOf, returnPath } from './flow-editor-header.component';
 
 describe('the page the editor returns to', () => {
   it('takes a path of this app', () => {
@@ -23,9 +26,18 @@ describe('the page the editor returns to', () => {
   it.each([null, undefined, '', 'https://example.com', '//example.com', '/\\example.com', 'rest-apis/5'])(
     'goes to the Flows for %p',
     param => {
-      expect(returnPath(param)).toBe('/');
+      expect(returnPath(param)).toBe('/flow');
     },
   );
+
+  it("knows an Integration's canvas", () => {
+    expect(integrationCanvasOf('/integrations/12')).toBe(12);
+    expect(integrationCanvasOf('/integrations/12?view=test&tab=stats')).toBe(12);
+  });
+
+  it.each(['/rest-apis/5', '/', '/integrations', '/integrations/12/x', '/integrations/abc'])('takes %p for another page', path => {
+    expect(integrationCanvasOf(path)).toBeNull();
+  });
 });
 
 describe('Flow editor header', () => {
@@ -85,12 +97,45 @@ describe('Flow editor header', () => {
       issue.click();
       expect(selected).toHaveBeenCalledWith(missingDirectory);
     });
+  });
 
-    it('does not show Saved text once saved', () => {
-      fixture.componentRef.setInput('saved', true);
+  describe('what became of the last save', () => {
+    const saveState = (): string => fixture.nativeElement.querySelector('[data-cy="save-state"]').textContent.trim();
+    const set = (saving: boolean, unsaved: boolean): void => {
+      fixture.componentRef.setInput('saving', saving);
+      fixture.componentRef.setInput('unsaved', unsaved);
       fixture.detectChanges();
+    };
 
-      expect(fixture.nativeElement.querySelector('[data-cy="save-state"]').textContent.trim()).toBe('');
+    it('says nothing about a Flow just opened, also when the editor counts an earlier save', () => {
+      fixture.componentRef.setInput('saved', true);
+      set(false, false);
+
+      expect(saveState()).toBe('');
+    });
+
+    it('says Saved once a save is done, until the next change', () => {
+      set(false, true);
+      set(true, true);
+      expect(saveState()).toBe('Saving…');
+
+      set(false, false);
+      expect(saveState()).toBe('Saved');
+      expect(fixture.nativeElement.querySelector('[data-cy="save-state"] fa-icon')).not.toBeNull();
+
+      set(false, true);
+      expect(saveState()).toBe('Unsaved changes');
+      // Undone back to what was saved: no longer the save just done.
+      set(false, false);
+      expect(saveState()).toBe('');
+    });
+
+    it('does not say Saved when the save failed', () => {
+      set(false, true);
+      set(true, true);
+      set(false, true);
+
+      expect(saveState()).toBe('Unsaved changes');
     });
   });
 
@@ -140,20 +185,211 @@ describe('Flow editor header', () => {
     expect(fixture.nativeElement.querySelector('#field_flowName_hint').textContent).toContain('Name the Flow to save it.');
   });
 
-  it('has no back arrow when opened from the Flows, which the sidebar leads to', () => {
+  /** The links of the breadcrumb, as their text and where they lead. */
+  const breadcrumb = (): string[][] =>
+    Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')).map(link => [
+      link.textContent!.trim(),
+      link.getAttribute('href')!,
+    ]);
+
+  it("leads to the Flow's Integration by a breadcrumb when opened from the Flows, without a back arrow", () => {
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()).toEqual([
+      ['Integrations', '/integrations'],
+      ['default', '/integrations/1'],
+    ]);
+    expect(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] a')[1].title).toBe('default');
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
+  });
+
+  it('has no back arrow either when the editor hands it the Flows it falls back to', () => {
+    fixture.componentRef.setInput('returnTo', returnPath(undefined));
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
     fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
   });
 
-  it('goes back to the API it was opened from, with the Operation open', () => {
+  it("leads back to the Integration's canvas it was opened from by the breadcrumb only", () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3');
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()).toEqual([
+      ['Integrations', '/integrations'],
+      ['Order process', '/integrations/3'],
+    ]);
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+  });
+
+  it("leads back to the canvas's Stats tab when opened from there, but not from another Integration's", () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3?view=test&tab=stats');
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3?view=test&tab=stats']);
+
+    // A Flow of another Integration opened from this canvas: its own Integration opens as usual.
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['default', '/integrations/1']);
+  });
+
+  it('goes back to the API it was opened from, with the Operation open, next to the breadcrumb', () => {
     fixture.componentRef.setInput('returnTo', '/rest-apis/5?operationId=8');
     fixture.componentRef.setInput('returnName', 'Greetings');
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
     fixture.detectChanges();
 
     const back: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-cy="back-to-api"]');
     expect(back.getAttribute('aria-label')).toBe("Back to API 'Greetings'");
     expect(back.getAttribute('href')).toBe('/rest-apis/5?operationId=8');
+    expect(breadcrumb()).toEqual([
+      ['Integrations', '/integrations'],
+      ['default', '/integrations/1'],
+    ]);
+  });
+
+  it("shows no breadcrumb until the Integration's name is known", () => {
+    fixture.componentRef.setInput('returnTo', '/integrations/3');
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('[data-cy="editor-breadcrumb"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-cy="back-to-api"]')).toBeNull();
+
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3']);
+  });
+
+  it('shows the other Integration once the Flow moves there', () => {
+    fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+    fixture.detectChanges();
+
+    fixture.componentRef.setInput('integration', { id: 3, name: 'Order process' });
+    fixture.detectChanges();
+
+    expect(breadcrumb()[1]).toEqual(['Order process', '/integrations/3']);
+  });
+
+  describe('the menus of the path', () => {
+    /** The name of each menu of the path and after the name, in order. */
+    const menus = (): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy="path-menu"]')).map(menu =>
+        menu.getAttribute('aria-label')!,
+      );
+    /** Opens the menu with this name and gives its items as their text, where they lead and whether they are where the user is. */
+    const openMenu = (label: string): (string | null)[][] => {
+      fixture.nativeElement.querySelector(`[data-cy="path-menu"][aria-label="${label}"]`).click();
+      fixture.detectChanges();
+      return Array.from<HTMLAnchorElement>(document.querySelectorAll('[data-cy="path-menu-items"] a')).map(item => [
+        item.textContent!.trim(),
+        item.getAttribute('href'),
+        item.getAttribute('aria-current'),
+      ]);
+    };
+    const steps = (id: number): IStep => ({ id, stepType: id === 10 ? 'SOURCE' : 'SINK', componentType: 'file', links: [] }) as IStep;
+
+    beforeEach(() => {
+      fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+      fixture.componentRef.setInput('flowId', 7);
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'flow', id: 7 });
+      jest
+        .spyOn(TestBed.inject(FlowService), 'find')
+        .mockReturnValue(of(new HttpResponse({ body: { id: 7, name: 'Orders', steps: [steps(10), { ...steps(12), name: 'Archive' }] } })));
+    });
+
+    it("lists the Integrations, the Integration's Flows and, after the Flow's name, its Steps", () => {
+      fixture.detectChanges();
+
+      expect(menus()).toEqual(['Integrations', 'Flows of default', 'Steps of this Flow']);
+      const afterName = fixture.nativeElement.querySelector('.flow-editor-header__title > jhi-path-menu [data-cy="path-menu"]');
+      expect(afterName.getAttribute('aria-label')).toBe('Steps of this Flow');
+      expect(openMenu('Steps of this Flow')).toEqual([
+        ['File', '/flow/editor/7?mode=edit&editor=flow&id=7&step=10', null],
+        ['Archive', '/flow/editor/7?mode=edit&editor=flow&id=7&step=12', null],
+      ]);
+    });
+
+    it('has no Steps after the name of a Camel route Flow', () => {
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'route', id: 7 });
+      fixture.detectChanges();
+
+      expect(menus()).toEqual(['Integrations', 'Flows of default']);
+    });
+
+    it("lists the Integration's Flows, this one marked, leading to where it is open so it isn't opened anew", () => {
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'flow', id: 7, returnTo: '/integrations/1' });
+      jest.spyOn(TestBed.inject(FlowService), 'getFlowByIntegrationId').mockReturnValue(
+        of(
+          new HttpResponse<IFlow[]>({
+            body: [
+              { id: 9, name: 'Billing', editorType: 'route' },
+              { id: 7, name: 'Orders', editorType: 'visual' },
+            ],
+          }),
+        ),
+      );
+      fixture.detectChanges();
+
+      expect(openMenu('Flows of default')).toEqual([
+        ['Billing', '/flow/editor/9?mode=edit&editor=route&id=9', null],
+        ['Orders', '/flow/editor/7?mode=edit&editor=flow&id=7&returnTo=%2Fintegrations%2F1', 'page'],
+      ]);
+    });
+
+    it("lists the Steps on the Flow in the Step editor, the open one marked, and nothing after the Step's name", () => {
+      TestBed.inject(Location).go('/flow/editor/7?mode=edit&editor=flow&id=7&step=12');
+      fixture.componentRef.setInput('stepName', 'Archive');
+      fixture.detectChanges();
+
+      expect(menus()).toEqual(['Integrations', 'Flows of default', 'Steps of Orders']);
+      expect(fixture.nativeElement.querySelector('.flow-editor-header__title > jhi-path-menu')).toBeNull();
+      expect(openMenu('Steps of Orders')).toEqual([
+        ['File', '/flow/editor/7?mode=edit&editor=flow&id=7&step=10', null],
+        ['Archive', '/flow/editor/7?mode=edit&editor=flow&id=7&step=12', 'page'],
+      ]);
+    });
+  });
+
+  describe('in the Step editor', () => {
+    beforeEach(() => {
+      fixture.componentRef.setInput('integration', { id: 1, name: 'default' });
+      fixture.componentRef.setInput('flowId', 7);
+      fixture.componentRef.setInput('flowQuery', { mode: 'edit', editor: 'flow', id: 7, returnTo: '/integrations/1' });
+    });
+
+    it("leads back to the Flow's canvas from the path, with the Step's name after it where the Flow's name stands", () => {
+      fixture.componentRef.setInput('modes', true);
+      fixture.componentRef.setInput('stepName', 'Archive');
+      fixture.detectChanges();
+
+      expect(breadcrumb()).toEqual([
+        ['Integrations', '/integrations'],
+        ['default', '/integrations/1'],
+        ['Orders', '/flow/editor/7?mode=edit&editor=flow&id=7&returnTo=%2Fintegrations%2F1'],
+      ]);
+      expect(fixture.nativeElement.querySelector('[data-cy="step-name"]').textContent.trim()).toBe('Archive');
+      expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).toBeNull();
+      // Save saves the Flow, in the same place.
+      expect(fixture.nativeElement.querySelector('[data-cy="flow-save"]')).not.toBeNull();
+    });
+
+    it('shows the Flow and its name as before once the canvas shows again', () => {
+      fixture.componentRef.setInput('stepName', 'Archive');
+      fixture.detectChanges();
+      fixture.componentRef.setInput('stepName', undefined);
+      fixture.detectChanges();
+
+      expect(breadcrumb().map(([label]) => label)).toEqual(['Integrations', 'default']);
+      expect(fixture.nativeElement.querySelector('[data-cy="step-name"]')).toBeNull();
+      expect(fixture.nativeElement.querySelector('input[aria-label="Flow name"]')).not.toBeNull();
+    });
   });
 
   it('offers Save & close', () => {

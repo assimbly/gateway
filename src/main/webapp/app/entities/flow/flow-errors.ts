@@ -76,10 +76,38 @@ const RULES: Rule[] = [
     }),
   },
   {
+    pattern: /Could not decrypt the '([^']+)' of connection '([^']+)'/i,
+    explain: match => ({
+      meaning: `The Gateway can't read the saved ${match[1]} of the Connection ${match[2]}.`,
+      fix: 'Open it under Flows → Connections, enter the value again and save. Then start the Flow again.',
+    }),
+  },
+  {
+    pattern: /Could not decrypt an encrypted value of this step/i,
+    explain: () => ({
+      meaning: "The Gateway can't read a saved secret of a Step.",
+      fix: 'Open the Step, enter the value again and save. Then start the Flow again.',
+    }),
+  },
+  {
     pattern: /No component found with scheme:? ?(\S+)/i,
     explain: match => ({
       meaning: `This Gateway has no ${match[1].replace(/[^\w-]/g, '')} Component.`,
       fix: 'Choose another Component, or check the spelling of the endpoint.',
+    }),
+  },
+  {
+    pattern: /Content is not allowed in prolog|Premature end of file|is not well-formed/i,
+    explain: () => ({
+      meaning: 'The message is not XML, and this Step reads it as XML.',
+      fix: 'Send an XML message, or change what the Step reads, such as the input type of a mapping.',
+    }),
+  },
+  {
+    pattern: /expected json value got|Unrecognized token '[^']*': was expecting/i,
+    explain: () => ({
+      meaning: 'The message is not JSON, and this Step reads it as JSON.',
+      fix: 'Send a JSON message, or change what the Step reads, such as the input type of a mapping.',
     }),
   },
   {

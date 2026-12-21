@@ -61,12 +61,6 @@
   object-fit: contain;
 }
 
-.app-sidebar__brand-full {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .app-sidebar__stage {
   flex-shrink: 0;
 }
@@ -88,6 +82,11 @@
 .app-sidebar__icon-btn:focus-visible {
   color: var(--app-text);
   background: var(--app-sidebar-hover);
+}
+
+.app-sidebar__link:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .app-sidebar__nav {
@@ -200,7 +199,6 @@
     justify-content: center;
   }
 
-  .app-sidebar__brand-full,
   .app-sidebar__stage,
   .app-sidebar__label,
   .app-sidebar__chevron {

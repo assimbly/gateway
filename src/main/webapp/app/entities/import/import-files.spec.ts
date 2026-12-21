@@ -45,7 +45,7 @@ describe('Import files', () => {
       expect(languageOfFile(fileName)).toBe(language);
     });
 
-    it.each(['notes.txt', 'job', 'job.'])('suggests no language for %s', fileName => {
+    it.each(['notes.txt', 'job', 'job.', 'spec.json'])('suggests no language for %s', fileName => {
       expect(languageOfFile(fileName)).toBeUndefined();
     });
   });
@@ -71,7 +71,10 @@ describe('Import files', () => {
     });
 
     it('accepts a Flow whose id is not a number', () => {
-      expect(flowInExport(flowExport.replace('<id>12</id>', '<id>orders-flow</id>'))).toEqual({ id: 'orders-flow', name: 'Orders to SFTP' });
+      expect(flowInExport(flowExport.replace('<id>12</id>', '<id>orders-flow</id>'))).toEqual({
+        id: 'orders-flow',
+        name: 'Orders to SFTP',
+      });
     });
 
     it('says a text is not XML or JSON', () => {

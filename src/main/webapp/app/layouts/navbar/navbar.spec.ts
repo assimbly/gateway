@@ -33,6 +33,11 @@ function stubMatchMedia(matches = true): void {
   });
 }
 
+/** The categories with the entries nested under them, as the sidebar draws them. */
+function allCategories(navbar: Navbar) {
+  return navbar.categories.flatMap(category => [category, ...(category.children ?? [])]);
+}
+
 describe('Navbar Component', () => {
   let comp: Navbar;
   let fixture: ComponentFixture<Navbar>;
@@ -53,19 +58,25 @@ describe('Navbar Component', () => {
   beforeEach(() => {
     stubMatchMedia(true);
     localStorage.removeItem(LayoutService.STORAGE_KEY);
+    configure();
+  });
+
+  beforeEach(() => createNavbar());
+
+  function configure(): void {
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), LoginService],
     });
-  });
+  }
 
-  beforeEach(() => {
+  function createNavbar(): void {
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
     fixture = TestBed.createComponent(Navbar);
     comp = fixture.componentInstance;
     accountService = TestBed.inject(AccountService);
     profileService = TestBed.inject(ProfileService);
     layoutService = TestBed.inject(LayoutService);
-  });
+  }
 
   it('should call profileService.getProfileInfo on init', () => {
     // GIVEN
@@ -148,37 +159,185 @@ describe('Navbar Component', () => {
       link.getAttribute('href'),
     ]);
     expect(categories).toEqual([
-      ['Flows', '/'],
+      ['Integrations', '/integrations'],
+      ['Flows', '/flow'],
+      ['Steps', '/steps'],
       ['APIs', '/rest-apis'],
-      ['Mapper', '/mappers'],
-      ['Broker', '/broker'],
+      ['Mappers', '/mappers'],
+      ['Scripts', '/scripts'],
     ]);
-    const labels = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('nav .app-sidebar__link')).map(link =>
-      link.textContent?.trim(),
-    );
-    for (const subPage of ['Manage', 'Send', 'Variables', 'Queues & Topics']) {
-      expect(labels).not.toContain(subPage);
-    }
+  });
+
+  describe('Manage', () => {
+    const links = (): (string | null | undefined)[][] =>
+      Array.from<HTMLAnchorElement>(fixture.nativeElement.querySelectorAll('#manage-menu-items a')).map(link => [
+        link.textContent?.trim(),
+        link.getAttribute('href'),
+      ]);
+
+    it('holds the Broker, Connections, Certificates, the Gateway settings, Send and Variables for an admin', () => {
+      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('#manage-menu').textContent.trim()).toBe('Manage');
+      expect(links()).toEqual([
+        ['Broker', '/broker'],
+        ['Connections', '/connection'],
+        ['Certificates', '/certificate'],
+        ['Gateway', '/gateway-settings'],
+        ['Send', '/flow/message-sender'],
+        ['Variables', '/environment-variables'],
+      ]);
+    });
+
+    it('leaves out Certificates, the Gateway settings and Send for a user without the Admin role', () => {
+      accountService.authenticate(account);
+      fixture.detectChanges();
+
+      expect(links().map(([label]) => label)).toEqual(['Broker', 'Connections', 'Variables']);
+    });
+
+    it('stays closed until it is clicked, and opens by itself on one of its pages', () => {
+      accountService.authenticate(account);
+      fixture.detectChanges();
+      const items: HTMLElement = fixture.nativeElement.querySelector('#manage-menu-items');
+      expect(items.classList.contains('app-sidebar__subnav--collapsed')).toBe(true);
+
+      fixture.nativeElement.querySelector('#manage-menu').click();
+      fixture.detectChanges();
+      expect(items.classList.contains('app-sidebar__subnav--collapsed')).toBe(false);
+
+      comp.toggleManage();
+      layoutService.syncMenuExpansion({ manage: true, api: false, admin: false, account: false });
+      expect(comp.manageExpanded()).toBe(true);
+    });
+
+    it('highlights the entry of the page, and of the pages that page opens', () => {
+      const currentUrl = jest.spyOn(comp, 'currentUrl');
+      const highlighted = (url: string): string[] => {
+        currentUrl.mockReturnValue(url);
+        expect(comp.isManageActive()).toBe(true);
+        return comp
+          .manageLinks()
+          .filter(link => comp.isManageLinkActive(link))
+          .map(link => link.label);
+      };
+      accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
+
+      for (const url of ['/broker', '/broker/sender/message-sender', '/queue', '/topic/new', '/broker/browser/message-browser']) {
+        expect(highlighted(url)).toEqual(['Broker']);
+      }
+      for (const url of ['/connection', '/connection/new', '/connection/3/edit']) {
+        expect(highlighted(url)).toEqual(['Connections']);
+      }
+      expect(highlighted('/certificate/new')).toEqual(['Certificates']);
+      expect(highlighted('/gateway-settings')).toEqual(['Gateway']);
+      expect(highlighted('/flow/message-sender?flowId=1')).toEqual(['Send']);
+      expect(highlighted('/environment-variables/2/edit')).toEqual(['Variables']);
+
+      currentUrl.mockReturnValue('/flow');
+      expect(comp.isManageActive()).toBe(false);
+    });
+
+    it('shows as one icon with its pages in a menu when the sidebar is collapsed', () => {
+      accountService.authenticate(account);
+      layoutService.toggleCollapsed();
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.querySelector('#manage-menu').getAttribute('aria-label')).toBe('Manage');
+      expect(fixture.nativeElement.querySelector('#manage-menu-items')).toBeNull();
+    });
   });
 
   it('should keep a category highlighted on the pages that its page opens', () => {
     const currentUrl = jest.spyOn(comp, 'currentUrl');
     const highlighted = (url: string): string[] => {
       currentUrl.mockReturnValue(url);
-      return comp.categories.filter(category => category.active()).map(category => category.label);
+      return allCategories(comp)
+        .filter(category => category.active())
+        .map(category => category.label);
     };
 
-    for (const url of ['/', '/flow/edit/1', '/flow/message-sender?flowId=1', '/environment-variables']) {
+    expect(highlighted('/integrations')).toEqual(['Integrations']);
+    for (const url of ['/flow', '/flow/edit/1', '/flow/3/stats']) {
       expect(highlighted(url)).toEqual(['Flows']);
     }
+    // Send and Variables have their own entry under Manage.
+    for (const url of ['/flow/message-sender?flowId=1', '/environment-variables']) {
+      expect(highlighted(url)).toEqual([]);
+    }
+    // The start page sends the user on to the Integrations.
+    expect(highlighted('/')).toEqual([]);
     for (const url of ['/rest-apis', '/rest-apis/send']) {
       expect(highlighted(url)).toEqual(['APIs']);
     }
-    expect(highlighted('/mappers/3/edit')).toEqual(['Mapper']);
-    for (const url of ['/broker', '/broker/sender/message-sender', '/queue', '/topic/new', '/broker/browser/message-browser']) {
-      expect(highlighted(url)).toEqual(['Broker']);
-    }
+    expect(highlighted('/mappers/3/edit')).toEqual(['Mappers']);
     expect(highlighted('/admin/metrics')).toEqual([]);
+  });
+
+  it('should highlight Scripts on the Scripts and the Script editor, and Flows for every Flow, a Script Flow too', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+    const highlighted = (url: string): string[] => {
+      currentUrl.mockReturnValue(url);
+      return allCategories(comp)
+        .filter(category => category.active())
+        .map(category => category.label);
+    };
+
+    for (const url of ['/scripts', '/scripts/4', '/scripts/new?language=python&flow=5']) {
+      expect(highlighted(url)).toEqual(['Scripts']);
+    }
+    for (const url of [
+      '/flow',
+      '/flow/editor/5?mode=edit&editor=flow',
+      '/flow?integration=2',
+      '/flow?editor=script',
+      '/flow/editor/5?mode=edit&editor=script',
+    ]) {
+      expect(highlighted(url)).toEqual(['Flows']);
+    }
+  });
+
+  it('should highlight Steps on its own pages only, and leave APIs, Mappers and Scripts their own highlight', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+    const highlighted = (url: string): string[] => {
+      currentUrl.mockReturnValue(url);
+      return allCategories(comp)
+        .filter(category => category.active())
+        .map(category => category.label);
+    };
+
+    for (const url of ['/steps', '/steps/file', '/steps?tab=sink']) {
+      expect(highlighted(url)).toEqual(['Steps']);
+    }
+    expect(highlighted('/mappers')).toEqual(['Mappers']);
+    expect(highlighted('/mappers/1')).toEqual(['Mappers']);
+    expect(highlighted('/rest-apis')).toEqual(['APIs']);
+    expect(highlighted('/scripts/4')).toEqual(['Scripts']);
+    expect(highlighted('/stepsfoo')).toEqual([]);
+  });
+
+  it('should indent APIs, Mappers and Scripts under Steps with the sidebar open, and show them as plain icons when collapsed', () => {
+    accountService.authenticate(account);
+    fixture.detectChanges();
+
+    const steps: HTMLAnchorElement = fixture.nativeElement.querySelector('#steps-menu');
+    expect(steps.getAttribute('href')).toBe('/steps');
+    expect(steps.classList.contains('app-sidebar__link--nested')).toBe(false);
+    const nested = (): boolean[] =>
+      ['#apis-menu', '#mapper-menu', '#scripts-menu'].map(id =>
+        fixture.nativeElement.querySelector(id).classList.contains('app-sidebar__link--nested'),
+      );
+    expect(nested()).toEqual([true, true, true]);
+
+    layoutService.toggleCollapsed();
+    fixture.detectChanges();
+
+    expect(nested()).toEqual([false, false, false]);
+    const mappers: HTMLAnchorElement = fixture.nativeElement.querySelector('#mapper-menu');
+    expect(mappers.getAttribute('aria-label')).toBe('Mappers');
+    expect(mappers.getAttribute('href')).toBe('/mappers');
+    expect(fixture.nativeElement.querySelector('#steps-menu').getAttribute('aria-label')).toBe('Steps');
   });
 
   it('should name a category in a tooltip instead of a label when the sidebar shows icons only', () => {
@@ -189,6 +348,9 @@ describe('Navbar Component', () => {
     const flows: HTMLAnchorElement = fixture.nativeElement.querySelector('#flows-menu');
     expect(flows.getAttribute('aria-label')).toBe('Flows');
     expect(flows.querySelector('.app-sidebar__label')).toBeNull();
+    const scripts: HTMLAnchorElement = fixture.nativeElement.querySelector('#scripts-menu');
+    expect(scripts.getAttribute('aria-label')).toBe('Scripts');
+    expect(scripts.getAttribute('href')).toBe('/scripts');
   });
 
   it('should keep the manually opened menu open when the navbar is recreated', () => {
@@ -220,9 +382,13 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('#admin-menu-items > *')).map(item =>
       item.textContent?.trim(),
     );
-    expect(items.slice(0, 5)).toEqual(['System', 'Gateways', 'Certificates', 'Users', 'Configuration']);
+    expect(items.slice(0, 3)).toEqual(['System', 'Users', 'Configuration']);
+    // They moved to Manage.
+    for (const moved of ['/gateway-settings', '/certificate']) {
+      expect(fixture.nativeElement.querySelector(`#admin-menu-items a[href="${moved}"]`)).toBeNull();
+    }
     const diagnostics = items.indexOf('Diagnostics');
-    expect(diagnostics).toBeGreaterThan(4);
+    expect(diagnostics).toBeGreaterThan(2);
     const database = items.indexOf('Database');
     if (database !== -1) {
       expect(database).toBeLessThan(diagnostics);
@@ -250,7 +416,7 @@ describe('Navbar Component', () => {
     expect(fixture.nativeElement.querySelector('#admin-menu-items a[href="/admin/docs"]')).toBeNull();
   });
 
-  it('should show the Gateway REST API below the divider, after Administration, apart from the integration categories', () => {
+  it('should draw one line, between the three levels and Manage, with Administration and the Gateway REST API after Manage', () => {
     jest.spyOn(profileService, 'getProfileInfo').mockReturnValue(of({ openAPIEnabled: true }));
     accountService.authenticate({ ...account, authorities: ['ROLE_ADMIN'] });
     fixture.detectChanges();
@@ -259,8 +425,11 @@ describe('Navbar Component', () => {
     const items = Array.from<HTMLElement>(nav.children as HTMLCollectionOf<HTMLElement>).map(
       item => item.dataset['cy'] ?? item.textContent?.trim(),
     );
-    expect(items).toEqual(['Flows', 'APIs', 'Mapper', 'Broker', 'adminMenu', 'apiMenu']);
-    expect(nav.querySelector('[data-cy="adminMenu"]')!.classList.contains('app-sidebar__group--divided')).toBe(true);
+    expect(items).toEqual(['Integrations', 'Flows', 'Steps', 'APIs', 'Mappers', 'Scripts', 'manageMenu', 'adminMenu', 'apiMenu']);
+    const divided = Array.from<HTMLElement>(nav.querySelectorAll('.app-sidebar__group--divided, [role="separator"]')).map(
+      item => item.dataset['cy'],
+    );
+    expect(divided).toEqual(['manageMenu']);
   });
 
   it('should show API Explorer only to admins with the api-docs profile', () => {
@@ -286,6 +455,22 @@ describe('Navbar Component', () => {
 
     currentUrl.mockReturnValue('/admin/metrics');
     expect(comp.isApiActive()).toBe(false);
+  });
+
+  it('should count the Gateway settings and Certificates as Manage, not as Administration or Integrations', () => {
+    const currentUrl = jest.spyOn(comp, 'currentUrl');
+
+    for (const url of ['/gateway-settings', '/certificate']) {
+      currentUrl.mockReturnValue(url);
+      expect(comp.isManageActive()).toBe(true);
+      expect(comp.isAdminActive()).toBe(false);
+      expect(comp.isIntegrationsActive()).toBe(false);
+    }
+    currentUrl.mockReturnValue('/user-management');
+    expect(comp.isAdminActive()).toBe(true);
+    currentUrl.mockReturnValue('/integrations');
+    expect(comp.isManageActive()).toBe(false);
+    expect(comp.isIntegrationsActive()).toBe(true);
   });
 
   it('should collapse the other submenus when API Explorer opens', () => {

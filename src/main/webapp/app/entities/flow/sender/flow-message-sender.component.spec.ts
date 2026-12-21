@@ -8,6 +8,7 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { ConnectionService } from 'app/entities/connection/connection.service';
+import { IntegrationService } from 'app/entities/integration/integration.service';
 import { RouteService } from 'app/entities/route/route.service';
 import { StepService } from 'app/entities/step/step.service';
 
@@ -52,7 +53,8 @@ describe('FlowMessageSenderComponent', () => {
         },
       }),
     );
-    jest.spyOn(flowService, 'find').mockReturnValue(ok({ steps }));
+    jest.spyOn(flowService, 'find').mockReturnValue(ok({ id: 5, name: 'Orders', integrationId: 3, steps }));
+    jest.spyOn(TestBed.inject(IntegrationService), 'find').mockReturnValue(ok({ id: 3, name: 'Order process' }));
     jest
       .spyOn(TestBed.inject(RouteService), 'find')
       .mockReturnValue(
@@ -175,6 +177,33 @@ describe('FlowMessageSenderComponent', () => {
     // the option that the component does not know can still be shown
     expect(comp.componentOptions.map(o => o.name)).toContain('noop');
     expect(fixture.nativeElement.textContent).toContain('Back');
+  });
+
+  describe('path', () => {
+    const path = () =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('[data-cy="editor-breadcrumb"] li')).map(item => [
+        item.querySelector('a')!.textContent!.trim(),
+        item.querySelector('a')!.getAttribute('href'),
+        item.querySelector('[data-cy="path-menu"]')?.getAttribute('aria-label') ?? null,
+      ]);
+
+    it('leads up to Flows, followed by the title Send, when opened from the sidebar', () => {
+      create();
+
+      expect(path()).toEqual([['Flows', '/flow', null]]);
+      expect(fixture.nativeElement.querySelector('jhi-send-toolbar h1').textContent).toBe('Send');
+    });
+
+    it('leads up to the Flow it was opened from and its Integration, each with its menu', () => {
+      create({ flowId: '5' });
+      fixture.detectChanges();
+
+      expect(path()).toEqual([
+        ['Integrations', '/integrations', 'Integrations'],
+        ['Order process', '/integrations/3', 'Flows of Order process'],
+        ['Orders', '/flow/editor/5?mode=edit&editor=flow&id=5', 'Steps of Orders'],
+      ]);
+    });
   });
 
   it('pre-fills where the first Route of a Route Flow reads from, with its Connection', () => {

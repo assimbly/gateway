@@ -1,6 +1,6 @@
-# Tutorial 2: Debugging a Flow
+# Debugging a Flow
 
-<!-- tutorial: {"id":"tutorial2","wiki":"tutorial6-debugging-a-flow","title":"Tutorial 2: Debugging a Flow","minutes":8,"track":"Get started","fixtures":{"TestFlow":"TestFlow.xml"}} -->
+<!-- tutorial: {"id":"tutorial2","wiki":"tutorial6-debugging-a-flow","title":"Debugging a Flow","minutes":8,"track":"Flows on their own","fixtures":{"TestFlow":"TestFlow.xml"}} -->
 
 **What you'll learn**
 
@@ -19,7 +19,7 @@ It takes about 8 minutes.
 
 ## Before you start
 
-- _TestFlow_ from [Tutorial 1](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on the **Flows** page.
+- _TestFlow_ from [Your first Flow](https://github.com/assimbly/gateway/wiki/tutorial6-your-first-flow). Do you not have _TestFlow_? Click **Add TestFlow** in the Tutorials panel. Or import [TestFlow.xml](https://github.com/assimbly/documentation/blob/master/tutorials/v6/tutorial2/TestFlow.xml) on the **Flows** page.
 - Your messages folder has no folder with the name `out2`.
 
 ## Step 1: Clone TestFlow
@@ -29,8 +29,8 @@ It takes about 8 minutes.
 You clone _TestFlow_. To clone a Flow means to make a copy of it.
 
 1. Go to **Flows**.
-2. Check that _TestFlow_ is running. If it is stopped, click **▶** (Start) in its row. <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Start"] @ / -->
-3. In the row of _TestFlow_, click **⋮** (_More actions_). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="More actions"] @ / -->
+2. Check that _TestFlow_ is running. If it is stopped, click **▶** (Start) on its tile. <!-- show: [data-flow-name="TestFlow"] [aria-label="Start"] @ /flow -->
+3. On the tile _TestFlow_, click **⋮** (_More actions_). <!-- show: [data-flow-name="TestFlow"] [aria-label="More actions"] @ /flow -->
 4. Choose **Clone**.
 
 The editor opens with a copy of _TestFlow_. The copy has no name yet.
@@ -80,8 +80,8 @@ _DebugFlow_ does not start. The _Alerts_ panel shows the alert **Failed to start
 _DebugFlow_ cannot start while _TestFlow_ reads from the same folder. You stop _TestFlow_ and open _DebugFlow_ again.
 
 1. Go to **Flows**.
-2. In the row of _TestFlow_, click **■** (Stop). <!-- show: tr[data-flow-name="TestFlow"] [aria-label="Stop"] @ / -->
-3. Click _DebugFlow_ to open it. <!-- show: tr[data-flow-name="DebugFlow"] td a @ / -->
+2. On the tile _TestFlow_, click **■** (Stop). <!-- show: [data-flow-name="TestFlow"] [aria-label="Stop"] @ /flow -->
+3. Click _DebugFlow_ to open it. <!-- show: [data-flow-name="DebugFlow"] a @ /flow -->
 
 _TestFlow_ is stopped. The editor shows _DebugFlow_.
 
@@ -122,4 +122,4 @@ This time _DebugFlow_ starts. The Tester shows **Failed**, with the error under 
 
 1. Click **■** (Stop) in the **Test** panel of _DebugFlow_. <!-- show: [data-tour="flow-status-controls"] @ flow:DebugFlow:test -->
 
-**Next:** [Tutorial 3: Calling a REST API](https://github.com/assimbly/gateway/wiki/tutorial6-calling-a-rest-api)
+**Next:** The Advanced tutorials, starting with [Advanced tutorial 1: Manage the broker](https://github.com/assimbly/gateway/wiki/tutorial6-create-a-new-broker). Advanced tutorials 2 to 4 are for readers who know Apache Camel, or who want to learn it.

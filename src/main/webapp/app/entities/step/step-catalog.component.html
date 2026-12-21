@@ -1,0 +1,116 @@
+<jhi-search-toolbar
+  [(query)]="query"
+  placeholder="Search Components, e.g. file, http, split"
+  persistKey="searchStepCatalogText"
+  inputId="searchStepCatalogId"
+  hint="A Step is one use of a Component in a Flow. These are the Components and Routers a Step can be: what can start a Flow (Source), what comes between (Action, Router) and what ends it (Sink)."
+>
+  <ng-container actions>
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      type="button"
+      class="btn btn-fx btn-fx-secondary"
+      (click)="openImport()"
+      aria-label="Import"
+      data-cy="import"
+    >
+      <fa-icon icon="file-import"></fa-icon>
+      <span class="d-none d-md-inline"> Import</span>
+    </button>
+    <button class="btn btn-fx btn-fx-secondary" type="button" (click)="refresh()" aria-label="Refresh" data-cy="step-catalog-refresh">
+      <fa-icon icon="sync"></fa-icon>
+      <span class="d-none d-md-inline"> Refresh</span>
+    </button>
+  </ng-container>
+</jhi-search-toolbar>
+
+<div class="step-catalog__filters">
+  <div class="flow-designer-tabs" role="tablist" aria-label="Step types">
+    @for (item of tabs; track item.label) {
+      <button
+        type="button"
+        role="tab"
+        class="btn btn-fx btn-fx-ghost"
+        [attr.data-cy]="'step-catalog-tab-' + item.label"
+        [class.active]="tab() === item.id"
+        [attr.aria-selected]="tab() === item.id"
+        (click)="chooseTab(item.id)"
+      >
+        {{ item.label }}
+      </button>
+    }
+  </div>
+  <div class="step-catalog__chips" aria-label="Categories">
+    @if (showInUse()) {
+      <button
+        type="button"
+        class="step-catalog__chip step-catalog__chip--in-use"
+        data-cy="step-catalog-in-use"
+        [class.active]="inUse()"
+        [attr.aria-pressed]="inUse()"
+        (click)="toggleInUse()"
+      >
+        In use
+      </button>
+    }
+    @for (chip of showAllCategories() ? chips().shown.concat(chips().more) : chips().shown; track chip.label) {
+      <button
+        type="button"
+        class="step-catalog__chip"
+        [class.active]="category() === chip.label"
+        [attr.aria-pressed]="category() === chip.label"
+        (click)="chooseCategory(chip.label)"
+      >
+        {{ categoryTitle(chip.label) }} <span class="step-catalog__count">{{ chip.count }}</span>
+      </button>
+    }
+    @if (chips().more.length) {
+      <button type="button" class="step-catalog__chip step-catalog__chip--more" (click)="showAllCategories.set(!showAllCategories())">
+        {{ showAllCategories() ? 'Fewer' : 'More' }}
+      </button>
+    }
+  </div>
+</div>
+
+@if (matches().length) {
+  <ul class="step-tiles" aria-label="Components">
+    @for (tile of matches(); track tile.name) {
+      <li class="step-tile" data-cy="step-tile" [attr.data-step-name]="tile.name">
+        <div class="step-tile__header">
+          <h2 class="step-tile__name">
+            <a [routerLink]="['/steps', tile.name]" data-cy="step-tile-open">{{ tile.title ?? tile.name }}</a>
+          </h2>
+          <span class="step-tile__id">{{ tile.name }}</span>
+        </div>
+        <div class="step-tile__badges">
+          @for (stepType of tile.stepTypes; track stepType) {
+            <span class="badge text-bg-secondary" data-cy="step-tile-type">{{ stepTypeLabels[stepType] }}</span>
+          }
+          @if (tile.supportLevel) {
+            <span class="step-tile__support">{{ tile.supportLevel }}</span>
+          }
+          @if (tile.deprecated) {
+            <span class="badge bg-warning text-dark">Deprecated</span>
+          }
+        </div>
+        @if (tile.description) {
+          <p class="step-tile__description">{{ tile.description }}</p>
+        }
+        @if (counts()?.get(tile.name); as count) {
+          <a class="step-tile__uses" data-cy="step-tile-uses" [routerLink]="['/steps', tile.name]" [queryParams]="{ tab: 'used' }">{{
+            usedByText(count)
+          }}</a>
+        }
+        <div class="step-tile__footer">
+          @for (label of labelsOf(tile); track label) {
+            <span class="step-tile__label">{{ categoryTitle(label) }}</span>
+          }
+        </div>
+      </li>
+    }
+  </ul>
+} @else {
+  <jhi-empty-state heading="Nothing matches" [description]="emptyText()">
+    <button primary type="button" class="btn btn-fx btn-fx-primary" (click)="clearFilters()">Clear the filters</button>
+  </jhi-empty-state>
+}

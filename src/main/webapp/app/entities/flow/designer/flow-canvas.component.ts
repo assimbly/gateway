@@ -52,6 +52,7 @@ import { compactCount } from '../flow-stats';
 import { StepRun, StepRunMark, shortDuration } from '../test/flow-test-run';
 import { PickedKind, StepComponents, StepPickerComponent } from './step-picker.component';
 import { contentStep, isContentLocation } from '../editor/script-flow';
+import { codeStepLanguage } from '../editor/code-step';
 
 /** What is selected on the canvas: a Step, several Steps, the Link leading to a Step, or nothing (the Flow). */
 export type DesignerSelection =
@@ -143,10 +144,18 @@ export class FlowCanvasComponent {
     return shortened(stepPath(this.graph(), step) && this.uriTitle(step), CAPTION_LENGTH);
   }
 
-  /** The Step's uri in full, for its tooltip; a script or other content the Step holds is named instead of shown. */
+  /**
+   * The Step's uri in full, for its tooltip; a script or other content the Step holds is named instead of shown. A code
+   * Step's uri is the name of its Script, as a Mapper Step's is the name of its Mapper.
+   */
   uriTitle(step: DesignStep): string {
+    if (step.stepType) {
+      // A Step of the old type SCRIPT holds its code in its uri, in any language.
+      return step.uri ? 'Script' : '';
+    }
     const content = contentStep(step.componentType);
-    return content && step.uri && !isContentLocation(step.uri) ? content.label : (step.uri ?? '');
+    const holdsContent = content && step.uri && !isContentLocation(step.uri) && !codeStepLanguage(step.kind, step);
+    return holdsContent ? content.label : (step.uri ?? '');
   }
 
   /** What the step kind shows: a Handler Flow's Source is its Operation, and a Response is named as such. */

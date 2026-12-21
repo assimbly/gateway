@@ -42,6 +42,30 @@ describe('Flow errors in plain words', () => {
     );
   });
 
+  it('says in its own words what to do about a secret it cannot read', () => {
+    expect(
+      explainError("Could not decrypt the 'password' of connection 'Gateway broker'. Enter the value again and reinstall the flow."),
+    ).toEqual({
+      meaning: "The Gateway can't read the saved password of the Connection Gateway broker.",
+      fix: 'Open it under Flows → Connections, enter the value again and save. Then start the Flow again.',
+    });
+    expect(explainError('Could not decrypt an encrypted value of this step. Enter the value again and reinstall the flow.')?.fix).toBe(
+      'Open the Step, enter the value again and save. Then start the Flow again.',
+    );
+  });
+
+  it('says when a message is not the XML or JSON that a mapping reads, also behind the wrapper of DataSonnet', () => {
+    const xml = explainError(
+      'Unable to evaluate DataSonnet expression: /** DataSonnet version=2.0 */ { a: payload.Invoice } Caused by: Content is not allowed in prolog.',
+    );
+    expect(xml?.meaning).toBe('The message is not XML, and this Step reads it as XML.');
+    expect(xml?.fix).toContain('input type of a mapping');
+    expect(
+      explainError('Unable to evaluate DataSonnet expression: { } Caused by: expected json value got H (line 1, column 1) at index 0')
+        ?.meaning,
+    ).toBe('The message is not JSON, and this Step reads it as JSON.');
+  });
+
   it('leaves an error it does not know alone', () => {
     expect(explainError('Something unusual happened')).toBeNull();
     expect(explainError(undefined)).toBeNull();

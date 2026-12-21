@@ -1,0 +1,307 @@
+@if (tile(); as tile) {
+  <header class="step-detail__header">
+    <div class="step-detail__title">
+      <jhi-editor-path [parts]="path" />
+      <h1 class="step-detail__name">{{ tile.title ?? tile.name }}</h1>
+      <span class="step-detail__id" data-cy="step-id">{{ tile.name }}</span>
+    </div>
+    <div class="step-detail__badges">
+      @for (stepType of tile.stepTypes; track stepType) {
+        <span class="badge text-bg-secondary" data-cy="step-type">{{ stepTypeLabels[stepType] }}</span>
+      }
+      @if (tile.supportLevel) {
+        <span class="step-detail__support">{{ tile.supportLevel }}</span>
+      }
+      @if (tile.deprecated) {
+        <span class="badge bg-warning text-dark">Deprecated</span>
+      }
+    </div>
+    @if (tile.description) {
+      <p class="step-detail__description">{{ tile.description }}</p>
+    }
+    <div class="step-detail__footer">
+      @for (label of labelsOf(tile); track label) {
+        <span class="step-detail__label">{{ categoryTitle(label) }}</span>
+      }
+      @if (links().camel; as camel) {
+        <a [href]="camel" target="_blank" rel="noopener noreferrer" data-cy="step-camel-docs">Camel documentation</a>
+      }
+      @if (links().wiki; as wiki) {
+        <a [href]="wiki" target="_blank" rel="noopener noreferrer" data-cy="step-wiki-docs">Wiki</a>
+      }
+    </div>
+  </header>
+
+  <div class="flow-designer-tabs step-detail__tabs" role="tablist" aria-label="Show">
+    <button
+      type="button"
+      role="tab"
+      class="btn btn-fx btn-fx-ghost"
+      data-cy="step-tab-options"
+      [class.active]="!usedTab()"
+      [attr.aria-selected]="!usedTab()"
+      (click)="chooseTab(false)"
+    >
+      Options
+    </button>
+    <button
+      type="button"
+      role="tab"
+      class="btn btn-fx btn-fx-ghost"
+      data-cy="step-tab-used"
+      [class.active]="usedTab()"
+      [attr.aria-selected]="usedTab()"
+      (click)="chooseTab(true)"
+    >
+      Used in
+      @if (uses.hasValue()) {
+        <span class="step-detail__count" data-cy="step-uses-count">{{ uses.value().length }}</span>
+      }
+    </button>
+  </div>
+
+  @if (usedTab()) {
+    <section class="step-detail__section" aria-label="Used in" data-cy="step-uses">
+      @if (uses.isLoading()) {
+        <p class="text-muted" role="status">Loading the Steps…</p>
+      } @else if (uses.error()) {
+        <p class="text-danger" data-cy="step-uses-error">
+          The Steps that use {{ tile.title ?? tile.name }} can't be read right now. Try again later.
+        </p>
+      } @else if (!allUses().length) {
+        <p class="text-muted" data-cy="step-no-uses">No Step uses {{ tile.title ?? tile.name }} yet.</p>
+      } @else {
+        <div class="step-uses__filter">
+          <label class="visually-hidden" for="step-uses-option">Option</label>
+          <div class="input-group input-group-sm">
+            <input
+              id="step-uses-option"
+              class="form-control"
+              data-cy="step-uses-option"
+              placeholder="Option, e.g. autoCreate"
+              list="step-uses-options"
+              autocomplete="off"
+              [value]="optionKey()"
+              (input)="filterBy(inputValue($event), optionValue())"
+            />
+            @if (optionKey()) {
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-ghost"
+                aria-label="Clear the Option"
+                data-cy="step-uses-option-clear"
+                (click)="filterBy('', '')"
+              >
+                ×
+              </button>
+            }
+          </div>
+          <datalist id="step-uses-options">
+            @for (key of keySuggestions(); track key.text) {
+              <option [value]="key.text">{{ stepsText(key.count) }}</option>
+            }
+          </datalist>
+          <label class="visually-hidden" for="step-uses-value">Value</label>
+          <div class="input-group input-group-sm">
+            <input
+              id="step-uses-value"
+              class="form-control"
+              data-cy="step-uses-value"
+              placeholder="Any value"
+              list="step-uses-values"
+              autocomplete="off"
+              [disabled]="!optionKey() || isSecret(optionKey().trim())"
+              [value]="optionValue()"
+              (input)="filterBy(optionKey(), inputValue($event))"
+            />
+            @if (optionValue()) {
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-ghost"
+                aria-label="Clear the value"
+                data-cy="step-uses-value-clear"
+                (click)="filterBy(optionKey(), '')"
+              >
+                ×
+              </button>
+            }
+          </div>
+          <datalist id="step-uses-values">
+            @for (value of valueSuggestions(); track value.text) {
+              <option [value]="value.text">{{ stepsText(value.count) }}</option>
+            }
+          </datalist>
+        </div>
+        @if (optionKey()) {
+          <p class="text-muted small mb-1" data-cy="step-uses-default-note">{{ defaultNote() }}</p>
+          <p class="small" data-cy="step-uses-shown">{{ shownUses().length }} of {{ stepsText(allUses().length) }}</p>
+        }
+
+        @if (shownUses().length) {
+          <div class="table-responsive">
+            <table class="table table-sm step-uses" data-cy="step-uses-table">
+              <thead>
+                <tr>
+                  <th scope="col">Integration</th>
+                  <th scope="col">Flow</th>
+                  <th scope="col">Step</th>
+                  <th scope="col">Step type</th>
+                  <th scope="col">Path</th>
+                  @if (optionKey()) {
+                    <th scope="col">{{ optionKey() }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (use of shownUses(); track use.id) {
+                  <tr [attr.data-step-id]="use.id">
+                    <td>
+                      @if (use.integrationId) {
+                        <a [routerLink]="['/integrations', use.integrationId]" data-cy="step-use-integration">{{ use.integrationName }}</a>
+                      }
+                    </td>
+                    <td>
+                      @if (isAdmin()) {
+                        <a [routerLink]="['/flow/editor', use.flowId]" [queryParams]="flowQuery(use)" data-cy="step-use-flow">{{
+                          use.flowName
+                        }}</a>
+                      } @else {
+                        <span data-cy="step-use-flow-name">{{ use.flowName }}</span>
+                      }
+                    </td>
+                    <td>
+                      @if (isAdmin()) {
+                        <a [routerLink]="['/flow/editor', use.flowId]" [queryParams]="stepQuery(use)" data-cy="step-use-step">
+                          <ng-container [ngTemplateOutlet]="stepName" [ngTemplateOutletContext]="{ $implicit: use }" />
+                        </a>
+                      } @else {
+                        <ng-container [ngTemplateOutlet]="stepName" [ngTemplateOutletContext]="{ $implicit: use }" />
+                      }
+                    </td>
+                    <td>{{ stepTypeLabel(use.stepType) }}</td>
+                    <td class="step-uses__path">{{ use.uri }}</td>
+                    @if (optionKey()) {
+                      <td data-cy="step-use-value">
+                        <code>{{ valueOf(use) }}</code>
+                      </td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      }
+    </section>
+
+    <ng-template #stepName let-use>
+      @if (use.name) {
+        <span data-cy="step-use-name">{{ use.name }}</span>
+      } @else {
+        <span class="text-muted" data-cy="step-use-name">Unnamed Step</span>
+      }
+    </ng-template>
+  }
+
+  @if (!usedTab() && branches(); as router) {
+    <section class="step-detail__section" aria-labelledby="step-branches-title">
+      <h2 id="step-branches-title" class="step-detail__heading">Branches</h2>
+      <p data-cy="step-router-shape">{{ router.shape }}</p>
+      <ul data-cy="step-branches">
+        @for (branch of router.branches; track branch) {
+          <li>{{ branch }}</li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (!usedTab() && showOptions()) {
+    <section class="step-detail__section" aria-labelledby="step-options-title">
+      <div class="step-detail__options-head">
+        <h2 id="step-options-title" class="step-detail__heading">Options</h2>
+        @if (roles().length > 1) {
+          <div class="flow-designer-tabs" role="group" aria-label="Show the Options of">
+            @for (choice of roles(); track choice.id) {
+              <button
+                type="button"
+                class="btn btn-fx btn-fx-ghost"
+                data-cy="step-role"
+                [class.active]="choice === activeRole()"
+                [attr.aria-pressed]="choice === activeRole()"
+                (click)="chooseRole(choice.id)"
+              >
+                {{ choice.label }}
+              </button>
+            }
+          </div>
+        }
+      </div>
+
+      @if (schema.isLoading()) {
+        <p class="text-muted" role="status">Loading the Options…</p>
+      } @else if (schema.error()) {
+        <p class="text-danger" data-cy="step-options-error">The Options can't be read right now. Try again later.</p>
+      } @else if (options(); as found) {
+        @if (found.syntax) {
+          <p class="step-detail__syntax">
+            Path syntax
+            <code data-cy="step-syntax">{{ found.syntax }}</code>
+          </p>
+        }
+        @for (section of found.sections; track section.heading) {
+          <h3 class="step-detail__subheading">{{ section.heading }}</h3>
+          <div class="table-responsive">
+            <table class="table table-sm step-options" [attr.data-cy]="'step-options-' + section.heading">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Type</th>
+                  <th scope="col">Default</th>
+                  <th scope="col">Required</th>
+                  <th scope="col">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (option of section.options; track option.name) {
+                  <tr [attr.data-option]="option.name">
+                    <td class="step-option__name">
+                      <span>{{ option.displayName ?? option.name }}</span>
+                      <code>{{ option.name }}</code>
+                    </td>
+                    <td>
+                      <span>{{ option.type }}</span>
+                      @if (option.enum?.length) {
+                        <div class="step-option__enum" data-cy="step-option-enum">
+                          @for (value of option.enum; track value) {
+                            <code>{{ value }}</code>
+                          }
+                        </div>
+                      }
+                    </td>
+                    <td>
+                      @if (defaultOf(option)) {
+                        <code data-cy="step-option-default">{{ defaultOf(option) }}</code>
+                      }
+                    </td>
+                    <td>
+                      @if (option.required) {
+                        <span class="step-option__required" data-cy="step-option-required">Required</span>
+                      }
+                    </td>
+                    <td class="step-option__description">{{ option.description }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @empty {
+          <p class="text-muted">{{ tile.title ?? tile.name }} has no Options.</p>
+        }
+      }
+    </section>
+  }
+} @else {
+  <jhi-empty-state heading="Nothing by that name" [description]="missingText()">
+    <a primary class="btn btn-fx btn-fx-primary" routerLink="/steps" data-cy="step-back-to-catalog">Back to the Catalog</a>
+  </jhi-empty-state>
+}

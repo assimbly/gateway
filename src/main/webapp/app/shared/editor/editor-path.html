@@ -1,0 +1,14 @@
+@if (parts().length) {
+<nav aria-label="Breadcrumb" class="flow-editor-header__breadcrumb" data-cy="editor-breadcrumb">
+  <ol class="breadcrumb mb-0">
+    @for (part of parts(); track $index) {
+    <li class="breadcrumb-item">
+      <a [routerLink]="part.link" [queryParams]="part.queryParams" [title]="part.label">{{ part.label }}</a>
+      @if (part.children) {
+      <jhi-path-menu [children]="part.children" />
+      }
+    </li>
+    }
+  </ol>
+</nav>
+}

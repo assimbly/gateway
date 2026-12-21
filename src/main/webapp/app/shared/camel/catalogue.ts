@@ -1,6 +1,7 @@
 /**
  * Reading the Camel catalogue for the step picker (ADR 0002): everything shown comes from the catalogue itself,
- * with no hand-maintained categories or lists.
+ * with no hand-maintained categories or lists. The one exception, per ADR 0002, is the Common group that opens the
+ * Component list: among some 300 Components a first-time user can't be expected to know to type "file".
  */
 
 /** The parts of a catalogue component the picker uses. */
@@ -33,6 +34,27 @@ export function essentialsFirst<T extends CatalogueEntry>(entries: T[]): T[] {
 
 /** Which side of an Endpoint a Step plays: a Source receives messages (consumer), Actions and Sinks send them (producer). */
 export type EndpointRole = 'consumer' | 'producer';
+
+/** The titles of the Component list's two groups while nothing is typed. */
+export const COMMON_GROUP = 'Common';
+export const OTHER_GROUP = 'Other';
+
+/** Kept per side because mail is one Camel Component per direction: IMAP receives, SMTP sends. */
+const COMMON_COMPONENTS: Record<EndpointRole, string[]> = {
+  consumer: ['file', 'http', 'imap', 'timer', 'queue'],
+  producer: ['file', 'http', 'smtp', 'queue', 'log'],
+};
+
+/** Whether a component is one of the few the Component list opens with for this role. */
+export function isCommon(entry: CatalogueEntry, role: EndpointRole): boolean {
+  return COMMON_COMPONENTS[role].includes(entry.name);
+}
+
+/** The common entries in the hand-kept order, then the rest in their own order; a common name not among them drops out. */
+export function commonFirst<T extends CatalogueEntry>(entries: T[], role: EndpointRole): T[] {
+  const common = COMMON_COMPONENTS[role].flatMap(name => entries.filter(entry => entry.name === name));
+  return [...common, ...entries.filter(entry => !isCommon(entry, role))];
+}
 
 export interface CategoryChip {
   label: string;

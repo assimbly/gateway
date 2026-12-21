@@ -91,6 +91,16 @@ th.table-fx-th-sorted .svg-inline--fa {
   min-width: 0;
 }
 
+// A long API handler badge would set the width of the Name column; its tooltip carries the full text.
+.table-fx-handler-badge {
+  display: inline-block;
+  max-width: 10rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
 .table-fx-truncate {
   display: block;
   overflow: hidden;

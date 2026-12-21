@@ -6,6 +6,8 @@ import { IApiHandler } from 'app/entities/api/api.model';
 import { ApiService } from 'app/entities/api/api.service';
 import { IDataMapping } from 'app/entities/mapper/mapper.model';
 import { MapperService } from 'app/entities/mapper/mapper.service';
+import { IScript } from 'app/entities/script/script.model';
+import { ScriptService } from 'app/entities/script/script.service';
 import { IConnection } from 'app/shared/model/connection.model';
 import { IFlow } from 'app/shared/model/flow.model';
 import { IIntegration } from 'app/shared/model/integration.model';
@@ -31,19 +33,22 @@ export interface EditorReferenceData {
   allsteps: IStep[];
   integrationName: string;
   mappers: IDataMapping[];
+  /** Undefined when they could not be read, which is not the same as there being none. */
+  scripts?: IScript[];
 }
 
-/** A saved Flow as the editor opens it: with the API Operation it handles, and the Flows it can call. */
+/** A saved Flow as the editor opens it: with the API Operation it handles. */
 export interface OpenedFlow {
   flow: IFlow;
   handler?: IApiHandler;
-  flows: IFlow[];
 }
 
 export interface FlowEditorData {
   reference: EditorReferenceData;
   /** Absent for a new Flow. */
   opened?: OpenedFlow;
+  /** Every Flow, for a Call Flow Step to choose from; a new Flow can call them too. */
+  flows: IFlow[];
 }
 
 /** Loads what the Flow editor needs before it can show a Flow. */
@@ -57,11 +62,16 @@ export class FlowEditorDataService {
   private readonly integrationService = inject(IntegrationService);
   private readonly stepService = inject(StepService);
   private readonly mapperService = inject(MapperService);
+  private readonly scriptService = inject(ScriptService);
 
-  /** The reference data, and the Flow with this id when there is one. */
+  /** The reference data, the Flow with this id when there is one, and every Flow. */
   load(id?: number): Observable<FlowEditorData> {
     return this.reference().pipe(
-      switchMap(reference => (id ? this.open(id).pipe(map(opened => ({ reference, opened }))) : of({ reference }))),
+      switchMap(reference =>
+        forkJoin({ opened: id ? this.open(id) : of(undefined), flows: this.flowService.query({ page: 0, size: 1000 }) }).pipe(
+          map(({ opened, flows }) => ({ reference, opened, flows: flows.body ?? [] })),
+        ),
+      ),
     );
   }
 
@@ -76,6 +86,7 @@ export class FlowEditorDataService {
       allsteps: this.stepService.query(),
       integrationName: this.flowService.getIntegrationName(),
       mappers: this.mapperService.query().pipe(catchError(() => of([] as IDataMapping[]))),
+      scripts: this.scriptService.query().pipe(catchError(() => of(undefined))),
     }).pipe(
       map(responses => ({
         wikiDocUrl: responses.wikiDocUrl.body!,
@@ -87,6 +98,7 @@ export class FlowEditorDataService {
         allsteps: responses.allsteps.body!,
         integrationName: responses.integrationName.body!,
         mappers: responses.mappers,
+        scripts: responses.scripts,
       })),
     );
   }
@@ -95,7 +107,6 @@ export class FlowEditorDataService {
     return forkJoin({
       flow: this.flowService.find(id),
       handler: this.apiService.handlerOf(id),
-      flows: this.flowService.query({ page: 0, size: 1000 }),
-    }).pipe(map(({ flow, handler, flows }) => ({ flow: flow.body!, handler, flows: flows.body ?? [] })));
+    }).pipe(map(({ flow, handler }) => ({ flow: flow.body!, handler })));
   }
 }

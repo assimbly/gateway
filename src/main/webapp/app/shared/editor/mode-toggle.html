@@ -1,4 +1,4 @@
-<span class="flow-editor-header__mode" [ngbTooltip]="blocked() ?? 'Switch between ' + designLabel() + ' and Test (T)'">
+<span class="flow-editor-header__mode" #hint="ngbTooltip" [ngbTooltip]="blocked() ?? 'Switch between ' + designLabel() + ' and Test (T)'">
   <button
     type="button"
     role="switch"
@@ -9,7 +9,7 @@
     aria-label="Test mode"
     aria-keyshortcuts="T"
     [disabled]="blocked() !== null"
-    (click)="toggle()"
+    (click)="hint.close(); toggle()"
   >
     <span class="flow-mode-toggle__thumb" aria-hidden="true"></span>
     <span class="flow-mode-toggle__option" [class.is-active]="mode() === 'design'"

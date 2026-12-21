@@ -13,7 +13,7 @@ import { IIntegration } from 'app/shared/model/integration.model';
 import { IFlow, Flow, LogLevelType } from 'app/shared/model/flow.model';
 import { traceCollector } from 'app/shared/collect/collectors';
 import { HANDLES_OWN_ERRORS } from 'app/core/interceptor/error-handler.interceptor';
-import { ScriptTrial, scriptTrialError, scriptTrialRequest, scriptTrialResult } from './editor/script-flow';
+import { ScriptTrial, scriptTrialError, scriptTrialRequest, scriptTrialResult } from 'app/entities/script/script-language';
 import { FlowTestRun, TestRunRequest } from './test/flow-test-run';
 import { FlowVerb, failureLines } from './flow-alerts';
 import { FlowFailure, failureOfError, flowFailureOf } from './flow-status';
@@ -87,8 +87,16 @@ export class FlowService {
     return this.http.put<IFlow>(this.resourceUrl, flow, { observe: 'response' });
   }
 
-  find(flowId: number): Observable<EntityResponseType> {
-    return this.http.get<IFlow>(`${this.resourceUrl}/${flowId}`, { observe: 'response' });
+  find(flowId: number, context?: HttpContext): Observable<EntityResponseType> {
+    return this.http.get<IFlow>(`${this.resourceUrl}/${flowId}`, { observe: 'response', context });
+  }
+
+  /**
+   * Moves the Flow to another Integration. It reads the Flow fresh first: a list's copy can be older than what the editor
+   * saved last, and the save writes the whole Flow.
+   */
+  moveToIntegration(flowId: number, integrationId: number): Observable<EntityResponseType> {
+    return this.find(flowId).pipe(switchMap(response => this.update({ ...response.body, integrationId })));
   }
 
   /** The Flow with this name, or a 404 when there is none. With ignoreCase, "Testflow" is found for "TestFlow" too. */
@@ -109,9 +117,13 @@ export class FlowService {
     return this.http.delete<any>(`${this.resourceUrl}/${flowId}`, { observe: 'response' });
   }
 
-  getFlowByIntegrationId(integrationid: Number, req?: any): Observable<EntityArrayResponseType> {
+  getFlowByIntegrationId(integrationid: Number, req?: any, context?: HttpContext): Observable<EntityArrayResponseType> {
     const options = createRequestOption(req);
-    return this.http.get<IFlow[]>(`${this.resourceUrl}/byintegrationid/${integrationid}`, { params: options, observe: 'response' });
+    return this.http.get<IFlow[]>(`${this.resourceUrl}/byintegrationid/${integrationid}`, {
+      params: options,
+      observe: 'response',
+      context,
+    });
   }
 
   getConfiguration(flowid: number): Observable<HttpResponse<string>> {
@@ -390,7 +402,7 @@ export class FlowService {
     connectionKeys: string,
     header: string,
     numberOfTimes: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -415,7 +427,7 @@ export class FlowService {
     connectionId: string,
     connectionKeys: string,
     header: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -447,12 +459,10 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
+      });
   }
 
   /**
@@ -496,14 +506,11 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
+      });
   }
-
 
   /**
    * Convert a returned JSON object to Flow.
@@ -525,7 +532,6 @@ export class FlowService {
 
     return year + month + day;
   }
-
 }
 
 /** The file name of a `Content-Disposition: attachment; filename="…"` header, or null when it has none. */

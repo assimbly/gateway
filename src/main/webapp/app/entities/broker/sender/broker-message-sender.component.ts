@@ -9,6 +9,8 @@ import { IAddress } from 'app/shared/model/address.model';
 import { BrokerService } from 'app/entities/broker/broker.service';
 import { QueueService } from 'app/entities/queue/queue.service';
 import { TopicService } from 'app/entities/topic/topic.service';
+import { EditorPathPart } from 'app/shared/editor';
+import { ENDPOINT_LISTS, brokerPart } from 'app/entities/broker/broker-path';
 
 import SendMessageEditor from 'app/shared/send/send-message-editor';
 import SendResultPanel from 'app/shared/send/send-result';
@@ -60,6 +62,8 @@ export class BrokerMessageSenderComponent implements OnInit, OnDestroy {
 
   // true when the page was opened from an endpoint row (query params), false when opened from the sidebar
   openedFromEndpoint = false;
+  /** Broker, then the Queues or Topics the page was opened from. */
+  readonly path = signal<EditorPathPart[]>([brokerPart()]);
 
   messageSenderForm!: FormGroup;
   finished = false;
@@ -96,6 +100,9 @@ export class BrokerMessageSenderComponent implements OnInit, OnDestroy {
       this.endpointName = params['endpointName'];
       this.endpointType = params['endpointType'] === 'topic' ? 'topic' : 'queue';
       this.brokerType = params['brokerType'] ?? this.brokerType;
+      // Without the type in the link the page only guesses a queue, so the path does not claim to come from Queues.
+      const from = this.openedFromEndpoint ? ENDPOINT_LISTS.get(params['endpointType']) : undefined;
+      this.path.set(from ? [brokerPart(params['endpointType']), from] : [brokerPart()]);
 
       this.messageSenderForm.controls.destination.setValue(this.endpointName ?? '');
       this.messageSenderForm.controls.endpointType.setValue(this.endpointType);

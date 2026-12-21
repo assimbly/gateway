@@ -1,5 +1,7 @@
 # An Operation is the Source of its Handler Flow
 
+> Superseded in part by ADR 0008, "A Script is used by a Step": a Script Flow no longer has an editor of its own, so a Handler Flow is a Flow on the canvas, which runs code through a code Step.
+
 Every Operation of an API is handled by exactly one Handler Flow, and that Flow's Source is the Operation itself. We considered letting an Operation point at any existing Flow, so several Operations could share one Flow. We rejected it because an existing Flow already has its own Source (a file poller, a queue), and calling it from an Operation would skip that Source, so the same Flow would mean different things depending on how it was reached. We also rejected giving Operations their own small step chain in the API builder, because that would be a second canvas with a second tree model next to ADR 0001. With this choice, an API is a grouping and contract layer over ordinary Flows. It needs no runtime changes, because the DIL runtime already serves one REST operation per Flow through its `rest` Source.
 
 ## Consequences

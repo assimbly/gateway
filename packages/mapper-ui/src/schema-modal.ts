@@ -73,6 +73,89 @@ function defaultFormatForMime(mimeType: string): SchemaInputFormat {
   return 'sample-json';
 }
 
+export interface DetectedFormat {
+  mimeType: SupportedMimeType;
+  format: SchemaInputFormat;
+}
+
+const XSD_NAMESPACE = 'http://www.w3.org/2001/XMLSchema';
+
+/** A `key:` or `key: value` line, as in YAML; also tells a CSV header apart from a YAML line that holds commas. */
+function isKeyLine(line: string): boolean {
+  let text = line.trim();
+  if (text.startsWith('- ')) {
+    text = text.slice(2);
+  }
+  const colon = text.indexOf(':');
+  return colon > 0 && !text.startsWith('#') && (colon === text.length - 1 || text[colon + 1] === ' ');
+}
+
+/** The start tag of the root element, after any XML declaration, comments and DOCTYPE. */
+function xmlRootStartTag(xml: string): string | undefined {
+  let rest = xml;
+  while (rest.startsWith('<?') || rest.startsWith('<!')) {
+    const closer = rest.startsWith('<!--') ? '-->' : '>';
+    const end = rest.indexOf(closer);
+    if (end < 0) {
+      return undefined;
+    }
+    rest = rest.slice(end + closer.length).trimStart();
+  }
+  const end = rest.indexOf('>');
+  return rest.startsWith('<') && end > 0 ? rest.slice(1, end) : undefined;
+}
+
+function isJsonSchema(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  return '$schema' in value || ('type' in value && 'properties' in value);
+}
+
+function isXsd(xml: string): boolean {
+  const startTag = xmlRootStartTag(xml);
+  if (!startTag) {
+    return false;
+  }
+  const name = startTag.split(/[\s/]/)[0];
+  const colon = name.indexOf(':');
+  if (name.slice(colon + 1) !== 'schema') {
+    return false;
+  }
+  const prefix = colon > 0 ? name.slice(0, colon) : '';
+  // The quote after the namespace keeps XMLSchema-instance, which plain samples declare, from counting
+  return prefix === 'xs' || prefix === 'xsd' || startTag.includes(`${XSD_NAMESPACE}"`) || startTag.includes(`${XSD_NAMESPACE}'`);
+}
+
+/**
+ * Tells from the pasted text which format it is, so a first-time user does not have to pick it before pasting.
+ * Returns undefined when it cannot tell, which leaves the user's choice as it is.
+ */
+export function detectPastedFormat(text: string): DetectedFormat | undefined {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return undefined;
+    }
+    return { mimeType: 'application/json', format: isJsonSchema(parsed) ? 'json-schema' : 'sample-json' };
+  }
+  if (trimmed.startsWith('<')) {
+    return { mimeType: 'application/xml', format: isXsd(trimmed) ? 'xsd' : 'sample-xml' };
+  }
+  const lines = trimmed.split('\n');
+  const firstLine = lines[0];
+  if ((firstLine.includes(',') || firstLine.includes(';') || firstLine.includes('\t')) && !isKeyLine(firstLine)) {
+    return { mimeType: 'application/csv', format: 'csv-headers' };
+  }
+  if (lines.some(isKeyLine)) {
+    return { mimeType: 'application/x-yaml', format: 'sample-yaml' };
+  }
+  return undefined;
+}
+
 export function renderSchemaModal(
   side: 'source' | 'target',
   currentMimeType: SupportedMimeType,
@@ -92,7 +175,7 @@ export function renderSchemaModal(
 
   const head = document.createElement('div');
   head.className = 'modal-card__head';
-  head.innerHTML = `<span>Load ${side === 'source' ? 'Source' : 'Target'} Schema / Sample</span>`;
+  head.innerHTML = `<span>Load sample for ${side === 'source' ? 'Source' : 'Target'}</span>`;
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'm-btn m-btn--sm';
@@ -117,14 +200,14 @@ export function renderSchemaModal(
 
   const mimeGroup = document.createElement('div');
   mimeGroup.className = 'field-group';
-  mimeGroup.innerHTML = '<label class="field-label">MIME Type</label>';
+  mimeGroup.innerHTML = '<label class="field-label">Format</label>';
   const mimeSelect = document.createElement('select');
   mimeSelect.className = 'm-select';
   const mimes: { value: SupportedMimeType; label: string }[] = [
-    { value: 'application/json', label: 'JSON (application/json)' },
-    { value: 'application/xml', label: 'XML (application/xml)' },
-    { value: 'application/csv', label: 'CSV (application/csv)' },
-    { value: 'application/x-yaml', label: 'YAML (application/x-yaml)' },
+    { value: 'application/json', label: 'JSON' },
+    { value: 'application/xml', label: 'XML' },
+    { value: 'application/csv', label: 'CSV' },
+    { value: 'application/x-yaml', label: 'YAML' },
   ];
   for (const m of mimes) {
     const opt = document.createElement('option');
@@ -139,7 +222,7 @@ export function renderSchemaModal(
 
   const formatGroup = document.createElement('div');
   formatGroup.className = 'field-group';
-  formatGroup.innerHTML = '<label class="field-label">Input Definition Format</label>';
+  formatGroup.innerHTML = '<label class="field-label">Pasted as</label>';
   const formatSelect = document.createElement('select');
   formatSelect.className = 'm-select';
   const formats: { value: SchemaInputFormat; label: string }[] = [
@@ -147,7 +230,7 @@ export function renderSchemaModal(
     { value: 'json-schema', label: 'JSON Schema' },
     { value: 'sample-xml', label: 'Sample XML' },
     { value: 'xsd', label: 'XML Schema (XSD)' },
-    { value: 'csv-headers', label: 'CSV Headers / Sample' },
+    { value: 'csv-headers', label: 'Sample CSV (header line first)' },
     { value: 'sample-yaml', label: 'Sample YAML' },
   ];
   const initialFormat = defaultFormatForMime(currentMimeType);
@@ -173,7 +256,7 @@ export function renderSchemaModal(
   textGroup.className = 'field-group';
   const textHeader = document.createElement('div');
   textHeader.className = 'preview-col__head';
-  textHeader.innerHTML = '<label class="field-label">Paste Sample or Schema</label>';
+  textHeader.innerHTML = '<label class="field-label">Paste a sample message, or a schema</label>';
 
   const fileLabel = document.createElement('label');
   fileLabel.className = 'm-btn m-btn--sm';
@@ -188,11 +271,22 @@ export function renderSchemaModal(
   const textarea = document.createElement('textarea');
   textarea.className = 'm-textarea m-textarea--mono';
   textarea.rows = 10;
-  textarea.placeholder = 'Paste JSON, JSON Schema, XML, XSD, CSV headers, or YAML...';
+  textarea.placeholder = 'For example JSON, XML, CSV or YAML. A schema (JSON Schema or XSD) works too.';
 
   const errorEl = document.createElement('div');
   errorEl.className = 'error-box';
   errorEl.style.display = 'none';
+
+  // Runs only when the text changes, so a select the user set by hand holds until then
+  const followPastedText = (): void => {
+    const detected = detectPastedFormat(textarea.value);
+    if (detected) {
+      mimeSelect.value = detected.mimeType;
+      formatSelect.value = detected.format;
+    }
+    errorEl.style.display = 'none';
+  };
+  textarea.addEventListener('input', followPastedText);
 
   for (const preset of PRESETS) {
     const btn = document.createElement('button');
@@ -216,23 +310,7 @@ export function renderSchemaModal(
     const reader = new FileReader();
     reader.onload = () => {
       textarea.value = typeof reader.result === 'string' ? reader.result : '';
-      const lowerName = file.name.toLowerCase();
-      if (lowerName.endsWith('.xsd')) {
-        mimeSelect.value = 'application/xml';
-        formatSelect.value = 'xsd';
-      } else if (lowerName.endsWith('.xml')) {
-        mimeSelect.value = 'application/xml';
-        formatSelect.value = 'sample-xml';
-      } else if (lowerName.endsWith('.csv')) {
-        mimeSelect.value = 'application/csv';
-        formatSelect.value = 'csv-headers';
-      } else if (lowerName.endsWith('.yml') || lowerName.endsWith('.yaml')) {
-        mimeSelect.value = 'application/x-yaml';
-        formatSelect.value = 'sample-yaml';
-      } else if (lowerName.endsWith('.json')) {
-        mimeSelect.value = 'application/json';
-      }
-      errorEl.style.display = 'none';
+      followPastedText();
     };
     reader.readAsText(file);
   });
@@ -241,8 +319,9 @@ export function renderSchemaModal(
   textGroup.appendChild(textarea);
 
   body.appendChild(presetRow);
-  body.appendChild(controlsRow);
   body.appendChild(textGroup);
+  // Below the text, as the selects now confirm what was detected rather than ask up front
+  body.appendChild(controlsRow);
   body.appendChild(errorEl);
 
   const foot = document.createElement('div');
@@ -257,11 +336,11 @@ export function renderSchemaModal(
   const applyBtn = document.createElement('button');
   applyBtn.type = 'button';
   applyBtn.className = 'm-btn m-btn--primary';
-  applyBtn.textContent = 'Apply Schema';
+  applyBtn.textContent = 'Apply';
   applyBtn.addEventListener('click', () => {
     const raw = textarea.value.trim();
     if (!raw) {
-      errorEl.textContent = 'Please paste a sample or schema first.';
+      errorEl.textContent = 'Paste a sample message first.';
       errorEl.style.display = 'block';
       return;
     }
@@ -273,7 +352,10 @@ export function renderSchemaModal(
       const isSample = fmt === 'sample-json' || fmt === 'sample-xml' || fmt === 'csv-headers' || fmt === 'sample-yaml';
       onApply({ mimeType, schema, rawSample: isSample ? raw : undefined });
     } catch (err) {
-      errorEl.textContent = err instanceof Error ? err.message : String(err);
+      // The parser's own message stays below for whoever needs the detail
+      const pastedAs = formatSelect.selectedOptions[0]?.textContent ?? formatSelect.value;
+      const detail = err instanceof Error ? err.message : String(err);
+      errorEl.textContent = `This can't be read as ${pastedAs}. Check the text, or the choices under it.\n${detail}`;
       errorEl.style.display = 'block';
     }
   });
