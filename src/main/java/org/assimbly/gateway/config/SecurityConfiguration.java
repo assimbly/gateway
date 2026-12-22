@@ -2,6 +2,7 @@ package org.assimbly.gateway.config;
 
 import static org.springframework.security.config.Customizer.withDefaults;
 
+import java.util.List;
 import java.util.Set;
 import org.assimbly.gateway.config.security.McpOriginValidationFilter;
 import org.assimbly.gateway.config.security.PasswordChangeFilter;
@@ -82,18 +83,46 @@ public class SecurityConfiguration {
     private static final String[] ADMIN_API = {
         // User administration
         "/api/admin/**",
-        // Trying a script or stylesheet runs it in the Gateway
+        // Trying a script, stylesheet or mapper runs it in the Gateway
         "/api/validation/script",
         "/api/validation/xslt",
+        "/api/mapper/preview",
         // Loading a Flow or route from the request; every user can load a saved Flow with /api/flows/{id}/configure
         "/api/integration/flow/*/configure",
         "/api/integration/flow/*/install",
         "/api/integration/flow/*/test",
         "/api/integration/route/*/install",
-        // Sending a message to any address
+        // Sending a message to any address, or into a Flow or API
         "/api/integration/send/**",
         "/api/integration/sendrequest",
+        "/api/flows/*/test-runs",
+        "/api/apis/*/operations/*/try",
     };
+
+    // An administrator makes Flows and what belongs to them; every user can read, export, start and stop them
+    private static final String[] FLOW_API = {
+        // Not everything below it: a user loads a saved Flow, and adds and clears its Alerts
+        "/api/flows",
+        "/api/flows/*",
+        "/api/step/**",
+        "/api/steps/**",
+        "/api/link/**",
+        "/api/routes/**",
+        "/api/messages/**",
+        "/api/header/**",
+        "/api/connections/**",
+        "/api/connection-keys/**",
+        "/api/environment-variables/**",
+        "/api/integrations/**",
+        "/api/mappers/**",
+        "/api/apis/**",
+        "/api/import/**",
+        // Importing a configuration; the exports are POSTs below it
+        "/api/environment/*",
+        "/api/environment/*/flow/*",
+    };
+
+    private static final List<HttpMethod> WRITE_METHODS = List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
 
     private static final String API = "/api/**";
     private static final String MANAGEMENT = "/management/**";
@@ -205,7 +234,11 @@ public class SecurityConfiguration {
             authz.requestMatchers("/management/prometheus").permitAll();
         }
         // Administrators only, so before the rule for the rest of the API
-        authz.requestMatchers(ADMIN_API).hasAuthority(AuthoritiesConstants.ADMIN).requestMatchers(API).authenticated();
+        authz.requestMatchers(ADMIN_API).hasAuthority(AuthoritiesConstants.ADMIN);
+        for (HttpMethod method : WRITE_METHODS) {
+            authz.requestMatchers(method, FLOW_API).hasAuthority(AuthoritiesConstants.ADMIN);
+        }
+        authz.requestMatchers(API).authenticated();
         if (apiDocsEnabled) {
             // Swagger UI itself is static, and the API Explorer frames it; the API description is for administrators
             authz.requestMatchers("/swagger-ui/**").permitAll().requestMatchers("/v3/api-docs/**").hasAuthority(AuthoritiesConstants.ADMIN);

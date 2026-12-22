@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import jakarta.servlet.Filter;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
@@ -170,6 +171,11 @@ class SecureDefaultsIntTest {
     }
 
     @Test
+    void savingFlowsIsForAdministrators() throws Exception {
+        assertForAdministratorsOnly(SecureDefaultsIntTest::flowWrites);
+    }
+
+    @Test
     void aNewPasswordNeedsTwelveCharactersOfAnyKind() throws Exception {
         String token = token("operator", "ROLE_USER");
 
@@ -262,6 +268,75 @@ class SecureDefaultsIntTest {
     }
 
     /** Without a definition or an address, so none of them loads or sends anything. */
+    // Saves are sent as an image, and deletes without an id that is a number, so an administrator changes nothing either
+    private static Map<MockHttpServletRequestBuilder, HttpStatus> flowWrites() {
+        Stream<MockHttpServletRequestBuilder> saves = Stream.concat(
+            Stream.of(
+                "/api/flows",
+                "/api/flows/0/test-runs",
+                "/api/step",
+                "/api/steps",
+                "/api/link",
+                "/api/routes",
+                "/api/messages",
+                "/api/header",
+                "/api/connections",
+                "/api/connection-keys",
+                "/api/environment-variables",
+                "/api/integrations",
+                "/api/environment/0",
+                "/api/environment/0/flow/0",
+                "/api/import/flow",
+                "/api/import/camel",
+                "/api/import/script",
+                "/api/mapper/preview",
+                "/api/mappers",
+                "/api/apis",
+                "/api/apis/import",
+                "/api/apis/0/operations",
+                "/api/apis/0/operations/0/try"
+            ).map(endpoint -> post(endpoint)),
+            Stream.of(
+                "/api/flows",
+                "/api/step",
+                "/api/steps",
+                "/api/link",
+                "/api/routes",
+                "/api/messages",
+                "/api/header",
+                "/api/connections",
+                "/api/connection-keys",
+                "/api/environment-variables",
+                "/api/integrations",
+                "/api/mappers/0",
+                "/api/apis/0",
+                "/api/apis/0/operations/0"
+            ).map(endpoint -> put(endpoint))
+        );
+        Stream<MockHttpServletRequestBuilder> deletes = Stream.of(
+            "/api/flows/nobody",
+            "/api/steps",
+            "/api/steps/nobody",
+            "/api/link/nobody",
+            "/api/link/bystepid/nobody",
+            "/api/routes/nobody",
+            "/api/messages/nobody",
+            "/api/header/nobody",
+            "/api/connections/nobody",
+            "/api/connection-keys/nobody",
+            "/api/environment-variables/nobody",
+            "/api/integrations/nobody",
+            "/api/mappers/nobody",
+            "/api/apis/nobody",
+            "/api/apis/nobody/operations/nobody"
+        ).map(endpoint -> delete(endpoint));
+
+        Map<MockHttpServletRequestBuilder, HttpStatus> requests = new HashMap<>();
+        saves.forEach(request -> requests.put(request.contentType(MediaType.IMAGE_PNG).content("x"), HttpStatus.UNSUPPORTED_MEDIA_TYPE));
+        deletes.forEach(request -> requests.put(request, HttpStatus.BAD_REQUEST));
+        return requests;
+    }
+
     private static Map<MockHttpServletRequestBuilder, HttpStatus> flowLoadsAndMessages() {
         return Stream.of(
             "/api/integration/flow/nobody/configure",
