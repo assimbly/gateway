@@ -1,5 +1,9 @@
 package org.assimbly.gateway.security;
 
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -7,10 +11,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
-
-import java.util.Arrays;
-import java.util.Optional;
-import java.util.stream.Stream;
 
 /**
  * Utility class for Spring Security.
@@ -20,6 +20,8 @@ public final class SecurityUtils {
     public static final MacAlgorithm JWT_ALGORITHM = MacAlgorithm.HS512;
 
     public static final String AUTHORITIES_KEY = "auth";
+
+    public static final String TENANT_KEY = "tenant";
 
     private SecurityUtils() {}
 
@@ -47,14 +49,33 @@ public final class SecurityUtils {
     }
 
     /**
+     * Get the tenant bound to the current authenticated principal, if present.
+     *
+     * @return the normalized tenant identifier from the JWT {@value #TENANT_KEY} claim.
+     */
+    public static Optional<String> getCurrentUserTenant() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+        return Optional.ofNullable(extractTenant(securityContext.getAuthentication()));
+    }
+
+    private static String extractTenant(Authentication authentication) {
+        if (authentication != null && authentication.getPrincipal() instanceof Jwt jwt) {
+            String tenant = jwt.getClaimAsString(TENANT_KEY);
+            if (tenant != null && !tenant.isBlank()) {
+                return tenant.trim().toLowerCase(Locale.ROOT);
+            }
+        }
+        return null;
+    }
+
+    /**
      * Get the JWT of the current user.
      *
      * @return the JWT of the current user.
      */
     public static Optional<String> getCurrentUserJWT() {
         SecurityContext securityContext = SecurityContextHolder.getContext();
-        return Optional
-            .ofNullable(securityContext.getAuthentication())
+        return Optional.ofNullable(securityContext.getAuthentication())
             .filter(authentication -> authentication.getCredentials() instanceof String)
             .map(authentication -> (String) authentication.getCredentials());
     }
