@@ -85,6 +85,14 @@ public class SecurityConfiguration {
         // Trying a script or stylesheet runs it in the Gateway
         "/api/validation/script",
         "/api/validation/xslt",
+        // Loading a Flow or route from the request; every user can load a saved Flow with /api/flows/{id}/configure
+        "/api/integration/flow/*/configure",
+        "/api/integration/flow/*/install",
+        "/api/integration/flow/*/test",
+        "/api/integration/route/*/install",
+        // Sending a message to any address
+        "/api/integration/send/**",
+        "/api/integration/sendrequest",
     };
 
     private static final String API = "/api/**";

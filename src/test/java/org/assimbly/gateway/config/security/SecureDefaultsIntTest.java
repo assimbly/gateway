@@ -14,6 +14,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.OpenApiDocsConfiguration;
 import org.assimbly.gateway.config.OpenApiGroupsConfiguration;
@@ -163,6 +165,11 @@ class SecureDefaultsIntTest {
     }
 
     @Test
+    void loadingFlowsAndSendingMessagesIsForAdministrators() throws Exception {
+        assertForAdministratorsOnly(SecureDefaultsIntTest::flowLoadsAndMessages);
+    }
+
+    @Test
     void aNewPasswordNeedsTwelveCharactersOfAnyKind() throws Exception {
         String token = token("operator", "ROLE_USER");
 
@@ -252,6 +259,23 @@ class SecureDefaultsIntTest {
                 .perform(request.getKey().header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER", "ROLE_ADMIN"))))
                 .andExpect(status().is(request.getValue().value()));
         }
+    }
+
+    /** Without a definition or an address, so none of them loads or sends anything. */
+    private static Map<MockHttpServletRequestBuilder, HttpStatus> flowLoadsAndMessages() {
+        return Stream.of(
+            "/api/integration/flow/nobody/configure",
+            "/api/integration/flow/nobody/install",
+            "/api/integration/flow/nobody/test",
+            "/api/integration/route/nobody/install",
+            "/api/integration/send/1",
+            "/api/integration/sendrequest"
+        ).collect(
+            Collectors.toMap(
+                endpoint -> post(endpoint).contentType(MediaType.APPLICATION_XML).accept(MediaType.APPLICATION_JSON),
+                _ -> HttpStatus.BAD_REQUEST
+            )
+        );
     }
 
     private static Map<MockHttpServletRequestBuilder, HttpStatus> scriptTrials() {
