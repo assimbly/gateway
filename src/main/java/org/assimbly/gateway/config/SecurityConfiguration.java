@@ -79,7 +79,14 @@ public class SecurityConfiguration {
         "/management/metrics",
     };
 
-    private static final String ADMIN_API = "/api/admin/**";
+    private static final String[] ADMIN_API = {
+        // User administration
+        "/api/admin/**",
+        // Trying a script or stylesheet runs it in the Gateway
+        "/api/validation/script",
+        "/api/validation/xslt",
+    };
+
     private static final String API = "/api/**";
     private static final String MANAGEMENT = "/management/**";
 
@@ -189,7 +196,7 @@ public class SecurityConfiguration {
         if (security.isPublicPrometheus()) {
             authz.requestMatchers("/management/prometheus").permitAll();
         }
-        // User administration: administrators only, so before the rule for the rest of the API
+        // Administrators only, so before the rule for the rest of the API
         authz.requestMatchers(ADMIN_API).hasAuthority(AuthoritiesConstants.ADMIN).requestMatchers(API).authenticated();
         if (apiDocsEnabled) {
             // Swagger UI itself is static, and the API Explorer frames it; the API description is for administrators
