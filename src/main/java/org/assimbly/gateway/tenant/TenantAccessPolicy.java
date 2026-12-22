@@ -7,13 +7,9 @@ import java.util.regex.Pattern;
 import org.assimbly.gateway.authenticate.util.helper.ConfigHelper;
 import org.assimbly.gateway.config.ApplicationProperties;
 import org.assimbly.gateway.db.mongo.MongoDao;
-import org.assimbly.gateway.security.AuthoritiesConstants;
 import org.assimbly.gateway.security.SecurityUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 /**
@@ -81,23 +77,11 @@ public class TenantAccessPolicy {
     }
 
     /**
-     * Enforce tenant binding for MongoDB tenant-variable access.
-     * In an authenticated request context, access must match the session/gateway tenant binding.
+     * Enforce tenant binding for MongoDB tenant-variable access: only the tenant bound to the session or gateway is accessible.
+     * Without a binding, so also outside a request on a gateway without a tenant, access is refused.
      */
     public static String enforceMongoTenantAccess(@Nullable String tenant, @Nullable String configuredTenant) {
-        String normalizedTenant = validateTenantName(tenant);
-        String boundConfigured = normalize(configuredTenant);
-
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (isAuthenticatedRequest(authentication)) {
-            return resolveAuthorizedTenant(normalizedTenant, boundConfigured, SecurityUtils.getCurrentUserTenant());
-        }
-
-        if (boundConfigured != null && !boundConfigured.equals(normalizedTenant)) {
-            throw new AccessDeniedException("Requested tenant does not match gateway tenant");
-        }
-
-        return normalizedTenant;
+        return resolveAuthorizedTenant(validateTenantName(tenant), configuredTenant, SecurityUtils.getCurrentUserTenant());
     }
 
     /**
@@ -119,16 +103,6 @@ public class TenantAccessPolicy {
             return null;
         }
         return tenant.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private static boolean isAuthenticatedRequest(@Nullable Authentication authentication) {
-        if (authentication == null || !authentication.isAuthenticated() || authentication instanceof AnonymousAuthenticationToken) {
-            return false;
-        }
-        return authentication
-            .getAuthorities()
-            .stream()
-            .noneMatch(authority -> AuthoritiesConstants.ANONYMOUS.equals(authority.getAuthority()));
     }
 
     private static String baseDatabaseName() {

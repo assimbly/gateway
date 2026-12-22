@@ -48,7 +48,10 @@ public class ApplicationProperties {
         /** Lets Prometheus scrape /management/prometheus without signing in. */
         private boolean publicPrometheus = false;
 
-        /** Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for OAuth2 token endpoint requests. */
+        /**
+         * Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for OAuth2 token endpoint requests.
+         * Listed hosts may be on an internal network.
+         */
         private List<String> oauth2AllowedTokenHosts = new ArrayList<>();
 
         public boolean isRegistration() {
@@ -118,7 +121,10 @@ public class ApplicationProperties {
         private boolean tracing;
         private boolean debugging;
         private boolean cache;
-        /** The tenant whose REST paths get the {@code /_<tenant>} prefix; none by default. */
+        /**
+         * The tenant whose REST paths get the {@code /_<tenant>} prefix; none by default.
+         * Tenant variables and the OAuth2 token exchange are bound to it, and refused without it.
+         */
         private String tenant;
         /** Where the runtime serves REST Sources: Try it calls Operations there, and an OpenAPI export names its port. */
         private String restListenerUrl = "https://localhost:9001";

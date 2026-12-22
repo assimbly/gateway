@@ -213,6 +213,8 @@ public class OAuth2TokenExchangeService {
             }
         } catch (IOException e) {
             log.error("Error calling OAuth2 token endpoint {}", safeUriForLogging(uri), e);
+            // no cause: ExceptionTranslator would return its message, with network details, to the caller
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No valid response from the OAuth2 token endpoint");
         }
     }
 

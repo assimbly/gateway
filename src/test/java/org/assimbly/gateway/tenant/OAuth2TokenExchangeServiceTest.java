@@ -3,6 +3,7 @@ package org.assimbly.gateway.tenant;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
 import java.net.InetAddress;
 import java.net.URI;
 import java.time.Instant;
@@ -89,6 +90,28 @@ class OAuth2TokenExchangeServiceTest {
     }
 
     @Test
+    void savesTokenWhenNoGlobalTokenVariableIsSet() throws Exception {
+        authenticateWithTenant("acme");
+
+        Map<String, String> acmeVars = new HashMap<>();
+        acmeVars.put("oauth2_step1_uri_token", "https://oauth2.googleapis.com/token");
+        variablesByTenant.put("acme", acmeVars);
+
+        InetAddress publicIp = InetAddress.getByAddress(new byte[] { (byte) 142, (byte) 250, 74, 10 });
+        OAuth2TokenExchangeService service = new OAuth2TokenExchangeService(
+            tenantAccessPolicy,
+            properties,
+            inMemoryStore(),
+            host -> new InetAddress[] { publicIp },
+            (uri, formBody) -> "{\"access_token\":\"tok-123\",\"expires_in\":3600}"
+        );
+
+        service.exchangeAuthorizationCode("step1", null, "auth-code-1");
+
+        assertThat(acmeVars).containsEntry("oauth2_step1_access_token", "tok-123").doesNotContainKey(null);
+    }
+
+    @Test
     void rejectsCrossTenantRequestBeforeTouchingStoreOrNetwork() throws Exception {
         authenticateWithTenant("acme");
 
@@ -138,6 +161,38 @@ class OAuth2TokenExchangeServiceTest {
             .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
             .isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(acmeVars).containsEntry("oauth2_step1_code_verifier", "keep-me");
+    }
+
+    @Test
+    void reportsBadGatewayAndSavesNoTokenWhenTokenEndpointFails() throws Exception {
+        authenticateWithTenant("acme");
+
+        Map<String, String> acmeVars = new HashMap<>();
+        acmeVars.put("oauth2_step1_uri_token", "https://oauth2.googleapis.com/token");
+        acmeVars.put("oauth2_step1_refresh_flag", "1");
+        acmeVars.put("oauth2_step1" + OAuth2RequestUtil.OAUTH2_CODE_VERIFIER_SUFFIX, "pkce-verifier-123");
+        variablesByTenant.put("acme", acmeVars);
+
+        InetAddress publicIp = InetAddress.getByAddress(new byte[] { (byte) 142, (byte) 250, 74, 10 });
+        OAuth2TokenExchangeService service = new OAuth2TokenExchangeService(
+            tenantAccessPolicy,
+            properties,
+            inMemoryStore(),
+            host -> new InetAddress[] { publicIp },
+            (uri, formBody) -> {
+                throw new IOException("Connection timed out");
+            }
+        );
+
+        assertThatThrownBy(() -> service.exchangeAuthorizationCode("step1", "acme", "auth-code-1"))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasNoCause()
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(acmeVars)
+            .doesNotContainKey("oauth2_step1_access_token")
+            .containsEntry("oauth2_step1_refresh_flag", "1")
+            .containsEntry("oauth2_step1_code_verifier", "");
     }
 
     private OAuth2TokenExchangeService.TenantVariableStore inMemoryStore() {

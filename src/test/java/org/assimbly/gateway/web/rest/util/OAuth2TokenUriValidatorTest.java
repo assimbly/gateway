@@ -91,6 +91,41 @@ class OAuth2TokenUriValidatorTest {
         ).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "10.0.0.5", "172.16.0.1", "192.168.1.10", "fd12:3456:789a::1" })
+    void allowsInternalAddressOfAllowListedHost(String ipLiteral) throws Exception {
+        InetAddress resolved = InetAddress.getByName(ipLiteral);
+
+        for (String allowed : List.of("keycloak.corp.example", "*.corp.example")) {
+            assertThat(
+                OAuth2TokenUriValidator.validate("https://keycloak.corp.example/token", List.of(allowed), host -> new InetAddress[] {
+                    resolved,
+                })
+            ).hasHost("keycloak.corp.example");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "169.254.169.254", "fe80::1", "0.0.0.0", "224.0.0.1" })
+    void rejectsLinkLocalWildcardAndMulticastAddressOfAllowListedHost(String ipLiteral) throws Exception {
+        InetAddress resolved = InetAddress.getByName(ipLiteral);
+        List<String> allowList = List.of("keycloak.corp.example");
+
+        assertThatThrownBy(() ->
+            OAuth2TokenUriValidator.validate("https://keycloak.corp.example/token", allowList, host -> new InetAddress[] { resolved })
+        ).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void requiresHttpsForAllowListedHost() throws Exception {
+        InetAddress internalIp = InetAddress.getByName("10.0.0.5");
+        List<String> allowList = List.of("keycloak.corp.example");
+
+        assertThatThrownBy(() ->
+            OAuth2TokenUriValidator.validate("http://keycloak.corp.example/token", allowList, host -> new InetAddress[] { internalIp })
+        ).isInstanceOf(IllegalArgumentException.class);
+    }
+
     @Test
     void rejectsUnresolvableHosts() {
         assertThatThrownBy(() ->

@@ -10,7 +10,8 @@ import java.util.Locale;
 /**
  * Validates outbound OAuth2 token endpoint URIs before opening an HTTP connection.
  * Requires HTTPS, rejects private/loopback/link-local/reserved IP ranges, and enforces
- * an optional allow-list of permitted hostnames.
+ * an optional allow-list of permitted hostnames. An allow-listed host may be on an internal
+ * network, but never on a link-local (cloud metadata), wildcard or multicast address.
  */
 public final class OAuth2TokenUriValidator {
 
@@ -69,7 +70,8 @@ public final class OAuth2TokenUriValidator {
                       .map(OAuth2TokenUriValidator::normalizeHost)
                       .toList();
 
-        if (!effectiveAllowList.isEmpty() && !matchesAllowList(normalizedHost, effectiveAllowList)) {
+        boolean allowListed = matchesAllowList(normalizedHost, effectiveAllowList);
+        if (!effectiveAllowList.isEmpty() && !allowListed) {
             throw new IllegalArgumentException("OAuth2 token URI host is not allowed");
         }
 
@@ -85,7 +87,7 @@ public final class OAuth2TokenUriValidator {
         }
 
         for (InetAddress address : addresses) {
-            if (address == null || isBlockedAddress(address)) {
+            if (address == null || (allowListed ? isNeverAllowedAddress(address) : isBlockedAddress(address))) {
                 throw new IllegalArgumentException("OAuth2 token URI resolves to a disallowed network address");
             }
         }
@@ -93,14 +95,12 @@ public final class OAuth2TokenUriValidator {
         return uri;
     }
 
+    private static boolean isNeverAllowedAddress(InetAddress address) {
+        return address.isAnyLocalAddress() || address.isLinkLocalAddress() || address.isMulticastAddress();
+    }
+
     static boolean isBlockedAddress(InetAddress address) {
-        if (
-            address.isAnyLocalAddress() ||
-            address.isLoopbackAddress() ||
-            address.isLinkLocalAddress() ||
-            address.isSiteLocalAddress() ||
-            address.isMulticastAddress()
-        ) {
+        if (isNeverAllowedAddress(address) || address.isLoopbackAddress() || address.isSiteLocalAddress()) {
             return true;
         }
 

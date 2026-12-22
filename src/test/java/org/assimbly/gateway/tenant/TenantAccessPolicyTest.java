@@ -100,6 +100,14 @@ class TenantAccessPolicyTest {
         assertThatThrownBy(() -> MongoDao.findVariableByName("var", "base")).isInstanceOf(AccessDeniedException.class);
     }
 
+    @Test
+    void tenantVariablesOutsideRequestAreBoundToGatewayTenant() {
+        assertThatThrownBy(() -> MongoDao.findVariableByName("var", "acme")).isInstanceOf(AccessDeniedException.class);
+
+        assertThatThrownBy(() -> TenantAccessPolicy.enforceMongoTenantAccess("other", "acme")).isInstanceOf(AccessDeniedException.class);
+        assertThat(TenantAccessPolicy.enforceMongoTenantAccess("Acme", "acme")).isEqualTo("acme");
+    }
+
     private static void authenticateWithTenant(String tenant) {
         Map<String, Object> claims =
             tenant == null
