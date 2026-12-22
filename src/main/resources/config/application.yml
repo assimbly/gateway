@@ -247,6 +247,11 @@ application:
     registration: false
     # Let Prometheus scrape /management/prometheus without signing in
     public-prometheus: false
+    # Outbound egress policy for connection-testing and domain certificate-fetching endpoints
+    egress:
+      allow-private-addresses: false
+      allowed-hosts: []
+      allowed-ports: []
 
 hawtio:
   authenticationEnabled: true

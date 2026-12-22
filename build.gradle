@@ -426,6 +426,7 @@ if (project.hasProperty("integration")){
                 exclude 'org/assimbly/gateway/service/mapper/DataMappingService.java'
                 exclude 'org/assimbly/gateway/service/mapper/DataSonnetPreviewService.java'
                 exclude 'org/assimbly/gateway/service/testrun/FlowTestRunService.java'
+                exclude 'org/assimbly/gateway/jdbc/JdbcConnectionValidator.java'
                 exclude 'org/assimbly/gateway/jdbc/ValidationDecryptionService.java'
                 exclude 'org/assimbly/gateway/config/memory/**'
                 exclude 'org/assimbly/gateway/web/rest/headless/**'

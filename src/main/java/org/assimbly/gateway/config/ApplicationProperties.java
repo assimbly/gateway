@@ -1,5 +1,7 @@
 package org.assimbly.gateway.config;
 
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -46,6 +48,9 @@ public class ApplicationProperties {
         /** Lets Prometheus scrape /management/prometheus without signing in. */
         private boolean publicPrometheus = false;
 
+        /** Outbound egress policy for connection-testing and domain certificate-fetching endpoints. */
+        private final Egress egress = new Egress();
+
         public boolean isRegistration() {
             return registration;
         }
@@ -61,8 +66,47 @@ public class ApplicationProperties {
         public void setPublicPrometheus(boolean publicPrometheus) {
             this.publicPrometheus = publicPrometheus;
         }
-    }
 
+        public Egress getEgress() {
+            return egress;
+        }
+
+        public static class Egress {
+
+            /** Whether connection tests may reach RFC 1918 / loopback / CGNAT private ranges (link-local/metadata stay blocked). */
+            private boolean allowPrivateAddresses = false;
+
+            /** Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound validation requests. */
+            private List<String> allowedHosts = new ArrayList<>();
+
+            /** Optional extra destination ports permitted in addition to each endpoint's standard service ports. */
+            private List<Integer> allowedPorts = new ArrayList<>();
+
+            public boolean isAllowPrivateAddresses() {
+                return allowPrivateAddresses;
+            }
+
+            public void setAllowPrivateAddresses(boolean allowPrivateAddresses) {
+                this.allowPrivateAddresses = allowPrivateAddresses;
+            }
+
+            public List<String> getAllowedHosts() {
+                return allowedHosts;
+            }
+
+            public void setAllowedHosts(List<String> allowedHosts) {
+                this.allowedHosts = allowedHosts == null ? new ArrayList<>() : new ArrayList<>(allowedHosts);
+            }
+
+            public List<Integer> getAllowedPorts() {
+                return allowedPorts;
+            }
+
+            public void setAllowedPorts(List<Integer> allowedPorts) {
+                this.allowedPorts = allowedPorts == null ? new ArrayList<>() : new ArrayList<>(allowedPorts);
+            }
+        }
+    }
 
     public static class Info {
 
@@ -75,13 +119,12 @@ public class ApplicationProperties {
         public void setVersion(String version) {
             this.version = version;
         }
-
     }
 
     public static class Documentation {
 
-    	private String url;
-    	private String camelUrl;
+        private String url;
+        private String camelUrl;
 
         public String getUrl() {
             return url;
@@ -98,15 +141,14 @@ public class ApplicationProperties {
         public void setCamelUrl(String camelUrl) {
             this.camelUrl = camelUrl;
         }
-
     }
 
     public static class Gateway {
 
-    	private String name;
-    	private String baseDirectory;
-    	private boolean tracing;
-    	private boolean debugging;
+        private String name;
+        private String baseDirectory;
+        private boolean tracing;
+        private boolean debugging;
         private boolean cache;
         /** The tenant whose REST paths get the {@code /_<tenant>} prefix; none by default. */
         private String tenant;
@@ -198,7 +240,6 @@ public class ApplicationProperties {
         public void setCache(boolean cache) {
             this.cache = cache;
         }
-
     }
 
     public static class DeployDirectory {
@@ -221,8 +262,5 @@ public class ApplicationProperties {
         public void setDeployOnChange(boolean deployOnChange) {
             this.deployOnChange = deployOnChange;
         }
-
     }
-
-
 }
