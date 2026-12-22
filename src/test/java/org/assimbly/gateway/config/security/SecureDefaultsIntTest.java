@@ -1,8 +1,10 @@
 package org.assimbly.gateway.config.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -10,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import jakarta.servlet.Filter;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.OpenApiDocsConfiguration;
 import org.assimbly.gateway.config.OpenApiGroupsConfiguration;
@@ -26,10 +29,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.actuate.info.Info;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -137,6 +142,23 @@ class SecureDefaultsIntTest {
     }
 
     @Test
+    void userAdministrationIsForAdministrators() throws Exception {
+        for (MockHttpServletRequestBuilder request : userAdministration().keySet()) {
+            mockMvc.perform(request).andExpect(status().isUnauthorized());
+        }
+        for (MockHttpServletRequestBuilder request : userAdministration().keySet()) {
+            mockMvc
+                .perform(request.header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER"))))
+                .andExpect(status().isForbidden());
+        }
+        for (Map.Entry<MockHttpServletRequestBuilder, HttpStatus> request : userAdministration().entrySet()) {
+            mockMvc
+                .perform(request.getKey().header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER", "ROLE_ADMIN"))))
+                .andExpect(status().is(request.getValue().value()));
+        }
+    }
+
+    @Test
     void aNewPasswordNeedsTwelveCharactersOfAnyKind() throws Exception {
         String token = token("operator", "ROLE_USER");
 
@@ -209,6 +231,24 @@ class SecureDefaultsIntTest {
         mockMvc
             .perform(get("/swagger-ui/index.html").header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
             .andExpect(status().isNotFound());
+    }
+
+    /** Every operation with what an administrator gets. They name a user that doesn't exist, so none of them changes anything. */
+    private static Map<MockHttpServletRequestBuilder, HttpStatus> userAdministration() {
+        String body = "{\"id\":999999,\"login\":\"nobody\",\"email\":\"nobody@example.com\",\"authorities\":[\"ROLE_USER\"]}";
+        return Map.of(
+            get("/api/admin/users"),
+            HttpStatus.OK,
+            get("/api/admin/users/nobody"),
+            HttpStatus.NOT_FOUND,
+            // A new user can't have an id yet
+            post("/api/admin/users").contentType(MediaType.APPLICATION_JSON).content(body),
+            HttpStatus.BAD_REQUEST,
+            put("/api/admin/users").contentType(MediaType.APPLICATION_JSON).content(body),
+            HttpStatus.NOT_FOUND,
+            delete("/api/admin/users/nobody"),
+            HttpStatus.NO_CONTENT
+        );
     }
 
     private String token(String login, String... authorities) {
