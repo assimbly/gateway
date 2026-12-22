@@ -68,7 +68,7 @@ export const connectionRoute: Routes = [
     title: 'Connection',
     loadComponent: () => import('./connection.component').then(m => m.ConnectionComponent),
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },

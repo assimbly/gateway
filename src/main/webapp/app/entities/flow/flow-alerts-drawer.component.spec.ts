@@ -2,6 +2,7 @@ import 'app/config/dayjs';
 
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 
@@ -9,12 +10,14 @@ import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 import { NgbActiveOffcanvas } from '@ng-bootstrap/ng-bootstrap';
 
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
 
 import { parseAlert } from './flow-alerts';
 import { FlowAlertsDrawerComponent } from './flow-alerts-drawer.component';
 
 describe('Flow alerts drawer', () => {
   let fixture: ComponentFixture<FlowAlertsDrawerComponent>;
+  const account = signal({ authorities: ['ROLE_USER'] });
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -24,6 +27,7 @@ describe('Flow alerts drawer', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: NgbActiveOffcanvas, useValue: { dismiss: jest.fn() } },
+        { provide: AccountService, useValue: { account, hasAnyAuthority: (role: string) => account().authorities.includes(role) } },
       ],
     });
     TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
@@ -35,6 +39,19 @@ describe('Flow alerts drawer', () => {
     fixture.detectChanges();
     return [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[data-tour="flow-alert"]')];
   }
+
+  it('lets every user clear the Alerts, and only admins open the Flow in the editor', () => {
+    const actions = (): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.flow-alerts-drawer__actions button')).map(button =>
+        button.textContent!.trim(),
+      );
+    fixture.detectChanges();
+    expect(actions()).toEqual(['Clear']);
+
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
+    fixture.detectChanges();
+    expect(actions()).toEqual(['Open Flow', 'Clear']);
+  });
 
   it('says what a known error means first, with the Address and the raw error behind Technical details', () => {
     const [alert] = show('2026-10-24 10:12:03 +0200 : Failed to start [file://in?noop=true]: Multiple consumers for the same endpoint');
