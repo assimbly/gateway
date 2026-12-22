@@ -1,15 +1,13 @@
 package org.assimbly.gateway.config.exporting;
 
-import java.io.ByteArrayInputStream;
 import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.UnaryOperator;
-import javax.xml.parsers.DocumentBuilder;
-import javax.xml.parsers.DocumentBuilderFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.xerces.dom.DocumentImpl;
 import org.assimbly.docconverter.StringConverter;
 import org.assimbly.gateway.config.ApplicationProperties;
+import org.assimbly.gateway.config.security.SecureXmlParser;
 import org.assimbly.gateway.domain.*;
 import org.assimbly.gateway.domain.enumeration.StepType;
 import org.assimbly.gateway.repository.ApiOperationRepository;
@@ -874,10 +872,8 @@ public class ExportXML {
         }
     }
 
-    private Document getRouteDocument(String route, String routeId) throws Exception {
-        DocumentBuilderFactory dbFactory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
-        DocumentBuilder builder = dbFactory.newDocumentBuilder();
-        Document routeDocument = builder.parse(new ByteArrayInputStream(route.getBytes()));
+    Document getRouteDocument(String route, String routeId) throws Exception {
+        Document routeDocument = SecureXmlParser.parse(route);
 
         //update the routeConfiguration ID
         NodeList nodes = routeDocument.getElementsByTagName("routeConfiguration");
