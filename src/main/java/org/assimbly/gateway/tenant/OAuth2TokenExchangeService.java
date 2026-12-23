@@ -17,6 +17,7 @@ import org.assimbly.gateway.config.ApplicationProperties;
 import org.assimbly.gateway.web.rest.util.OAuth2RequestUtil;
 import org.assimbly.gateway.web.rest.util.OAuth2TokenUriValidator;
 import org.assimbly.oauth2token.exception.OAuth2TokenException;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -214,8 +215,16 @@ public class OAuth2TokenExchangeService {
         } catch (IOException e) {
             log.error("Error calling OAuth2 token endpoint {}", safeUriForLogging(uri), e);
             // no cause: ExceptionTranslator would return its message, with network details, to the caller
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No valid response from the OAuth2 token endpoint");
+            throw invalidTokenResponse();
+        } catch (JSONException _) {
+            // the exception is not logged: its message can contain values from the response, such as a token
+            log.error("OAuth2 token endpoint {} returned no valid JSON or misses required fields", safeUriForLogging(uri));
+            throw invalidTokenResponse();
         }
+    }
+
+    private static ResponseStatusException invalidTokenResponse() {
+        return new ResponseStatusException(HttpStatus.BAD_GATEWAY, "No valid response from the OAuth2 token endpoint");
     }
 
     private static String postFormHttp(URI uri, String urlParameters) throws IOException {

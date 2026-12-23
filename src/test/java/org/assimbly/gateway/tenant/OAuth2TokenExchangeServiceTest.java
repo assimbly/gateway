@@ -18,6 +18,8 @@ import org.assimbly.gateway.web.rest.util.OAuth2RequestUtil;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -193,6 +195,43 @@ class OAuth2TokenExchangeServiceTest {
             .doesNotContainKey("oauth2_step1_access_token")
             .containsEntry("oauth2_step1_refresh_flag", "1")
             .containsEntry("oauth2_step1_code_verifier", "");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "",
+            "<html>Service unavailable</html>",
+            "{\"access_token\":\"tok-123\"}",
+            "{\"access_token\":\"tok-123\",\"expires_in\":\"soon\"}",
+            "{\"access_token\":[\"tok-123\"],\"expires_in\":3600}",
+            "{\"expires_in\":3600}",
+        }
+    )
+    void reportsBadGatewayAndSavesNoTokenWhenTokenResponseIsUnusable(String response) throws Exception {
+        authenticateWithTenant("acme");
+
+        Map<String, String> acmeVars = new HashMap<>();
+        acmeVars.put("oauth2_step1_uri_token", "https://oauth2.googleapis.com/token");
+        acmeVars.put("oauth2_step1_refresh_flag", "1");
+        variablesByTenant.put("acme", acmeVars);
+
+        InetAddress publicIp = InetAddress.getByAddress(new byte[] { (byte) 142, (byte) 250, 74, 10 });
+        OAuth2TokenExchangeService service = new OAuth2TokenExchangeService(
+            tenantAccessPolicy,
+            properties,
+            inMemoryStore(),
+            host -> new InetAddress[] { publicIp },
+            (uri, formBody) -> response
+        );
+
+        assertThatThrownBy(() -> service.exchangeAuthorizationCode("step1", "acme", "auth-code-1"))
+            .isInstanceOf(ResponseStatusException.class)
+            .hasNoCause()
+            .hasMessageNotContaining("tok-123")
+            .extracting(ex -> ((ResponseStatusException) ex).getStatusCode())
+            .isEqualTo(HttpStatus.BAD_GATEWAY);
+        assertThat(acmeVars).doesNotContainKey("oauth2_step1_access_token").containsEntry("oauth2_step1_refresh_flag", "1");
     }
 
     private OAuth2TokenExchangeService.TenantVariableStore inMemoryStore() {
