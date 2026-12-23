@@ -24,4 +24,10 @@ describe('Pages that change a Flow or what belongs to it', () => {
     expect(route.data?.['authorities']).toEqual(['ROLE_ADMIN']);
     expect(route.canActivate).toHaveLength(1);
   });
+
+  it('connection/all is for admins', () => {
+    const route = connectionRoute.find(r => r.path === 'connection/all');
+    expect(route?.data?.['authorities']).toEqual(['ROLE_ADMIN']);
+    expect(route?.canActivate).toHaveLength(1);
+  });
 });

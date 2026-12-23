@@ -119,9 +119,13 @@
       @for (integration of filteredIntegrations; track integration.id) {
         <tr>
           <td class="table-fx-identity">
-            <a [routerLink]="['/integration', integration.id, 'edit']" queryParamsHandling="merge">
+            @if (isAdmin) {
+              <a [routerLink]="['/integration', integration.id, 'edit']" queryParamsHandling="merge">
+                <jhi-truncate [text]="integration.name" />
+              </a>
+            } @else {
               <jhi-truncate [text]="integration.name" />
-            </a>
+            }
           </td>
           <td>
             @if (integration.type) {
@@ -140,6 +144,7 @@
           <td class="text-end">
             <jhi-row-actions>
               <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiPrimaryAction
                 class="btn btn-fx btn-fx-sm btn-fx-ghost"
                 [routerLink]="['/integration', integration.id, 'edit']"
@@ -160,6 +165,7 @@
                 <span>Info</span>
               </button>
               <button
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 type="button"
                 ngbDropdownItem
