@@ -7,7 +7,9 @@
 </div>
 
 <div class="flow-alerts-drawer__actions">
-  <button type="button" class="btn btn-fx btn-fx-secondary" (click)="openFlow()"><fa-icon icon="edit" /><span>Open Flow</span></button>
+  <button *jhiHasAnyAuthority="'ROLE_ADMIN'" type="button" class="btn btn-fx btn-fx-secondary" (click)="openFlow()">
+    <fa-icon icon="edit" /><span>Open Flow</span>
+  </button>
   <button
     type="button"
     class="btn btn-fx btn-fx-warning"

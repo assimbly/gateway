@@ -58,7 +58,7 @@ export const routeRoute: Routes = [
       route: routeResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },
@@ -70,7 +70,7 @@ export const routeRoute: Routes = [
       route: routeResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },

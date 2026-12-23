@@ -6,6 +6,7 @@ import { DataUtils } from 'app/core/util/data-util.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { AccountService } from 'app/core/auth/account.service';
 import { AlertError } from 'app/shared/alert';
 
 import { IRoute } from 'app/shared/model/route.model';
@@ -22,6 +23,7 @@ export class RouteComponent implements OnInit, OnDestroy {
     protected dataUtils = inject(DataUtils);
     protected eventManager = inject(EventManager);
     protected modalService = inject(NgbModal);
+    protected accountService = inject(AccountService);
 
     routes?: IRoute[];
     eventSubscriber?: Subscription;
@@ -33,6 +35,10 @@ export class RouteComponent implements OnInit, OnDestroy {
     ngOnInit(): void {
         this.loadAll();
         this.registerChangeInRoutes();
+    }
+
+    get isAdmin(): boolean {
+        return this.accountService.hasAnyAuthority('ROLE_ADMIN');
     }
 
     ngOnDestroy(): void {

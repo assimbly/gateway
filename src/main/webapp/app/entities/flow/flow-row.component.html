@@ -1,15 +1,26 @@
 <td class="table-fx-identity">
-  <a [routerLink]="['/flow/editor', flow().id]" [queryParams]="{ mode: 'edit', editor: flow().type || 'flow', id: flow().id }">
-    <jhi-truncate [text]="flow().name" />
-  </a>
-  @if (handler(); as handler) {
-    <a
-      class="badge text-bg-light border fw-normal text-decoration-none ms-2"
-      [routerLink]="['/rest-apis', handler.apiId]"
-      [ngbTooltip]="'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName"
-    >
-      <fa-icon icon="plug"></fa-icon> {{ handler.apiName }} · {{ handler.method }} {{ handler.fullPath }}
+  @if (isAdmin) {
+    <a [routerLink]="['/flow/editor', flow().id]" [queryParams]="{ mode: 'edit', editor: flow().type || 'flow', id: flow().id }">
+      <jhi-truncate [text]="flow().name" />
     </a>
+  } @else {
+    <jhi-truncate [text]="flow().name" />
+  }
+  @if (handler(); as handler) {
+    @let handles = 'Handles ' + handler.method + ' ' + handler.fullPath + ' of the API ' + handler.apiName;
+    @if (isAdmin) {
+      <a
+        class="badge text-bg-light border fw-normal text-decoration-none ms-2"
+        [routerLink]="['/rest-apis', handler.apiId]"
+        [ngbTooltip]="handles"
+      >
+        <fa-icon icon="plug"></fa-icon> {{ handler.apiName }} · {{ handler.method }} {{ handler.fullPath }}
+      </a>
+    } @else {
+      <span class="badge text-bg-light border fw-normal ms-2" [ngbTooltip]="handles">
+        <fa-icon icon="plug"></fa-icon> {{ handler.apiName }} · {{ handler.method }} {{ handler.fullPath }}
+      </span>
+    }
   }
 </td>
 <td class="text-muted">{{ typeLabel }}</td>
@@ -35,13 +46,17 @@
       (stop)="run('stop')"
       (restart)="run('restart')"
     />
-    @if (state.draft) {
+    @if (state.draft && isAdmin) {
       <a
         class="badge text-bg-secondary text-decoration-none"
         [routerLink]="['/flow/editor', flow().id]"
         [queryParams]="{ mode: 'edit', editor: flow().type || 'flow', id: flow().id }"
         ngbTooltip="This Flow is a Draft. Finish its design to start it."
         >Draft</a
+      >
+    } @else if (state.draft) {
+      <span class="badge text-bg-secondary" ngbTooltip="This Flow is a Draft. An administrator has to finish it before it can start."
+        >Draft</span
       >
     }
     <jhi-flow-row-alerts [failed]="!!failure" [numberOfAlerts]="numberOfAlerts" (alertsOpen)="openAlerts()" />
@@ -64,15 +79,30 @@
 </td>
 <td class="text-end">
   <jhi-row-actions>
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="navigateToFlowEditor('edit')">
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      (click)="navigateToFlowEditor('edit')"
+    >
       <fa-icon icon="pencil-alt"></fa-icon>
       <span>Edit</span>
     </button>
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item" (click)="navigateToFlowEditor('clone')">
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item"
+      (click)="navigateToFlowEditor('clone')"
+    >
       <fa-icon icon="clone"></fa-icon>
       <span>Clone</span>
     </button>
     <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
       jhiOverflowAction
       type="button"
       ngbDropdownItem
@@ -85,6 +115,7 @@
       <span>Test</span>
     </button>
     <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
       jhiOverflowAction
       type="button"
       ngbDropdownItem
@@ -105,6 +136,7 @@
       <span>Export</span>
     </button>
     <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
       jhiOverflowAction
       type="button"
       ngbDropdownItem

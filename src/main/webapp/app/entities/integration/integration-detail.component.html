@@ -45,6 +45,7 @@
             <fa-icon [icon]="'arrow-left'"></fa-icon>&nbsp;<span> Back</span>
           </button>
           <button type="button"
+            *jhiHasAnyAuthority="'ROLE_ADMIN'"
             [routerLink]="['/integration', integration.id, 'edit']"
             class="btn btn-primary">
             <fa-icon [icon]="'pencil-alt'"></fa-icon>&nbsp;<span> Edit</span>
