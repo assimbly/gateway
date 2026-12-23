@@ -255,6 +255,7 @@ application:
     # Outbound egress policy for connection-testing and domain certificate-fetching endpoints
     egress:
       allow-private-addresses: false
+      # When set, only these hosts can be reached. They may have a private address.
       allowed-hosts: []
       allowed-ports: []
 

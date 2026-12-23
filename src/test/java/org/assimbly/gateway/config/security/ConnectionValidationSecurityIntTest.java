@@ -239,6 +239,11 @@ class ConnectionValidationSecurityIntTest {
             assertThat(calls).hasValue(0);
 
             egress.setAllowPrivateAddresses(true);
+            mockMvc
+                .perform(asAdmin(get("/api/validation/url").param("httpUrl", "http://127.0.0.1:" + port, "@127.0.0.1:" + port + "/")))
+                .andExpect(status().isBadRequest());
+            assertThat(calls).hasValue(0);
+
             mockMvc.perform(asAdmin(get("/api/validation/url").param("httpUrl", target))).andExpect(status().is2xxSuccessful());
             assertThat(calls).hasValue(1);
         } finally {

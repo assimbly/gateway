@@ -134,6 +134,10 @@ class OutboundEgressPolicyTest {
         );
         assertThat(policy.validateDomainSpec("api.example.com:8443", OutboundEgressPolicy.HTTPS_PORTS).port()).isEqualTo(8443);
 
+        for (int port : List.of(25, 389, 636, 1883, 8883, 27017, 61616)) {
+            assertThat(policy.validateHostPort("api.example.com", port, OutboundEgressPolicy.CONNECTION_TEST_PORTS).port()).isEqualTo(port);
+        }
+
         properties.getSecurity().getEgress().setAllowedPorts(List.of(15432));
         assertThat(policy.validateHostPort("db.example.com", 15432, OutboundEgressPolicy.JDBC_PORTS).port()).isEqualTo(15432);
     }
@@ -151,6 +155,24 @@ class OutboundEgressPolicyTest {
                 .as("host '%s' should not match allow-list", blocked)
                 .isInstanceOf(IllegalArgumentException.class);
         }
+    }
+
+    @Test
+    void allowListedHostsMayHaveAPrivateAddressButNotALinkLocalOne() throws Exception {
+        properties.getSecurity().getEgress().setAllowedHosts(List.of("db.internal"));
+        InetAddress privateIp = InetAddress.getByName("10.0.0.15");
+        InetAddress metadataIp = InetAddress.getByName("169.254.169.254");
+
+        OutboundEgressPolicy policy = new OutboundEgressPolicy(properties, host -> new InetAddress[] { privateIp });
+        assertThat(policy.validateHostPort("db.internal", 5432, OutboundEgressPolicy.JDBC_PORTS).pinnedAddress()).isEqualTo(privateIp);
+        assertThatThrownBy(() -> policy.validateHostPort("other.internal", 5432, OutboundEgressPolicy.JDBC_PORTS)).isInstanceOf(
+            IllegalArgumentException.class
+        );
+
+        OutboundEgressPolicy metadataPolicy = new OutboundEgressPolicy(properties, host -> new InetAddress[] { metadataIp });
+        assertThatThrownBy(() -> metadataPolicy.validateHostPort("db.internal", 5432, OutboundEgressPolicy.JDBC_PORTS)).isInstanceOf(
+            IllegalArgumentException.class
+        );
     }
 
     @Test

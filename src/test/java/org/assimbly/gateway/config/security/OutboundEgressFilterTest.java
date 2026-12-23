@@ -156,6 +156,30 @@ class OutboundEgressFilterTest {
         assertBlocked(new MockHttpServletRequest("POST", "/api/certificates/%64omain/127.0.0.1"));
     }
 
+    @Test
+    void blocksRepeatedParameters() throws Exception {
+        MockHttpServletRequest url = new MockHttpServletRequest("GET", "/api/validation/url");
+        url.addParameter("httpUrl", "http://api.example.com", "@169.254.169.254/latest/meta-data/");
+        assertBlocked(url);
+
+        MockHttpServletRequest certificate = new MockHttpServletRequest("GET", "/api/validation/certificate");
+        certificate.addParameter("httpsUrl", "https://api.example.com", "@169.254.169.254/");
+        assertBlocked(certificate);
+
+        for (String repeated : List.of("host", "port", "database", "instance", "enabledTLSProtocols")) {
+            MockHttpServletRequest jdbc = new MockHttpServletRequest("GET", "/api/validation/jdbc");
+            jdbc.addParameter("host", "db.example.com");
+            jdbc.addParameter("port", "3306");
+            jdbc.setParameter(repeated, valuesTwice(jdbc.getParameter(repeated)));
+            assertBlocked(jdbc);
+        }
+    }
+
+    private static String[] valuesTwice(String value) {
+        String repeated = value == null ? "" : value;
+        return new String[] { repeated, repeated };
+    }
+
     private void assertBlocked(MockHttpServletRequest request) throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
 

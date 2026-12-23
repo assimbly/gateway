@@ -32,15 +32,19 @@ public class OutboundEgressPolicy {
     public static final Set<Integer> CONNECTION_TEST_PORTS = Set.of(
         21,
         22,
+        25,
         80,
+        389,
         443,
         465,
         587,
+        636,
         990,
         993,
         995,
         1433,
         1521,
+        1883,
         2484,
         3306,
         5432,
@@ -49,10 +53,13 @@ public class OutboundEgressPolicy {
         6379,
         8080,
         8443,
+        8883,
         9088,
         9092,
+        27017,
         50000,
-        50001
+        50001,
+        61616
     );
 
     private static final Pattern HOST_SYNTAX = Pattern.compile("^[a-z0-9._:-]{1,253}$");
@@ -224,7 +231,8 @@ public class OutboundEgressPolicy {
             throw new IllegalArgumentException("Target host resolved to no addresses");
         }
 
-        boolean allowPrivate = egress.isAllowPrivateAddresses();
+        // A host that got past a configured allow-list was named by the operator, so it may be on a private network
+        boolean allowPrivate = egress.isAllowPrivateAddresses() || !effectiveAllowList.isEmpty();
         for (InetAddress address : addresses) {
             if (address == null || isBlockedAddress(address, allowPrivate)) {
                 throw new IllegalArgumentException("Target host resolves to a disallowed network address");
