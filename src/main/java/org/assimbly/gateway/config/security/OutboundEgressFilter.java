@@ -14,9 +14,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.assimbly.gateway.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -29,7 +31,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Enforces {@link OutboundEgressPolicy} on connection-testing and domain certificate-fetching endpoints
+ * Enforces {@link OutboundEgressPolicy} on connection-testing, domain certificate-fetching and mail-sending endpoints
  * (covering both Gateway and mounted runtime controllers) before requests reach controller handlers.
  */
 public class OutboundEgressFilter extends OncePerRequestFilter {
@@ -37,6 +39,14 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(OutboundEgressFilter.class);
 
     private static final int MAX_JSON_BODY_BYTES = 64 * 1024;
+    // The body of the request holds the whole mail
+    private static final int MAX_MAIL_BODY_BYTES = 10 * 1024 * 1024;
+    private static final String EMAIL_PATH = "/api/email/send";
+    // Where the Google library requests a token when the service account has no address for it
+    private static final String DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
+    private static final Pattern MAIL_CONTENT_TYPE = Pattern.compile("[A-Za-z0-9/.+;=_ \"-]*");
+    // These end a RAW() value in a Camel URI, or are evaluated in it: )& ${ $simple{ $init{ {{
+    private static final Pattern CAMEL_URI_SYNTAX = Pattern.compile("\\)&|\\$(simple|init)?\\{|\\{\\{");
     private static final String CONNECTION_PREFIX = "/api/validation/connection/";
     private static final String DOMAIN_CERT_PREFIX = "/api/certificates/domain/";
 
@@ -61,7 +71,12 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
             );
         }
         if (HttpMethod.POST.matches(method)) {
-            return !path.equals("/api/validation/ftp") && !path.equals("/api/validation/sql2") && !path.startsWith(DOMAIN_CERT_PREFIX);
+            return (
+                !path.equals("/api/validation/ftp") &&
+                !path.equals("/api/validation/sql2") &&
+                !path.equals(EMAIL_PATH) &&
+                !path.startsWith(DOMAIN_CERT_PREFIX)
+            );
         }
         if (HttpMethod.PUT.matches(method)) {
             return !path.startsWith(DOMAIN_CERT_PREFIX);
@@ -71,8 +86,7 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-        throws ServletException, IOException
-    {
+        throws ServletException, IOException {
         String path = pathWithoutContext(request);
         String method = request.getMethod();
         String actor = SecurityUtils.getCurrentUserLogin().orElse("anonymous");
@@ -100,6 +114,10 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
             } else if (HttpMethod.POST.matches(method) && path.equals("/api/validation/sql2")) {
                 CachedBodyHttpServletRequest wrapped = new CachedBodyHttpServletRequest(request, MAX_JSON_BODY_BYTES);
                 target = validateSql2Body(wrapped.getCachedBody());
+                requestToPass = wrapped;
+            } else if (HttpMethod.POST.matches(method) && path.equals(EMAIL_PATH)) {
+                CachedBodyHttpServletRequest wrapped = new CachedBodyHttpServletRequest(request, MAX_MAIL_BODY_BYTES);
+                target = validateEmailBody(wrapped.getCachedBody());
                 requestToPass = wrapped;
             } else if ((HttpMethod.POST.matches(method) || HttpMethod.PUT.matches(method)) && path.startsWith(DOMAIN_CERT_PREFIX)) {
                 String domain = path.substring(DOMAIN_CERT_PREFIX.length());
@@ -168,6 +186,48 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
             egressPolicy.validateHostPort(kdcHost, 88, OutboundEgressPolicy.KERBEROS_PORTS);
         }
         return target;
+    }
+
+    private OutboundEgressPolicy.ResolvedTarget validateEmailBody(byte[] body) {
+        JsonNode root = parseJsonObject(body);
+        String protocol = textField(root, "protocol");
+        // Exact, because the protocol becomes the name of the Camel component
+        if (!"smtp".equals(protocol) && !"smtps".equals(protocol)) {
+            throw new IllegalArgumentException("Mail protocol must be smtp or smtps");
+        }
+        String rawPort = textField(root, "port");
+        int port = rawPort == null ? 0 : parseRequiredPort(rawPort);
+        if (port == 0) {
+            port = "smtps".equals(protocol) ? 465 : 25; // what Camel uses without a port
+        }
+        OutboundEgressPolicy.ResolvedTarget target = egressPolicy.validateHostPort(
+            textField(root, "host"),
+            port,
+            OutboundEgressPolicy.MAIL_PORTS
+        );
+
+        validateMailOptions(root);
+
+        // Without basic authentication, the Gateway first requests an access token
+        if (!"basic".equalsIgnoreCase(textField(root, "typeAuth"))) {
+            String tokenUri = textField(root.path("serviceAccount"), "token_uri");
+            egressPolicy.validateTokenUri(tokenUri == null || tokenUri.isBlank() ? DEFAULT_TOKEN_URI : tokenUri);
+        }
+        return target;
+    }
+
+    /** These fields become options in the URI of the mail endpoint; none of them may add another option, such as a proxy. */
+    private static void validateMailOptions(JsonNode root) {
+        String contentType = textField(root, "contentType");
+        if (contentType != null && !MAIL_CONTENT_TYPE.matcher(contentType).matches()) {
+            throw new IllegalArgumentException("Mail field contentType contains disallowed characters");
+        }
+        for (String field : List.of("username", "password", "from", "to", "subject")) {
+            String value = textField(root, field);
+            if (value != null && CAMEL_URI_SYNTAX.matcher(value).find()) {
+                throw new IllegalArgumentException("Mail field " + field + " contains disallowed characters");
+            }
+        }
     }
 
     private static JsonNode parseJsonObject(byte[] body) {

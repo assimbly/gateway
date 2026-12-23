@@ -54,7 +54,7 @@ public class ApplicationProperties {
          */
         private List<String> oauth2AllowedTokenHosts = new ArrayList<>();
 
-        /** Outbound egress policy for connection-testing and domain certificate-fetching endpoints. */
+        /** Outbound egress policy for connection-testing, domain certificate-fetching and mail-sending endpoints. */
         private final Egress egress = new Egress();
 
         public boolean isRegistration() {
@@ -87,11 +87,11 @@ public class ApplicationProperties {
 
         public static class Egress {
 
-            /** Whether connection tests may reach RFC 1918 / loopback / CGNAT private ranges (link-local/metadata stay blocked). */
+            /** Whether connection tests and mails may reach RFC 1918 / loopback / CGNAT private ranges (link-local/metadata stay blocked). */
             private boolean allowPrivateAddresses = false;
 
             /**
-             * Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound validation requests.
+             * Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound requests.
              * Listed hosts may have a private address, but not a loopback one, also without {@link #allowPrivateAddresses}.
              */
             private List<String> allowedHosts = new ArrayList<>();

@@ -255,7 +255,9 @@ application:
     # Optional allow-list of OAuth2 token endpoint hosts (exact host or *.domain suffix); empty allows any public HTTPS host.
     # A token endpoint on an internal network must be listed here. HTTPS is always required.
     oauth2-allowed-token-hosts: []
-    # Outbound egress policy for connection-testing and domain certificate-fetching endpoints
+    # Outbound egress policy for connection-testing, domain certificate-fetching and mail-sending endpoints.
+    # For an internal mail server: add it to allowed-hosts, or set allow-private-addresses (always needed for a mail
+    # server on the Gateway's own machine). Add its port to allowed-ports if it isn't 25, 465 or 587.
     egress:
       # Private addresses, including the Gateway's own machine (loopback)
       allow-private-addresses: false

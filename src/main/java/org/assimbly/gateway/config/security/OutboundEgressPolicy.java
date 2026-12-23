@@ -16,7 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 /**
- * Centralized outbound egress policy for connection-testing and domain certificate-fetching endpoints.
+ * Centralized outbound egress policy for connection-testing, domain certificate-fetching and mail-sending endpoints.
  * Enforces allowed schemes, ports, optional host allow-lists, DNS resolution checks (blocking private,
  * loopback, link-local, metadata, CGNAT, multicast, and reserved IP ranges by default), and returns a
  * resolved target suitable for resolve-then-pin connections.
@@ -29,6 +29,8 @@ public class OutboundEgressPolicy {
     public static final Set<Integer> FTP_PORTS = Set.of(21, 22, 990);
     public static final Set<Integer> JDBC_PORTS = Set.of(1433, 1521, 2484, 3306, 5432, 9088, 50000, 50001);
     public static final Set<Integer> KERBEROS_PORTS = Set.of(88);
+    public static final Set<Integer> MAIL_PORTS = Set.of(25, 465, 587);
+    private static final Set<Integer> TOKEN_PORTS = Set.of(443);
     public static final Set<Integer> CONNECTION_TEST_PORTS = Set.of(
         21,
         22,
@@ -136,6 +138,11 @@ public class OutboundEgressPolicy {
         }
 
         return validateHostPort(rawHost, port, standardPorts);
+    }
+
+    /** Validates an address that an OAuth2 access token is requested from. */
+    public ResolvedTarget validateTokenUri(@Nullable String rawUri) {
+        return validateUri(rawUri, Set.of("https"), TOKEN_PORTS);
     }
 
     /**

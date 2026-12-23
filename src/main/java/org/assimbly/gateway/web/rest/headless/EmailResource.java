@@ -1,16 +1,22 @@
 package org.assimbly.gateway.web.rest.headless;
 
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
 import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.GoogleCredentials;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.ws.rs.core.Response;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.util.Collections;
+import java.util.UUID;
 import org.apache.camel.CamelContext;
 import org.apache.camel.ProducerTemplate;
 import org.apache.camel.builder.TemplatedRouteBuilder;
 import org.apache.camel.component.mail.MailAuthenticator;
 import org.apache.commons.lang3.StringUtils;
 import org.assimbly.dil.blocks.beans.OAuth2MailAuthenticator;
+import org.assimbly.gateway.config.security.EgressTokenTransport;
+import org.assimbly.gateway.config.security.OutboundEgressPolicy;
 import org.assimbly.gateway.web.rest.mail.EmailRequest;
 import org.assimbly.gateway.web.rest.mail.ServiceAccount;
 import org.assimbly.integrationrest.IntegrationRuntime;
@@ -23,11 +29,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.ObjectMapper;
 
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
-import java.util.Collections;
-import java.util.UUID;
-
 /**
  * REST controller for managing oauth2 (Open Authorization v2).
  */
@@ -39,9 +40,11 @@ public class EmailResource {
     private static final Logger log = LoggerFactory.getLogger(EmailResource.class);
 
     private final IntegrationRuntime integrationRuntime;
+    private final OutboundEgressPolicy outboundEgressPolicy;
 
-    public EmailResource(IntegrationRuntime integrationRuntime) {
+    public EmailResource(IntegrationRuntime integrationRuntime, OutboundEgressPolicy outboundEgressPolicy) {
         this.integrationRuntime = integrationRuntime;
+        this.outboundEgressPolicy = outboundEgressPolicy;
     }
 
     /**
@@ -49,19 +52,13 @@ public class EmailResource {
      * @return Map token information
      */
     @Operation(summary = "Send an email")
-    @PostMapping(
-        path = "/send",
-        produces = {MediaType.APPLICATION_JSON_VALUE}
-    )
-    public Response sendEmail(
-        @RequestBody EmailRequest emailRequest
-    ) {
-
+    @PostMapping(path = "/send", produces = { MediaType.APPLICATION_JSON_VALUE })
+    public Response sendEmail(@RequestBody EmailRequest emailRequest) {
         try {
             final String routeId = "dynamic-send-email-route";
             final String triggerUri = "direct:" + routeId + "-trigger";
-            boolean isBasicAuth = StringUtils.isNoneEmpty(emailRequest.getTypeAuth())
-                && emailRequest.getTypeAuth().equalsIgnoreCase("basic");
+            boolean isBasicAuth =
+                StringUtils.isNoneEmpty(emailRequest.getTypeAuth()) && emailRequest.getTypeAuth().equalsIgnoreCase("basic");
 
             CamelContext context = integrationRuntime.getIntegration().getContext();
             String beanId = null;
@@ -87,8 +84,7 @@ public class EmailResource {
                 }
 
                 beanId = "mailAuth-" + UUID.randomUUID();
-                MailAuthenticator authenticator =
-                    new OAuth2MailAuthenticator(emailRequest.getUsername(), accessToken, "", false);
+                MailAuthenticator authenticator = new OAuth2MailAuthenticator(emailRequest.getUsername(), accessToken, "", false);
                 context.getRegistry().bind(beanId, authenticator);
 
                 trb.parameter("authMechanisms", "XOAUTH2")
@@ -116,10 +112,11 @@ public class EmailResource {
             }
 
             return Response.status(Response.Status.OK).entity("OK").build();
-
         } catch (Exception e) {
             log.error("Error to send email", e);
-            return Response.status(Response.Status.BAD_REQUEST).entity("Failed to send email - " + e.getMessage()).build();
+            return Response.status(Response.Status.BAD_REQUEST)
+                .entity("Failed to send email - " + e.getMessage())
+                .build();
         }
     }
 
@@ -136,7 +133,10 @@ public class EmailResource {
         try {
             InputStream serviceAccountStream = convertServiceAccountToInputStream(emailRequest.getServiceAccount());
 
-            GoogleCredentials credentials = GoogleCredentials.fromStream(serviceAccountStream)
+            GoogleCredentials credentials = GoogleCredentials.fromStream(
+                serviceAccountStream,
+                new EgressTokenTransport(outboundEgressPolicy)
+            )
                 .createScoped(Collections.singleton(emailRequest.getScopes()))
                 .createDelegated(emailRequest.getUsername());
 
@@ -145,7 +145,6 @@ public class EmailResource {
 
             AccessToken token = credentials.getAccessToken();
             return token.getTokenValue();
-
         } catch (Exception e) {
             log.error("An error occurred: ", e);
         }
@@ -158,5 +157,4 @@ public class EmailResource {
         String jsonString = objectMapper.writeValueAsString(serviceAccount);
         return new ByteArrayInputStream(jsonString.getBytes());
     }
-
 }
