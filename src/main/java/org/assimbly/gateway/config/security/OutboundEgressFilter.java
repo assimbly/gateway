@@ -14,9 +14,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import org.assimbly.gateway.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +42,11 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
     // The body of the request holds the whole mail
     private static final int MAX_MAIL_BODY_BYTES = 10 * 1024 * 1024;
     private static final String EMAIL_PATH = "/api/email/send";
+    // Where the Google library requests a token when the service account has no address for it
+    private static final String DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token";
+    private static final Pattern MAIL_CONTENT_TYPE = Pattern.compile("[A-Za-z0-9/.+;=_ \"-]*");
+    // These end a RAW() value in a Camel URI, or are evaluated in it: )& ${ $simple{ $init{ {{
+    private static final Pattern CAMEL_URI_SYNTAX = Pattern.compile("\\)&|\\$(simple|init)?\\{|\\{\\{");
     private static final String CONNECTION_PREFIX = "/api/validation/connection/";
     private static final String DOMAIN_CERT_PREFIX = "/api/certificates/domain/";
 
@@ -199,12 +206,28 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
             OutboundEgressPolicy.MAIL_PORTS
         );
 
-        // The Gateway requests the access token at the address in the service account
-        String tokenUri = textField(root.path("serviceAccount"), "token_uri");
-        if (tokenUri != null && !tokenUri.isBlank()) {
-            egressPolicy.validateUri(tokenUri, Set.of("https"), OutboundEgressPolicy.TOKEN_PORTS);
+        validateMailOptions(root);
+
+        // Without basic authentication, the Gateway first requests an access token
+        if (!"basic".equalsIgnoreCase(textField(root, "typeAuth"))) {
+            String tokenUri = textField(root.path("serviceAccount"), "token_uri");
+            egressPolicy.validateTokenUri(tokenUri == null || tokenUri.isBlank() ? DEFAULT_TOKEN_URI : tokenUri);
         }
         return target;
+    }
+
+    /** These fields become options in the URI of the mail endpoint; none of them may add another option, such as a proxy. */
+    private static void validateMailOptions(JsonNode root) {
+        String contentType = textField(root, "contentType");
+        if (contentType != null && !MAIL_CONTENT_TYPE.matcher(contentType).matches()) {
+            throw new IllegalArgumentException("Mail field contentType contains disallowed characters");
+        }
+        for (String field : List.of("username", "password", "from", "to", "subject")) {
+            String value = textField(root, field);
+            if (value != null && CAMEL_URI_SYNTAX.matcher(value).find()) {
+                throw new IllegalArgumentException("Mail field " + field + " contains disallowed characters");
+            }
+        }
     }
 
     private static JsonNode parseJsonObject(byte[] body) {

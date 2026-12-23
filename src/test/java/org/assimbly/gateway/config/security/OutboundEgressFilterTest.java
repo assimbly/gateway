@@ -23,6 +23,7 @@ class OutboundEgressFilterTest {
         InetAddress publicIp = InetAddress.getByAddress(new byte[] { 93, (byte) 184, (byte) 216, 34 });
         InetAddress metadataIp = InetAddress.getByName("169.254.169.254");
         InetAddress loopbackIp = InetAddress.getByName("127.0.0.1");
+        InetAddress privateIp = InetAddress.getByName("10.0.0.15");
 
         OutboundEgressPolicy policy = new OutboundEgressPolicy(properties, host -> {
             if ("169.254.169.254".equals(host) || "metadata.local".equals(host)) {
@@ -30,6 +31,9 @@ class OutboundEgressFilterTest {
             }
             if ("127.0.0.1".equals(host) || "localhost".equals(host)) {
                 return new InetAddress[] { loopbackIp };
+            }
+            if ("mail.internal".equals(host)) {
+                return new InetAddress[] { privateIp };
             }
             return new InetAddress[] { publicIp };
         });
@@ -159,8 +163,38 @@ class OutboundEgressFilterTest {
     }
 
     @Test
+    void blocksMailFieldsThatWouldAddEndpointOptions() throws Exception {
+        String option = "mail.smtp.proxy.host=127.0.0.1";
+        for (String contentType : List.of("text/plain&" + option, "RAW(x)&" + option, "${body}", "text/plain+language:simple:x")) {
+            assertBlocked(mailRequest("/api/email/send", mailWithField("contentType", contentType)));
+        }
+        for (String field : List.of("username", "password", "from", "to", "subject")) {
+            for (String value : List.of("x)&" + option, "${body}", "$simple{body}", "{{some.property}}")) {
+                assertBlocked(mailRequest("/api/email/send", mailWithField(field, value)));
+            }
+        }
+
+        assertMailReachesHandler(mailWithField("contentType", "text/html; charset=UTF-8"));
+        assertMailReachesHandler(mailWithField("subject", "Costs & benefits (50%) for $5 {draft}"));
+        assertMailReachesHandler(mailWithField("password", "p&q)r$s{t}"));
+        assertMailReachesHandler(mailWithField("to", "John <john@example.com>, jane@example.com"));
+    }
+
+    @Test
+    void checksTheDefaultTokenHostUnlessBasicAuthenticationIsUsed() throws Exception {
+        String oauth = "{\"protocol\":\"smtp\",\"host\":\"smtp.example.com\",\"port\":587,\"typeAuth\":\"oauth\",\"serviceAccount\":{}}";
+        String basic = "{\"protocol\":\"smtp\",\"host\":\"smtp.example.com\",\"port\":587,\"typeAuth\":\"Basic\"}";
+        properties.getSecurity().getEgress().setAllowedHosts(List.of("smtp.example.com"));
+        assertBlocked(mailRequest("/api/email/send", oauth));
+        assertMailReachesHandler(basic);
+
+        properties.getSecurity().getEgress().setAllowedHosts(List.of("smtp.example.com", "oauth2.googleapis.com"));
+        assertMailReachesHandler(oauth);
+    }
+
+    @Test
     void allowsAnInternalMailServerOnceConfigured() throws Exception {
-        String mail = "{\"protocol\":\"smtp\",\"host\":\"localhost\",\"port\":2525}";
+        String mail = "{\"protocol\":\"smtp\",\"host\":\"mail.internal\",\"port\":2525,\"typeAuth\":\"basic\"}";
         assertBlocked(mailRequest("/api/email/send", mail));
 
         properties.getSecurity().getEgress().setAllowPrivateAddresses(true);
@@ -171,7 +205,7 @@ class OutboundEgressFilterTest {
 
         properties.getSecurity().getEgress().setAllowPrivateAddresses(false);
         assertBlocked(mailRequest("/api/email/send", mail));
-        properties.getSecurity().getEgress().setAllowedHosts(List.of("localhost"));
+        properties.getSecurity().getEgress().setAllowedHosts(List.of("mail.internal"));
         assertMailReachesHandler(mail);
     }
 
@@ -212,6 +246,10 @@ class OutboundEgressFilterTest {
 
     private static String mailWithTokenUri(String tokenUri) {
         return "{\"protocol\":\"smtp\",\"host\":\"smtp.example.com\",\"port\":587,\"serviceAccount\":{\"token_uri\":\"" + tokenUri + "\"}}";
+    }
+
+    private static String mailWithField(String field, String value) {
+        return "{\"protocol\":\"smtp\",\"host\":\"smtp.example.com\",\"port\":587,\"" + field + "\":\"" + value + "\"}";
     }
 
     private static MockHttpServletRequest mailRequest(String path, String mail) {
