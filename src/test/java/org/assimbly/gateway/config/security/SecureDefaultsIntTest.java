@@ -13,6 +13,7 @@ import jakarta.servlet.Filter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.assimbly.gateway.GatewayApp;
 import org.assimbly.gateway.config.OpenApiDocsConfiguration;
 import org.assimbly.gateway.config.OpenApiGroupsConfiguration;
@@ -143,19 +144,22 @@ class SecureDefaultsIntTest {
 
     @Test
     void userAdministrationIsForAdministrators() throws Exception {
-        for (MockHttpServletRequestBuilder request : userAdministration().keySet()) {
-            mockMvc.perform(request).andExpect(status().isUnauthorized());
-        }
-        for (MockHttpServletRequestBuilder request : userAdministration().keySet()) {
-            mockMvc
-                .perform(request.header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER"))))
-                .andExpect(status().isForbidden());
-        }
-        for (Map.Entry<MockHttpServletRequestBuilder, HttpStatus> request : userAdministration().entrySet()) {
-            mockMvc
-                .perform(request.getKey().header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER", "ROLE_ADMIN"))))
-                .andExpect(status().is(request.getValue().value()));
-        }
+        assertForAdministratorsOnly(SecureDefaultsIntTest::userAdministration);
+    }
+
+    @Test
+    void tryingAScriptIsForAdministrators() throws Exception {
+        assertForAdministratorsOnly(SecureDefaultsIntTest::scriptTrials);
+
+        // The other validations are for every user
+        mockMvc
+            .perform(
+                get("/api/validation/cron")
+                    .header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER")))
+                    .param("expression", "0 0 12 * * ?")
+                    .accept(MediaType.APPLICATION_JSON)
+            )
+            .andExpect(status().isNoContent());
     }
 
     @Test
@@ -231,6 +235,34 @@ class SecureDefaultsIntTest {
         mockMvc
             .perform(get("/swagger-ui/index.html").header(HttpHeaders.AUTHORIZATION, bearer(adminToken)))
             .andExpect(status().isNotFound());
+    }
+
+    /** A request can be sent once, so every role gets new ones. */
+    private void assertForAdministratorsOnly(Supplier<Map<MockHttpServletRequestBuilder, HttpStatus>> requests) throws Exception {
+        for (MockHttpServletRequestBuilder request : requests.get().keySet()) {
+            mockMvc.perform(request).andExpect(status().isUnauthorized());
+        }
+        for (MockHttpServletRequestBuilder request : requests.get().keySet()) {
+            mockMvc
+                .perform(request.header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER"))))
+                .andExpect(status().isForbidden());
+        }
+        for (Map.Entry<MockHttpServletRequestBuilder, HttpStatus> request : requests.get().entrySet()) {
+            mockMvc
+                .perform(request.getKey().header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER", "ROLE_ADMIN"))))
+                .andExpect(status().is(request.getValue().value()));
+        }
+    }
+
+    private static Map<MockHttpServletRequestBuilder, HttpStatus> scriptTrials() {
+        String script = "{\"exchange\":{\"body\":\"world\"},\"script\":{\"language\":\"mustache\",\"script\":\"Hello {{body}}\"}}";
+        String stylesheet = "{\"xsltBody\":\"<xsl:stylesheet version='3.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'/>\"}";
+        return Map.of(
+            post("/api/validation/script").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(script),
+            HttpStatus.OK,
+            post("/api/validation/xslt").contentType(MediaType.APPLICATION_JSON).accept(MediaType.APPLICATION_JSON).content(stylesheet),
+            HttpStatus.OK
+        );
     }
 
     /** Every operation with what an administrator gets. They name a user that doesn't exist, so none of them changes anything. */
