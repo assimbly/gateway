@@ -267,8 +267,7 @@ class SecureDefaultsIntTest {
         }
     }
 
-    /** Without a definition or an address, so none of them loads or sends anything. */
-    // Saves are sent as an image, and deletes without an id that is a number, so an administrator changes nothing either
+    /** Saves are sent as an image, and deletes without an id that is a number, so an administrator changes nothing either. */
     private static Map<MockHttpServletRequestBuilder, HttpStatus> flowWrites() {
         Stream<MockHttpServletRequestBuilder> saves = Stream.concat(
             Stream.of(
@@ -337,6 +336,7 @@ class SecureDefaultsIntTest {
         return requests;
     }
 
+    /** Without a definition or an address, so none of them loads or sends anything. */
     private static Map<MockHttpServletRequestBuilder, HttpStatus> flowLoadsAndMessages() {
         return Stream.of(
             "/api/integration/flow/nobody/configure",
