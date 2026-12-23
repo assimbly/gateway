@@ -168,9 +168,11 @@ export class FlowService {
 
   /** Loads the saved Flow into the runtime, to start it next; a failure is kept as an Alert. */
   configure(flowId: number): Observable<unknown> {
-    return this.http.post(`${this.resourceUrl}/${flowId}/configure`, null, { responseType: 'text', context: OWN_ERRORS }).pipe(
-      catchError(error => this.recordFailure(flowId, 'configure', errorFailure(error)).pipe(switchMap(() => throwError(() => error)))),
-    );
+    return this.http
+      .post(`${this.resourceUrl}/${flowId}/configure`, null, { responseType: 'text', context: OWN_ERRORS })
+      .pipe(
+        catchError(error => this.recordFailure(flowId, 'configure', errorFailure(error)).pipe(switchMap(() => throwError(() => error)))),
+      );
   }
 
   /** The Camel routes the runtime built for a loaded Flow, as Camel XML; `0` when the Flow isn't loaded. */
@@ -371,7 +373,7 @@ export class FlowService {
     connectionKeys: string,
     header: string,
     numberOfTimes: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -396,7 +398,7 @@ export class FlowService {
     connectionId: string,
     connectionKeys: string,
     header: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -428,12 +430,10 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
+      });
   }
 
   /**
@@ -477,14 +477,11 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
+      });
   }
-
 
   /**
    * Convert a returned JSON object to Flow.
@@ -506,7 +503,6 @@ export class FlowService {
 
     return year + month + day;
   }
-
 }
 
 /** The file name of a `Content-Disposition: attachment; filename="…"` header, or null when it has none. */
