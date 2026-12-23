@@ -76,7 +76,10 @@ public class ApplicationProperties {
             /** Whether connection tests and mails may reach RFC 1918 / loopback / CGNAT private ranges (link-local/metadata stay blocked). */
             private boolean allowPrivateAddresses = false;
 
-            /** Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound requests. */
+            /**
+             * Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound requests.
+             * Listed hosts may have a private address, also without {@link #allowPrivateAddresses}.
+             */
             private List<String> allowedHosts = new ArrayList<>();
 
             /** Optional extra destination ports permitted in addition to each endpoint's standard service ports. */

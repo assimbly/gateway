@@ -168,6 +168,11 @@ class OutboundEgressFilterTest {
 
         properties.getSecurity().getEgress().setAllowedPorts(List.of(2525));
         assertMailReachesHandler(mail);
+
+        properties.getSecurity().getEgress().setAllowPrivateAddresses(false);
+        assertBlocked(mailRequest("/api/email/send", mail));
+        properties.getSecurity().getEgress().setAllowedHosts(List.of("localhost"));
+        assertMailReachesHandler(mail);
     }
 
     @Test
@@ -225,6 +230,30 @@ class OutboundEgressFilterTest {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(downstreamBody.get()).isEqualTo(mail);
+    }
+
+    @Test
+    void blocksRepeatedParameters() throws Exception {
+        MockHttpServletRequest url = new MockHttpServletRequest("GET", "/api/validation/url");
+        url.addParameter("httpUrl", "http://api.example.com", "@169.254.169.254/latest/meta-data/");
+        assertBlocked(url);
+
+        MockHttpServletRequest certificate = new MockHttpServletRequest("GET", "/api/validation/certificate");
+        certificate.addParameter("httpsUrl", "https://api.example.com", "@169.254.169.254/");
+        assertBlocked(certificate);
+
+        for (String repeated : List.of("host", "port", "database", "instance", "enabledTLSProtocols")) {
+            MockHttpServletRequest jdbc = new MockHttpServletRequest("GET", "/api/validation/jdbc");
+            jdbc.addParameter("host", "db.example.com");
+            jdbc.addParameter("port", "3306");
+            jdbc.setParameter(repeated, valuesTwice(jdbc.getParameter(repeated)));
+            assertBlocked(jdbc);
+        }
+    }
+
+    private static String[] valuesTwice(String value) {
+        String repeated = value == null ? "" : value;
+        return new String[] { repeated, repeated };
     }
 
     private void assertBlocked(MockHttpServletRequest request) throws Exception {

@@ -129,7 +129,11 @@ jhipster:
 # https://www.jhipster.tech/common-application-properties/
 # ===================================================================
 
-# application:
+application:
+  security:
+    egress:
+      # Test connections to localhost and the local network
+      allow-private-addresses: true
 
 assimbly:
   mcp:

@@ -92,12 +92,12 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
                 target = validateJdbcQuery(request);
             } else if (isRead(method) && path.equals("/api/validation/url")) {
                 target = egressPolicy.validateUri(
-                    request.getParameter("httpUrl"),
+                    singleParameter(request, "httpUrl"),
                     Set.of("http", "https"),
                     OutboundEgressPolicy.HTTP_PORTS
                 );
             } else if (isRead(method) && path.equals("/api/validation/certificate")) {
-                target = egressPolicy.validateUri(request.getParameter("httpsUrl"), Set.of("https"), OutboundEgressPolicy.HTTPS_PORTS);
+                target = egressPolicy.validateUri(singleParameter(request, "httpsUrl"), Set.of("https"), OutboundEgressPolicy.HTTPS_PORTS);
             } else if (isRead(method) && path.startsWith(CONNECTION_PREFIX)) {
                 target = validateConnectionPath(path);
             } else if (HttpMethod.POST.matches(method) && path.equals("/api/validation/ftp")) {
@@ -129,13 +129,22 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
     }
 
     private OutboundEgressPolicy.ResolvedTarget validateJdbcQuery(HttpServletRequest request) {
-        String host = request.getParameter("host");
-        int port = parseRequiredPort(request.getParameter("port"));
+        String host = singleParameter(request, "host");
+        int port = parseRequiredPort(singleParameter(request, "port"));
         OutboundEgressPolicy.ResolvedTarget target = egressPolicy.validateHostPort(host, port, OutboundEgressPolicy.JDBC_PORTS);
-        OutboundEgressPolicy.validateJdbcDatabase(request.getParameter("database"));
-        OutboundEgressPolicy.validateJdbcInstance(request.getParameter("instance"));
-        OutboundEgressPolicy.validateTlsProtocols(request.getParameter("enabledTLSProtocols"));
+        OutboundEgressPolicy.validateJdbcDatabase(singleParameter(request, "database"));
+        OutboundEgressPolicy.validateJdbcInstance(singleParameter(request, "instance"));
+        OutboundEgressPolicy.validateTlsProtocols(singleParameter(request, "enabledTLSProtocols"));
         return target;
+    }
+
+    /** Spring MVC joins repeated values with a comma, so the handler would get another value than the one checked here. */
+    private static String singleParameter(HttpServletRequest request, String name) {
+        String[] values = request.getParameterValues(name);
+        if (values != null && values.length > 1) {
+            throw new IllegalArgumentException("Parameter " + name + " must be given only once");
+        }
+        return request.getParameter(name);
     }
 
     private OutboundEgressPolicy.ResolvedTarget validateConnectionPath(String path) {

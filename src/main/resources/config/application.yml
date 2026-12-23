@@ -253,9 +253,11 @@ application:
     # Let Prometheus scrape /management/prometheus without signing in
     public-prometheus: false
     # Outbound egress policy for connection-testing, domain certificate-fetching and mail-sending endpoints.
-    # For an internal mail server: set allow-private-addresses, and add its port if it isn't 25, 465 or 587.
+    # For an internal mail server: set allow-private-addresses or add the server to allowed-hosts, and add its port
+    # if it isn't 25, 465 or 587.
     egress:
       allow-private-addresses: false
+      # When set, only these hosts can be reached. They may have a private address.
       allowed-hosts: []
       allowed-ports: []
 
