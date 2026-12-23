@@ -15,6 +15,7 @@ import org.assimbly.gateway.service.testrun.TestRunResult;
 import org.assimbly.gateway.web.rest.errors.BadRequestAlertException;
 import org.assimbly.gateway.web.rest.util.HeaderUtil;
 import org.assimbly.gateway.web.rest.util.PaginationUtil;
+import org.assimbly.integrationrest.IntegrationRuntime;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.SortDefault;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.web.bind.annotation.*;
@@ -34,6 +36,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -65,6 +68,9 @@ public class FlowResource {
 
     @Autowired
     private FlowTestRunService flowTestRunService;
+
+    @Autowired
+    private IntegrationRuntime integrationRuntime;
 
     @Value("${server.port}")
     private int serverPort;
@@ -226,6 +232,33 @@ public class FlowResource {
         log.debug("REST request to clear alerts for Flow : {}", id);
         flowAlertLogService.clear(id);
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * POST /flows/:id/configure : load the saved flow into the runtime, to start it next.
+     *
+     * @param id the flow id
+     * @return the ResponseEntity with status 200 (OK), with status 404 (Not Found) when there is no such flow,
+     * or with status 400 (Bad Request) and what is wrong when the flow can't be loaded
+     */
+    @Operation(summary = "Load a saved flow into the runtime")
+    @PostMapping(path = "/flows/{id}/configure", produces = MediaType.TEXT_PLAIN_VALUE)
+    public ResponseEntity<String> configureFlow(@PathVariable(value = "id") Long id) {
+        log.debug("REST request to load Flow into the runtime : {}", id);
+        if (!flowRepository.existsById(id)) {
+            return ResponseEntity.notFound().build();
+        }
+        try {
+            String configuration = confExport.convertDBToFlowConfiguration(id, MediaType.APPLICATION_XML_VALUE, true);
+            if (configuration.startsWith("Error") || configuration.startsWith("Warning")) {
+                return ResponseEntity.badRequest().body(configuration);
+            }
+            integrationRuntime.getIntegration().setFlowConfiguration(id.toString(), MediaType.APPLICATION_XML_VALUE, configuration);
+            return ResponseEntity.ok("Flow configuration set");
+        } catch (Exception e) {
+            log.error("Loading flow {} into the runtime failed", id, e);
+            return ResponseEntity.badRequest().body(Objects.requireNonNullElse(e.getMessage(), "The Flow can't be loaded."));
+        }
     }
 
     /**

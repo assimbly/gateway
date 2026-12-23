@@ -51,6 +51,34 @@ describe('FlowService', () => {
     });
   });
 
+  describe('configure', () => {
+    const configureUrl = `${serverApiUrl}api/flows/7/configure`;
+
+    it('lets the Gateway load the saved Flow, without sending its configuration', () => {
+      let loaded = false;
+      service.configure(7).subscribe(() => (loaded = true));
+
+      const request = httpMock.expectOne({ method: 'POST', url: configureUrl });
+      expect(request.request.body).toBeNull();
+      expect(request.request.context.get(HANDLES_OWN_ERRORS)).toBe(true);
+      request.flush('Flow configuration set');
+
+      expect(loaded).toBe(true);
+    });
+
+    it('keeps why a Flow could not be loaded as an Alert, and still fails', () => {
+      let error: unknown;
+      service.configure(7).subscribe({ error: err => (error = err) });
+
+      httpMock.expectOne(configureUrl).flush('Step 3 has no uri', { status: 400, statusText: 'Bad Request' });
+      const alerts = httpMock.expectOne({ method: 'POST', url: `${serverApiUrl}api/flows/7/alerts` });
+      expect(alerts.request.body).toEqual(['Failed to configure: Step 3 has no uri']);
+      alerts.flush(null, { status: 204, statusText: 'No Content' });
+
+      expect(error).toBeTruthy();
+    });
+  });
+
   describe('keeping why a Flow failed as an Alert', () => {
     const startUrl = `${serverApiUrl}api/integration/flow/7/start`;
     const alertsUrl = `${serverApiUrl}api/flows/7/alerts`;

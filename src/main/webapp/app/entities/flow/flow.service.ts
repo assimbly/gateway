@@ -114,30 +114,6 @@ export class FlowService {
     return this.http.get<IFlow[]>(`${this.resourceUrl}/byintegrationid/${integrationid}`, { params: options, observe: 'response' });
   }
 
-  getConfiguration(flowid: number): Observable<HttpResponse<string>> {
-    return this.http.get(`${this.environmentUrl}/1/flow/${flowid}`, {
-      headers: new HttpHeaders({ PlaceholderReplacement: 'true', Accept: 'application/xml' }),
-      observe: 'response',
-      responseType: 'text',
-    });
-  }
-
-  setConfiguration(flowId: number, xmlconfiguration: string, header?: string): Observable<HttpResponse<string>> {
-    if (header) {
-      return this.http.post(`${this.integrationUrl}/flow/${flowId}/configure`, xmlconfiguration, {
-        headers: new HttpHeaders({ PlaceholderReplacement: 'true', Accept: 'application/xml' }),
-        observe: 'response',
-        responseType: 'text',
-        context: OWN_ERRORS,
-      });
-    } else {
-      return this.http.post(`${this.integrationUrl}/flow/${flowId}/configure`, xmlconfiguration, {
-        observe: 'response',
-        responseType: 'text',
-      });
-    }
-  }
-
   /** Imports the Flow with this id from an export file; a Flow with the same name is updated, otherwise one is created. */
   importFlowConfiguration(integrationId: number, flowId: string, xmlconfiguration: string): Observable<HttpResponse<string>> {
     return this.http.post(`${this.environmentUrl}/${integrationId}/flow/${flowId}`, xmlconfiguration, {
@@ -180,7 +156,7 @@ export class FlowService {
     return this.http.post<FlowTestRun>(`${this.resourceUrl}/${flowId}/test-runs`, request, { context: OWN_ERRORS });
   }
 
-  /** Sends the Flow's saved configuration to the runtime, then starts it. A failure is for the caller to show. */
+  /** Loads the saved Flow into the runtime, then starts it. A failure is for the caller to show. */
   configureAndStart(flowId: number): Observable<HttpResponse<string>> {
     return this.configure(flowId).pipe(
       switchMap(() => this.applyTrace(flowId)),
@@ -188,10 +164,9 @@ export class FlowService {
     );
   }
 
-  /** Sends the Flow's saved configuration to the runtime, to start it next; a failure is kept as an Alert. */
+  /** Loads the saved Flow into the runtime, to start it next; a failure is kept as an Alert. */
   configure(flowId: number): Observable<unknown> {
-    return this.getConfiguration(flowId).pipe(
-      switchMap(configuration => this.setConfiguration(flowId, configuration.body!, 'true')),
+    return this.http.post(`${this.resourceUrl}/${flowId}/configure`, null, { responseType: 'text', context: OWN_ERRORS }).pipe(
       catchError(error => this.recordFailure(flowId, 'configure', errorFailure(error)).pipe(switchMap(() => throwError(() => error)))),
     );
   }
