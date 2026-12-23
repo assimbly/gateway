@@ -252,12 +252,16 @@ application:
     registration: false
     # Let Prometheus scrape /management/prometheus without signing in
     public-prometheus: false
+    # Optional allow-list of OAuth2 token endpoint hosts (exact host or *.domain suffix); empty allows any public HTTPS host.
+    # A token endpoint on an internal network must be listed here. HTTPS is always required.
+    oauth2-allowed-token-hosts: []
     # Outbound egress policy for connection-testing, domain certificate-fetching and mail-sending endpoints.
-    # For an internal mail server: set allow-private-addresses or add the server to allowed-hosts, and add its port
-    # if it isn't 25, 465 or 587.
+    # For an internal mail server: add it to allowed-hosts, or set allow-private-addresses (always needed for a mail
+    # server on the Gateway's own machine). Add its port to allowed-ports if it isn't 25, 465 or 587.
     egress:
+      # Private addresses, including the Gateway's own machine (loopback)
       allow-private-addresses: false
-      # When set, only these hosts can be reached. They may have a private address.
+      # When set, only these hosts can be reached. They may have a private address, but not a loopback one.
       allowed-hosts: []
       allowed-ports: []
 

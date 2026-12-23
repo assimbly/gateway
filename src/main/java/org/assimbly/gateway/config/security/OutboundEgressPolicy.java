@@ -238,10 +238,12 @@ public class OutboundEgressPolicy {
             throw new IllegalArgumentException("Target host resolved to no addresses");
         }
 
-        // A host that got past a configured allow-list was named by the operator, so it may be on a private network
-        boolean allowPrivate = egress.isAllowPrivateAddresses() || !effectiveAllowList.isEmpty();
+        // A host that got past a configured allow-list was named by the operator, so it may be on a private network,
+        // but not on the Gateway's own machine
+        boolean allowLoopback = egress.isAllowPrivateAddresses();
+        boolean allowPrivate = allowLoopback || !effectiveAllowList.isEmpty();
         for (InetAddress address : addresses) {
-            if (address == null || isBlockedAddress(address, allowPrivate)) {
+            if (address == null || isBlockedAddress(address, allowPrivate) || (address.isLoopbackAddress() && !allowLoopback)) {
                 throw new IllegalArgumentException("Target host resolves to a disallowed network address");
             }
         }

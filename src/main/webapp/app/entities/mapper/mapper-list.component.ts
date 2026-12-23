@@ -3,8 +3,10 @@ import { Router, RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { NgbDropdownModule, NgbModal } from '@ng-bootstrap/ng-bootstrap';
 
+import { AccountService } from 'app/core/auth/account.service';
 import { downloadText } from 'app/entities/api/download';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
 import { SearchToolbar } from 'app/shared/filter';
 import { isPlainKey, isTypingTarget } from 'app/shared/keyboard';
@@ -22,6 +24,7 @@ import { MapperService, mapperErrorMessage } from './mapper.service';
   imports: [
     RouterModule,
     FontAwesomeModule,
+    HasAnyAuthorityDirective,
     NgbDropdownModule,
     EmptyState,
     SearchToolbar,
@@ -54,6 +57,11 @@ export class MapperListComponent implements OnInit {
   private readonly mapperService = inject(MapperService);
   private readonly modalService = inject(NgbModal);
   private readonly router = inject(Router);
+  private readonly accountService = inject(AccountService);
+
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
 
   get showEmptyState(): boolean {
     return !this.loading() && !this.loadFailed() && !this.mappings().length;
@@ -83,6 +91,9 @@ export class MapperListComponent implements OnInit {
   }
 
   onKeydown(event: KeyboardEvent): void {
+    if (!this.isAdmin) {
+      return;
+    }
     if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
       event.preventDefault();
       void this.router.navigate(['/mappers/new']);

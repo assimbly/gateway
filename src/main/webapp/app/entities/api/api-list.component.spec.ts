@@ -36,10 +36,37 @@ describe('APIs → Manage', () => {
 
   const text = (fixture: ComponentFixture<ApiListComponent>): string => fixture.nativeElement.textContent;
 
-  it('explains APIs when there is none yet', () => {
-    const fixture = open(of([]));
+  const becomeAdmin = (fixture: ComponentFixture<ApiListComponent>): void => {
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
+    fixture.detectChanges();
+  };
 
+  it('explains APIs when there is none yet, and how to add one to admins', () => {
+    const fixture = open(of([]));
+    const links = (): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('a[href^="/"]')).map(link => link.getAttribute('href')!);
+
+    expect(text(fixture)).toContain('No APIs yet');
+    expect(links()).toEqual([]);
+
+    becomeAdmin(fixture);
     expect(text(fixture)).toContain('Design your first API');
+    expect(links()).toEqual(['/rest-apis/new', '/rest-apis/import']);
+  });
+
+  it('only exports an API for a user, and changes, tests and calls it for admins', () => {
+    const fixture = open(of([customers]));
+    const menu = (): string[] =>
+      Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.btn-fx-dropdown-item')).map(item => item.textContent!.trim());
+    const nameLink = (): HTMLElement | null => fixture.nativeElement.querySelector('.table-fx-identity a');
+
+    expect(menu()).toEqual(['Export OpenAPI (YAML)', 'Export OpenAPI (JSON)']);
+    expect(nameLink()).toBeNull();
+    expect(fixture.nativeElement.querySelector('.table-fx-identity').textContent.trim()).toBe('Customers');
+
+    becomeAdmin(fixture);
+    expect(menu()).toEqual(['Edit', 'Test', 'Send', 'Export OpenAPI (YAML)', 'Export OpenAPI (JSON)', 'Delete']);
+    expect(nameLink()?.getAttribute('href')).toBe('/rest-apis/5');
   });
 
   it('says the APIs could not be loaded instead of offering to design the first one', () => {
@@ -69,7 +96,7 @@ describe('APIs → Manage', () => {
     expect(localStorage.getItem('searchApiText')).toBe('cust');
   });
 
-  it('opens Send from the toolbar, left of Add, for admins only as its page requires', () => {
+  it('opens Send, Add and Import from the toolbar for admins only, as their pages require', () => {
     const fixture = open(of([customers]));
     const actions = (): string[][] =>
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
@@ -77,10 +104,9 @@ describe('APIs → Manage', () => {
         action.getAttribute('href') ?? '',
       ]);
 
-    expect(actions().map(([label]) => label)).toEqual(['Add', 'Import', 'Refresh']);
+    expect(actions().map(([label]) => label)).toEqual(['Refresh']);
 
-    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
-    fixture.detectChanges();
+    becomeAdmin(fixture);
     expect(actions()).toEqual([
       ['Send', '/rest-apis/send'],
       ['Add', '/rest-apis/new'],
@@ -89,10 +115,14 @@ describe('APIs → Manage', () => {
     ]);
   });
 
-  it('adds an API with the N key, but not while typing in a field', () => {
+  it('adds an API with the N key for admins, but not while typing in a field', () => {
     const fixture = open(of([customers]));
     const navigate = jest.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+    expect(navigate).not.toHaveBeenCalled();
+
+    becomeAdmin(fixture);
     fixture.nativeElement.querySelector('#searchApisId').dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
     expect(navigate).not.toHaveBeenCalled();
 

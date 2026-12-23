@@ -4,6 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+import { NgbModal } from '@ng-bootstrap/ng-bootstrap';
 
 import { of } from 'rxjs';
 
@@ -78,7 +79,7 @@ describe('Flows → Manage', () => {
     );
   });
 
-  it('opens Send and Variables from the toolbar, left of Add, and Send only for admins as its page requires', () => {
+  it('opens Variables from the toolbar, and Send, Add and Import only for admins as their pages require', () => {
     const fixture = open(flows(1));
     const actions = (): string[][] =>
       Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.search-toolbar-actions .btn')).map(action => [
@@ -88,18 +89,45 @@ describe('Flows → Manage', () => {
 
     expect(actions()).toEqual([
       ['Variables', '/environment-variables'],
-      ['Add', ''],
-      ['Import', ''],
       ['Refresh', ''],
     ]);
 
     account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
     fixture.detectChanges();
-    expect(actions()[0]).toEqual(['Send', '/flow/message-sender']);
+    expect(actions()).toEqual([
+      ['Send', '/flow/message-sender'],
+      ['Variables', '/environment-variables'],
+      ['Add', ''],
+      ['Import', ''],
+      ['Refresh', ''],
+    ]);
+  });
+
+  it('adds a Flow with the N key for admins only', () => {
+    open(flows(1));
+    const openDialog = jest.spyOn(TestBed.inject(NgbModal), 'open').mockReturnValue({} as any);
+    const pressN = (): boolean => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true }));
+
+    pressN();
+    expect(openDialog).not.toHaveBeenCalled();
+
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
+    pressN();
+    expect(openDialog).toHaveBeenCalledTimes(1);
+  });
+
+  it('says there are no Flows yet to a user who can not add one', () => {
+    const fixture = open([]);
+
+    expect(fixture.nativeElement.querySelector('jhi-empty-state').textContent).toContain('No Flows yet');
+    expect(fixture.nativeElement.querySelector('jhi-flow-type-choices')).toBeNull();
+    expect(fixture.nativeElement.querySelector('jhi-empty-state button')).toBeNull();
   });
 
   it('links to Variables from the empty state, which has no toolbar', () => {
     const fixture = open([]);
+    account.set({ authorities: ['ROLE_USER', 'ROLE_ADMIN'] });
+    fixture.detectChanges();
 
     expect(fixture.nativeElement.querySelector('.search-toolbar-actions')).toBeNull();
     expect(fixture.nativeElement.querySelector('jhi-empty-state a[href="/environment-variables"]').textContent.trim()).toBe('Variables');

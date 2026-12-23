@@ -4,6 +4,7 @@ import { NgbDropdownModule, NgbModal, NgbTooltipModule } from '@ng-bootstrap/ng-
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { forkJoin, of, switchMap } from 'rxjs';
 
+import { AccountService } from 'app/core/auth/account.service';
 import { confirmChoice } from 'app/entities/flow/editor/confirm-dialog.component';
 import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
@@ -48,6 +49,7 @@ export class ApiListComponent implements OnInit {
   private readonly handlerFlows = inject(HandlerFlowsService);
   private readonly modalService = inject(NgbModal);
   private readonly router = inject(Router);
+  private readonly accountService = inject(AccountService);
 
   readonly apis = signal<IApi[]>([]);
   readonly statuses = signal<Map<number, ApiStatus>>(new Map());
@@ -71,6 +73,10 @@ export class ApiListComponent implements OnInit {
     ].filter(column => column.key !== 'version' || this.showVersion()),
   );
 
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
+
   /** With no API at all, the list gives way to an explanation of APIs and how to add the first. */
   get showEmptyState(): boolean {
     return !this.loading() && !this.loadFailed() && !this.apis().length;
@@ -80,8 +86,11 @@ export class ApiListComponent implements OnInit {
     this.load();
   }
 
-  /** N adds an API, unless the key is typed into a field or a dialog is open. */
+  /** N adds an API for an administrator, unless the key is typed into a field or a dialog is open. */
   onKeydown(event: KeyboardEvent): void {
+    if (!this.isAdmin) {
+      return;
+    }
     if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
       event.preventDefault();
       void this.router.navigate(['/rest-apis/new']);

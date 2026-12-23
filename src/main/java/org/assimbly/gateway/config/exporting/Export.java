@@ -3,6 +3,7 @@ package org.assimbly.gateway.config.exporting;
 import org.apache.commons.text.StringSubstitutor;
 import org.assimbly.docconverter.DocConverter;
 import org.assimbly.docconverter.StringConverter;
+import org.assimbly.gateway.config.security.SecureXmlParser;
 import org.assimbly.gateway.domain.EnvironmentVariables;
 import org.assimbly.gateway.repository.EnvironmentVariablesRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,10 +13,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.w3c.dom.Text;
-import org.xml.sax.InputSource;
 
-import javax.xml.parsers.DocumentBuilderFactory;
-import java.io.StringReader;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -114,7 +112,7 @@ public class Export {
 	 * is removed: the runtime gets the values, not the element.
 	 */
 	String resolveFlowVariables(String xml) throws Exception {
-		Document doc = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+		Document doc = SecureXmlParser.parse(xml);
 		NodeList flows = doc.getElementsByTagName("flow");
 		boolean resolved = false;
 		for (int i = 0; i < flows.getLength(); i++) {
