@@ -5,6 +5,8 @@ import static org.springframework.security.config.Customizer.withDefaults;
 import java.util.List;
 import java.util.Set;
 import org.assimbly.gateway.config.security.McpOriginValidationFilter;
+import org.assimbly.gateway.config.security.OutboundEgressFilter;
+import org.assimbly.gateway.config.security.OutboundEgressPolicy;
 import org.assimbly.gateway.config.security.PasswordChangeFilter;
 import org.assimbly.gateway.config.security.PasswordChangeGate;
 import org.assimbly.gateway.security.AuthoritiesConstants;
@@ -28,6 +30,7 @@ import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthen
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import tech.jhipster.config.JHipsterConstants;
@@ -97,6 +100,14 @@ public class SecurityConfiguration {
         "/api/integration/sendrequest",
         "/api/flows/*/test-runs",
         "/api/apis/*/operations/*/try",
+        // Testing a connection or fetching a domain's certificates connects to the given host
+        "/api/validation/jdbc",
+        "/api/validation/url",
+        "/api/validation/certificate",
+        "/api/validation/ftp",
+        "/api/validation/sql2",
+        "/api/validation/connection/**",
+        "/api/certificates/domain/**",
     };
 
     // An administrator makes Flows and what belongs to them; every user can read, export, start and stop them
@@ -131,6 +142,7 @@ public class SecurityConfiguration {
     private final ApplicationProperties.Security security;
     private final JwtAuthenticationConverter jwtAuthenticationConverter;
     private final PasswordChangeGate passwordChangeGate;
+    private final OutboundEgressPolicy outboundEgressPolicy;
     private final Set<String> mcpPrefixes;
     private final String[] mcpPatterns;
 
@@ -145,12 +157,14 @@ public class SecurityConfiguration {
         JHipsterProperties jHipsterProperties,
         ApplicationProperties applicationProperties,
         JwtAuthenticationConverter jwtAuthenticationConverter,
-        PasswordChangeGate passwordChangeGate
+        PasswordChangeGate passwordChangeGate,
+        OutboundEgressPolicy outboundEgressPolicy
     ) {
         this.jHipsterProperties = jHipsterProperties;
         this.security = applicationProperties.getSecurity();
         this.jwtAuthenticationConverter = jwtAuthenticationConverter;
         this.passwordChangeGate = passwordChangeGate;
+        this.outboundEgressPolicy = outboundEgressPolicy;
         this.mcpPrefixes = McpConfiguration.endpointPrefixes(env);
         this.mcpPatterns = McpConfiguration.requestMatcherPatterns(env);
         this.development = env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT));
@@ -184,6 +198,7 @@ public class SecurityConfiguration {
                 new McpOriginValidationFilter(mcpPrefixes, jHipsterProperties.getCors(), development),
                 BearerTokenAuthenticationFilter.class
             )
+            .addFilterAfter(new OutboundEgressFilter(outboundEgressPolicy), AuthorizationFilter.class)
             .addFilterAfter(new SpaWebFilter(mcpPrefixes), BasicAuthenticationFilter.class);
 
         if (secured) {

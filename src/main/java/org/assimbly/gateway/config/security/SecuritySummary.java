@@ -33,7 +33,11 @@ public final class SecuritySummary {
         }
         // The configured key wins over ASSIMBLY_JWT_SECRET (see GeneratedSecrets), so a different one is ignored
         String runtimeJwtSecret = env.getProperty(GeneratedSecrets.RUNTIME_JWT_SECRET);
-        if (runtimeJwtSecret != null && !runtimeJwtSecret.isBlank() && !runtimeJwtSecret.equals(env.getProperty(GeneratedSecrets.JWT_SECRET))) {
+        if (
+            runtimeJwtSecret != null &&
+            !runtimeJwtSecret.isBlank() &&
+            !runtimeJwtSecret.equals(env.getProperty(GeneratedSecrets.JWT_SECRET))
+        ) {
             risks.add(
                 "ASSIMBLY_JWT_SECRET differs from " +
                     GeneratedSecrets.JWT_SECRET +
@@ -62,6 +66,9 @@ public final class SecuritySummary {
         }
         if (env.getProperty("application.security.public-prometheus", Boolean.class, false)) {
             risks.add("Metrics can be read without signing in at /management/prometheus (application.security.public-prometheus).");
+        }
+        if (env.getProperty("application.security.egress.allow-private-addresses", Boolean.class, false)) {
+            risks.add("Connection tests can reach private network addresses (application.security.egress.allow-private-addresses).");
         }
         return risks;
     }

@@ -54,6 +54,9 @@ public class ApplicationProperties {
          */
         private List<String> oauth2AllowedTokenHosts = new ArrayList<>();
 
+        /** Outbound egress policy for connection-testing and domain certificate-fetching endpoints. */
+        private final Egress egress = new Egress();
+
         public boolean isRegistration() {
             return registration;
         }
@@ -76,6 +79,49 @@ public class ApplicationProperties {
 
         public void setOauth2AllowedTokenHosts(List<String> oauth2AllowedTokenHosts) {
             this.oauth2AllowedTokenHosts = oauth2AllowedTokenHosts == null ? new ArrayList<>() : new ArrayList<>(oauth2AllowedTokenHosts);
+        }
+
+        public Egress getEgress() {
+            return egress;
+        }
+
+        public static class Egress {
+
+            /** Whether connection tests may reach RFC 1918 / loopback / CGNAT private ranges (link-local/metadata stay blocked). */
+            private boolean allowPrivateAddresses = false;
+
+            /**
+             * Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound validation requests.
+             * Listed hosts may have a private address, but not a loopback one, also without {@link #allowPrivateAddresses}.
+             */
+            private List<String> allowedHosts = new ArrayList<>();
+
+            /** Optional extra destination ports permitted in addition to each endpoint's standard service ports. */
+            private List<Integer> allowedPorts = new ArrayList<>();
+
+            public boolean isAllowPrivateAddresses() {
+                return allowPrivateAddresses;
+            }
+
+            public void setAllowPrivateAddresses(boolean allowPrivateAddresses) {
+                this.allowPrivateAddresses = allowPrivateAddresses;
+            }
+
+            public List<String> getAllowedHosts() {
+                return allowedHosts;
+            }
+
+            public void setAllowedHosts(List<String> allowedHosts) {
+                this.allowedHosts = allowedHosts == null ? new ArrayList<>() : new ArrayList<>(allowedHosts);
+            }
+
+            public List<Integer> getAllowedPorts() {
+                return allowedPorts;
+            }
+
+            public void setAllowedPorts(List<Integer> allowedPorts) {
+                this.allowedPorts = allowedPorts == null ? new ArrayList<>() : new ArrayList<>(allowedPorts);
+            }
         }
     }
 

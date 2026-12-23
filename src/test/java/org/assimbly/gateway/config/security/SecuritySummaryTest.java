@@ -76,6 +76,15 @@ class SecuritySummaryTest {
         assertThat(SecuritySummary.risks(env)).isEmpty();
     }
 
+    @Test
+    void allowingPrivateEgressAddressesIsARisk() {
+        MockEnvironment env = headless()
+            .withProperty("spring.security.user.password", "a-password-of-its-own")
+            .withProperty("application.security.egress.allow-private-addresses", "true");
+
+        assertThat(SecuritySummary.risks(env)).singleElement().asString().contains("application.security.egress.allow-private-addresses");
+    }
+
     private static MockEnvironment headless() {
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("headless");

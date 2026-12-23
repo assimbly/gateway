@@ -255,6 +255,13 @@ application:
     # Optional allow-list of OAuth2 token endpoint hosts (exact host or *.domain suffix); empty allows any public HTTPS host.
     # A token endpoint on an internal network must be listed here. HTTPS is always required.
     oauth2-allowed-token-hosts: []
+    # Outbound egress policy for connection-testing and domain certificate-fetching endpoints
+    egress:
+      # Private addresses, including the Gateway's own machine (loopback)
+      allow-private-addresses: false
+      # When set, only these hosts can be reached. They may have a private address, but not a loopback one.
+      allowed-hosts: []
+      allowed-ports: []
 
 hawtio:
   authenticationEnabled: true
