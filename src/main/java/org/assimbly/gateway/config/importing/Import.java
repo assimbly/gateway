@@ -1,9 +1,5 @@
 package org.assimbly.gateway.config.importing;
 
-import java.util.List;
-import javax.xml.xpath.XPath;
-import javax.xml.xpath.XPathConstants;
-import javax.xml.xpath.XPathFactory;
 import org.assimbly.dil.transpiler.transform.Transform;
 import org.assimbly.docconverter.DocConverter;
 import org.assimbly.gateway.config.security.SecureXmlParser;
@@ -18,11 +14,16 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathFactory;
+import java.util.List;
+
 @Service
 public class Import {
 
-    @Autowired
-    private ImportXMLGateways importXMLGateways;
+	@Autowired
+	private ImportXMLGateways importXMLGateways;
 
     @Autowired
     private ImportXMLFlows importXMLFlows;
@@ -39,65 +40,55 @@ public class Import {
     @Autowired
     private FlowRepository flowRepository;
 
-    // imports gateway configuration (complete configuration file)
-    public String convertConfigurationToDB(Long integrationId, String mediaType, String configuration) throws Exception {
-        validateIfXml(mediaType, configuration);
-        if (!configuration.endsWith("</dil>")) {
-            configuration = new Transform("transform-to-dil.xsl").transformToDil(configuration);
-        }
+	// imports gateway configuration (complete configuration file)
+	public String convertConfigurationToDB(Long integrationId, String mediaType, String configuration) throws Exception {
 
-        // get the configuration as XML Document
-        Document doc = ImportXMLUtil.getDocument(mediaType, configuration);
+		configuration = toDil(configuration);
 
-        // create gateway
+		// get the configuration as XML Document
+		Document doc = ImportXMLUtil.getDocument(mediaType, configuration);
+
+		// create gateway
         importXMLGateways.setGatewayFromXML(doc, integrationId);
 
-        return "ok";
-    }
+		return "ok";
 
-    // imports flow configuration (specific flow)
-    public String convertFlowConfigurationToDB(
-        Long integrationId,
-        Long flowId,
-        String mediaType,
-        String flowConfiguration
-    ) throws Exception {
-        String dilConfiguration = flowConfiguration.strip();
-        validateIfXml(mediaType, dilConfiguration);
-        if (!dilConfiguration.endsWith("</dil>")) {
-            dilConfiguration = new Transform("transform-to-dil.xsl").transformToDil(dilConfiguration);
-        }
+	}
 
-        Document doc = ImportXMLUtil.getDocument(mediaType, dilConfiguration);
+	// imports flow configuration (specific flow)
+	public String convertFlowConfigurationToDB(Long integrationId, Long flowId, String mediaType, String flowConfiguration)	throws Exception {
 
-        importXMLMessages.setMessagesFromXML(doc);
+		String dilConfiguration = toDil(flowConfiguration.strip());
 
-        importXMLRoutes.setRoutesFromXML(doc, "routes");
+		Document doc = ImportXMLUtil.getDocument(mediaType, dilConfiguration);
 
-        importXMLRoutes.setRoutesFromXML(doc, "routeConfigurations");
+		importXMLMessages.setMessagesFromXML(doc);
 
-        importXMLConnections.setConnectionsFromXML(doc);
+		importXMLRoutes.setRoutesFromXML(doc,"routes");
 
-        importXMLFlows.setFlowFromXML(doc, integrationId, Long.toString(flowId));
+        importXMLRoutes.setRoutesFromXML(doc,"routeConfigurations");
 
-        return "ok";
-    }
+		importXMLConnections.setConnectionsFromXML(doc);
+
+		importXMLFlows.setFlowFromXML(doc, integrationId, Long.toString(flowId));
+
+		return "ok";
+
+	}
 
     /**
      * Imports the one Flow of a DIL document and says which Flow it became. A Flow is matched by name: when there is
      * one already it is replaced, or, with {@code rename}, the imported Flow gets a name no other Flow has.
      */
     public FlowImportResultDTO importFlow(Long integrationId, String mediaType, String flowConfiguration, boolean rename) throws Exception {
+
         String dilConfiguration = flowConfiguration.strip();
         // JSON is converted to XML first, as the runtime does when it installs a DIL flow
         if (mediaType.contains("json")) {
             dilConfiguration = DocConverter.jsonToXml(dilConfiguration).strip();
             mediaType = MediaType.APPLICATION_XML_VALUE;
         }
-        validateIfXml(mediaType, dilConfiguration);
-        if (!dilConfiguration.endsWith("</dil>")) {
-            dilConfiguration = new Transform("transform-to-dil.xsl").transformToDil(dilConfiguration);
-        }
+        dilConfiguration = toDil(dilConfiguration);
 
         Document doc = ImportXMLUtil.getDocument(mediaType, dilConfiguration);
 
@@ -126,9 +117,9 @@ public class Import {
 
         importXMLMessages.setMessagesFromXML(doc);
 
-        importXMLRoutes.setRoutesFromXML(doc, "routes");
+        importXMLRoutes.setRoutesFromXML(doc,"routes");
 
-        importXMLRoutes.setRoutesFromXML(doc, "routeConfigurations");
+        importXMLRoutes.setRoutesFromXML(doc,"routeConfigurations");
 
         importXMLConnections.setConnectionsFromXML(doc);
 
@@ -148,9 +139,13 @@ public class Import {
         return candidate;
     }
 
-    private static void validateIfXml(String mediaType, String configuration) throws Exception {
-        if (mediaType == null || (!mediaType.contains("json") && !mediaType.contains("yaml") && !mediaType.contains("text"))) {
-            SecureXmlParser.parse(configuration);
+    /** The transformation reads its input as XML whatever the media type says, so it is always checked first. */
+    private static String toDil(String configuration) throws Exception {
+        if (configuration.endsWith("</dil>")) {
+            return configuration;
         }
+        SecureXmlParser.parse(configuration);
+        return new Transform("transform-to-dil.xsl").transformToDil(configuration);
     }
+
 }

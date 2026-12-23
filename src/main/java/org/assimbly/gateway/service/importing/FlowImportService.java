@@ -1,18 +1,5 @@
 package org.assimbly.gateway.service.importing;
 
-import java.io.StringWriter;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Comparator;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Set;
-import javax.xml.transform.OutputKeys;
-import javax.xml.transform.Transformer;
-import javax.xml.transform.TransformerFactory;
-import javax.xml.transform.dom.DOMSource;
-import javax.xml.transform.stream.StreamResult;
 import org.assimbly.gateway.config.importing.Import;
 import org.assimbly.gateway.config.security.SecureXmlParser;
 import org.assimbly.gateway.domain.Flow;
@@ -37,6 +24,20 @@ import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import java.io.StringWriter;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
 /**
  * Imports a Flow from a DIL export, from Camel XML (a Route Flow) or from a script (a Script Flow), and says which Flow
  * it became. Route and Script Flows are built the way their editors save them, so they open and export like a Flow made
@@ -47,16 +48,7 @@ import org.w3c.dom.NodeList;
 public class FlowImportService {
 
     /** The languages the Script editor offers. */
-    public static final Set<String> SCRIPT_LANGUAGES = Set.of(
-        "groovy",
-        "javascript",
-        "simple",
-        "jslt",
-        "xslt",
-        "python",
-        "jactl",
-        "datasonnet"
-    );
+    public static final Set<String> SCRIPT_LANGUAGES = Set.of("groovy", "javascript", "simple", "jslt", "xslt", "python", "jactl", "datasonnet");
 
     private static final String ERROR_HANDLER_OPTIONS = "level=ERROR&showAll=true";
 
@@ -77,14 +69,8 @@ public class FlowImportService {
     private final LinkRepository linkRepository;
     private final RouteRepository routeRepository;
 
-    public FlowImportService(
-        Import dilImport,
-        IntegrationRepository integrationRepository,
-        FlowRepository flowRepository,
-        StepRepository stepRepository,
-        LinkRepository linkRepository,
-        RouteRepository routeRepository
-    ) {
+    public FlowImportService(Import dilImport, IntegrationRepository integrationRepository, FlowRepository flowRepository,
+                             StepRepository stepRepository, LinkRepository linkRepository, RouteRepository routeRepository) {
         this.dilImport = dilImport;
         this.integrationRepository = integrationRepository;
         this.flowRepository = flowRepository;
@@ -147,14 +133,7 @@ public class FlowImportService {
         createEditorLinks(flow, steps);
 
         if (routeElements.size() > 1) {
-            warnings.add(
-                routeElements.size() +
-                    " routes were imported as " +
-                    routeElements.size() +
-                    " Route Steps of one Flow: " +
-                    String.join(", ", routeIds) +
-                    "."
-            );
+            warnings.add(routeElements.size() + " routes were imported as " + routeElements.size() + " Route Steps of one Flow: " + String.join(", ", routeIds) + ".");
         }
         return result(flow, warnings);
     }
@@ -166,13 +145,8 @@ public class FlowImportService {
 
         String lowerCaseLanguage = language == null ? "" : language.strip().toLowerCase(Locale.ROOT);
         if (!SCRIPT_LANGUAGES.contains(lowerCaseLanguage)) {
-            throw new FlowImportException(
-                "Unknown script language '" +
-                    (language == null ? "" : language) +
-                    "'. Choose one of: " +
-                    String.join(", ", SCRIPT_LANGUAGES.stream().sorted().toList()) +
-                    "."
-            );
+            throw new FlowImportException("Unknown script language '" + (language == null ? "" : language) + "'. Choose one of: "
+                + String.join(", ", SCRIPT_LANGUAGES.stream().sorted().toList()) + ".");
         }
 
         Flow flow = newFlow("script", integration, flowName(name, null, "script-" + lowerCaseLanguage));
@@ -194,13 +168,10 @@ public class FlowImportService {
 
     private Integration integration(Long integrationId) {
         if (integrationId != null) {
-            return integrationRepository
-                .findById(integrationId)
+            return integrationRepository.findById(integrationId)
                 .orElseThrow(() -> new FlowImportException("Integration " + integrationId + " doesn't exist."));
         }
-        return integrationRepository
-            .findAll()
-            .stream()
+        return integrationRepository.findAll().stream()
             .min(Comparator.comparing(Integration::getId))
             .orElseThrow(() -> new FlowImportException("The Gateway has no integration yet."));
     }
@@ -245,10 +216,7 @@ public class FlowImportService {
      * outbound Link only when another Step follows it. The Error handler isn't part of the chain.
      */
     private void createEditorLinks(Flow flow, List<Step> steps) {
-        List<Step> chain = steps
-            .stream()
-            .filter(step -> step.getStepType() != StepType.ERROR)
-            .toList();
+        List<Step> chain = steps.stream().filter(step -> step.getStepType() != StepType.ERROR).toList();
         Long previousStepId = null;
         for (int i = 0; i < chain.size(); i++) {
             Step step = chain.get(i);
@@ -257,10 +225,7 @@ public class FlowImportService {
             if (type == StepType.ACTION || type == StepType.SOURCE || type == StepType.ROUTE || (type == StepType.SCRIPT && hasNext)) {
                 link(step, flow.getId() + "-" + step.getId(), "out");
             }
-            if (
-                (type == StepType.ACTION || type == StepType.SINK || type == StepType.ROUTE || type == StepType.SCRIPT) &&
-                previousStepId != null
-            ) {
+            if ((type == StepType.ACTION || type == StepType.SINK || type == StepType.ROUTE || type == StepType.SCRIPT) && previousStepId != null) {
                 link(step, flow.getId() + "-" + previousStepId, "in");
             }
             previousStepId = step.getId();
@@ -331,23 +296,11 @@ public class FlowImportService {
                     collectRoutes((Element) contexts.item(i), routes, ignored);
                 }
             }
-            default -> throw new FlowImportException(
-                "The file isn't Camel XML: expected <route>, <routes> or <camelContext> but found <" + rootName + ">."
-            );
+            default -> throw new FlowImportException("The file isn't Camel XML: expected <route>, <routes> or <camelContext> but found <" + rootName + ">.");
         }
 
         if (!ignored.isEmpty()) {
-            warnings.add(
-                "Not imported, only routes are: " +
-                    String.join(
-                        ", ",
-                        ignored
-                            .stream()
-                            .map(name -> "<" + name + ">")
-                            .toList()
-                    ) +
-                    "."
-            );
+            warnings.add("Not imported, only routes are: " + String.join(", ", ignored.stream().map(name -> "<" + name + ">").toList()) + ".");
         }
         return routes;
     }

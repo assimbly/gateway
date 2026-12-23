@@ -1,22 +1,24 @@
 package org.assimbly.gateway.config.importing;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-import javax.xml.xpath.XPath;
-import javax.xml.xpath.XPathConstants;
-import javax.xml.xpath.XPathExpression;
-import javax.xml.xpath.XPathFactory;
 import org.apache.commons.lang3.StringUtils;
 import org.assimbly.docconverter.DocConverter;
 import org.assimbly.gateway.config.security.SecureXmlParser;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathExpression;
+import javax.xml.xpath.XPathFactory;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class ImportXMLUtil {
 
     public static Document getDocument(String mediaType, String configuration) {
+
         String xmlConfiguration;
         if (mediaType != null && mediaType.contains("json")) {
             xmlConfiguration = DocConverter.jsonToXml(configuration);
@@ -31,25 +33,28 @@ public class ImportXMLUtil {
         } catch (Exception e) {
             throw new IllegalArgumentException("Failed to parse XML configuration: " + e.getMessage(), e);
         }
+
     }
 
     public static Map<String, String> getMap(Document doc, String input) throws Exception {
-        // Create XPath object
-        XPathFactory xpathFactory = XPathFactory.newInstance();
-        XPath xpath = xpathFactory.newXPath();
-        XPathExpression expr = xpath.compile(input);
 
-        // Create list of Ids
-        Map<String, String> map = new ConcurrentHashMap<>();
-        NodeList nodes = (NodeList) expr.evaluate(doc, XPathConstants.NODESET);
-        for (int i = 0; i < nodes.getLength(); i++) {
-            map.put(nodes.item(i).getNodeName(), nodes.item(i).getTextContent());
-        }
+		// Create XPath object
+		XPathFactory xpathFactory = XPathFactory.newInstance();
+		XPath xpath = xpathFactory.newXPath();
+		XPathExpression expr = xpath.compile(input);
 
-        return map;
-    }
+		// Create list of Ids
+		Map<String, String> map = new ConcurrentHashMap<>();
+		NodeList nodes = (NodeList) expr.evaluate(doc, XPathConstants.NODESET);
+		for (int i = 0; i < nodes.getLength(); i++) {
+			map.put(nodes.item(i).getNodeName(), nodes.item(i).getTextContent());
+		}
+
+		return map;
+	}
 
     public static List<String> getList(Document doc, String input) throws Exception {
+
         // Create XPath object
         XPathFactory xpathFactory = XPathFactory.newInstance();
         XPath xpath = xpathFactory.newXPath();
@@ -66,23 +71,24 @@ public class ImportXMLUtil {
         return list;
     }
 
-    public static String setStringValue(String value, String defaultValue) {
+    public static String setStringValue(String value, String defaultValue){
         if (value != null && !value.isEmpty()) {
             return value;
-        } else {
+        }else{
             return defaultValue;
         }
     }
 
-    public static boolean setBooleanValue(String value) {
+    public static boolean setBooleanValue(String value){
         return value != null && value.equals("true");
     }
 
-    public static int setIntegerValue(String value, int defaultValue) {
+    public static int setIntegerValue(String value, int defaultValue){
         if (StringUtils.isNumeric(value)) {
             return Integer.parseInt(value);
         } else {
             return defaultValue;
         }
     }
+
 }
