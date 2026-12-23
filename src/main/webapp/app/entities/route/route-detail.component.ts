@@ -3,6 +3,7 @@ import { RouterModule } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { AlertError } from 'app/shared/alert';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { DataUtils } from 'app/core/util/data-util.service';
 
 import { IRoute } from 'app/shared/model/route.model';
@@ -10,7 +11,7 @@ import { IRoute } from 'app/shared/model/route.model';
 @Component({
     selector: 'jhi-route-detail',
     templateUrl: './route-detail.component.html',
-    imports: [RouterModule, FontAwesomeModule, AlertError],
+    imports: [RouterModule, FontAwesomeModule, AlertError, HasAnyAuthorityDirective],
 })
 export class RouteDetailComponent implements OnInit {
     protected dataUtils = inject(DataUtils);

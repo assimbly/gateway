@@ -7,6 +7,7 @@ import { Flow, IFlow } from 'app/shared/model/flow.model';
 import { isDraft, loadFlowGraph, opensOnCanvas } from './designer/flow-graph';
 import { FlowService, IFlowStats } from './flow.service';
 import { IApiHandler } from 'app/entities/api/api.model';
+import { AccountService } from 'app/core/auth/account.service';
 import { FlowDeleteDialogComponent } from 'app/entities/flow/flow-delete-dialog.component';
 
 import { Step } from 'app/shared/model/step.model';
@@ -14,6 +15,7 @@ import { StepService } from '../step/step.service';
 import { IntegrationService } from '../integration/integration.service';
 import { EventManager, EventWithContent } from 'app/core/util/event-manager.service';
 
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { OverflowActionDirective, RowActions, StatusControls, Truncate } from 'app/shared/table';
 import { FlowRowAlerts } from './flow-row-alerts.component';
 import { FlowRowStats } from './flow-row-stats.component';
@@ -66,6 +68,7 @@ enum Status {
   imports: [
     RouterModule,
     FontAwesomeModule,
+    HasAnyAuthorityDirective,
     NgbDropdownModule,
     NgbTooltip,
     RowActions,
@@ -83,6 +86,7 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   private modalService = inject(NgbModal);
   private readonly gatewayStage = inject(GatewayStageService);
   private router = inject(Router);
+  private readonly accountService = inject(AccountService);
   private eventManager = inject(EventManager);
   private changeDetector = inject(ChangeDetectorRef);
 
@@ -156,6 +160,11 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   private readonly subscriptions = new Subscription();
 
   alreadyConnectedOnce = false;
+
+  /** Only an administrator can open a Flow or an API in its editor. */
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
 
   get state(): FlowStatusView {
     return flowStatusView(this.statusFlow, this.isDraft);

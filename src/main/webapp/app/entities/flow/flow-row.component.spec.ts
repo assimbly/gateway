@@ -1,4 +1,14 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
+
 import { of } from 'rxjs';
+
+import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
+import { AccountService } from 'app/core/auth/account.service';
 
 import { FlowRowComponent } from './flow-row.component';
 
@@ -26,6 +36,55 @@ describe('Flow row', () => {
     });
     return { component, setFlowStatus };
   }
+
+  describe('for a role', () => {
+    /** What the row of a Draft that handles an API's Operation offers to this account. */
+    function offered(...authorities: string[]): { menu: string[]; links: string[]; badges: string[]; controls: boolean } {
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([]),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          {
+            provide: AccountService,
+            useValue: { account: signal({ authorities }), hasAnyAuthority: (role: string) => authorities.includes(role) },
+          },
+        ],
+      });
+      TestBed.inject(FaIconLibrary).addIcons(...fontAwesomeIcons);
+      const fixture = TestBed.createComponent(FlowRowComponent);
+      fixture.componentRef.setInput('flow', { id: 7, name: 'Orders', type: 'flow', steps: [] });
+      fixture.componentRef.setInput('handler', { apiId: 5, apiName: 'Customers', method: 'GET', fullPath: '/customers' });
+      fixture.componentInstance.isDraft = true;
+      fixture.detectChanges();
+      const texts = (selector: string): string[] =>
+        Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll(selector)).map(element => element.textContent!.trim());
+      return {
+        menu: texts('.btn-fx-dropdown-item'),
+        links: Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('a')).map(link => link.getAttribute('href')!.split('?')[0]),
+        badges: texts('.badge'),
+        controls: !!fixture.nativeElement.querySelector('jhi-status-controls'),
+      };
+    }
+
+    it('lets a user operate a Flow, without anything that opens an editor', () => {
+      expect(offered('ROLE_USER')).toEqual({
+        menu: ['View log', 'Export'],
+        links: [],
+        badges: ['Customers · GET /customers', 'Draft'],
+        controls: true,
+      });
+    });
+
+    it('lets an administrator change a Flow too', () => {
+      expect(offered('ROLE_USER', 'ROLE_ADMIN')).toEqual({
+        menu: ['Edit', 'Clone', 'Test', 'Send', 'View log', 'Export', 'Delete'],
+        links: ['/flow/editor/7', '/rest-apis/5', '/flow/editor/7'],
+        badges: ['Customers · GET /customers', 'Draft'],
+        controls: true,
+      });
+    });
+  });
 
   describe('on a Gateway on stage Production', () => {
     function live(choice: string) {

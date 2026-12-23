@@ -1,6 +1,7 @@
 package org.assimbly.gateway.service.importing;
 
 import org.assimbly.gateway.config.importing.Import;
+import org.assimbly.gateway.config.security.SecureXmlParser;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.domain.Integration;
 import org.assimbly.gateway.domain.Link;
@@ -22,16 +23,12 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
-import org.xml.sax.InputSource;
 
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
-import java.io.StringReader;
 import java.io.StringWriter;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -277,13 +274,7 @@ public class FlowImportService {
 
     private static Document parse(String xml) {
         try {
-            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-            factory.setNamespaceAware(true);
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            factory.setXIncludeAware(false);
-            factory.setExpandEntityReferences(false);
-            return factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml.strip())));
+            return SecureXmlParser.parseNamespaceAware(xml.strip());
         } catch (Exception e) {
             throw new FlowImportException("The file isn't valid XML: " + describe(e), e);
         }
@@ -332,8 +323,7 @@ public class FlowImportService {
 
     private static String serialize(Element element) {
         try {
-            TransformerFactory factory = TransformerFactory.newInstance();
-            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            TransformerFactory factory = SecureXmlParser.newTransformerFactory();
             Transformer transformer = factory.newTransformer();
             transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
             transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");

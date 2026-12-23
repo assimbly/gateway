@@ -1,13 +1,23 @@
 package org.assimbly.gateway.web.rest.headless;
 
+import static org.assimbly.gateway.security.SecurityUtils.AUTHORITIES_KEY;
+import static org.assimbly.gateway.security.SecurityUtils.JWT_ALGORITHM;
+import static org.assimbly.gateway.security.SecurityUtils.TENANT_KEY;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.stream.Collectors;
+import org.assimbly.gateway.config.ApplicationProperties;
 import org.assimbly.gateway.web.rest.vm.LoginVM;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -22,13 +32,6 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.web.bind.annotation.*;
-
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.stream.Collectors;
-
-import static org.assimbly.gateway.security.SecurityUtils.AUTHORITIES_KEY;
-import static org.assimbly.gateway.security.SecurityUtils.JWT_ALGORITHM;
 
 /**
  * Controller to authenticate users.
@@ -50,9 +53,21 @@ public class AuthenticateController {
 
     private final AuthenticationManagerBuilder authenticationManagerBuilder;
 
+    private final ApplicationProperties applicationProperties;
+
     public AuthenticateController(JwtEncoder jwtEncoder, AuthenticationManagerBuilder authenticationManagerBuilder) {
+        this(jwtEncoder, authenticationManagerBuilder, null);
+    }
+
+    @Autowired
+    public AuthenticateController(
+        JwtEncoder jwtEncoder,
+        AuthenticationManagerBuilder authenticationManagerBuilder,
+        ApplicationProperties applicationProperties
+    ) {
         this.jwtEncoder = jwtEncoder;
         this.authenticationManagerBuilder = authenticationManagerBuilder;
+        this.applicationProperties = applicationProperties;
     }
 
     @Operation(summary = "Log in and get a JWT")
@@ -85,6 +100,11 @@ public class AuthenticateController {
     }
 
     public String createToken(Authentication authentication, boolean rememberMe) {
+        String configuredTenant = applicationProperties != null ? applicationProperties.getGateway().getTenant() : null;
+        return createToken(authentication, rememberMe, configuredTenant);
+    }
+
+    public String createToken(Authentication authentication, boolean rememberMe, String tenant) {
         String authorities = authentication.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.joining(" "));
 
         Instant now = Instant.now();
@@ -96,15 +116,18 @@ public class AuthenticateController {
         }
 
         // @formatter:off
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+        JwtClaimsSet.Builder claimsBuilder = JwtClaimsSet.builder()
             .issuedAt(now)
             .expiresAt(validity)
             .subject(authentication.getName())
-            .claim(AUTHORITIES_KEY, authorities)
-            .build();
+            .claim(AUTHORITIES_KEY, authorities);
+
+        if (tenant != null && !tenant.isBlank()) {
+            claimsBuilder.claim(TENANT_KEY, tenant.trim().toLowerCase(Locale.ROOT));
+        }
 
         JwsHeader jwsHeader = JwsHeader.with(JWT_ALGORITHM).build();
-        return this.jwtEncoder.encode(JwtEncoderParameters.from(jwsHeader, claims)).getTokenValue();
+        return this.jwtEncoder.encode(JwtEncoderParameters.from(jwsHeader, claimsBuilder.build())).getTokenValue();
     }
 
     /**

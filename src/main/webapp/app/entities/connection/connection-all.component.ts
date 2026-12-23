@@ -40,6 +40,10 @@ export class ConnectionAllComponent implements OnInit, OnDestroy {
     this.registerChangeInServices();
   }
 
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
+
   ngOnDestroy() {
     this.eventManager.destroy(this.eventSubscriber);
   }

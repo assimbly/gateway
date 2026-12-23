@@ -90,7 +90,7 @@ const flowRoute: Routes = [
       flow: flowResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },
@@ -102,7 +102,7 @@ const flowRoute: Routes = [
       flow: flowResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },

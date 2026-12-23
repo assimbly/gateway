@@ -7,12 +7,14 @@
     </div>
     <div class="row">
       <div class="col-2 offset-10">
-        <button id="jh-create-entity" class="btn btn-primary float-right jh-create-entity create-route" [routerLink]="['/route/new']">
-          <fa-icon icon="plus"></fa-icon>
-          <span>
-            Create a new Route
-          </span>
-        </button>
+        @if (isAdmin) {
+          <button id="jh-create-entity" class="btn btn-primary float-right jh-create-entity create-route" [routerLink]="['/route/new']">
+            <fa-icon icon="plus"></fa-icon>
+            <span>
+              Create a new Route
+            </span>
+          </button>
+        }
       </div>
     </div>
 
@@ -36,7 +38,13 @@
           @for (route of routes; track route.id) {
             <tr>
               <td><a [routerLink]="['/route', route.id, 'view']">{{ route.id }}</a></td>
-              <td><a [routerLink]="['/route', route.id, 'edit']">{{ route.name }}</a></td>
+              <td>
+                @if (isAdmin) {
+                  <a [routerLink]="['/route', route.id, 'edit']">{{ route.name }}</a>
+                } @else {
+                  {{ route.name }}
+                }
+              </td>
               <td>{{ route.type }}</td>
               <td>{{ route.content }}</td>
               <td class="text-right">
@@ -47,17 +55,19 @@
                     <fa-icon icon="eye"></fa-icon>
                     <span class="d-none d-md-inline">View</span>
                   </button>
-                  <button type="submit"
-                    [routerLink]="['/route', route.id, 'edit']"
-                    class="btn btn-primary btn-sm">
-                    <fa-icon icon="pencil-alt"></fa-icon>
-                    <span class="d-none d-md-inline">Edit</span>
-                  </button>
-                  <button type="submit" (click)="delete(route)"
-                    class="btn btn-danger btn-sm">
-                    <fa-icon icon="times"></fa-icon>
-                    <span class="d-none d-md-inline">Delete</span>
-                  </button>
+                  @if (isAdmin) {
+                    <button type="submit"
+                      [routerLink]="['/route', route.id, 'edit']"
+                      class="btn btn-primary btn-sm">
+                      <fa-icon icon="pencil-alt"></fa-icon>
+                      <span class="d-none d-md-inline">Edit</span>
+                    </button>
+                    <button type="submit" (click)="delete(route)"
+                      class="btn btn-danger btn-sm">
+                      <fa-icon icon="times"></fa-icon>
+                      <span class="d-none d-md-inline">Delete</span>
+                    </button>
+                  }
                 </div>
               </td>
             </tr>

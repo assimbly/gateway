@@ -278,12 +278,19 @@ export class FlowComponent implements OnInit, OnDestroy {
     this.runtimes = { ...this.runtimes, [id]: runtime };
   }
 
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
+
   openNewFlow(): void {
     this.modalService.open(NewFlowDialogComponent, { size: 'lg', ariaLabelledBy: 'new-flow-title' });
   }
 
-  /** N adds a Flow, unless the key is typed into a field or a dialog is open. */
+  /** N adds a Flow for an administrator, unless the key is typed into a field or a dialog is open. */
   onKeydown(event: KeyboardEvent): void {
+    if (!this.isAdmin) {
+      return;
+    }
     if ((isPlainKey(event, 'n') || isPlainKey(event, 'N')) && !isTypingTarget(event.target) && !this.modalService.hasOpenModals()) {
       event.preventDefault();
       this.openNewFlow();
