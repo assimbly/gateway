@@ -1,8 +1,13 @@
 package org.assimbly.gateway.web.rest.gateway;
 
-import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import java.io.File;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.util.List;
+import java.util.Optional;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.assimbly.gateway.service.IntegrationService;
 import org.assimbly.gateway.service.dto.IntegrationDTO;
@@ -13,17 +18,11 @@ import org.assimbly.gateway.web.rest.util.LogUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import tech.jhipster.web.util.ResponseUtil;
-
-import java.io.File;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.util.List;
-import java.util.Optional;
-
 
 /**
  * REST controller for managing Integration.
@@ -44,9 +43,16 @@ public class IntegrationResource {
 
     private final IntegrationService integrationService;
 
-    public IntegrationResource(IntegrationService integrationService, IntegrationRepository integrationRepository) {
+    private final Environment environment;
+
+    public IntegrationResource(
+        IntegrationService integrationService,
+        IntegrationRepository integrationRepository,
+        Environment environment
+    ) {
         this.integrationService = integrationService;
         this.integrationRepository = integrationRepository;
+        this.environment = environment;
     }
 
     /**
@@ -64,8 +70,7 @@ public class IntegrationResource {
             throw new BadRequestAlertException("A new integration cannot already have an ID", ENTITY_NAME, "idexists");
         }
         IntegrationDTO result = integrationService.save(integrationDTO);
-        return ResponseEntity
-            .created(new URI("/api/integrations/" + result.getId()))
+        return ResponseEntity.created(new URI("/api/integrations/" + result.getId()))
             .headers(HeaderUtil.createEntityCreationAlert(ENTITY_NAME, result.getId().toString()))
             .body(result);
     }
@@ -141,11 +146,11 @@ public class IntegrationResource {
      * @return the ResponseEntity with status 200 (Successful) and status 400 (Bad Request) if the configuration failed
      * @throws URISyntaxException if the Location URI syntax is incorrect
      */
-    @Operation(summary = "Get the last lines of the integration log", description = "With flowId, the last entries the Flow logged: its Log Steps, Error Handler and when it was started or stopped.")
-    @GetMapping(
-        path = "/logs/{integrationid}/log/{lines}",
-        produces = {MediaType.TEXT_PLAIN_VALUE}
+    @Operation(
+        summary = "Get the last lines of the integration log",
+        description = "With flowId, the last entries the Flow logged: its Log Steps, Error Handler and when it was started or stopped."
     )
+    @GetMapping(path = "/logs/{integrationid}/log/{lines}", produces = { MediaType.TEXT_PLAIN_VALUE })
     public ResponseEntity<String> getLog(
         @Parameter(hidden = true) @RequestHeader("Accept") String mediaType,
         @PathVariable("integrationid") Long integrationid,
@@ -153,11 +158,22 @@ public class IntegrationResource {
         @Parameter(description = "Only the entries of this Flow") @RequestParam(value = "flowId", required = false) Long flowId
     ) throws Exception {
         try {
-            File file = new File(System.getProperty("java.io.tmpdir") + "/spring.log");
+            File file = LogUtil.logFile(environment);
             String springLog = flowId == null ? LogUtil.tail(file, lines) : FlowLogFilter.tail(file, flowId, lines);
-            return org.assimbly.gateway.web.rest.util.ResponseUtil.createSuccessResponse(integrationid, mediaType, "getLog", springLog, true);
+            return org.assimbly.gateway.web.rest.util.ResponseUtil.createSuccessResponse(
+                integrationid,
+                mediaType,
+                "getLog",
+                springLog,
+                true
+            );
         } catch (Exception e) {
-            return org.assimbly.gateway.web.rest.util.ResponseUtil.createFailureResponse(integrationid, mediaType, "getLog", e.getMessage());
+            return org.assimbly.gateway.web.rest.util.ResponseUtil.createFailureResponse(
+                integrationid,
+                mediaType,
+                "getLog",
+                e.getMessage()
+            );
         }
     }
 }
