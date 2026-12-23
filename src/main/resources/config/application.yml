@@ -252,6 +252,9 @@ application:
     registration: false
     # Let Prometheus scrape /management/prometheus without signing in
     public-prometheus: false
+    # Optional allow-list of OAuth2 token endpoint hosts (exact host or *.domain suffix); empty allows any public HTTPS host.
+    # A token endpoint on an internal network must be listed here. HTTPS is always required.
+    oauth2-allowed-token-hosts: []
 
 hawtio:
   authenticationEnabled: true
