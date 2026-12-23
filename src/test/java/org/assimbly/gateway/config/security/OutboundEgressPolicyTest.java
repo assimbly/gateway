@@ -176,6 +176,25 @@ class OutboundEgressPolicyTest {
     }
 
     @Test
+    void allowListedHostsMayHaveALoopbackAddressOnlyWithPrivateAddressesAllowed() throws Exception {
+        properties.getSecurity().getEgress().setAllowedHosts(List.of("db.internal", "*.example.com"));
+
+        for (String loopback : List.of("127.0.0.1", "127.8.8.8", "::1", "::ffff:127.0.0.1")) {
+            InetAddress address = InetAddress.getByName(loopback);
+            OutboundEgressPolicy policy = new OutboundEgressPolicy(properties, host -> new InetAddress[] { publicIpv4, address });
+            for (String host : List.of("db.internal", "local.example.com")) {
+                properties.getSecurity().getEgress().setAllowPrivateAddresses(false);
+                assertThatThrownBy(() -> policy.validateHostPort(host, 5432, OutboundEgressPolicy.JDBC_PORTS))
+                    .as("%s on %s", host, loopback)
+                    .isInstanceOf(IllegalArgumentException.class);
+
+                properties.getSecurity().getEgress().setAllowPrivateAddresses(true);
+                assertThat(policy.validateHostPort(host, 5432, OutboundEgressPolicy.JDBC_PORTS).host()).isEqualTo(host);
+            }
+        }
+    }
+
+    @Test
     void rejectsDisallowedSchemesUserInfoAndUnresolvableHosts() {
         OutboundEgressPolicy policy = new OutboundEgressPolicy(properties, host -> new InetAddress[] { publicIpv4 });
 

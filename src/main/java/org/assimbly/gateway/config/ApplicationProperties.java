@@ -92,7 +92,7 @@ public class ApplicationProperties {
 
             /**
              * Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound validation requests.
-             * Listed hosts may have a private address, also without {@link #allowPrivateAddresses}.
+             * Listed hosts may have a private address, but not a loopback one, also without {@link #allowPrivateAddresses}.
              */
             private List<String> allowedHosts = new ArrayList<>();
 
