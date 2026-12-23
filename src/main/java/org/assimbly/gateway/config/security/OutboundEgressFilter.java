@@ -13,7 +13,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
@@ -25,6 +24,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UriUtils;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -52,7 +52,7 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         String path = pathWithoutContext(request);
         String method = request.getMethod();
-        if (HttpMethod.GET.matches(method)) {
+        if (isRead(method)) {
             return (
                 !path.equals("/api/validation/jdbc") &&
                 !path.equals("/api/validation/url") &&
@@ -81,17 +81,17 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
             HttpServletRequest requestToPass = request;
             OutboundEgressPolicy.ResolvedTarget target;
 
-            if (HttpMethod.GET.matches(method) && path.equals("/api/validation/jdbc")) {
+            if (isRead(method) && path.equals("/api/validation/jdbc")) {
                 target = validateJdbcQuery(request);
-            } else if (HttpMethod.GET.matches(method) && path.equals("/api/validation/url")) {
+            } else if (isRead(method) && path.equals("/api/validation/url")) {
                 target = egressPolicy.validateUri(
                     request.getParameter("httpUrl"),
                     Set.of("http", "https"),
                     OutboundEgressPolicy.HTTP_PORTS
                 );
-            } else if (HttpMethod.GET.matches(method) && path.equals("/api/validation/certificate")) {
+            } else if (isRead(method) && path.equals("/api/validation/certificate")) {
                 target = egressPolicy.validateUri(request.getParameter("httpsUrl"), Set.of("https"), OutboundEgressPolicy.HTTPS_PORTS);
-            } else if (HttpMethod.GET.matches(method) && path.startsWith(CONNECTION_PREFIX)) {
+            } else if (isRead(method) && path.startsWith(CONNECTION_PREFIX)) {
                 target = validateConnectionPath(path);
             } else if (HttpMethod.POST.matches(method) && path.equals("/api/validation/ftp")) {
                 CachedBodyHttpServletRequest wrapped = new CachedBodyHttpServletRequest(request, MAX_JSON_BODY_BYTES);
@@ -102,8 +102,7 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
                 target = validateSql2Body(wrapped.getCachedBody());
                 requestToPass = wrapped;
             } else if ((HttpMethod.POST.matches(method) || HttpMethod.PUT.matches(method)) && path.startsWith(DOMAIN_CERT_PREFIX)) {
-                String encodedDomain = path.substring(DOMAIN_CERT_PREFIX.length());
-                String domain = URLDecoder.decode(encodedDomain, StandardCharsets.UTF_8);
+                String domain = path.substring(DOMAIN_CERT_PREFIX.length());
                 target = egressPolicy.validateDomainSpec(domain, OutboundEgressPolicy.HTTPS_PORTS);
             } else {
                 filterChain.doFilter(request, response);
@@ -134,9 +133,7 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
         if (segments.length < 2) {
             throw new IllegalArgumentException("Connection test path must include host and port");
         }
-        String host = URLDecoder.decode(segments[0], StandardCharsets.UTF_8);
-        int port = parseRequiredPort(URLDecoder.decode(segments[1], StandardCharsets.UTF_8));
-        return egressPolicy.validateHostPort(host, port, OutboundEgressPolicy.CONNECTION_TEST_PORTS);
+        return egressPolicy.validateHostPort(segments[0], parseRequiredPort(segments[1]), OutboundEgressPolicy.CONNECTION_TEST_PORTS);
     }
 
     private OutboundEgressPolicy.ResolvedTarget validateFtpBody(byte[] body) {
@@ -155,10 +152,7 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
         int port = intField(root, "port", defaultJdbcPort(dbType));
         OutboundEgressPolicy.ResolvedTarget target = egressPolicy.validateHostPort(host, port, OutboundEgressPolicy.JDBC_PORTS);
 
-        String dbName = textField(root, "dbname");
-        if (dbName != null && !dbName.isBlank()) {
-            OutboundEgressPolicy.validateJdbcDatabase(dbName);
-        }
+        OutboundEgressPolicy.validateJdbcDatabase(textField(root, "dbname"));
 
         String kdcHost = textField(root, "kdcHost");
         if (kdcHost != null && !kdcHost.isBlank()) {
@@ -252,13 +246,19 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
         response.getWriter().write(OBJECT_MAPPER.writeValueAsString(problem));
     }
 
+    /** Spring MVC answers HEAD with the GET handler, so both open the connection. */
+    private static boolean isRead(String method) {
+        return HttpMethod.GET.matches(method) || HttpMethod.HEAD.matches(method);
+    }
+
+    /** Decoded, because Spring Security and Spring MVC match the decoded path too. */
     private static String pathWithoutContext(HttpServletRequest request) {
         String uri = request.getRequestURI();
         String contextPath = request.getContextPath();
-        if (contextPath == null || contextPath.isEmpty() || !uri.startsWith(contextPath)) {
-            return uri;
+        if (contextPath != null && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
         }
-        return uri.substring(contextPath.length());
+        return UriUtils.decode(uri, StandardCharsets.UTF_8);
     }
 
     private static final class CachedBodyHttpServletRequest extends HttpServletRequestWrapper {

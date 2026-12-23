@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.assimbly.gateway.config.ApplicationProperties;
@@ -137,5 +138,31 @@ class OutboundEgressFilterTest {
         filter.doFilter(goodDomain, goodResp, (req, res) -> called.set(true));
         assertThat(goodResp.getStatus()).isEqualTo(200);
         assertThat(called.get()).isTrue();
+    }
+
+    @Test
+    void checksHeadRequestsAndEncodedPathsLikeTheHandlersTheyReach() throws Exception {
+        MockHttpServletRequest head = new MockHttpServletRequest("HEAD", "/api/validation/url");
+        MockHttpServletRequest encoded = new MockHttpServletRequest("GET", "/api/validation/%75rl");
+        MockHttpServletRequest withContext = new MockHttpServletRequest("GET", "/gateway/api/validation/%75rl");
+        withContext.setContextPath("/gateway");
+
+        for (MockHttpServletRequest request : List.of(head, encoded, withContext)) {
+            request.addParameter("httpUrl", "http://169.254.169.254/");
+            assertBlocked(request);
+        }
+        assertBlocked(new MockHttpServletRequest("HEAD", "/api/validation/connection/127.0.0.1/443/1000"));
+        assertBlocked(new MockHttpServletRequest("GET", "/api/validation/connection/%3127.0.0.1/443/1000"));
+        assertBlocked(new MockHttpServletRequest("POST", "/api/certificates/%64omain/127.0.0.1"));
+    }
+
+    private void assertBlocked(MockHttpServletRequest request) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+            throw new AssertionError(request.getMethod() + " " + request.getRequestURI() + " must not reach the handler");
+        });
+
+        assertThat(response.getStatus()).isEqualTo(400);
     }
 }

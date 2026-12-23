@@ -63,6 +63,7 @@ class OutboundEgressPolicyTest {
             "ff02::1",
             "::ffff:169.254.169.254",
             "64:ff9b::10.0.0.1",
+            "2001:0:a00:1::1",
         }
     )
     void blocksPrivateLoopbackMetadataAndReservedAddressesByDefault(String ipLiteral) throws Exception {
@@ -97,6 +98,16 @@ class OutboundEgressPolicyTest {
         );
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "127.0.0.1", "::1" })
+    void allowPrivateAddressesPermitsLoopbackOnIpv4AndIpv6(String loopback) throws Exception {
+        properties.getSecurity().getEgress().setAllowPrivateAddresses(true);
+        InetAddress address = InetAddress.getByName(loopback);
+        OutboundEgressPolicy policy = new OutboundEgressPolicy(properties, host -> new InetAddress[] { address });
+
+        assertThat(policy.validateHostPort("localhost", 5432, OutboundEgressPolicy.JDBC_PORTS).pinnedAddress()).isEqualTo(address);
+    }
+
     @Test
     void blocksWhenAnyResolvedAddressIsDisallowed() throws Exception {
         InetAddress privateIp = InetAddress.getByName("10.0.0.5");
@@ -117,6 +128,11 @@ class OutboundEgressPolicyTest {
         assertThatThrownBy(() -> policy.validateHostPort("db.example.com", 8080, OutboundEgressPolicy.JDBC_PORTS)).isInstanceOf(
             IllegalArgumentException.class
         );
+
+        assertThat(policy.validateUri("http://api.example.com:8080", Set.of("http"), OutboundEgressPolicy.HTTP_PORTS).port()).isEqualTo(
+            8080
+        );
+        assertThat(policy.validateDomainSpec("api.example.com:8443", OutboundEgressPolicy.HTTPS_PORTS).port()).isEqualTo(8443);
 
         properties.getSecurity().getEgress().setAllowedPorts(List.of(15432));
         assertThat(policy.validateHostPort("db.example.com", 15432, OutboundEgressPolicy.JDBC_PORTS).port()).isEqualTo(15432);
@@ -178,10 +194,11 @@ class OutboundEgressPolicyTest {
     @Test
     void validatesJdbcIdentifiersAndTlsProtocols() {
         assertThat(OutboundEgressPolicy.validateJdbcDatabase("orders_prod")).isEqualTo("orders_prod");
+        assertThat(OutboundEgressPolicy.validateJdbcDatabase(" ")).isEmpty();
         assertThat(OutboundEgressPolicy.validateJdbcInstance("SQLEXPRESS")).isEqualTo("SQLEXPRESS");
         assertThat(OutboundEgressPolicy.validateTlsProtocols("TLSv1.2, TLSv1.3")).isEqualTo("TLSv1.2,TLSv1.3");
 
-        for (String injectedDb : List.of("", "db?autoDeserialize=true", "db;encrypt=false", "db/other", "db#frag")) {
+        for (String injectedDb : List.of("db?autoDeserialize=true", "db;encrypt=false", "db/other", "db#frag")) {
             assertThatThrownBy(() -> OutboundEgressPolicy.validateJdbcDatabase(injectedDb)).isInstanceOf(IllegalArgumentException.class);
         }
         assertThatThrownBy(() -> OutboundEgressPolicy.validateJdbcInstance("inst;evil=1")).isInstanceOf(IllegalArgumentException.class);

@@ -24,8 +24,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class OutboundEgressPolicy {
 
-    public static final Set<Integer> HTTP_PORTS = Set.of(80, 443);
-    public static final Set<Integer> HTTPS_PORTS = Set.of(443);
+    public static final Set<Integer> HTTP_PORTS = Set.of(80, 443, 8080, 8443);
+    public static final Set<Integer> HTTPS_PORTS = Set.of(443, 8443);
     public static final Set<Integer> FTP_PORTS = Set.of(21, 22, 990);
     public static final Set<Integer> JDBC_PORTS = Set.of(1433, 1521, 2484, 3306, 5432, 9088, 50000, 50001);
     public static final Set<Integer> KERBEROS_PORTS = Set.of(88);
@@ -47,6 +47,7 @@ public class OutboundEgressPolicy {
         5671,
         5672,
         6379,
+        8080,
         8443,
         9088,
         9092,
@@ -234,10 +235,14 @@ public class OutboundEgressPolicy {
     }
 
     public static String validateJdbcDatabase(@Nullable String database) {
-        if (database == null || database.isBlank() || !JDBC_IDENTIFIER_PATTERN.matcher(database.trim()).matches()) {
+        if (database == null || database.isBlank()) {
+            return "";
+        }
+        String trimmed = database.trim();
+        if (!JDBC_IDENTIFIER_PATTERN.matcher(trimmed).matches()) {
             throw new IllegalArgumentException("Database name contains disallowed characters");
         }
-        return database.trim();
+        return trimmed;
     }
 
     public static String validateJdbcInstance(@Nullable String instance) {
@@ -274,7 +279,10 @@ public class OutboundEgressPolicy {
         if (address.isAnyLocalAddress() || address.isLinkLocalAddress() || address.isMulticastAddress()) {
             return true;
         }
-        if (!allowPrivateAddresses && (address.isLoopbackAddress() || address.isSiteLocalAddress())) {
+        if (address.isLoopbackAddress()) {
+            return !allowPrivateAddresses; // 127.0.0.0/8 and ::1
+        }
+        if (!allowPrivateAddresses && address.isSiteLocalAddress()) {
             return true;
         }
 
@@ -350,6 +358,9 @@ public class OutboundEgressPolicy {
         }
         if (b0 == 0x20 && b1 == 0x01 && b2 == 0x0D && b3 == 0xB8) {
             return true; // 2001:db8::/32 documentation
+        }
+        if (b0 == 0x20 && b1 == 0x01 && b2 == 0x00 && b3 == 0x00) {
+            return true; // 2001::/32 Teredo, which embeds an IPv4 address
         }
         if (b0 == 0x01 && b1 == 0x00 && allZero(bytes, 2, 8)) {
             return true; // 100::/64 discard-only

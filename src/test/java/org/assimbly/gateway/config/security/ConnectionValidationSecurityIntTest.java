@@ -1,13 +1,22 @@
 package org.assimbly.gateway.config.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.Filter;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
 import java.util.Arrays;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assimbly.gateway.GatewayApp;
+import org.assimbly.gateway.config.ApplicationProperties;
 import org.assimbly.gateway.security.jwt.TokenProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
@@ -30,6 +40,9 @@ class ConnectionValidationSecurityIntTest {
 
     @Autowired
     private TokenProvider tokenProvider;
+
+    @Autowired
+    private ApplicationProperties applicationProperties;
 
     private MockMvc mockMvc;
 
@@ -203,5 +216,41 @@ class ConnectionValidationSecurityIntTest {
 
     private static String bearer(String token) {
         return "Bearer " + token;
+    }
+
+    @Test
+    void adminRequestsReachAnAllowedTargetAndNoOtherOne() throws Exception {
+        AtomicInteger calls = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/", exchange -> {
+            calls.incrementAndGet();
+            exchange.sendResponseHeaders(200, -1);
+            exchange.close();
+        });
+        server.start();
+        int port = server.getAddress().getPort();
+        String target = "http://127.0.0.1:" + port + "/";
+        ApplicationProperties.Security.Egress egress = applicationProperties.getSecurity().getEgress();
+        egress.setAllowedPorts(List.of(port));
+        try {
+            mockMvc.perform(asAdmin(get("/api/validation/url").param("httpUrl", target))).andExpect(status().isBadRequest());
+            mockMvc.perform(asAdmin(head("/api/validation/url").param("httpUrl", target))).andExpect(status().isBadRequest());
+            mockMvc.perform(asAdmin(get(URI.create("/api/validation/%75rl")).param("httpUrl", target))).andExpect(status().isBadRequest());
+            assertThat(calls).hasValue(0);
+
+            egress.setAllowPrivateAddresses(true);
+            mockMvc.perform(asAdmin(get("/api/validation/url").param("httpUrl", target))).andExpect(status().is2xxSuccessful());
+            assertThat(calls).hasValue(1);
+        } finally {
+            egress.setAllowPrivateAddresses(false);
+            egress.setAllowedPorts(null);
+            server.stop(0);
+        }
+    }
+
+    private MockHttpServletRequestBuilder asAdmin(MockHttpServletRequestBuilder request) {
+        return request
+            .accept(MediaType.APPLICATION_JSON)
+            .header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER", "ROLE_ADMIN")));
     }
 }
