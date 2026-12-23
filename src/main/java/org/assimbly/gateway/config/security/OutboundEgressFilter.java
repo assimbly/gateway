@@ -29,7 +29,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Enforces {@link OutboundEgressPolicy} on connection-testing and domain certificate-fetching endpoints
+ * Enforces {@link OutboundEgressPolicy} on connection-testing, domain certificate-fetching and mail-sending endpoints
  * (covering both Gateway and mounted runtime controllers) before requests reach controller handlers.
  */
 public class OutboundEgressFilter extends OncePerRequestFilter {
@@ -37,6 +37,9 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(OutboundEgressFilter.class);
 
     private static final int MAX_JSON_BODY_BYTES = 64 * 1024;
+    // The body of the request holds the whole mail
+    private static final int MAX_MAIL_BODY_BYTES = 10 * 1024 * 1024;
+    private static final String EMAIL_PATH = "/api/email/send";
     private static final String CONNECTION_PREFIX = "/api/validation/connection/";
     private static final String DOMAIN_CERT_PREFIX = "/api/certificates/domain/";
 
@@ -61,7 +64,12 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
             );
         }
         if (HttpMethod.POST.matches(method)) {
-            return !path.equals("/api/validation/ftp") && !path.equals("/api/validation/sql2") && !path.startsWith(DOMAIN_CERT_PREFIX);
+            return (
+                !path.equals("/api/validation/ftp") &&
+                !path.equals("/api/validation/sql2") &&
+                !path.equals(EMAIL_PATH) &&
+                !path.startsWith(DOMAIN_CERT_PREFIX)
+            );
         }
         if (HttpMethod.PUT.matches(method)) {
             return !path.startsWith(DOMAIN_CERT_PREFIX);
@@ -71,8 +79,7 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
-        throws ServletException, IOException
-    {
+        throws ServletException, IOException {
         String path = pathWithoutContext(request);
         String method = request.getMethod();
         String actor = SecurityUtils.getCurrentUserLogin().orElse("anonymous");
@@ -100,6 +107,10 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
             } else if (HttpMethod.POST.matches(method) && path.equals("/api/validation/sql2")) {
                 CachedBodyHttpServletRequest wrapped = new CachedBodyHttpServletRequest(request, MAX_JSON_BODY_BYTES);
                 target = validateSql2Body(wrapped.getCachedBody());
+                requestToPass = wrapped;
+            } else if (HttpMethod.POST.matches(method) && path.equals(EMAIL_PATH)) {
+                CachedBodyHttpServletRequest wrapped = new CachedBodyHttpServletRequest(request, MAX_MAIL_BODY_BYTES);
+                target = validateEmailBody(wrapped.getCachedBody());
                 requestToPass = wrapped;
             } else if ((HttpMethod.POST.matches(method) || HttpMethod.PUT.matches(method)) && path.startsWith(DOMAIN_CERT_PREFIX)) {
                 String domain = path.substring(DOMAIN_CERT_PREFIX.length());
@@ -157,6 +168,32 @@ public class OutboundEgressFilter extends OncePerRequestFilter {
         String kdcHost = textField(root, "kdcHost");
         if (kdcHost != null && !kdcHost.isBlank()) {
             egressPolicy.validateHostPort(kdcHost, 88, OutboundEgressPolicy.KERBEROS_PORTS);
+        }
+        return target;
+    }
+
+    private OutboundEgressPolicy.ResolvedTarget validateEmailBody(byte[] body) {
+        JsonNode root = parseJsonObject(body);
+        String protocol = textField(root, "protocol");
+        // Exact, because the protocol becomes the name of the Camel component
+        if (!"smtp".equals(protocol) && !"smtps".equals(protocol)) {
+            throw new IllegalArgumentException("Mail protocol must be smtp or smtps");
+        }
+        String rawPort = textField(root, "port");
+        int port = rawPort == null ? 0 : parseRequiredPort(rawPort);
+        if (port == 0) {
+            port = "smtps".equals(protocol) ? 465 : 25; // what Camel uses without a port
+        }
+        OutboundEgressPolicy.ResolvedTarget target = egressPolicy.validateHostPort(
+            textField(root, "host"),
+            port,
+            OutboundEgressPolicy.MAIL_PORTS
+        );
+
+        // The Gateway requests the access token at the address in the service account
+        String tokenUri = textField(root.path("serviceAccount"), "token_uri");
+        if (tokenUri != null && !tokenUri.isBlank()) {
+            egressPolicy.validateUri(tokenUri, Set.of("https"), OutboundEgressPolicy.TOKEN_PORTS);
         }
         return target;
     }

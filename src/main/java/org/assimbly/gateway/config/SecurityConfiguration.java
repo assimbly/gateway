@@ -108,6 +108,8 @@ public class SecurityConfiguration {
         "/api/validation/sql2",
         "/api/validation/connection/**",
         "/api/certificates/domain/**",
+        // Sending a mail connects to the given mail server (headless)
+        "/api/email/**",
     };
 
     // An administrator makes Flows and what belongs to them; every user can read, export, start and stop them

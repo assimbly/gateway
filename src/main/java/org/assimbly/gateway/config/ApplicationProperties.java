@@ -48,7 +48,7 @@ public class ApplicationProperties {
         /** Lets Prometheus scrape /management/prometheus without signing in. */
         private boolean publicPrometheus = false;
 
-        /** Outbound egress policy for connection-testing and domain certificate-fetching endpoints. */
+        /** Outbound egress policy for connection-testing, domain certificate-fetching and mail-sending endpoints. */
         private final Egress egress = new Egress();
 
         public boolean isRegistration() {
@@ -73,10 +73,10 @@ public class ApplicationProperties {
 
         public static class Egress {
 
-            /** Whether connection tests may reach RFC 1918 / loopback / CGNAT private ranges (link-local/metadata stay blocked). */
+            /** Whether connection tests and mails may reach RFC 1918 / loopback / CGNAT private ranges (link-local/metadata stay blocked). */
             private boolean allowPrivateAddresses = false;
 
-            /** Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound validation requests. */
+            /** Optional allow-list of hostnames (exact host or {@code *.domain} suffix) for outbound requests. */
             private List<String> allowedHosts = new ArrayList<>();
 
             /** Optional extra destination ports permitted in addition to each endpoint's standard service ports. */

@@ -68,7 +68,9 @@ public final class SecuritySummary {
             risks.add("Metrics can be read without signing in at /management/prometheus (application.security.public-prometheus).");
         }
         if (env.getProperty("application.security.egress.allow-private-addresses", Boolean.class, false)) {
-            risks.add("Connection tests can reach private network addresses (application.security.egress.allow-private-addresses).");
+            risks.add(
+                "Connection tests and mails can reach private network addresses (application.security.egress.allow-private-addresses)."
+            );
         }
         return risks;
     }

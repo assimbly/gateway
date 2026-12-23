@@ -207,6 +207,23 @@ class ConnectionValidationSecurityIntTest {
             .andExpect(status().isBadRequest());
     }
 
+    // The mail endpoint itself is only in the headless build; its access rule and target check are in every build
+    @Test
+    void sendingMailIsForAdministratorsAndFollowsTheEgressPolicy() throws Exception {
+        String mail = "{\"protocol\":\"smtp\",\"host\":\"127.0.0.1\",\"port\":25}";
+        MockHttpServletRequestBuilder anonymous = post("/api/email/send").contentType(MediaType.APPLICATION_JSON).content(mail);
+        MockHttpServletRequestBuilder asUser = post("/api/email/send")
+            .header(HttpHeaders.AUTHORIZATION, bearer(token("operator", "ROLE_USER")))
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(mail);
+
+        mockMvc.perform(anonymous).andExpect(status().isUnauthorized());
+        mockMvc.perform(asUser).andExpect(status().isForbidden());
+        mockMvc
+            .perform(asAdmin(post("/api/email/send").contentType(MediaType.APPLICATION_JSON).content(mail)))
+            .andExpect(status().isBadRequest());
+    }
+
     private String token(String login, String... authorities) {
         return tokenProvider.createToken(
             new UsernamePasswordAuthenticationToken(login, null, Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList()),
