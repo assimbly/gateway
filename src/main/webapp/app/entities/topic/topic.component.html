@@ -11,7 +11,7 @@
     >
       <jhi-endpoint-type-switch extras active="topic" />
       <ng-container actions>
-        @if (isBroker()) {
+        @if (isBroker() && isAdmin) {
           <button class="btn btn-fx btn-fx-primary" type="button" [routerLink]="['/topic/new']" aria-label="Add">
             <fa-icon icon="plus"></fa-icon><span class="d-none d-md-inline"> Add</span>
           </button>

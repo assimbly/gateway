@@ -58,7 +58,7 @@ export const queueRoute: Routes = [
       queue: queueResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },
@@ -70,7 +70,7 @@ export const queueRoute: Routes = [
       queue: queueResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },

@@ -864,6 +864,9 @@ export class FlowRowComponent implements OnInit, OnChanges, OnDestroy {
   }
 
   disableTracing() {
+    if (!this.isAdmin) {
+      return;
+    }
     this.integrationService.removeCollector(this.flow().id!).subscribe();
   }
 }

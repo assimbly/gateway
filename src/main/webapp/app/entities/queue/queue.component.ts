@@ -77,6 +77,10 @@ export class QueueComponent implements OnInit, OnDestroy {
     };
   }
 
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
+  }
+
   reset(): void {
     this.page = 0;
     this.updateAllQueues();

@@ -22,6 +22,7 @@ import { AccountService } from 'app/core/auth/account.service';
 import { ThemeService } from 'app/core/theme';
 import { ITEMS_PER_PAGE } from 'app/config/pagination.constants';
 import { BrokerService } from 'app/entities/broker/broker.service';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { QueueClearDialogComponent } from 'app/entities/queue/queue-clear-dialog.component';
 import { TopicClearDialogComponent } from 'app/entities/topic/topic-clear-dialog.component';
 
@@ -46,6 +47,7 @@ import { CodemirrorComponent } from '@ctrl/ngx-codemirror';
     CodemirrorModule,
     SortDirective,
     SortByDirective,
+    HasAnyAuthorityDirective,
     BrokerMessageBrowserRowComponent,
     MessageSearchByMessageIdPipe,
     MessageSortByHeaderPipePipe,
@@ -115,6 +117,10 @@ export class BrokerMessageBrowserComponent implements OnInit, OnDestroy {
     this.links = {
       last: 0,
     };
+  }
+
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
   }
 
   ngOnInit() {

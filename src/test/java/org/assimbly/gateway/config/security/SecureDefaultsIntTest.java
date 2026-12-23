@@ -176,6 +176,21 @@ class SecureDefaultsIntTest {
     }
 
     @Test
+    void managingBrokersAndCertificatesIsForAdministrators() throws Exception {
+        assertForAdministratorsOnly(SecureDefaultsIntTest::brokerAndCertificateWrites);
+        assertForAdministratorsOnly(SecureDefaultsIntTest::brokerAndIntegrationOperations);
+
+        // Every user can read them, and count messages (it lacks an Accept header, so it doesn't reach the Broker)
+        String token = token("operator", "ROLE_USER");
+        for (String endpoint : List.of("/api/brokers", "/api/queues", "/api/topics", "/api/certificate-resources")) {
+            mockMvc.perform(get(endpoint).header(HttpHeaders.AUTHORIZATION, bearer(token))).andExpect(status().isOk());
+        }
+        mockMvc
+            .perform(post("/api/brokers/classic/messages/count").header(HttpHeaders.AUTHORIZATION, bearer(token)).content("x"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void aNewPasswordNeedsTwelveCharactersOfAnyKind() throws Exception {
         String token = token("operator", "ROLE_USER");
 
@@ -334,6 +349,66 @@ class SecureDefaultsIntTest {
         saves.forEach(request -> requests.put(request.contentType(MediaType.IMAGE_PNG).content("x"), HttpStatus.UNSUPPORTED_MEDIA_TYPE));
         deletes.forEach(request -> requests.put(request, HttpStatus.BAD_REQUEST));
         return requests;
+    }
+
+    /** Like {@link #flowWrites}, an administrator changes nothing either: the keystore of the deletes doesn't exist. */
+    private static Map<MockHttpServletRequestBuilder, HttpStatus> brokerAndCertificateWrites() {
+        Map<MockHttpServletRequestBuilder, HttpStatus> requests = new HashMap<>();
+        for (String endpoint : List.of("/api/brokers", "/api/queues", "/api/topics", "/api/certificate-resources")) {
+            requests.put(post(endpoint).contentType(MediaType.IMAGE_PNG).content("x"), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+            requests.put(put(endpoint).contentType(MediaType.IMAGE_PNG).content("x"), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+            requests.put(delete(endpoint + "/nobody"), HttpStatus.BAD_REQUEST);
+        }
+        for (String endpoint : List.of("/api/certificates/nobody", "/api/certificates/identity/nobody")) {
+            requests.put(post(endpoint).contentType(MediaType.IMAGE_PNG).content("x"), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+            requests.put(put(endpoint).contentType(MediaType.IMAGE_PNG).content("x"), HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+            requests.put(delete(endpoint).header("keystoreName", "nokeystore"), HttpStatus.OK);
+        }
+        requests.put(delete("/api/certificates/expired").header("keystoreName", "nokeystore"), HttpStatus.BAD_REQUEST);
+        return requests;
+    }
+
+    /** Without an Accept header or another required value, so none of them reaches a Broker, a host or the Integration. */
+    private static Map<MockHttpServletRequestBuilder, HttpStatus> brokerAndIntegrationOperations() {
+        Stream<MockHttpServletRequestBuilder> reads = Stream.of(
+            "/api/brokers/0/start",
+            "/api/brokers/0/stop",
+            "/api/brokers/0/restart",
+            "/api/integration/start",
+            "/api/integration/stop"
+        ).map(endpoint -> get(endpoint));
+        Stream<MockHttpServletRequestBuilder> posts = Stream.of(
+            "/api/brokers/0/configure",
+            "/api/brokers/classic/queue/nobody",
+            "/api/brokers/classic/queue/nobody/clear",
+            "/api/brokers/classic/queues/clear",
+            "/api/brokers/classic/topic/nobody",
+            "/api/brokers/classic/topic/nobody/clear",
+            "/api/brokers/classic/topics/clear",
+            "/api/brokers/classic/message/nobody/send",
+            "/api/brokers/classic/message/nobody/nobody/0",
+            "/api/brokers/classic/messages/nobody/nobody",
+            "/api/certificates/identity/generate",
+            "/api/integration/basedirectory",
+            "/api/integration/collectors/add",
+            "/api/integration/collector/0/add",
+            "/api/integration/list/soap/action"
+        ).map(endpoint -> post(endpoint).contentType(MediaType.TEXT_PLAIN).content("x"));
+        Stream<MockHttpServletRequestBuilder> llmTrials = Stream.of("/api/integration/llm/models", "/api/integration/llm/validate").map(
+            endpoint -> post(endpoint).contentType(MediaType.APPLICATION_JSON).content("{}")
+        );
+        Stream<MockHttpServletRequestBuilder> deletes = Stream.of(
+            "/api/brokers/classic/queue/nobody",
+            "/api/brokers/classic/topic/nobody",
+            "/api/brokers/classic/message/nobody/0",
+            "/api/brokers/classic/messages/nobody",
+            "/api/integration/collectors/remove",
+            "/api/integration/collector/0/remove"
+        ).map(endpoint -> delete(endpoint));
+
+        return Stream.of(reads, posts, llmTrials, deletes)
+            .flatMap(requests -> requests)
+            .collect(Collectors.toMap(request -> request, _ -> HttpStatus.BAD_REQUEST));
     }
 
     /** Without a definition or an address, so none of them loads or sends anything. */

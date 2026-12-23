@@ -3,24 +3,32 @@
 </div>
 
 @if (!brokerConfigured()) {
-  <jhi-empty-state heading="Add a Broker first" [description]="about + ' Add a Broker to create them.'" [docs]="true">
-    <a primary class="btn btn-fx btn-fx-primary" routerLink="/broker/new">
-      <fa-icon icon="plus"></fa-icon>
-      <span> Add Broker</span>
-    </a>
-  </jhi-empty-state>
+<jhi-empty-state
+  [heading]="isAdmin() ? 'Add a Broker first' : 'No Broker yet'"
+  [description]="isAdmin() ? about + ' Add a Broker to create them.' : about"
+  [docs]="true"
+>
+  <a primary *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-primary" routerLink="/broker/new">
+    <fa-icon icon="plus"></fa-icon>
+    <span> Add Broker</span>
+  </a>
+</jhi-empty-state>
 } @else if (!brokerRunning()) {
-  <jhi-empty-state heading="Start your Broker" [description]="about + ' Start the Broker to see them.'" [docs]="true">
-    <a primary class="btn btn-fx btn-fx-primary" routerLink="/broker">
-      <fa-icon icon="envelope"></fa-icon>
-      <span> Open Brokers</span>
-    </a>
-  </jhi-empty-state>
+<jhi-empty-state
+  [heading]="isAdmin() ? 'Start your Broker' : 'The Broker is not running'"
+  [description]="isAdmin() ? about + ' Start the Broker to see them.' : about"
+  [docs]="true"
+>
+  <a primary class="btn btn-fx btn-fx-primary" routerLink="/broker">
+    <fa-icon icon="envelope"></fa-icon>
+    <span> Open Brokers</span>
+  </a>
+</jhi-empty-state>
 } @else {
-  <jhi-empty-state [heading]="'Create your first ' + label()" [description]="about" [docs]="true">
-    <a primary class="btn btn-fx btn-fx-primary" [routerLink]="['/' + kind(), 'new']">
-      <fa-icon icon="plus"></fa-icon>
-      <span> Add</span>
-    </a>
-  </jhi-empty-state>
+<jhi-empty-state [heading]="isAdmin() ? 'Create your first ' + label() : 'No ' + label() + ' yet'" [description]="about" [docs]="true">
+  <a primary *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-primary" [routerLink]="['/' + kind(), 'new']">
+    <fa-icon icon="plus"></fa-icon>
+    <span> Add</span>
+  </a>
+</jhi-empty-state>
 }

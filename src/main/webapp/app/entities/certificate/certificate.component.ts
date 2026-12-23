@@ -10,6 +10,7 @@ import { RouterModule } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { SortState, sortParams } from 'app/shared/sort';
 import { SearchToolbar } from 'app/shared/filter';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
 import { DataTable, DataTableColumn, OverflowActionDirective, PrimaryActionDirective, RowActions, Truncate } from 'app/shared/table';
 
@@ -34,6 +35,7 @@ import { saveAs } from 'app/shared/util/save-as';
     RouterModule,
     FontAwesomeModule,
     NgbModule,
+    HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
     DataTable,
@@ -77,6 +79,10 @@ export class CertificateComponent implements OnInit, OnDestroy {
     this.links = {
       last: 0,
     };
+  }
+
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
   }
 
   loadAll() {

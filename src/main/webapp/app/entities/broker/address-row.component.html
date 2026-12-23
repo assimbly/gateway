@@ -22,6 +22,7 @@
     </button>
 
     <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
       jhiPrimaryAction
       type="button"
       class="btn btn-fx btn-fx-sm btn-fx-ghost"
@@ -32,11 +33,25 @@
       <span class="d-none d-md-inline">Send</span>
     </button>
 
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item btn-fx-dropdown-warning" (click)="clear(address())">
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item btn-fx-dropdown-warning"
+      (click)="clear(address())"
+    >
       <fa-icon icon="eraser"></fa-icon>
       <span>{{ clearLabel }}</span>
     </button>
-    <button jhiOverflowAction type="button" ngbDropdownItem class="btn-fx-dropdown-item btn-fx-dropdown-danger" (click)="delete(address())">
+    <button
+      *jhiHasAnyAuthority="'ROLE_ADMIN'"
+      jhiOverflowAction
+      type="button"
+      ngbDropdownItem
+      class="btn-fx-dropdown-item btn-fx-dropdown-danger"
+      (click)="delete(address())"
+    >
       <fa-icon icon="trash"></fa-icon>
       <span>Delete</span>
     </button>

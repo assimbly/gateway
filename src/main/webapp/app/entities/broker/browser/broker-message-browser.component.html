@@ -45,7 +45,7 @@
       </h4>
     </div>
     <div class="d-flex justify-content-end gap-2 ms-auto">
-      @if (messages?.length > 0) {
+      @if (isAdmin && messages?.length > 0) {
         <div ngbDropdown class="d-inline-block">
           <button class="btn btn-outline-primary" id="dropdownMenuActions" ngbDropdownToggle>
             <fa-icon icon="bars"></fa-icon>
@@ -72,7 +72,7 @@
       }
 
       <div>
-        <a class="btn btn-fx btn-fx-primary"
+        <a *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-primary"
           [routerLink]="['/broker/sender/message-sender']" [queryParams]="{ endpointName: endpointName, endpointType: endpointType, brokerType: brokerType }"
           [title]="'Send a message to ' + (endpointType === 'topic' ? 'topic ' : 'queue ') + endpointName">
           <fa-icon icon="paper-plane"></fa-icon>

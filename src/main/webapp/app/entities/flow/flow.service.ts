@@ -3,6 +3,7 @@ import { HttpClient, HttpContext, HttpResponse, HttpHeaders, HttpParams } from '
 import { MonoTypeOperatorFunction, Observable, Observer, Subscription, catchError, from, map, of, pipe, switchMap, throwError } from 'rxjs';
 
 import { serverApiUrl } from 'app/config';
+import { AccountService } from 'app/core/auth/account.service';
 
 import { createRequestOption } from 'app/shared/util/request-util';
 
@@ -72,6 +73,7 @@ const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 export class FlowService {
   protected http = inject(HttpClient);
   protected router = inject(Router);
+  private readonly accountService = inject(AccountService);
   protected $window = inject(WindowRef);
 
   public resourceUrl = `${serverApiUrl}api/flows`;
@@ -188,9 +190,13 @@ export class FlowService {
 
   /**
    * Makes the runtime trace the Flow, or stop tracing it, as its Trace setting says. Tracing writes the message after each
-   * Step to the log. Not being able to trace never keeps a Flow from starting.
+   * Step to the log. Not being able to trace never keeps a Flow from starting. Only an
+   * administrator can change what the runtime traces, so for a user it stays as it is.
    */
   applyTrace(flowId: number): Observable<unknown> {
+    if (!this.accountService.hasAnyAuthority('ROLE_ADMIN')) {
+      return of(null);
+    }
     return this.find(flowId).pipe(
       switchMap(response =>
         response.body?.logLevel === LogLevelType.TRACE
