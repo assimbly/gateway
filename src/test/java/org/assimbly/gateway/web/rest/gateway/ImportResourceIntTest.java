@@ -9,6 +9,8 @@ import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.repository.IntegrationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
@@ -23,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -100,6 +103,25 @@ class ImportResourceIntTest {
                 .contentType(MediaType.APPLICATION_XML).content("<dil><integrations/><core/></dil>"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.detail").value(containsString("doesn't contain a Flow")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "/api/import/flow, application/xml, application/json",
+        "/api/import/flow, application/yaml, application/json",
+        "/api/import/flow, text/plain, application/json",
+        "/api/import/camel, application/xml, application/json",
+        "/api/environment/{id}, application/xml, application/json",
+        "/api/environment/{id}, application/json, application/json",
+        "/api/environment/{id}, text/plain, application/json",
+        "/api/environment/{id}/flow/1, application/xml, application/json",
+        "/api/environment/{id}/flow/1, application/xml, text/plain",
+    })
+    void aDoctypeIsRefusedWhateverTheMediaTypeSays(String endpoint, String contentType, String accept) throws Exception {
+        mockMvc.perform(post(endpoint.replace("{id}", integrationId.toString())).param("integrationId", integrationId.toString())
+                .contentType(contentType).accept(accept).content("<!DOCTYPE route [<!ENTITY name \"x\">]><route id=\"&name;\"/>"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(containsString("DOCTYPE")));
     }
 
     @Test

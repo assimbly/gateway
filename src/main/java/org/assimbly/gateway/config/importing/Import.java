@@ -2,6 +2,7 @@ package org.assimbly.gateway.config.importing;
 
 import org.assimbly.dil.transpiler.transform.Transform;
 import org.assimbly.docconverter.DocConverter;
+import org.assimbly.gateway.config.security.SecureXmlParser;
 import org.assimbly.gateway.domain.Flow;
 import org.assimbly.gateway.repository.FlowRepository;
 import org.assimbly.gateway.service.dto.FlowImportResultDTO;
@@ -42,9 +43,7 @@ public class Import {
 	// imports gateway configuration (complete configuration file)
 	public String convertConfigurationToDB(Long integrationId, String mediaType, String configuration) throws Exception {
 
-		if(!configuration.endsWith("</dil>")){
-			configuration = new Transform("transform-to-dil.xsl").transformToDil(configuration);
-		}
+		configuration = toDil(configuration);
 
 		// get the configuration as XML Document
 		Document doc = ImportXMLUtil.getDocument(mediaType, configuration);
@@ -59,10 +58,7 @@ public class Import {
 	// imports flow configuration (specific flow)
 	public String convertFlowConfigurationToDB(Long integrationId, Long flowId, String mediaType, String flowConfiguration)	throws Exception {
 
-		String dilConfiguration = flowConfiguration.strip();
-		if(!dilConfiguration.endsWith("</dil>")){
-            dilConfiguration = new Transform("transform-to-dil.xsl").transformToDil(dilConfiguration);
-		}
+		String dilConfiguration = toDil(flowConfiguration.strip());
 
 		Document doc = ImportXMLUtil.getDocument(mediaType, dilConfiguration);
 
@@ -92,9 +88,7 @@ public class Import {
             dilConfiguration = DocConverter.jsonToXml(dilConfiguration).strip();
             mediaType = MediaType.APPLICATION_XML_VALUE;
         }
-        if(!dilConfiguration.endsWith("</dil>")){
-            dilConfiguration = new Transform("transform-to-dil.xsl").transformToDil(dilConfiguration);
-        }
+        dilConfiguration = toDil(dilConfiguration);
 
         Document doc = ImportXMLUtil.getDocument(mediaType, dilConfiguration);
 
@@ -143,6 +137,15 @@ public class Import {
             candidate = name + "-" + n;
         }
         return candidate;
+    }
+
+    /** The transformation reads its input as XML whatever the media type says, so it is always checked first. */
+    private static String toDil(String configuration) throws Exception {
+        if (configuration.endsWith("</dil>")) {
+            return configuration;
+        }
+        SecureXmlParser.parse(configuration);
+        return new Transform("transform-to-dil.xsl").transformToDil(configuration);
     }
 
 }

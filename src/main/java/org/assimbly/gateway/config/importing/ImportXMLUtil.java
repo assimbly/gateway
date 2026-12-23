@@ -2,7 +2,7 @@ package org.assimbly.gateway.config.importing;
 
 import org.apache.commons.lang3.StringUtils;
 import org.assimbly.docconverter.DocConverter;
-import org.assimbly.docconverter.StringConverter;
+import org.assimbly.gateway.config.security.SecureXmlParser;
 import org.w3c.dom.Document;
 import org.w3c.dom.NodeList;
 
@@ -20,15 +20,19 @@ public class ImportXMLUtil {
     public static Document getDocument(String mediaType, String configuration) {
 
         String xmlConfiguration;
-        if (mediaType.contains("json")) {
+        if (mediaType != null && mediaType.contains("json")) {
             xmlConfiguration = DocConverter.jsonToXml(configuration);
-        } else if (mediaType.contains("yaml") || mediaType.contains("text")) {
+        } else if (mediaType != null && (mediaType.contains("yaml") || mediaType.contains("text"))) {
             xmlConfiguration = DocConverter.yamlToXml(configuration);
         } else {
             xmlConfiguration = configuration;
         }
 
-        return StringConverter.stringToDoc(xmlConfiguration);
+        try {
+            return SecureXmlParser.parse(xmlConfiguration);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Failed to parse XML configuration: " + e.getMessage(), e);
+        }
 
     }
 
