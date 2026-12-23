@@ -1,6 +1,7 @@
 package org.assimbly.gateway.web.rest.integration;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -77,6 +78,44 @@ class FlowOperationIntTest {
     @Test
     void aFlowThatIsNotSavedCanNotBeLoaded() throws Exception {
         mockMvc.perform(asUser(post("/api/flows/999999/configure"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void aUserReadsAndExportsASavedFlow() throws Exception {
+        Long id = savedFlow();
+        Long integrationId = flowRepository.findById(id).orElseThrow().getIntegration().getId();
+
+        for (String endpoint : List.of(
+            "/api/flows",
+            "/api/flows/" + id,
+            "/api/steps/byflowid/" + id,
+            "/api/connections",
+            "/api/environment-variables",
+            "/api/mappers",
+            "/api/apis"
+        )) {
+            mockMvc.perform(asUser(get(endpoint))).andExpect(status().isOk());
+        }
+        mockMvc
+            .perform(asUser(get("/api/environment/{integration}/flow/{id}", integrationId, id)).header("PlaceholderReplacement", false))
+            .andExpect(status().isOk());
+        mockMvc
+            .perform(
+                asUser(post("/api/environment/{integration}/byflowids", integrationId))
+                    .header("PlaceholderReplacement", false)
+                    .contentType(MediaType.TEXT_PLAIN)
+                    .content(id.toString())
+            )
+            .andExpect(status().isOk());
+    }
+
+    // Alerts are kept in the user's home, so this adds none and uses a Flow that can't be there
+    @Test
+    void aUserAddsAndClearsTheAlertsOfAFlow() throws Exception {
+        mockMvc
+            .perform(asUser(post("/api/flows/-1/alerts")).contentType(MediaType.APPLICATION_JSON).content("[]"))
+            .andExpect(status().isNoContent());
+        mockMvc.perform(asUser(delete("/api/flows/-1/alerts"))).andExpect(status().isNoContent());
     }
 
     private void assertStarted(Long id, boolean started) throws Exception {
