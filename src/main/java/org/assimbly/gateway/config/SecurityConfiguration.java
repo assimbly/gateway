@@ -82,7 +82,21 @@ public class SecurityConfiguration {
         "/management/metrics",
     };
 
-    private static final String[] CONNECTION_TEST_ENDPOINTS = {
+    private static final String[] ADMIN_API = {
+        // User administration
+        "/api/admin/**",
+        // Trying a script or stylesheet runs it in the Gateway
+        "/api/validation/script",
+        "/api/validation/xslt",
+        // Loading a Flow or route from the request; every user can load a saved Flow with /api/flows/{id}/configure
+        "/api/integration/flow/*/configure",
+        "/api/integration/flow/*/install",
+        "/api/integration/flow/*/test",
+        "/api/integration/route/*/install",
+        // Sending a message to any address
+        "/api/integration/send/**",
+        "/api/integration/sendrequest",
+        // Testing a connection or fetching a domain's certificates connects to the given host
         "/api/validation/jdbc",
         "/api/validation/url",
         "/api/validation/certificate",
@@ -205,9 +219,8 @@ public class SecurityConfiguration {
         if (security.isPublicPrometheus()) {
             authz.requestMatchers("/management/prometheus").permitAll();
         }
-        // Connection-testing and domain certificate-fetching endpoints initiate outbound connections: administrators only
-        authz.requestMatchers(CONNECTION_TEST_ENDPOINTS).hasAuthority(AuthoritiesConstants.ADMIN);
-        authz.requestMatchers(API).authenticated();
+        // Administrators only, so before the rule for the rest of the API
+        authz.requestMatchers(ADMIN_API).hasAuthority(AuthoritiesConstants.ADMIN).requestMatchers(API).authenticated();
         if (apiDocsEnabled) {
             // Swagger UI itself is static, and the API Explorer frames it; the API description is for administrators
             authz.requestMatchers("/swagger-ui/**").permitAll().requestMatchers("/v3/api-docs/**").hasAuthority(AuthoritiesConstants.ADMIN);
