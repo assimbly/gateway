@@ -17,11 +17,11 @@
 
   @if (showEmptyState()) {
     <jhi-empty-state
-      heading="Add your first Broker"
+      [heading]="isAdmin ? 'Add your first Broker' : 'No Broker yet'"
       description="A Broker is the message server behind your Queues and Topics. Flows and the Send page exchange messages through it."
       [docs]="true"
     >
-      <a primary class="btn btn-fx btn-fx-primary" [routerLink]="['/broker/new']">
+      <a primary *jhiHasAnyAuthority="'ROLE_ADMIN'" class="btn btn-fx btn-fx-primary" [routerLink]="['/broker/new']">
         <fa-icon icon="plus"></fa-icon>
         <span> Add</span>
       </a>
@@ -35,7 +35,12 @@
       hint="A Broker is the message server behind your Queues and Topics. Flows and the Send page exchange messages through it."
     >
       <ng-container actions>
-        <a class="btn btn-fx btn-fx-secondary" routerLink="/broker/sender/message-sender" aria-label="Send">
+        <a
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
+          class="btn btn-fx btn-fx-secondary"
+          routerLink="/broker/sender/message-sender"
+          aria-label="Send"
+        >
           <fa-icon icon="paper-plane"></fa-icon>
           <span class="d-none d-md-inline"> Send</span>
         </a>
@@ -64,9 +69,13 @@
       @for (rowBroker of filteredBrokers(); track rowBroker.id) {
         <tr>
           <td class="table-fx-identity">
-            <a [routerLink]="['/broker', rowBroker.id, 'edit']">
+            @if (isAdmin) {
+              <a [routerLink]="['/broker', rowBroker.id, 'edit']">
+                <jhi-truncate [text]="rowBroker.name" />
+              </a>
+            } @else {
               <jhi-truncate [text]="rowBroker.name" />
-            </a>
+            }
           </td>
           <td>
             <div class="d-flex align-items-center gap-2 text-nowrap">
@@ -74,6 +83,7 @@
                 <span class="table-fx-state__dot" [attr.data-tone]="statusTone()" aria-hidden="true"></span>{{ statusLabel() }}
               </span>
               <jhi-status-controls
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 [busy]="disableActionBtns()"
                 [tone]="statusTone()"
                 [showStart]="!isBrokerStarted()"
@@ -111,7 +121,13 @@
           </td>
           <td class="text-end">
             <jhi-row-actions>
-              <a jhiOverflowAction ngbDropdownItem class="btn-fx-dropdown-item" [routerLink]="['/broker', rowBroker.id, 'edit']">
+              <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
+                jhiOverflowAction
+                ngbDropdownItem
+                class="btn-fx-dropdown-item"
+                [routerLink]="['/broker', rowBroker.id, 'edit']"
+              >
                 <fa-icon icon="pencil-alt"></fa-icon>
                 <span>Edit</span>
               </a>
@@ -120,6 +136,7 @@
                 <span>Info</span>
               </button>
               <button
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 type="button"
                 ngbDropdownItem

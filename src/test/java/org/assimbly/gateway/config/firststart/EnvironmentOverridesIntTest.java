@@ -88,6 +88,39 @@ class EnvironmentOverridesIntTest {
     }
 
     @Test
+    void theApiUserIsCreatedWithTheGivenRole() {
+        setApiUser("service", "Admin");
+
+        apply();
+
+        assertThat(authoritiesOf("service")).containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_USER");
+    }
+
+    @Test
+    void anExistingApiUserGetsTheGivenRole() {
+        setApiUser("user", "admin");
+        apply();
+        assertThat(authoritiesOf("user")).containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_USER");
+
+        // Without the variable the role stays as it is
+        setApiUser("user", "");
+        apply();
+        assertThat(authoritiesOf("user")).containsExactlyInAnyOrder("ROLE_ADMIN", "ROLE_USER");
+
+        setApiUser("user", "user");
+        apply();
+        assertThat(authoritiesOf("user")).containsExactly("ROLE_USER");
+    }
+
+    @Test
+    void aRoleThatDoesntExistStopsTheStart() {
+        setApiUser("service", "administrator");
+
+        assertThatThrownBy(this::apply).isInstanceOf(IllegalStateException.class).hasMessageContaining("administrator");
+        assertThat(userRepository.findOneByLogin("service")).isEmpty();
+    }
+
+    @Test
     void anExistingUserGetsThePasswordAndNeedNotChangeIt() {
         User user = userRepository.findOneByLogin("user").orElseThrow();
         user.setPasswordChangeRequired(true);
@@ -188,8 +221,22 @@ class EnvironmentOverridesIntTest {
     void aBrokerTypeTheRuntimeDoesntKnowStopsTheStart() {
         env.withProperty(EnvironmentOverrides.BROKER_TYPE, "activmq");
 
-        assertThatThrownBy(this::apply).isInstanceOf(IllegalStateException.class).hasMessageContaining("activmq").hasMessageContaining("activemq, artemis");
+        assertThatThrownBy(this::apply)
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("activmq")
+            .hasMessageContaining("activemq, artemis");
         assertThat(brokerService.findAll()).isEmpty();
+    }
+
+    private void setApiUser(String login, String role) {
+        env.withProperty(EnvironmentOverrides.API_USERNAME, login)
+            .withProperty(EnvironmentOverrides.API_PASSWORD, "a-long-api-password")
+            .withProperty(EnvironmentOverrides.API_ROLE, role);
+    }
+
+    private List<String> authoritiesOf(String login) {
+        User user = userRepository.findOneWithAuthoritiesByLogin(login).orElseThrow();
+        return user.getAuthorities().stream().map(Authority::getName).toList();
     }
 
     private void apply() {

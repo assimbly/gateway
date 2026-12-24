@@ -6,6 +6,7 @@ import { AlertService } from 'app/core/util/alert.service';
 import { NgbDropdownModule, NgbModal, NgbModalRef, NgbModule, NgbPopoverModule } from '@ng-bootstrap/ng-bootstrap';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { RouterModule } from '@angular/router';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
 import { SearchToolbar } from 'app/shared/filter';
 import { SortState } from 'app/shared/sort';
@@ -39,6 +40,7 @@ const STOPPED_STATUSES = ['unconfigured', 'stopped'];
     NgbModule,
     NgbDropdownModule,
     NgbPopoverModule,
+    HasAnyAuthorityDirective,
     EmptyState,
     SearchToolbar,
     DataTable,
@@ -115,6 +117,10 @@ export class BrokerComponent implements OnInit, OnDestroy {
 
   ngOnDestroy() {
     this.eventManager.destroy(this.eventSubscriber);
+  }
+
+  get isAdmin(): boolean {
+    return this.accountService.hasAnyAuthority('ROLE_ADMIN');
   }
 
   loadAll() {

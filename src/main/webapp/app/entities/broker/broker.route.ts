@@ -55,7 +55,7 @@ export const brokerRoute: Routes = [
       broker: brokerResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
     canDeactivate: [canLeaveEditor],
@@ -68,7 +68,7 @@ export const brokerRoute: Routes = [
       broker: brokerResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
     canDeactivate: [canLeaveEditor],
@@ -87,7 +87,7 @@ export const brokerRoute: Routes = [
     title: 'Send to the Broker',
     loadComponent: () => import('./sender/broker-message-sender.component').then(m => m.BrokerMessageSenderComponent),
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },

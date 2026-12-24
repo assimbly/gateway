@@ -1,4 +1,5 @@
 import { HttpResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
@@ -29,7 +30,10 @@ describe('Broker → Manage', () => {
             getBrokerInfo: () => of(new HttpResponse({ body: 'no info' })),
           },
         },
-        { provide: AccountService, useValue: { identity: () => of(null) } },
+        {
+          provide: AccountService,
+          useValue: { account: signal({ authorities: ['ROLE_ADMIN'] }), identity: () => of(null), hasAnyAuthority: () => true },
+        },
         { provide: AlertService, useValue: { addAlert: jest.fn() } },
       ],
     });

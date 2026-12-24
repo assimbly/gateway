@@ -8,12 +8,22 @@ import { QueueDeleteDialogComponent } from 'app/entities/queue/queue-delete-dial
 import { QueueClearDialogComponent } from 'app/entities/queue/queue-clear-dialog.component';
 import { TopicDeleteDialogComponent } from 'app/entities/topic/topic-delete-dialog.component';
 import { TopicClearDialogComponent } from 'app/entities/topic/topic-clear-dialog.component';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { OverflowActionDirective, PrimaryActionDirective, RowActions, Truncate } from 'app/shared/table';
 
 @Component({
   selector: '[jhi-address-row]',
   templateUrl: './address-row.component.html',
-  imports: [RouterModule, FontAwesomeModule, NgbDropdownModule, RowActions, PrimaryActionDirective, OverflowActionDirective, Truncate],
+  imports: [
+    RouterModule,
+    FontAwesomeModule,
+    NgbDropdownModule,
+    HasAnyAuthorityDirective,
+    RowActions,
+    PrimaryActionDirective,
+    OverflowActionDirective,
+    Truncate,
+  ],
 })
 export class AddressRowComponent {
   private modalService = inject(NgbModal);

@@ -97,6 +97,7 @@
           <span class="d-none d-md-inline"> Refresh</span>
         </button>
         <button
+          *jhiHasAnyAuthority="'ROLE_ADMIN'"
           type="button"
           (click)="openRestartIntegrationModal(restartIntegrationModal)"
           class="btn btn-fx btn-fx-ghost-danger"

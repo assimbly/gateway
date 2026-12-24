@@ -1,8 +1,10 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 
+import { AccountService } from 'app/core/auth/account.service';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 import { EmptyState } from 'app/shared/empty-state';
 
 import EndpointTypeSwitch, { type EndpointType } from './endpoint-type-switch';
@@ -16,7 +18,7 @@ const ABOUT_ENDPOINTS =
  */
 @Component({
   selector: 'jhi-endpoints-empty-state',
-  imports: [RouterLink, FontAwesomeModule, EmptyState, EndpointTypeSwitch],
+  imports: [RouterLink, FontAwesomeModule, HasAnyAuthorityDirective, EmptyState, EndpointTypeSwitch],
   templateUrl: './endpoints-empty-state.html',
 })
 export default class EndpointsEmptyState {
@@ -26,6 +28,9 @@ export default class EndpointsEmptyState {
   /** Whether the Broker answers. */
   readonly brokerRunning = input.required<boolean>();
 
+  private readonly accountService = inject(AccountService);
+
+  protected readonly isAdmin = computed(() => this.accountService.hasAnyAuthority('ROLE_ADMIN'));
   protected readonly about = ABOUT_ENDPOINTS;
   protected readonly label = computed(() => (this.kind() === 'queue' ? 'Queue' : 'Topic'));
 }

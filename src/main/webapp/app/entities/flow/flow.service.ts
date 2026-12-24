@@ -3,6 +3,7 @@ import { HttpClient, HttpContext, HttpResponse, HttpHeaders, HttpParams } from '
 import { MonoTypeOperatorFunction, Observable, Observer, Subscription, catchError, from, map, of, pipe, switchMap, throwError } from 'rxjs';
 
 import { serverApiUrl } from 'app/config';
+import { AccountService } from 'app/core/auth/account.service';
 
 import { createRequestOption } from 'app/shared/util/request-util';
 
@@ -72,6 +73,7 @@ const OWN_ERRORS = new HttpContext().set(HANDLES_OWN_ERRORS, true);
 export class FlowService {
   protected http = inject(HttpClient);
   protected router = inject(Router);
+  private readonly accountService = inject(AccountService);
   protected $window = inject(WindowRef);
 
   public resourceUrl = `${serverApiUrl}api/flows`;
@@ -166,9 +168,11 @@ export class FlowService {
 
   /** Loads the saved Flow into the runtime, to start it next; a failure is kept as an Alert. */
   configure(flowId: number): Observable<unknown> {
-    return this.http.post(`${this.resourceUrl}/${flowId}/configure`, null, { responseType: 'text', context: OWN_ERRORS }).pipe(
-      catchError(error => this.recordFailure(flowId, 'configure', errorFailure(error)).pipe(switchMap(() => throwError(() => error)))),
-    );
+    return this.http
+      .post(`${this.resourceUrl}/${flowId}/configure`, null, { responseType: 'text', context: OWN_ERRORS })
+      .pipe(
+        catchError(error => this.recordFailure(flowId, 'configure', errorFailure(error)).pipe(switchMap(() => throwError(() => error)))),
+      );
   }
 
   /** The Camel routes the runtime built for a loaded Flow, as Camel XML; `0` when the Flow isn't loaded. */
@@ -188,9 +192,13 @@ export class FlowService {
 
   /**
    * Makes the runtime trace the Flow, or stop tracing it, as its Trace setting says. Tracing writes the message after each
-   * Step to the log. Not being able to trace never keeps a Flow from starting.
+   * Step to the log. Not being able to trace never keeps a Flow from starting. Only an
+   * administrator can change what the runtime traces, so for a user it stays as it is.
    */
   applyTrace(flowId: number): Observable<unknown> {
+    if (!this.accountService.hasAnyAuthority('ROLE_ADMIN')) {
+      return of(null);
+    }
     return this.find(flowId).pipe(
       switchMap(response =>
         response.body?.logLevel === LogLevelType.TRACE
@@ -365,7 +373,7 @@ export class FlowService {
     connectionKeys: string,
     header: string,
     numberOfTimes: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -390,7 +398,7 @@ export class FlowService {
     connectionId: string,
     connectionKeys: string,
     header: string,
-    messageBody: string
+    messageBody: string,
   ): Observable<HttpResponse<string>> {
     const options = new HttpHeaders({
       uri,
@@ -422,12 +430,10 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_integration_${integration.name}_${exportDate}.xml`);
+      });
   }
 
   /**
@@ -471,14 +477,11 @@ export class FlowService {
         observe: 'response',
         responseType: 'blob',
       })
-      .subscribe(
-        data => {
-          const blob = new Blob([data.body!], { type: 'application/xml' });
-          saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
-        }
-      );
+      .subscribe(data => {
+        const blob = new Blob([data.body!], { type: 'application/xml' });
+        saveAs(blob, `export_flow_${flow.name}_${exportDate}.xml`);
+      });
   }
-
 
   /**
    * Convert a returned JSON object to Flow.
@@ -500,7 +503,6 @@ export class FlowService {
 
     return year + month + day;
   }
-
 }
 
 /** The file name of a `Content-Disposition: attachment; filename="…"` header, or null when it has none. */

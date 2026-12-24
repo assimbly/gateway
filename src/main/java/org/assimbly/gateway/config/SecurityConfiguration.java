@@ -112,6 +112,18 @@ public class SecurityConfiguration {
         "/api/certificates/domain/**",
         // Sending a mail connects to the given mail server (headless)
         "/api/email/**",
+        // So do listing the models of an LLM provider and the actions of a WSDL
+        "/api/integration/llm/models",
+        "/api/integration/llm/validate",
+        "/api/integration/list/soap/action",
+        // Every Flow depends on the Brokers and the Integration, so starting and stopping those isn't for every user
+        "/api/brokers/*/start",
+        "/api/brokers/*/stop",
+        "/api/brokers/*/restart",
+        "/api/integration/start",
+        "/api/integration/stop",
+        "/api/integration/collector/**",
+        "/api/integration/collectors/**",
     };
 
     // An administrator makes Flows and what belongs to them; every user can read, export, start and stop them
@@ -135,6 +147,16 @@ public class SecurityConfiguration {
         // Importing a configuration; the exports are POSTs below it
         "/api/environment/*",
         "/api/environment/*/flow/*",
+    };
+
+    // An administrator manages the Brokers with their Queues, Topics and messages, and the certificates; every user can read them
+    private static final String[] BROKER_AND_CERTIFICATE_API = {
+        "/api/brokers/**",
+        "/api/queues/**",
+        "/api/topics/**",
+        "/api/certificates/**",
+        "/api/certificate-resources/**",
+        "/api/integration/basedirectory",
     };
 
     private static final List<HttpMethod> WRITE_METHODS = List.of(HttpMethod.POST, HttpMethod.PUT, HttpMethod.PATCH, HttpMethod.DELETE);
@@ -263,8 +285,11 @@ public class SecurityConfiguration {
         }
         // Administrators only, so before the rule for the rest of the API
         authz.requestMatchers(ADMIN_API).hasAuthority(AuthoritiesConstants.ADMIN);
+        // Counting messages only reads them; it is a POST to pass the names of the Queues
+        authz.requestMatchers(HttpMethod.POST, "/api/brokers/*/messages/count").authenticated();
         for (HttpMethod method : WRITE_METHODS) {
             authz.requestMatchers(method, FLOW_API).hasAuthority(AuthoritiesConstants.ADMIN);
+            authz.requestMatchers(method, BROKER_AND_CERTIFICATE_API).hasAuthority(AuthoritiesConstants.ADMIN);
         }
         authz.requestMatchers(API).authenticated();
         if (apiDocsEnabled) {

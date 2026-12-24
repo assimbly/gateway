@@ -50,7 +50,7 @@ export const certificateRoute: Routes = [
       certificate: certificateResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },
@@ -62,7 +62,7 @@ export const certificateRoute: Routes = [
       certificate: certificateResolve,
     },
     data: {
-      authorities: ['ROLE_USER'],
+      authorities: ['ROLE_ADMIN'],
     },
     canActivate: [userRouteAccessService],
   },

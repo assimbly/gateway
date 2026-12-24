@@ -14,12 +14,14 @@
 
   @if (showEmptyState()) {
     <jhi-empty-state
-      heading="Add your first Certificate"
+      [heading]="isAdmin ? 'Add your first Certificate' : 'No Certificate yet'"
       description="A Certificate lets the Gateway trust the systems it connects to over HTTPS, and identify itself to them. Add the certificate of a system, or create one of your own."
       [docs]="true"
     >
-      <ng-container ngProjectAs="[primary]" [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: false }" />
-      <span secondary>
+      @if (isAdmin) {
+        <ng-container ngProjectAs="[primary]" [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: false }" />
+      }
+      <span secondary *jhiHasAnyAuthority="'ROLE_ADMIN'">
         Or import a
         <button type="button" class="btn btn-link empty-state__link" (click)="uploadCertificate()">trusted certificate</button>
         or a
@@ -35,8 +37,10 @@
       hint="A Certificate lets the Gateway trust the systems it connects to over HTTPS, and identify itself to them."
     >
       <ng-container actions>
-        <ng-container [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: true }" />
-        <div ngbDropdown class="d-inline-block" placement="bottom-end">
+        @if (isAdmin) {
+          <ng-container [ngTemplateOutlet]="addMenu" [ngTemplateOutletContext]="{ compact: true }" />
+        }
+        <div *jhiHasAnyAuthority="'ROLE_ADMIN'" ngbDropdown class="d-inline-block" placement="bottom-end">
           <button
             type="button"
             class="btn btn-fx btn-fx-secondary"
@@ -71,9 +75,13 @@
       @for (certificate of filteredCertificates(); track certificate.id) {
         <tr>
           <td class="table-fx-identity">
-            <a [routerLink]="['/certificate', certificate.id, 'edit']">
+            @if (isAdmin) {
+              <a [routerLink]="['/certificate', certificate.id, 'edit']">
+                <jhi-truncate [text]="certificate.certificateName" />
+              </a>
+            } @else {
               <jhi-truncate [text]="certificate.certificateName" />
-            </a>
+            }
           </td>
           <td class="table-fx-identity">
             @if (certificate.url) {
@@ -92,6 +100,7 @@
           <td class="text-end">
             <jhi-row-actions>
               <a
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiPrimaryAction
                 class="btn btn-fx btn-fx-sm btn-fx-ghost"
                 [routerLink]="['/certificate', certificate.id, 'edit']"
@@ -121,6 +130,7 @@
                 <span>Export</span>
               </button>
               <button
+                *jhiHasAnyAuthority="'ROLE_ADMIN'"
                 jhiOverflowAction
                 type="button"
                 ngbDropdownItem
