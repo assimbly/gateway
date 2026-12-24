@@ -3,13 +3,14 @@ import { RouterModule } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { AlertError } from 'app/shared/alert';
+import { HasAnyAuthorityDirective } from 'app/shared/auth';
 
 import { ITopic } from 'app/shared/model/topic.model';
 
 @Component({
   selector: 'jhi-topic-detail',
   templateUrl: './topic-detail.component.html',
-  imports: [RouterModule, FontAwesomeModule, AlertError],
+  imports: [RouterModule, FontAwesomeModule, AlertError, HasAnyAuthorityDirective],
 })
 export class TopicDetailComponent implements OnInit {
   protected activatedRoute = inject(ActivatedRoute);

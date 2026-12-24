@@ -26,7 +26,7 @@
         <button type="submit" (click)="previousState()" class="btn btn-info">
           <fa-icon icon="arrow-left"></fa-icon>&nbsp;<span>Back</span>
         </button>
-        <button type="button" [routerLink]="['/topic', topic.id, 'edit']" class="btn btn-primary">
+        <button *jhiHasAnyAuthority="'ROLE_ADMIN'" type="button" [routerLink]="['/topic', topic.id, 'edit']" class="btn btn-primary">
           <fa-icon icon="pencil-alt"></fa-icon>&nbsp;<span>Edit</span>
         </button>
       </div>

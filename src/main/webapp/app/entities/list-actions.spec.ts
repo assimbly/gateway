@@ -1,7 +1,7 @@
 import { HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Type, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
 import { FaIconLibrary } from '@fortawesome/angular-fontawesome';
 
 import { of } from 'rxjs';
@@ -9,6 +9,7 @@ import { of } from 'rxjs';
 import { fontAwesomeIcons } from 'app/config/font-awesome-icons';
 import { AccountService } from 'app/core/auth/account.service';
 
+import { BrokerDetailComponent } from './broker/broker-detail.component';
 import { BrokerComponent } from './broker/broker.component';
 import { BrokerService } from './broker/broker.service';
 import { CertificateComponent } from './certificate/certificate.component';
@@ -23,10 +24,12 @@ import { IntegrationComponent } from './integration/integration.component';
 import { IntegrationService } from './integration/integration.service';
 import { MessageAllComponent } from './message/message-all.component';
 import { MessageService } from './message/message.service';
+import { QueueDetailComponent } from './queue/queue-detail.component';
 import { QueueComponent } from './queue/queue.component';
 import { QueueService } from './queue/queue.service';
 import { RouteComponent } from './route/route.component';
 import { RouteService } from './route/route.service';
+import { TopicDetailComponent } from './topic/topic-detail.component';
 import { TopicComponent } from './topic/topic.component';
 import { TopicService } from './topic/topic.service';
 
@@ -133,5 +136,22 @@ describe('Lists that users can open', () => {
 
     TestBed.resetTestingModule();
     expect(controls(open(BrokerComponent, ['ROLE_USER', 'ROLE_ADMIN']))).toBe(1);
+  });
+
+  it.each([
+    ['Broker', BrokerDetailComponent],
+    ['Queue', QueueDetailComponent],
+    ['Topic', TopicDetailComponent],
+  ] as [string, Type<unknown>][])('%s details: only admins can edit', (_name, component) => {
+    const buttons = (authorities: string[]) => {
+      const data = of({ broker: { id: 5 }, queue: { id: 5 }, topic: { id: 5 } });
+      TestBed.overrideProvider(ActivatedRoute, { useValue: { data } });
+      const all: HTMLElement[] = Array.from(open(component, authorities).nativeElement.querySelectorAll('button'));
+      return all.map(button => button.textContent!.trim());
+    };
+    expect(buttons(['ROLE_USER'])).toEqual(['Back']);
+
+    TestBed.resetTestingModule();
+    expect(buttons(['ROLE_USER', 'ROLE_ADMIN'])).toEqual(['Back', 'Edit']);
   });
 });
