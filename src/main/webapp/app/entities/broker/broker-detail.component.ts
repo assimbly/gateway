@@ -7,22 +7,22 @@ import { AlertError } from 'app/shared/alert';
 import { IBroker } from 'app/shared/model/broker.model';
 
 @Component({
-    selector: 'jhi-broker-detail',
-    templateUrl: './broker-detail.component.html',
-    imports: [RouterModule, FontAwesomeModule, AlertError],
+  selector: 'jhi-broker-detail',
+  templateUrl: './broker-detail.component.html',
+  imports: [RouterModule, FontAwesomeModule, AlertError],
 })
 export class BrokerDetailComponent implements OnInit {
-    protected activatedRoute = inject(ActivatedRoute);
+  protected activatedRoute = inject(ActivatedRoute);
 
-    broker!: IBroker;
+  broker!: IBroker;
 
-    ngOnInit() {
-        this.activatedRoute.data.subscribe(({ broker }) => {
-            this.broker = broker;
-        });
-    }
+  ngOnInit() {
+    this.activatedRoute.data.subscribe(({ broker }) => {
+      this.broker = broker;
+    });
+  }
 
-    previousState() {
-        window.history.back();
-    }
+  previousState() {
+    window.history.back();
+  }
 }
