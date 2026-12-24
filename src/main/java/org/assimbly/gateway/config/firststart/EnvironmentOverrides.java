@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -37,6 +38,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <ul>
  *   <li>{@code ASSIMBLY_API_USERNAME} and {@code ASSIMBLY_API_PASSWORD}: the user other services log in with at
  *   {@code /api/authenticate}. Created when missing, as a user, not an administrator.</li>
+ *   <li>{@code ASSIMBLY_API_ROLE} ({@code user} or {@code admin}): the role of that user, also when they already exist.</li>
  *   <li>{@code ASSIMBLY_ADMIN_PASSWORD}: the password of {@code admin}.</li>
  *   <li>{@code ASSIMBLY_BROKER_TYPE} ({@code activemq} or {@code artemis}) and {@code ASSIMBLY_BROKER_CONFIGURATION}
  *   (such as {@code file}): the broker. Without a broker, one is created that starts with the Gateway.</li>
@@ -50,11 +52,20 @@ public class EnvironmentOverrides {
 
     static final String API_USERNAME = "ASSIMBLY_API_USERNAME";
     static final String API_PASSWORD = "ASSIMBLY_API_PASSWORD";
+    static final String API_ROLE = "ASSIMBLY_API_ROLE";
     static final String ADMIN_PASSWORD = "ASSIMBLY_ADMIN_PASSWORD";
     static final String BROKER_TYPE = "ASSIMBLY_BROKER_TYPE";
     static final String BROKER_CONFIGURATION = "ASSIMBLY_BROKER_CONFIGURATION";
 
     static final String ADMIN = "admin";
+
+    /** The values of {@link #API_ROLE}, with the authorities each one gives. */
+    private static final Map<String, String[]> API_ROLES = Map.of(
+        "user",
+        new String[] { AuthoritiesConstants.USER },
+        "admin",
+        new String[] { AuthoritiesConstants.ADMIN, AuthoritiesConstants.USER }
+    );
 
     /** The broker types the runtime accepts. */
     static final List<String> BROKER_TYPES = List.of("activemq", "artemis");
@@ -99,8 +110,15 @@ public class EnvironmentOverrides {
     void apply() {
         String apiUsername = value(API_USERNAME);
         String apiPassword = password(API_PASSWORD);
+        String apiRole = lowerCase(value(API_ROLE));
+        if (apiRole != null && !API_ROLES.containsKey(apiRole)) {
+            throw new IllegalStateException(API_ROLE + " is '" + apiRole + "': use user or admin");
+        }
         if (apiUsername != null && apiPassword != null) {
             setPassword(apiUsername, apiPassword, API_PASSWORD, AuthoritiesConstants.USER);
+            if (apiRole != null) {
+                setRole(apiUsername, apiRole);
+            }
         } else if (apiUsername != null || apiPassword != null) {
             log.warn("Only one of {} and {} is set: the API user is left as it is", API_USERNAME, API_PASSWORD);
         }
@@ -157,6 +175,19 @@ public class EnvironmentOverrides {
         }
     }
 
+    /** Gives the API user this role, instead of the one they have. */
+    private void setRole(String login, String role) {
+        User user = userRepository.findOneByLogin(login.toLowerCase(Locale.ENGLISH)).orElseThrow();
+        Set<Authority> authorities = authorities(API_ROLES.get(role));
+        if (!authorities.equals(user.getAuthorities())) {
+            user.setAuthorities(authorities);
+            userRepository.save(user);
+            evict(UserRepository.USERS_BY_LOGIN_CACHE, user.getLogin());
+            evict(UserRepository.USERS_BY_EMAIL_CACHE, user.getEmail());
+            log.info("Gave '{}' the role '{}' from {}", user.getLogin(), role, API_ROLE);
+        }
+    }
+
     private void evict(String cacheName, String key) {
         Cache cache = cacheManager.getCache(cacheName);
         if (cache != null && key != null) {
@@ -168,12 +199,12 @@ public class EnvironmentOverrides {
         User user = new User();
         user.setLogin(login);
         user.setActivated(true);
-        Set<Authority> found = Arrays.stream(authorities)
-            .map(authorityRepository::findById)
-            .flatMap(Optional::stream)
-            .collect(Collectors.toSet());
-        user.setAuthorities(found);
+        user.setAuthorities(authorities(authorities));
         return user;
+    }
+
+    private Set<Authority> authorities(String... names) {
+        return Arrays.stream(names).map(authorityRepository::findById).flatMap(Optional::stream).collect(Collectors.toSet());
     }
 
     /** Sets the type and configuration of the (first) broker, or creates a broker that starts with the Gateway. */
