@@ -11,6 +11,7 @@ import org.assimbly.gateway.config.security.PasswordChangeFilter;
 import org.assimbly.gateway.config.security.PasswordChangeGate;
 import org.assimbly.gateway.security.AuthoritiesConstants;
 import org.assimbly.gateway.web.filter.SpaWebFilter;
+import org.springframework.boot.LazyInitializationExcludeFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -32,6 +33,7 @@ import org.springframework.security.oauth2.server.resource.web.authentication.Be
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.context.AbstractSecurityWebApplicationInitializer;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
 import tech.jhipster.config.JHipsterConstants;
 import tech.jhipster.config.JHipsterProperties;
@@ -172,6 +174,15 @@ public class SecurityConfiguration {
         this.development = env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_DEVELOPMENT));
         this.secured = !development;
         this.apiDocsEnabled = env.acceptsProfiles(Profiles.of(JHipsterConstants.SPRING_PROFILE_API_DOCS));
+    }
+
+    /**
+     * Creates the security filter at startup, not on the first request. With lazy initialization a request that arrives
+     * while startup still runs otherwise creates it, and the two threads can deadlock (#934).
+     */
+    @Bean
+    static LazyInitializationExcludeFilter eagerSecurityFilter() {
+        return (beanName, beanDefinition, beanType) -> AbstractSecurityWebApplicationInitializer.DEFAULT_FILTER_NAME.equals(beanName);
     }
 
     @Bean
